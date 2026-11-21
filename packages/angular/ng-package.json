@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/ng-packagr/ng-package.schema.json",
+  "dest": "./dist",
+  "lib": {
+    "entryFile": "src/public-api.ts"
+  },
+  "allowedNonPeerDependencies": [
+    "@opentiny/tiny-robot-core",
+    "@opentiny/tiny-robot-styles",
+    "@opentiny/tiny-robot-svgs",
+    "tslib"
+  ]
+}

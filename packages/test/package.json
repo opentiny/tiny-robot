@@ -10,6 +10,7 @@
     "test": "pnpm run test:e2e && pnpm run test:ct",
     "test:e2e": "playwright test",
     "test:ct": "playwright test -c playwright-ct.config.ts",
+    "test:multi-framework": "playwright test -c playwright-multi-framework.config.ts",
     "type-check:ct": "vue-tsc --noEmit -p tsconfig.ct.json",
     "type-check:quick-assist": "vue-tsc --noEmit -p tsconfig.quick-assist.json",
     "test:ui": "playwright test --ui",

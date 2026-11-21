@@ -1,0 +1,668 @@
+import {
+  MODEL_SELECTOR_DEFAULTS,
+  createFloatingController,
+  focusTriggerInRoot,
+  handleListboxKeydown,
+  handlePanelKeydown,
+  handleSearchKeydown,
+  handleTriggerKeydown,
+  isFocusInsideElement,
+  normalizeModelFields,
+  normalizePanelClass,
+  observeLayoutMode,
+  observePanelMinWidth,
+  resolveOverlayTarget,
+  scrollOptionIntoView,
+  type ModelSelectorDerivedState,
+  type ModelSelectorFeatureValue,
+  type ModelSelectorFeatureValues,
+  type ModelSelectorField,
+  type ModelSelectorStore,
+} from '@opentiny/tiny-robot-core'
+import { IconArrowDown, IconCheck, IconNoData, IconSearch } from '@opentiny/tiny-robot-svgs/react'
+import {
+  cloneElement,
+  isValidElement,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ComponentType,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactElement,
+  type SVGProps,
+} from 'react'
+import { createPortal } from 'react-dom'
+import type { ModelSelectorProps, ReactModelSelectorIcon, ReactModelSelectorOption } from './types'
+import { useModelSelector } from './useModelSelector'
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
+
+function renderIcon(icon: ReactModelSelectorIcon | string | undefined, className: string) {
+  if (!icon) {
+    return null
+  }
+  if (typeof icon === 'string') {
+    return <img src={icon} className={className} alt="" aria-hidden="true" />
+  }
+  if (isValidElement(icon)) {
+    return cloneElement(icon as ReactElement<Record<string, unknown>>, {
+      className: [className, (icon.props as { className?: string })?.className].filter(Boolean).join(' '),
+      'aria-hidden': 'true',
+      focusable: 'false',
+    })
+  }
+  if (typeof icon === 'function' || (typeof icon === 'object' && '$$typeof' in icon)) {
+    const IconComp = icon as ComponentType<SVGProps<SVGSVGElement>>
+    return <IconComp className={className} aria-hidden="true" focusable="false" />
+  }
+  return (
+    <span className={className} aria-hidden="true">
+      {icon}
+    </span>
+  )
+}
+
+interface ModelSelectorFieldsProps {
+  fields: readonly ModelSelectorField[]
+  values: ModelSelectorFeatureValues
+  disabled: boolean
+  onChange: (key: string, value: ModelSelectorFeatureValue) => void
+}
+
+function ModelSelectorFields({ fields, values, disabled, onChange }: ModelSelectorFieldsProps) {
+  const normalizedFields = useMemo(() => normalizeModelFields(fields), [fields])
+
+  return (
+    <div className="tr-model-selector__fields">
+      {normalizedFields.map((field) => (
+        <div key={field.key} className="tr-model-selector__field" data-field-key={field.key}>
+          <span className="tr-model-selector__field-label">{field.label}</span>
+          {field.type === 'switch' ? (
+            <button
+              type="button"
+              role="switch"
+              className="tr-model-selector__field-switch"
+              aria-label={field.label}
+              aria-checked={values[field.key] === true}
+              disabled={disabled || field.disabled}
+              onClick={() => onChange(field.key, values[field.key] !== true)}
+            >
+              <span />
+            </button>
+          ) : (
+            <div className="tr-model-selector__field-options" role="group" aria-label={field.label}>
+              {field.options.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={['tr-model-selector__field-option', values[field.key] === option.value ? 'is-active' : '']
+                    .filter(Boolean)
+                    .join(' ')}
+                  disabled={disabled || field.disabled || option.disabled}
+                  aria-pressed={values[field.key] === option.value}
+                  onClick={() => onChange(field.key, option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+              {values[field.key] === undefined && (
+                <span className="tr-model-selector__field-empty" role="status">
+                  —
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+interface ModelSelectorPanelViewProps {
+  store: ModelSelectorStore<ReactModelSelectorIcon>
+  snapshot: ModelSelectorDerivedState<ReactModelSelectorIcon>
+  searchable: boolean
+  listboxId: string
+  optionIdPrefix: string
+  placeholder: string
+  searchPlaceholder: string
+  emptyText: string
+  size: NonNullable<ModelSelectorProps['size']>
+  panelClass?: ModelSelectorProps['panelClass']
+  onSelect: (option: ReactModelSelectorOption) => void
+  onSetFeatureValue: (key: string, value: ModelSelectorFeatureValue) => void
+  onClose: (restoreFocus: boolean) => void
+  renderHeader?: ModelSelectorProps['renderHeader']
+  renderItem?: ModelSelectorProps['renderItem']
+  renderEmpty?: ModelSelectorProps['renderEmpty']
+  renderFooter?: ModelSelectorProps['renderFooter']
+}
+
+function ModelSelectorPanelView({
+  store,
+  snapshot,
+  searchable,
+  listboxId,
+  optionIdPrefix,
+  placeholder,
+  searchPlaceholder,
+  emptyText,
+  size,
+  panelClass,
+  onSelect,
+  onSetFeatureValue,
+  onClose,
+  renderHeader,
+  renderItem,
+  renderEmpty,
+  renderFooter,
+}: ModelSelectorPanelViewProps) {
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const searchInputRef = useRef<HTMLInputElement | null>(null)
+  const listboxRef = useRef<HTMLDivElement | null>(null)
+  const [openMinWidth, setOpenMinWidth] = useState<number | null>(null)
+
+  const focusPrimary = useCallback(() => {
+    const focusTarget = searchable ? searchInputRef.current : listboxRef.current
+    const ownerWindow = focusTarget?.ownerDocument.defaultView
+    if (!ownerWindow || typeof ownerWindow.requestAnimationFrame !== 'function') {
+      focusTarget?.focus({ preventScroll: true })
+      return
+    }
+    ownerWindow.requestAnimationFrame(() => {
+      const target = searchable ? searchInputRef.current : listboxRef.current
+      target?.focus({ preventScroll: true })
+    })
+  }, [searchable])
+
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!panel) {
+      return
+    }
+    const stop = observePanelMinWidth(panel, (width) => {
+      setOpenMinWidth(width)
+    })
+    return stop
+  }, [])
+
+  useEffect(() => {
+    focusPrimary()
+  }, [focusPrimary])
+
+  useEffect(() => {
+    if (snapshot.highlightedKey) {
+      scrollOptionIntoView(listboxRef.current, snapshot.highlightedKey)
+    }
+  }, [snapshot.highlightedKey])
+
+  const activeDescendantId = snapshot.highlightedOption
+    ? `${optionIdPrefix}-option-${snapshot.highlightedOption.index}`
+    : undefined
+
+  const panelClasses = useMemo(
+    () =>
+      ['tr-model-selector__panel', `tr-model-selector__panel--${size}`, ...normalizePanelClass(panelClass)].join(' '),
+    [size, panelClass],
+  )
+
+  const panelStyle = useMemo<CSSProperties | undefined>(
+    () =>
+      openMinWidth === null
+        ? undefined
+        : ({ '--tr-model-selector-open-min-width': `${openMinWidth}px` } as CSSProperties),
+    [openMinWidth],
+  )
+
+  const selectHighlighted = useCallback(() => {
+    if (snapshot.highlightedOption) {
+      onSelect(snapshot.highlightedOption.raw)
+    }
+  }, [snapshot.highlightedOption, onSelect])
+
+  const handlePanelKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    handlePanelKeydown(event.nativeEvent, {
+      onClose: () => onClose(true),
+    })
+  }
+
+  const handleSearchKey = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    handleSearchKeydown(event.nativeEvent, {
+      onMoveHighlight: (step) => store.moveHighlight(step),
+      onSelectHighlighted: selectHighlighted,
+      onClose: () => onClose(true),
+    })
+  }
+
+  const handleListboxKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    handleListboxKeydown(event.nativeEvent, {
+      onMoveHighlight: (step) => store.moveHighlight(step),
+      onHighlightBoundary: (boundary) => store.highlightBoundary(boundary),
+      onSelectHighlighted: selectHighlighted,
+    })
+  }
+
+  const closeFromSlot = useCallback(() => onClose(true), [onClose])
+
+  const headerContext = {
+    option: snapshot.currentOption?.raw ?? null,
+    query: snapshot.query,
+    close: closeFromSlot,
+  }
+
+  const footerContext = {
+    ...headerContext,
+    values: snapshot.currentValues,
+    disabled: Boolean(snapshot.currentOption?.disabled),
+    setFeatureValue: onSetFeatureValue,
+  }
+
+  const showFooter = Boolean(renderFooter) || snapshot.currentFields.length > 0
+
+  return (
+    <div ref={panelRef} className={panelClasses} style={panelStyle} onKeyDown={handlePanelKey}>
+      {renderHeader && <div className="tr-model-selector__header">{renderHeader(headerContext)}</div>}
+
+      {searchable && (
+        <div className="tr-model-selector__search">
+          <IconSearch className="tr-model-selector__search-icon" aria-hidden="true" focusable="false" />
+          <input
+            ref={searchInputRef}
+            type="text"
+            className="tr-model-selector__search-input"
+            data-model-selector-search-input=""
+            role="combobox"
+            value={snapshot.query}
+            placeholder={searchPlaceholder}
+            aria-label={searchPlaceholder}
+            aria-controls={listboxId}
+            aria-activedescendant={activeDescendantId}
+            aria-autocomplete="list"
+            aria-expanded="true"
+            aria-haspopup="listbox"
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => store.setQuery(event.target.value)}
+            onKeyDown={handleSearchKey}
+          />
+        </div>
+      )}
+
+      {snapshot.isEmpty && (
+        <div className="tr-model-selector__empty" role="status" aria-live="polite">
+          {renderEmpty ? (
+            renderEmpty({ query: snapshot.query })
+          ) : (
+            <>
+              <IconNoData className="tr-model-selector__empty-icon" aria-hidden="true" focusable="false" />
+              <span>{emptyText}</span>
+            </>
+          )}
+        </div>
+      )}
+
+      <div
+        id={listboxId}
+        ref={listboxRef}
+        className={['tr-model-selector__content', snapshot.isEmpty ? 'is-empty' : ''].filter(Boolean).join(' ')}
+        role="listbox"
+        tabIndex={-1}
+        aria-label={placeholder}
+        aria-activedescendant={searchable ? undefined : activeDescendantId}
+        onKeyDown={handleListboxKey}
+      >
+        {snapshot.groups.map((group) => (
+          <div
+            key={group.key}
+            className="tr-model-selector__group"
+            role={group.label ? 'group' : 'presentation'}
+            aria-labelledby={group.label ? `${optionIdPrefix}-group-${group.index}` : undefined}
+          >
+            {group.label && (
+              <div id={`${optionIdPrefix}-group-${group.index}`} className="tr-model-selector__group-title">
+                {group.label}
+              </div>
+            )}
+
+            {group.items.map((option) => {
+              const selected = snapshot.selectedValue === option.id
+              const highlighted = snapshot.highlightedKey === option.key
+              const optionId = `${optionIdPrefix}-option-${option.index}`
+              const descriptionId = `${optionIdPrefix}-option-${option.index}-description`
+
+              return (
+                <div
+                  key={option.key}
+                  id={optionId}
+                  className={[
+                    'tr-model-selector__option',
+                    selected ? 'is-selected' : '',
+                    highlighted ? 'is-highlighted' : '',
+                    option.disabled ? 'is-disabled' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  data-model-selector-option-key={option.key}
+                  role="option"
+                  aria-selected={selected}
+                  aria-disabled={option.disabled || undefined}
+                  aria-describedby={option.description && !renderItem ? descriptionId : undefined}
+                  onMouseEnter={() => {
+                    if (!option.disabled) {
+                      store.setHighlightedKey(option.key)
+                    }
+                  }}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    if (!option.disabled) {
+                      onSelect(option.raw)
+                    }
+                  }}
+                >
+                  {renderItem ? (
+                    renderItem({ option: option.raw, selected, highlighted })
+                  ) : (
+                    <>
+                      <span className="tr-model-selector__option-main">
+                        {renderIcon(option.icon, 'tr-model-selector__option-icon')}
+                        <span className="tr-model-selector__option-text">
+                          <span className="tr-model-selector__option-label" title={option.label}>
+                            {option.label}
+                          </span>
+                          {option.description && (
+                            <span
+                              id={descriptionId}
+                              className="tr-model-selector__option-description"
+                              title={option.description}
+                            >
+                              {option.description}
+                            </span>
+                          )}
+                        </span>
+                      </span>
+                      <IconCheck className="tr-model-selector__option-check" aria-hidden="true" focusable="false" />
+                    </>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        ))}
+      </div>
+
+      {showFooter && (
+        <div className="tr-model-selector__footer">
+          {renderFooter ? (
+            renderFooter(footerContext)
+          ) : (
+            <ModelSelectorFields
+              fields={snapshot.currentFields}
+              values={snapshot.currentValues}
+              disabled={Boolean(snapshot.currentOption?.disabled)}
+              onChange={onSetFeatureValue}
+            />
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function ModelSelector(props: ModelSelectorProps) {
+  const {
+    models: _models,
+    value: _value,
+    defaultValue: _defaultValue,
+    featureValues: _featureValues,
+    defaultFeatureValues: _defaultFeatureValues,
+    renderTriggerText: _renderTriggerText,
+    open: _open,
+    defaultOpen: _defaultOpen,
+    closeOnSelect: _closeOnSelect,
+    disabled = MODEL_SELECTOR_DEFAULTS.disabled,
+    searchable = MODEL_SELECTOR_DEFAULTS.searchable,
+    placeholder = MODEL_SELECTOR_DEFAULTS.placeholder,
+    searchPlaceholder = MODEL_SELECTOR_DEFAULTS.searchPlaceholder,
+    emptyText = MODEL_SELECTOR_DEFAULTS.emptyText,
+    filterMethod: _filterMethod,
+    variant = MODEL_SELECTOR_DEFAULTS.variant,
+    size = MODEL_SELECTOR_DEFAULTS.size,
+    placement = MODEL_SELECTOR_DEFAULTS.placement,
+    offset = MODEL_SELECTOR_DEFAULTS.offset,
+    appendTo,
+    panelClass,
+    onValueChange: _onValueChange,
+    onOpenChange: _onOpenChange,
+    onChange: _onChange,
+    renderTrigger,
+    renderItem,
+    renderEmpty,
+    renderHeader,
+    renderFooter,
+    className,
+    ...restDivProps
+  } = props
+
+  const { store, snapshot } = useModelSelector(props)
+
+  const reactId = useId().replace(/:/g, '')
+  const idPrefix = `tr-model-selector-${reactId}`
+  const listboxId = `${idPrefix}-listbox`
+
+  const referenceRef = useRef<HTMLSpanElement | null>(null)
+  const [floatingEl, setFloatingEl] = useState<HTMLDivElement | null>(null)
+  const [isPortalReady, setIsPortalReady] = useState(false)
+  const [isPositioned, setIsPositioned] = useState(false)
+  const [layoutModeRevision, setLayoutModeRevision] = useState(0)
+
+  const pendingFocusRestoreRef = useRef<boolean | null>(null)
+  const prevOpenRef = useRef(snapshot.isOpen)
+  const isOpenRef = useRef(snapshot.isOpen)
+  isOpenRef.current = snapshot.isOpen
+
+  useEffect(() => {
+    setIsPortalReady(true)
+    const refEl = referenceRef.current
+    if (!refEl) {
+      return
+    }
+    return observeLayoutMode(refEl, () => {
+      setLayoutModeRevision((rev) => rev + 1)
+    })
+  }, [])
+
+  const portalTarget = useMemo(() => {
+    void layoutModeRevision
+    if (!isPortalReady) {
+      return null
+    }
+    return resolveOverlayTarget(referenceRef.current, { requestedTarget: appendTo })
+  }, [isPortalReady, appendTo, layoutModeRevision])
+
+  const requestClose = useCallback(
+    (restoreFocus: boolean) => {
+      if (!isOpenRef.current || pendingFocusRestoreRef.current !== null) {
+        return
+      }
+
+      pendingFocusRestoreRef.current = restoreFocus
+      const didRequestClose = store.requestClose()
+      if (!didRequestClose) {
+        pendingFocusRestoreRef.current = null
+        return
+      }
+
+      const ownerWindow = referenceRef.current?.ownerDocument.defaultView
+      const resetRejectedRequest = () => {
+        if (isOpenRef.current && pendingFocusRestoreRef.current === restoreFocus) {
+          pendingFocusRestoreRef.current = null
+        }
+      }
+      if (ownerWindow) {
+        ownerWindow.setTimeout(resetRejectedRequest, 0)
+      } else {
+        queueMicrotask(resetRejectedRequest)
+      }
+    },
+    [store],
+  )
+
+  // Floating UI + outside pointerdown lifecycle
+  useIsomorphicLayoutEffect(() => {
+    const reference = referenceRef.current
+    if (!snapshot.isOpen || !reference || !floatingEl) {
+      setIsPositioned(false)
+      return
+    }
+
+    const cleanup = createFloatingController({
+      reference,
+      floating: floatingEl,
+      placement,
+      offsetValue: offset,
+      onPositionedChange: (positioned) => setIsPositioned(positioned),
+      onOutsidePointerDown: () => requestClose(false),
+    })
+
+    return cleanup
+  }, [snapshot.isOpen, floatingEl, placement, offset, portalTarget, requestClose])
+
+  // Focus restoration on close
+  useEffect(() => {
+    const wasOpen = prevOpenRef.current
+    prevOpenRef.current = snapshot.isOpen
+
+    if (wasOpen && !snapshot.isOpen) {
+      const shouldRestoreFocus =
+        pendingFocusRestoreRef.current ?? isFocusInsideElement(floatingEl, referenceRef.current?.ownerDocument)
+      pendingFocusRestoreRef.current = null
+
+      if (shouldRestoreFocus) {
+        focusTriggerInRoot(referenceRef.current)
+      }
+    }
+  }, [snapshot.isOpen, floatingEl])
+
+  const handleTriggerClick = useCallback(() => {
+    if (snapshot.isOpen) {
+      requestClose(false)
+    } else {
+      store.requestOpen()
+    }
+  }, [snapshot.isOpen, requestClose, store])
+
+  const handleTriggerKey = useCallback(
+    (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+      handleTriggerKeydown(event.nativeEvent, {
+        onEnter: () => store.requestOpen(),
+      })
+    },
+    [store],
+  )
+
+  const handleSelectOption = useCallback(
+    (option: ReactModelSelectorOption) => {
+      const result = store.selectOption(option.id)
+      if (result.shouldClose) {
+        requestClose(true)
+      }
+    },
+    [store, requestClose],
+  )
+
+  const handleSetFeatureValue = useCallback(
+    (key: string, value: ModelSelectorFeatureValue) => {
+      store.setFeatureValue(key, value)
+    },
+    [store],
+  )
+
+  const rootClassName = ['tr-model-selector', `tr-model-selector--${variant}`, `tr-model-selector--${size}`, className]
+    .filter(Boolean)
+    .join(' ')
+
+  const triggerClassName = [
+    'tr-model-selector__trigger',
+    `tr-model-selector__trigger--${variant}`,
+    `tr-model-selector__trigger--${size}`,
+    snapshot.isOpen ? 'is-open' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+
+  const dropdownNode = snapshot.isOpen ? (
+    <div
+      ref={setFloatingEl}
+      className={['tr-model-selector__dropdown-wrapper', isPositioned ? 'is-positioned' : ''].filter(Boolean).join(' ')}
+    >
+      <div className="tr-model-selector__dropdown-surface">
+        <ModelSelectorPanelView
+          store={store}
+          snapshot={snapshot}
+          searchable={searchable}
+          listboxId={listboxId}
+          optionIdPrefix={idPrefix}
+          placeholder={placeholder}
+          searchPlaceholder={searchPlaceholder}
+          emptyText={emptyText}
+          size={size}
+          panelClass={panelClass}
+          onSelect={handleSelectOption}
+          onSetFeatureValue={handleSetFeatureValue}
+          onClose={requestClose}
+          renderHeader={renderHeader}
+          renderItem={renderItem}
+          renderEmpty={renderEmpty}
+          renderFooter={renderFooter}
+        />
+      </div>
+    </div>
+  ) : null
+
+  return (
+    <div {...restDivProps} className={rootClassName}>
+      <span ref={referenceRef} className="tr-model-selector__anchor">
+        <button
+          type="button"
+          className={triggerClassName}
+          title={snapshot.triggerText}
+          disabled={disabled}
+          aria-label={snapshot.triggerText}
+          aria-expanded={snapshot.isOpen}
+          aria-controls={listboxId}
+          aria-haspopup="listbox"
+          onClick={handleTriggerClick}
+          onKeyDown={handleTriggerKey}
+        >
+          {renderTrigger ? (
+            renderTrigger({
+              option: snapshot.currentOption?.raw ?? null,
+              label: snapshot.triggerLabel,
+              open: snapshot.isOpen,
+              featureValues: snapshot.currentValues,
+              text: snapshot.triggerText,
+            })
+          ) : (
+            <>
+              <span className="tr-model-selector__trigger-content">
+                {renderIcon(snapshot.currentOption?.icon, 'tr-model-selector__trigger-icon')}
+                <span className="tr-model-selector__trigger-label">{snapshot.triggerText}</span>
+              </span>
+              <IconArrowDown className="tr-model-selector__trigger-chevron" aria-hidden="true" focusable="false" />
+            </>
+          )}
+        </button>
+      </span>
+
+      {portalTarget && dropdownNode ? createPortal(dropdownNode, portalTarget as Element) : null}
+    </div>
+  )
+}
+
+export const TrModelSelector = ModelSelector
+export default ModelSelector

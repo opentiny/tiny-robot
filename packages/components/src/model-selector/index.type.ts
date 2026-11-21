@@ -1,52 +1,38 @@
-import type { Placement } from '@floating-ui/dom'
+import type {
+  ModelSelectorEmptyContext,
+  ModelSelectorFeatureValue,
+  ModelSelectorFeatureValues,
+  ModelSelectorField,
+  ModelSelectorFieldBase,
+  ModelSelectorFilterMethod as CoreModelSelectorFilterMethod,
+  ModelSelectorFooterContext,
+  ModelSelectorItemContext,
+  ModelSelectorOption as CoreModelSelectorOption,
+  ModelSelectorPanelClass,
+  ModelSelectorPanelContext,
+  ModelSelectorSize,
+  ModelSelectorSnapshot,
+  ModelSelectorTriggerContext,
+  ModelSelectorTriggerTextContext as CoreModelSelectorTriggerTextContext,
+  ModelSelectorVariant,
+  Placement,
+} from '@opentiny/tiny-robot-core'
 import type { Component, VNode } from 'vue'
 
-export type ModelSelectorVariant = 'outline' | 'ghost' | 'muted'
-export type ModelSelectorSize = 'small' | 'normal' | 'large'
-export type ModelSelectorPanelClass = string | readonly string[] | Record<string, boolean>
-
-export type ModelSelectorFeatureValue = boolean | string
-export type ModelSelectorFeatureValues = Readonly<Partial<Record<string, ModelSelectorFeatureValue>>>
-
-export interface ModelSelectorFieldBase {
-  key: string
-  label: string
-  disabled?: boolean
+export type {
+  ModelSelectorVariant,
+  ModelSelectorSize,
+  ModelSelectorPanelClass,
+  ModelSelectorFeatureValue,
+  ModelSelectorFeatureValues,
+  ModelSelectorFieldBase,
+  ModelSelectorField,
+  ModelSelectorSnapshot,
 }
 
-export type ModelSelectorField =
-  | (ModelSelectorFieldBase & { type: 'switch'; defaultValue?: boolean })
-  | (ModelSelectorFieldBase & {
-      type: 'select'
-      defaultValue?: string
-      options: readonly {
-        value: string
-        label: string
-        disabled?: boolean
-      }[]
-    })
-
-export interface ModelSelectorSnapshot {
-  modelId: string | null
-  featureValues: ModelSelectorFeatureValues
-}
-
-export interface ModelSelectorOption {
-  id: string
-  label: string
-  description?: string
-  icon?: Component | string
-  disabled?: boolean
-  group?: string
-  features?: readonly ModelSelectorField[]
-}
-
-export type ModelSelectorFilterMethod = (query: string, option: ModelSelectorOption) => boolean
-
-export interface ModelSelectorTriggerTextContext {
-  model: ModelSelectorOption
-  featureValues: ModelSelectorFeatureValues
-}
+export type ModelSelectorOption = CoreModelSelectorOption<Component>
+export type ModelSelectorFilterMethod = CoreModelSelectorFilterMethod<Component>
+export type ModelSelectorTriggerTextContext = CoreModelSelectorTriggerTextContext<Component>
 
 export interface ModelSelectorProps {
   models?: readonly ModelSelectorOption[]
@@ -72,35 +58,11 @@ export interface ModelSelectorProps {
   panelClass?: ModelSelectorPanelClass
 }
 
-export interface ModelSelectorTriggerSlotProps {
-  option: ModelSelectorOption | null
-  label: string
-  open: boolean
-  featureValues: ModelSelectorFeatureValues
-  text: string
-}
-
-export interface ModelSelectorItemSlotProps {
-  option: ModelSelectorOption
-  selected: boolean
-  highlighted: boolean
-}
-
-export interface ModelSelectorEmptySlotProps {
-  query: string
-}
-
-export interface ModelSelectorSlotProps {
-  option: ModelSelectorOption | null
-  query: string
-  close: () => void
-}
-
-export interface ModelSelectorFooterSlotProps extends ModelSelectorSlotProps {
-  values: ModelSelectorFeatureValues
-  setFeatureValue: (key: string, value: ModelSelectorFeatureValue) => void
-  disabled: boolean
-}
+export type ModelSelectorTriggerSlotProps = ModelSelectorTriggerContext<Component>
+export type ModelSelectorItemSlotProps = ModelSelectorItemContext<Component>
+export type ModelSelectorEmptySlotProps = ModelSelectorEmptyContext
+export type ModelSelectorSlotProps = ModelSelectorPanelContext<Component>
+export type ModelSelectorFooterSlotProps = ModelSelectorFooterContext<Component>
 
 export interface ModelSelectorSlots {
   trigger?: (props: ModelSelectorTriggerSlotProps) => VNode | VNode[]
