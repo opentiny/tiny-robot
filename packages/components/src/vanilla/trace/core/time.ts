@@ -56,9 +56,14 @@ export function displayValue(value: unknown): string {
   if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') return String(value)
   try {
     const serialized = JSON.stringify(value)
-    return serialized === undefined ? String(value) : serialized
+    if (serialized !== undefined) return serialized
   } catch {
+    // Fall through to string conversion for circular or otherwise non-serializable values.
+  }
+  try {
     return String(value)
+  } catch {
+    return '[unserializable]'
   }
 }
 

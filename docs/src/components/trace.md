@@ -8,6 +8,8 @@ Trace 是一个与框架无关的单轴轨迹组件，使用原生 DOM 展示按
 
 组件上方是由各条记录颜色组成的时间轴，下方每条记录包含标签、消息和可选的时长。
 
+[立即体验](#基础用法)
+
 ## 概览
 
 ### 适用场景
@@ -58,6 +60,8 @@ window.addEventListener('pagehide', (event) => {
 ```
 
 如果初始数据或配置校验失败，`createTrace` 会同步抛出异常，不会触发 `onEvent`；请使用 `try/catch` 处理创建失败。实例创建成功后，`setItems` 和 `updateOptions` 的运行期错误会通过 `error` 事件通知。
+
+示例中的 `id` 必须在同一组 `items` 中保持唯一；数字时间的单位是毫秒，所有记录应使用同一个时间基准，并且每条记录都必须满足 `endTime >= startTime`。例如 `0` 到 `420` 表示从同一基准开始的 420 毫秒区间。
 
 ### CDN
 
@@ -135,11 +139,11 @@ item.color / item.textColor
 
 颜色值支持普通 CSS 颜色和 CSS 渐变。渐变文字通过 `textColor` 传入 `linear-gradient(...)` 即可。
 
-单轴允许时间区间重叠，重叠记录会自动排列到不同的时间轴层级，保证每条记录都可以从时间轴点击选中。完全位于显式轴范围之外的记录只保留在消息列表中，不显示时间轴片段。
+单轴允许时间区间重叠，重叠记录会自动排列到不同的时间轴层级，保证每条记录都可以从时间轴点击选中。
 
 ### 时间轴与时长
 
-时间轴范围默认取所有数据的最早开始时间和最晚结束时间。时间轴只展示颜色轨道，不展示时间刻度文字。
+时间轴范围默认取所有数据的最早开始时间和最晚结束时间，也可以通过 `axis.startTime` 和 `axis.endTime` 指定范围。与轴范围相交的记录会裁剪到轴范围内显示，但消息列表中的时长仍按原始 `startTime` 和 `endTime` 计算；完全位于轴范围之外的记录只保留在消息列表中，不显示时间轴片段。时间轴只展示颜色轨道，不展示时间刻度文字。
 
 #### 时长格式
 
@@ -307,7 +311,7 @@ interface TrajectoryInstance {
 }
 ```
 
-`label` 和 `message` 支持任意值。字符串、数字和布尔值会直接显示；对象会转换为 JSON 文本。
+`label` 和 `message` 支持任意值。字符串、数字、布尔值和 bigint 会直接显示；其他值会优先转换为 JSON 文本。循环引用或其他无法 JSON 序列化的值会回退到 `String(value)`，如果仍无法转换则显示 `[unserializable]`。复杂工具调用结果建议由宿主先提取摘要或转换为可读文本后再传入。
 
 ### CSS Variables
 
@@ -323,7 +327,7 @@ interface TrajectoryInstance {
 
 文字颜色默认复用项目已有的 Vanilla Theme；暗色主题下轨道、hover 和选中态也会跟随已有主题变量变化。
 
-组件会自动接入 Vanilla Theme。可以通过 `configureVanillaTheme({ colorMode: 'dark' })` 切换主题，也可以在挂载容器上覆盖上述 CSS 变量。
+组件会自动接入 Vanilla Theme。`configureVanillaTheme({ colorMode: 'dark' })` 的配置作用域是传入的 `Document`（省略时使用当前文档），同一文档中已接入 Vanilla Theme 的 Trace、QuickAssist 等组件都会同步切换主题；它不会只修改某一个 Trace。若只需要调整单个 Trace，请在其挂载容器上覆盖上述 CSS 变量。
 
 ## 交互与限制
 

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { DEFAULT_LABEL_STYLES, normalizeTrajectory } from '../components/src/vanilla/trace/core/time'
+import { DEFAULT_LABEL_STYLES, displayValue, normalizeTrajectory } from '../components/src/vanilla/trace/core/time'
 import type { TrajectoryItem } from '../components/src/vanilla'
 
 test.describe('Trace time normalization', () => {
@@ -30,5 +30,15 @@ test.describe('Trace time normalization', () => {
 
     expect(model.items).toHaveLength(10_000)
     expect(model.laneCount).toBe(10_000)
+  })
+
+  test('keeps non-serializable display values safe', () => {
+    const circular: Record<string, unknown> = {}
+    circular.self = circular
+    const nullPrototype = Object.create(null) as Record<string, unknown>
+    nullPrototype.self = nullPrototype
+
+    expect(displayValue(circular)).toBe('[object Object]')
+    expect(displayValue(nullPrototype)).toBe('[unserializable]')
   })
 })
