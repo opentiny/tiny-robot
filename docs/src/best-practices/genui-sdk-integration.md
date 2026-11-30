@@ -7,33 +7,34 @@ pageClass: demo-container-page-bg
 
 在 TrChat 中接入 GenUI SDK，可以让模型根据对话生成表单等界面，并把用户在界面中的操作作为下一轮消息继续发送。
 
-本文以订单查询表单为例，介绍如何在已有的 Chat 套件中接入提示词、Schema 渲染、能力开关和表单交互。示例已通过真实模型手动验证。
+本文以订单查询表单为例，介绍如何在已有的 Chat 套件中接入提示词、Schema 渲染、能力开关和表单交互。示例覆盖表单生成和查询条件回传，已通过真实模型手动验证。
 
 ## 效果预览
 
 ![GenUI 订单查询表单接入完整流程](/genui-sdk-integration.gif)
 
-本例完成“生成表单 → 填写提交 → 回传对话”的交互闭环。实际查询订单需要接入业务接口或工具。
+本例完成“生成表单 → 填写提交 → 回传查询条件”的交互闭环。
 
-## 接入方案
+## 开始前
 
-### 架构与流程
+运行配套示例需要 Node.js 22.12.0 或更高版本和 pnpm 10。本文验证的依赖基线如下；配套示例使用精确版本和锁文件，已有项目可在主版本范围内更新 TinyRobot 依赖：
 
-完整示例由以下三个部分协作：
+| 依赖                             | 版本           |
+| -------------------------------- | -------------- |
+| TinyRobot 相关包                 | `1.0.1`        |
+| `@opentiny/genui-sdk-core`       | `1.4.0`        |
+| `@opentiny/tiny-schema-renderer` | `1.0.0-beta.6` |
 
-| 部分 | 职责 |
-| --- | --- |
-| TrChat | 模型选择、请求发送、流式响应、停止生成、会话与消息展示 |
-| GenUI Core | 使用 `genPrompt` 组织界面生成提示词，使用 `repairJson` 修复流式 JSON |
-| 独立 Schema 渲染器 | 将经过校验的 Schema 展示为 Vue 界面 |
+本例未引入 `@opentiny/genui-sdk-vue`。
 
-整体流程为：用户发送消息 → 插件补充本轮提示词 → 模型返回 Markdown 与 Schema → Chat 消息区渲染卡片 → 宿主将表单提交转换为下一轮消息。
+## 选择接入路径
 
-本例使用 `@opentiny/genui-sdk-core` 与 `@opentiny/tiny-schema-renderer` 组合。GenUI Core 和界面渲染分别接入，选择其他渲染器时，需要同步调整输出协议与校验规则。
+- [运行完整示例](#运行完整示例)：克隆并启动配套项目。
+- [接入已有 TrChat 项目](#接入已有-trchat-项目)：在现有项目中添加 GenUI 能力。
 
-### 配置与体验
+## 运行完整示例
 
-此路径用于直接运行配套项目；若要将 GenUI 接入已有项目，请跳到[接入步骤](#接入步骤)。准备 Node.js 22.12.0 或更高版本和 pnpm 10，克隆[完整示例项目][project]后，在项目根目录运行：
+克隆[完整示例项目][project]后，在项目根目录运行：
 
 ```bash
 git clone --branch demo/trchat-genui-sdk-integration --single-branch https://github.com/opentiny/tiny-robot.git tiny-robot-genui-sdk-integration
@@ -51,38 +52,28 @@ pnpm install
 以 `VITE_` 为前缀的变量会暴露给浏览器代码。浏览器直连适用于服务端支持 CORS 的本地验证场景；生产环境应由后端保管密钥并转发模型请求。
 :::
 
-## 接入步骤
+## 接入已有 TrChat 项目
 
-以下步骤从基础 TrChat 项目开始，展示如何逐步接入 GenUI。
+整体流程为：用户发送消息 → 插件补充本轮提示词 → 模型返回 Markdown 与 Schema → Chat 消息区渲染卡片 → 宿主将表单提交转换为下一轮消息。本例使用 `@opentiny/genui-sdk-core` 组织提示词和修复流式 JSON，使用 `@opentiny/tiny-schema-renderer` 展示通过校验的 Schema；更换渲染器时，需同步调整输出协议与校验规则。
+
+以下步骤展示如何在已有或新建的 TrChat 项目中逐步接入 GenUI。新建项目可按第 1 步创建基础项目；已有项目跳过创建命令，保留现有模型配置，从核对依赖版本和安装 GenUI 依赖开始。
 
 以下均为关键代码片段；未展示的导入、样式和完整实现以[配套示例项目][project]为准。
 
-::: info 版本基线
-本文步骤基于以下依赖版本：
+### 1. 准备项目并安装依赖
 
-| 依赖 | 版本 |
-| --- | --- |
-| TinyRobot 相关包 | `1.0.0-rc.8` |
-| `@opentiny/genui-sdk-core` | `1.4.0` |
-| `@opentiny/tiny-schema-renderer` | `1.0.0-beta.6` |
-
-TinyRobot 相关包保持版本一致，本例未引入 `@opentiny/genui-sdk-vue`。
-:::
-
-### 1. 创建基础项目并安装依赖
-
-使用正式发布的 `@opentiny/tiny-robot-cli` 创建 TrChat 项目：
+已有 TrChat 项目可跳过创建步骤；确认已通过 `useChatRuntime` 接入，且 TinyRobot 相关包版本一致，保留现有模型配置并确认基础聊天可用。新建项目使用 CLI，自动配置对应版本的 TinyRobot 依赖：
 
 ```bash
-pnpm dlx @opentiny/tiny-robot-cli create tiny-robot-genui-chat --runtime-version 1.0.0-rc.8
+pnpm dlx @opentiny/tiny-robot-cli create tiny-robot-genui-chat
 cd tiny-robot-genui-chat
 pnpm install
 ```
 
-当前 `create` 提供的 `basic` 模板已包含 `TrChat`。先复制新项目根目录的 `.env.example` 为 `.env.local`，按前文说明配置模型并验证基础聊天，再安装 GenUI 依赖：
+新建项目需复制 `.env.example` 为 `.env.local`，配置模型并验证基础聊天。然后安装接入所需依赖；已有项目应选择与当前 TinyRobot 运行时版本一致的 `tiny-robot-kit`，下方命令按本文验证基线 `1.0.1` 编写：
 
 ```bash
-pnpm add @opentiny/genui-sdk-core@1.4.0 @opentiny/tiny-schema-renderer@1.0.0-beta.6 @opentiny/tiny-robot-kit@1.0.0-rc.8 --save-exact
+pnpm add @opentiny/tiny-robot-kit@^1.0.1 @opentiny/genui-sdk-core@^1.4.0 @opentiny/tiny-schema-renderer@1.0.0-beta.6 markdown-it@^14.1.0
 ```
 
 ### 2. 配置 Bubble Schema 渲染
@@ -92,13 +83,20 @@ pnpm add @opentiny/genui-sdk-core@1.4.0 @opentiny/tiny-schema-renderer@1.0.0-bet
 ```json
 {
   "componentName": "Page",
-  "children": [
-    { "componentName": "h3", "children": "订单查询" }
-  ]
+  "children": [{ "componentName": "h3", "children": "订单查询" }]
 }
 ```
 
 在 [`src/App.vue`][app] 的 `chatUi.bubble` 中注册内容解析和自定义渲染器。以下为核心配置片段：
+
+需要在 `App.vue` 中引入 `splitContent`、`SchemaContent` 和 Vue 的 `markRaw`，并导入 `ChatMessageItem` 类型。对应实现分别位于 [`src/genui/schema.ts`][schema]、[`src/components/SchemaContent.vue`][schema-content] 和 [`src/genui/context.ts`][context]；`SchemaContent.vue` 通过 `queryContextKey` 获取表单提交上下文，宿主注入方式见第 4 步。
+
+```ts
+import { markRaw } from 'vue'
+import { type ChatMessageItem } from '@opentiny/tiny-robot-chat'
+import SchemaContent from './components/SchemaContent.vue'
+import { splitContent } from './genui/schema'
+```
 
 ```ts
 bubble: {
@@ -137,7 +135,37 @@ JSON 修复用于流式预览，完整内容仍需严格校验。回复是否启
 
 ### 3. 约定模型输出 Schema
 
-渲染链路准备好后，再通过 [`src/genui/prompt.ts`][prompt] 中的 `genPrompt` 告诉模型输出符合上述协议的界面。普通说明使用 Markdown，界面使用独立的 `schemaJson` 代码块：
+渲染链路准备好后，再通过 [`src/genui/prompt.ts`][prompt] 中的 `genPrompt` 告诉模型输出符合上述协议的界面。`materials` 描述可用的 Vue 组件，`whiteList` 限定组件范围，`rules` 约定输出格式和表单字段；示例的配置结构如下：
+
+```ts
+import { genPrompt } from '@opentiny/genui-sdk-core'
+import { components } from './schema'
+
+const systemPrompt = genPrompt(
+  {},
+  {
+    materials: [
+      { data: { framework: 'Vue', materials: { components: components.map((component) => ({ component })) } } },
+    ],
+    examples: [],
+    whiteList: components,
+    rules: ['需要生成界面时输出独立的 schemaJson 围栏。', '仅使用白名单组件和静态属性，并遵守订单表单字段约定。'],
+  },
+  undefined,
+  {
+    includeJsonSchema: false,
+    includeSnippets: false,
+    includeExamples: false,
+    includeActions: false,
+    includeAboutThis: false,
+    includeBaseRules: false,
+  },
+)
+```
+
+插件在 `onBeforeRequest` 中将生成的提示词加入当前请求；示例还会根据本轮 GenUI 开关选择提示词，不将其写入会话历史。
+
+普通说明使用 Markdown，界面使用独立的 `schemaJson` 代码块：
 
 ````markdown
 下面是生成的界面：
@@ -154,12 +182,12 @@ JSON 修复用于流式预览，完整内容仍需严格校验。回复是否启
 
 订单表单还约定了以下字段：
 
-| 项目 | 约定 |
-| --- | --- |
-| 表单 | 原生 `form`，设置 `data-action="order-query"` |
-| 关键词字段 | `keyword`，最多 80 个字符 |
+| 项目         | 约定                                          |
+| ------------ | --------------------------------------------- |
+| 表单         | 原生 `form`，设置 `data-action="order-query"` |
+| 关键词字段   | `keyword`，最多 80 个字符                     |
 | 订单状态字段 | `status`，值为 `""`、`pending` 或 `completed` |
-| 提交按钮 | 原生 `button`，设置 `type="submit"` |
+| 提交按钮     | 原生 `button`，设置 `type="submit"`           |
 
 `schemaJson` 标记和表单字段属于本示例的接入约定，提示词、前端校验和渲染器必须遵循同一协议；示例复用模板的模型服务配置，没有额外实现 GenUI 专用后端接口。
 
@@ -167,22 +195,24 @@ JSON 修复用于流式预览，完整内容仍需严格校验。回复是否启
 
 模型负责生成静态表单，提交事件由宿主处理。[`src/components/SchemaContent.vue`][schema-content] 捕获原生 `submit` 事件，将 `keyword` 去除首尾空白并截断至 80 个字符，同时校验 `status` 是否为允许值，再通过注入的 `queryContextKey` 发送条件；提交上下文定义在 [`src/genui/context.ts`][context]。
 
-在输入区启用“生成式 UI”，发送“生成一个订单查询表单，包含关键词、订单状态和提交按钮”的请求；表单生成完成后填写关键词、选择订单状态并点击“提交查询”。
-
 在 [`src/App.vue`][app] 中提供提交入口：
 
 ```ts
+import { computed, provide } from 'vue'
+import { queryContextKey } from './genui/context'
+
+const busy = computed(() => runtime.activeConversation.value?.requestState === 'processing')
+
 provide(queryContextKey, {
   busy,
-  submit: fields => runtime.actions.send({
-    text: '提交订单查询：' + JSON.stringify(fields),
-  }),
+  submit: (fields) =>
+    runtime.actions.send({
+      text: '提交订单查询：' + JSON.stringify(fields),
+    }),
 })
 ```
 
 提交后，原有 TrChat 请求链路继续发送消息，模型根据条件回复。旧卡片在关闭 GenUI 后仍可提交；该操作发送普通用户消息，是否生成新界面取决于新一轮的开关状态。
-
-当前提示词要求模型确认查询条件，实际订单查询需由业务接口或工具执行。
 
 ### 5. 添加 GenUI 开关
 
@@ -205,11 +235,11 @@ const runtime = useChatRuntime({
 
 插件通过三个生命周期连接开关和模型回复：
 
-| 生命周期 | 处理逻辑 |
-| --- | --- |
-| `onTurnStart` | 将开关状态保存到本轮 `customContext` |
-| `onBeforeRequest` | 开启时补充 GenUI 提示词；关闭时要求普通 Markdown 回复 |
-| `onCompletionChunk` | 将本轮状态写入回复的 `metadata.genuiEnabled` |
+| 生命周期            | 处理逻辑                                              |
+| ------------------- | ----------------------------------------------------- |
+| `onTurnStart`       | 将开关状态保存到本轮 `customContext`                  |
+| `onBeforeRequest`   | 开启时补充 GenUI 提示词；关闭时要求普通 Markdown 回复 |
+| `onCompletionChunk` | 将本轮状态写入回复的 `metadata.genuiEnabled`          |
 
 提示词只补充到当前请求中。每轮固定状态，使工具续请求沿用同一能力设置；Bubble 根据消息自己的 `metadata.genuiEnabled` 判断是否解析和渲染 Schema，因此历史卡片保持原有展示。
 
@@ -236,7 +266,13 @@ sender: {
 
 该配置位于 `computed<ChatUIOptions>` 中，`busy` 根据当前会话是否正在生成计算。按钮默认关闭，生成期间禁止切换，`...defaults` 保留原有工具栏按钮；`active` 负责按钮高亮，插件和 Bubble 渲染判断共同控制实际能力。
 
-本例只支持文本、表单和表格等白名单内的静态 HTML Schema，不支持表达式、方法、事件或外部资源；未提交的表单值不持久化，真实业务查询需另行接入。
+#### 验证接入
+
+在输入区启用“生成式 UI”，发送“生成一个订单查询表单，包含关键词、订单状态和提交按钮”。表单生成完成后填写关键词、选择订单状态并点击“提交查询”；成功时聊天记录会新增一条包含表单字段的用户消息，模型再根据这些条件回复。
+
+### 替换为自己的业务表单
+
+修改表单字段时，需要同步调整 [`src/genui/prompt.ts`][prompt] 中的生成规则、[`src/genui/schema.ts`][schema] 中的组件与属性校验，以及 [`src/components/SchemaContent.vue`][schema-content] 和宿主提交处理中的字段读取与校验。真实业务查询接口和表单值持久化由应用自行实现；本例仅支持白名单内的静态 HTML Schema，不支持表达式、方法、事件或外部资源。
 
 ## 参考文档
 
