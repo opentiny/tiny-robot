@@ -46,11 +46,11 @@ pnpm run start:mock
 
 ## 初始化与运行
 
-首次使用时，先安装提供 `tiny` 命令的 Tiny CLI；已安装 Tiny CLI 的用户可以跳过此步。然后固定安装 TinyPro 初始化套件 `1.5.0-alpha.7`，并运行 `tiny init pro` 创建前端项目：
+首次使用时，先安装提供 `tiny` 命令的 Tiny CLI；已安装 Tiny CLI 的用户可以跳过此步。然后安装 TinyPro 初始化套件 `1.6.0`，并运行 `tiny init pro` 创建前端项目：
 
 ```bash
 npm install -g @opentiny/cli
-tiny install @opentiny/tiny-toolkit-pro@1.5.0-alpha.7
+tiny install @opentiny/tiny-toolkit-pro@1.6.0
 tiny init pro
 ```
 
@@ -61,7 +61,7 @@ npx @opentiny/tiny-robot-cli add chat
 pnpm install
 ```
 
-此版本的 TinyPro 模板已在 `web` 包中声明并初始化 `@mcp-b/webmcp-polyfill`，无需单独安装。Chat CLI 会向选中的 `web` 包添加 Chat 代码和 TinyRobot 依赖，但不会替宿主项目修改 `main.ts`、`App.vue` 或布局。添加完成后核对文件落点和依赖所在的 package，再按下面步骤手动接线。
+TinyPro `1.6.0` 模板已在 `web` 包中声明并初始化 `@mcp-b/webmcp-polyfill`，无需单独安装。Chat CLI 会向选中的 `web` 包添加 Chat 代码和 TinyRobot 依赖，但不会替宿主项目修改 `main.ts`、`App.vue` 或布局。添加完成后核对文件落点和依赖所在的 package，再按下面步骤手动接线。
 
 ## 接入步骤
 
