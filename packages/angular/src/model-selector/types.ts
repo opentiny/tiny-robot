@@ -58,12 +58,17 @@ export interface AngularModelSelectorFooterTemplateContext extends ModelSelector
   $implicit: AngularModelSelectorOption | null
 }
 
+export const RAW_SVG_ICON_BRAND = Symbol.for('@opentiny/tiny-robot-svgs/raw-icon')
+
 export function isRawSvgIconDescriptor(value: unknown): value is RawSvgIconDescriptor {
   return (
     typeof value === 'object' &&
     value !== null &&
+    (value as Record<PropertyKey, unknown>)[RAW_SVG_ICON_BRAND] === true &&
     'innerHtml' in value &&
     'attrs' in value &&
+    typeof (value as RawSvgIconDescriptor).attrs === 'object' &&
+    (value as RawSvgIconDescriptor).attrs !== null &&
     typeof (value as RawSvgIconDescriptor).innerHtml === 'string'
   )
 }

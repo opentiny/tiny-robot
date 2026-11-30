@@ -272,4 +272,115 @@ describe('createModelSelectorStore behavior & keyboard/IME contract', () => {
     expect(select).not.toHaveBeenCalled()
     expect(composingEvent.preventDefault).not.toHaveBeenCalled()
   })
+
+  it('emits close only on disabled transition, not on repeated controlled syncConfig (F002)', () => {
+    const onOpenChange = vi.fn()
+    const baseCfg = {
+      models: sampleModels,
+      open: true,
+      openControlled: true,
+      disabled: false,
+      onOpenChange,
+    }
+    const store = createModelSelectorStore(baseCfg)
+
+    // Transition disabled: false -> true emits onOpenChange(false) once
+    store.syncConfig({ ...baseCfg, models: [...sampleModels], disabled: true })
+    expect(onOpenChange).toHaveBeenCalledTimes(1)
+    expect(onOpenChange).toHaveBeenLastCalledWith(false)
+
+    // Parent rejects close (keeps open: true) and re-renders with new inline models
+    store.syncConfig({ ...baseCfg, models: [...sampleModels], disabled: true })
+    store.syncConfig({ ...baseCfg, models: [...sampleModels], disabled: true })
+    expect(onOpenChange).toHaveBeenCalledTimes(1)
+  })
+
+  it('blocks selectOption and selectHighlightedOption when component is disabled (F011)', () => {
+    const onChange = vi.fn()
+    const onValueChange = vi.fn()
+    const store = createModelSelectorStore({
+      models: sampleModels,
+      defaultValue: 'alpha',
+      defaultOpen: true,
+      disabled: true,
+      onChange,
+      onValueChange,
+    })
+
+    expect(store.selectOption('beta')).toEqual({ changed: false, shouldClose: false })
+    expect(store.selectHighlightedOption()).toEqual({ changed: false, shouldClose: false })
+    expect(store.getSnapshot().selectedValue).toBe('alpha')
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onValueChange).not.toHaveBeenCalled()
+  })
+
+  it('deep-protects historical snapshots from external and nested field mutations (F007)', () => {
+    const opaqueIcon = { name: 'custom-icon' }
+    const mutableModels: ModelSelectorOption[] = [
+      {
+        id: 'alpha',
+        label: 'Before',
+        icon: opaqueIcon,
+        features: [
+          {
+            key: 'mode',
+            label: 'ModeBefore',
+            type: 'select',
+            defaultValue: 'off',
+            options: [{ value: 'off', label: 'OffBefore' }],
+          },
+          { key: 'search', label: 'SearchBefore', type: 'switch', defaultValue: false },
+        ],
+      },
+    ]
+
+    const store = createModelSelectorStore({
+      models: mutableModels,
+      defaultValue: 'alpha',
+    })
+
+    const snap1 = store.getSnapshot()
+    expect(snap1.currentOption?.icon).toBe(opaqueIcon)
+    expect(Object.isFrozen(snap1.currentOption?.raw)).toBe(true)
+    expect(Object.isFrozen(snap1.currentFields[0])).toBe(true)
+    expect(Object.isFrozen(snap1.currentFields[1])).toBe(true)
+
+    // Mutate external input objects & sync new config
+    mutableModels[0].label = 'After'
+    mutableModels[0].features![0].label = 'ModeAfter'
+    if (mutableModels[0].features![0].type === 'select') {
+      mutableModels[0].features![0].options[0].label = 'OffAfter'
+    }
+    store.syncConfig({ models: [...mutableModels] })
+
+    // Historical snapshot remains completely untouched
+    expect(snap1.currentOption?.raw.label).toBe('Before')
+    expect(snap1.currentFields[0].label).toBe('ModeBefore')
+    if (snap1.currentFields[0].type === 'select') {
+      expect(snap1.currentFields[0].options[0].label).toBe('OffBefore')
+    }
+  })
+
+  it('notifies subscribers when silentConfigOnly sync mutates internal state (F006)', () => {
+    const store = createModelSelectorStore({
+      models: sampleModels,
+      defaultOpen: true,
+      searchable: true,
+    })
+
+    store.setQuery('beta')
+    expect(store.getInternalSnapshot().query).toBe('beta')
+
+    const listener = vi.fn()
+    store.subscribe(listener)
+
+    // Same searchable -> configOnly change, silentConfigOnly does NOT notify
+    store.syncConfig({ models: [...sampleModels], searchable: true }, { silentConfigOnly: true })
+    expect(listener).not.toHaveBeenCalled()
+
+    // Toggling searchable clears internal query -> MUST notify subscriber
+    store.syncConfig({ models: sampleModels, searchable: false }, { silentConfigOnly: true })
+    expect(store.getInternalSnapshot().query).toBe('')
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
 })

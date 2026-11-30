@@ -1,3 +1,4 @@
+import { normalizeModelFields } from './featureFields'
 import type {
   ModelSelectorFilterMethod,
   ModelSelectorOption,
@@ -50,6 +51,12 @@ export function normalizeModelOptions<TIcon = unknown>(
             : model.icon
           : undefined
 
+    const rawSnapshot: ModelSelectorOption<TIcon> = Object.freeze({
+      ...model,
+      ...(icon !== undefined ? { icon } : {}),
+      ...(model.features !== undefined ? { features: normalizeModelFields(model.features) } : {}),
+    })
+
     normalizedOptions.push(
       Object.freeze({
         key: `id:${model.id}`,
@@ -61,7 +68,7 @@ export function normalizeModelOptions<TIcon = unknown>(
         disabled: Boolean(model.disabled),
         groupKey,
         searchText: createSearchText([label, model.id, description, group]),
-        raw: model,
+        raw: rawSnapshot,
       }),
     )
   })

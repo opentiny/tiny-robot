@@ -42,6 +42,18 @@ import { useModelSelector } from './useModelSelector'
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
+const REACT_FORWARD_REF_TYPE = Symbol.for('react.forward_ref')
+const REACT_MEMO_TYPE = Symbol.for('react.memo')
+const REACT_LAZY_TYPE = Symbol.for('react.lazy')
+
+function isReactComponentObject(value: unknown): value is ComponentType<SVGProps<SVGSVGElement>> {
+  if (typeof value !== 'object' || value === null || !('$$typeof' in value)) {
+    return false
+  }
+  const type = (value as { $$typeof?: unknown }).$$typeof
+  return type === REACT_FORWARD_REF_TYPE || type === REACT_MEMO_TYPE || type === REACT_LAZY_TYPE
+}
+
 function renderIcon(icon: ReactModelSelectorIcon | string | undefined, className: string) {
   if (!icon) {
     return null
@@ -56,7 +68,7 @@ function renderIcon(icon: ReactModelSelectorIcon | string | undefined, className
       focusable: 'false',
     })
   }
-  if (typeof icon === 'function' || (typeof icon === 'object' && '$$typeof' in icon)) {
+  if (typeof icon === 'function' || isReactComponentObject(icon)) {
     const IconComp = icon as ComponentType<SVGProps<SVGSVGElement>>
     return <IconComp className={className} aria-hidden="true" focusable="false" />
   }
@@ -461,6 +473,7 @@ export function ModelSelector(props: ModelSelectorProps) {
   const [layoutModeRevision, setLayoutModeRevision] = useState(0)
 
   const pendingFocusRestoreRef = useRef<boolean | null>(null)
+  const focusInsideFloatingRef = useRef(false)
   const prevOpenRef = useRef(snapshot.isOpen)
   const isOpenRef = useRef(snapshot.isOpen)
   isOpenRef.current = snapshot.isOpen
@@ -532,21 +545,39 @@ export function ModelSelector(props: ModelSelectorProps) {
     return cleanup
   }, [snapshot.isOpen, floatingEl, placement, offset, portalTarget, requestClose])
 
+  // Track whether focus is inside the floating panel before Portal DOM unmounts on controlled close.
+  useEffect(() => {
+    if (!snapshot.isOpen) {
+      return
+    }
+    const ownerDoc = referenceRef.current?.ownerDocument ?? document
+    const updateFocusInside = () => {
+      focusInsideFloatingRef.current = isFocusInsideElement(floatingEl, ownerDoc)
+    }
+    updateFocusInside()
+    ownerDoc.addEventListener('focusin', updateFocusInside, true)
+    return () => {
+      ownerDoc.removeEventListener('focusin', updateFocusInside, true)
+    }
+  }, [snapshot.isOpen, floatingEl])
+
   // Focus restoration on close
   useEffect(() => {
     const wasOpen = prevOpenRef.current
     prevOpenRef.current = snapshot.isOpen
 
     if (wasOpen && !snapshot.isOpen) {
-      const shouldRestoreFocus =
-        pendingFocusRestoreRef.current ?? isFocusInsideElement(floatingEl, referenceRef.current?.ownerDocument)
+      const shouldRestoreFocus = pendingFocusRestoreRef.current ?? focusInsideFloatingRef.current
       pendingFocusRestoreRef.current = null
+      focusInsideFloatingRef.current = false
 
       if (shouldRestoreFocus) {
         focusTriggerInRoot(referenceRef.current)
       }
+    } else if (!snapshot.isOpen) {
+      focusInsideFloatingRef.current = false
     }
-  }, [snapshot.isOpen, floatingEl])
+  }, [snapshot.isOpen])
 
   const handleTriggerClick = useCallback(() => {
     if (snapshot.isOpen) {

@@ -213,3 +213,16 @@ test('disabled selector cannot open its panel', async ({ mount, page }) => {
   await trigger.dispatchEvent('click')
   await expect(page.getByRole('listbox')).toHaveCount(0)
 })
+
+test('tracks in-place mutations on reactive models and featureValues in Vue (F001)', async ({ mount, page }) => {
+  const component = await mount(ModelSelectorRegression)
+  const trigger = component.getByTestId('reactive-inplace-selector').getByRole('button')
+
+  await expect(trigger).toContainText('Alpha:false')
+  await component.getByTestId('mutate-reactive-models').click()
+  await expect(trigger).toContainText('Updated:true')
+
+  await trigger.click()
+  const panel = await getPanel(page, 'reactive-inplace-selector')
+  await expect(panel.getByRole('option', { name: /Gamma/ })).toBeVisible()
+})

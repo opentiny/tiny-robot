@@ -56,7 +56,10 @@ export interface ModelSelectorStore<TIcon = unknown> {
   /** Purely derives a snapshot combining current internal state with an explicit config (ideal for React render phase). */
   deriveSnapshot: (configOverride?: ModelSelectorCoreConfig<TIcon>) => ModelSelectorDerivedState<TIcon>
   /** Syncs host component props/inputs into the store. */
-  syncConfig: (nextConfig: ModelSelectorCoreConfig<TIcon>, options?: { silent?: boolean }) => void
+  syncConfig: (
+    nextConfig: ModelSelectorCoreConfig<TIcon>,
+    options?: { silent?: boolean; silentConfigOnly?: boolean; force?: boolean },
+  ) => void
   /** Explicit domain commands (no generic setState). */
   requestOpen: () => boolean
   requestClose: () => boolean
@@ -321,7 +324,10 @@ export function createModelSelectorStore<TIcon = unknown>(
     return true
   }
 
-  function syncConfig(nextConfig: ModelSelectorCoreConfig<TIcon>, options?: { silent?: boolean }) {
+  function syncConfig(
+    nextConfig: ModelSelectorCoreConfig<TIcon>,
+    options?: { silent?: boolean; silentConfigOnly?: boolean; force?: boolean },
+  ) {
     const prevConfig = config
     const prevDerived = getSnapshot()
 
@@ -344,6 +350,7 @@ export function createModelSelectorStore<TIcon = unknown>(
     }
 
     const configChanged =
+      Boolean(options?.force) ||
       prevConfig.models !== nextConfig.models ||
       !Object.is(prevConfig.value, nextConfig.value) ||
       prevConfig.open !== nextConfig.open ||
@@ -363,8 +370,9 @@ export function createModelSelectorStore<TIcon = unknown>(
 
     let internalMutated = false
 
-    // If disabled transitions to true while open, close cleanly.
-    if (nextConfig.disabled && prevDerived.rawOpen) {
+    // Only emit close when disabled actually transitions from false -> true while open.
+    const disabledTransitionedToTrue = Boolean(nextConfig.disabled) && !prevDerived.disabled
+    if (disabledTransitionedToTrue && prevDerived.rawOpen) {
       if (!openControlled) {
         internalMutated =
           updateInternal({ internalOpen: false, query: '', highlightedKey: null }, false) || internalMutated
@@ -421,7 +429,8 @@ export function createModelSelectorStore<TIcon = unknown>(
 
     if (configChanged || internalMutated) {
       cachedSnapshot = null
-      if (!options?.silent) {
+      const shouldNotify = options?.silentConfigOnly ? internalMutated : !options?.silent
+      if (shouldNotify) {
         notify()
       }
     }
@@ -429,6 +438,10 @@ export function createModelSelectorStore<TIcon = unknown>(
 
   function selectOption(optionId: string): SelectOptionResult {
     const derived = getSnapshot()
+    if (derived.disabled) {
+      return { changed: false, shouldClose: false }
+    }
+
     const normalizedOption = derived.normalizedOptions.find((item) => item.id === optionId)
 
     if (!normalizedOption || normalizedOption.disabled) {
@@ -470,7 +483,7 @@ export function createModelSelectorStore<TIcon = unknown>(
 
   function selectHighlightedOption(): SelectOptionResult {
     const derived = getSnapshot()
-    if (!derived.highlightedOption) {
+    if (derived.disabled || !derived.highlightedOption) {
       return { changed: false, shouldClose: false }
     }
     return selectOption(derived.highlightedOption.id)

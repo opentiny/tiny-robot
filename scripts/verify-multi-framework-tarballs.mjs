@@ -71,13 +71,22 @@ try {
 
   // 3. SVGs multi-target checks
   const svgsPkg = readPkg('svgs')
-  assert(svgsPkg.exports?.['.'] && svgsPkg.exports?.['./react'] && svgsPkg.exports?.['./raw'], 'svgs exports incomplete')
+  assert(
+    svgsPkg.exports?.['.'] && svgsPkg.exports?.['./react'] && svgsPkg.exports?.['./raw'],
+    'svgs exports incomplete',
+  )
+  assert(svgsPkg.exports['./react'].require === './dist/react.cjs', 'svgs ./react require export missing')
+  assert(svgsPkg.exports['./raw'].require === './dist/raw.cjs', 'svgs ./raw require export missing')
   assert(svgsPkg.peerDependenciesMeta?.vue?.optional === true, 'svgs vue peer must be optional')
   assert(svgsPkg.peerDependenciesMeta?.react?.optional === true, 'svgs react peer must be optional')
   assert(fs.existsSync(path.join(unpacked.svgs, 'dist/react.js')), 'svgs dist/react.js missing')
+  assert(fs.existsSync(path.join(unpacked.svgs, 'dist/react.cjs')), 'svgs dist/react.cjs missing')
   assert(fs.existsSync(path.join(unpacked.svgs, 'dist/react.d.ts')), 'svgs dist/react.d.ts missing')
+  assert(fs.existsSync(path.join(unpacked.svgs, 'dist/react.d.cts')), 'svgs dist/react.d.cts missing')
   assert(fs.existsSync(path.join(unpacked.svgs, 'dist/raw.js')), 'svgs dist/raw.js missing')
+  assert(fs.existsSync(path.join(unpacked.svgs, 'dist/raw.cjs')), 'svgs dist/raw.cjs missing')
   assert(fs.existsSync(path.join(unpacked.svgs, 'dist/raw.d.ts')), 'svgs dist/raw.d.ts missing')
+  assert(fs.existsSync(path.join(unpacked.svgs, 'dist/raw.d.cts')), 'svgs dist/raw.d.cts missing')
 
   // 4. React checks
   const reactPkg = readPkg('react')
@@ -174,8 +183,48 @@ export function App() {
 }
 `,
   )
-  run(path.join(rootDir, 'packages/react/node_modules/.bin/tsc'), ['-p', path.join(reactAppDir, 'tsconfig.json')], reactAppDir)
+  run(
+    path.join(rootDir, 'packages/react/node_modules/.bin/tsc'),
+    ['-p', path.join(reactAppDir, 'tsconfig.json')],
+    reactAppDir,
+  )
   console.log('[verify-tarballs] Isolated React consumer (no vue) type-check PASSED!')
+
+  // 6a-runtime. Real Node CJS require() & ESM import() smoke check (F008)
+  run(
+    process.execPath,
+    [
+      '-e',
+      [
+        "const { createRequire } = require('node:module');",
+        "const req = createRequire(process.cwd() + '/package.json');",
+        "const reactPkg = req('@opentiny/tiny-robot-react');",
+        "const svgsReact = req('@opentiny/tiny-robot-svgs/react');",
+        "const svgsRaw = req('@opentiny/tiny-robot-svgs/raw');",
+        "if (typeof reactPkg.TrModelSelector !== 'function') throw new Error('CJS TrModelSelector missing');",
+        "if (!svgsReact.IconDeepseek) throw new Error('CJS IconDeepseek missing');",
+        "if (svgsRaw.IconDeepseek[Symbol.for('@opentiny/tiny-robot-svgs/raw-icon')] !== true) throw new Error('CJS raw SVG brand missing');",
+      ].join(' '),
+    ],
+    reactAppDir,
+  )
+  run(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      [
+        "const reactPkg = await import('@opentiny/tiny-robot-react');",
+        "const svgsReact = await import('@opentiny/tiny-robot-svgs/react');",
+        "const svgsRaw = await import('@opentiny/tiny-robot-svgs/raw');",
+        "if (typeof reactPkg.TrModelSelector !== 'function') throw new Error('ESM TrModelSelector missing');",
+        "if (!svgsReact.IconDeepseek) throw new Error('ESM IconDeepseek missing');",
+        "if (svgsRaw.IconDeepseek[Symbol.for('@opentiny/tiny-robot-svgs/raw-icon')] !== true) throw new Error('ESM raw SVG brand missing');",
+      ].join(' '),
+    ],
+    reactAppDir,
+  )
+  console.log('[verify-tarballs] Isolated React + SVGs CJS require() & ESM import() smoke PASSED!')
 
   // 6b. Isolated Angular consumer (NO vue anywhere in its node_modules!)
   const ngAppDir = path.join(tmpDir, 'consumer-angular-no-vue')

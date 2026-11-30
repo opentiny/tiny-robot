@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { shallowRef } from 'vue'
-import { TrModelSelector, type ModelSelectorOption } from '@opentiny/tiny-robot'
+import { reactive, shallowRef } from 'vue'
+import { TrModelSelector, type ModelSelectorFeatureValues, type ModelSelectorOption } from '@opentiny/tiny-robot'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs'
 
 const models: readonly ModelSelectorOption[] = [
@@ -66,6 +66,28 @@ function customFilter(query: string, option: ModelSelectorOption) {
 function setRapidOpen() {
   rapidOpen.value = true
   rapidOpen.value = false
+}
+
+const reactiveModels = reactive<ModelSelectorOption[]>([
+  {
+    id: 'alpha',
+    label: 'Alpha',
+    features: [{ key: 'search', label: 'Search', type: 'switch', defaultValue: false }],
+  },
+])
+const reactiveFeatureValues = reactive<ModelSelectorFeatureValues>({ search: false })
+const renderReactiveTriggerText = ({
+  model,
+  featureValues,
+}: {
+  model: ModelSelectorOption
+  featureValues: ModelSelectorFeatureValues
+}) => `${model.label}:${String(featureValues.search)}`
+
+function mutateReactiveModelsInPlace() {
+  reactiveModels[0].label = 'Updated'
+  reactiveFeatureValues.search = true
+  reactiveModels.push({ id: 'gamma', label: 'Gamma' })
 }
 </script>
 
@@ -165,5 +187,16 @@ function setRapidOpen() {
         <button data-testid="load-wide-models" type="button" @click="loadWideModels">Load wide models</button>
       </template>
     </TrModelSelector>
+
+    <button data-testid="mutate-reactive-models" type="button" @click="mutateReactiveModelsInPlace">
+      Mutate reactive models
+    </button>
+    <TrModelSelector
+      data-testid="reactive-inplace-selector"
+      :models="reactiveModels"
+      default-value="alpha"
+      :feature-values="reactiveFeatureValues"
+      :render-trigger-text="renderReactiveTriggerText"
+    />
   </main>
 </template>

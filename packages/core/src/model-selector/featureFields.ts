@@ -2,24 +2,35 @@ import type { ModelSelectorFeatureValue, ModelSelectorFeatureValues, ModelSelect
 
 export function normalizeModelFields(fields: readonly ModelSelectorField[] = []): readonly ModelSelectorField[] {
   const keys = new Set<string>()
-  return fields
-    .filter((field) => {
-      if (keys.has(field.key)) return false
-      keys.add(field.key)
-      return true
-    })
-    .map((field) => {
-      if (field.type === 'switch') return field
-      const values = new Set<string>()
-      return {
+  const normalized: ModelSelectorField[] = []
+
+  for (const field of fields) {
+    if (keys.has(field.key)) continue
+    keys.add(field.key)
+
+    if (field.type === 'switch') {
+      normalized.push(Object.freeze({ ...field }))
+      continue
+    }
+
+    const values = new Set<string>()
+    const options = field.options
+      .filter((option) => {
+        if (values.has(option.value)) return false
+        values.add(option.value)
+        return true
+      })
+      .map((option) => Object.freeze({ ...option }))
+
+    normalized.push(
+      Object.freeze({
         ...field,
-        options: field.options.filter((option) => {
-          if (values.has(option.value)) return false
-          values.add(option.value)
-          return true
-        }),
-      }
-    })
+        options: Object.freeze(options),
+      }),
+    )
+  }
+
+  return Object.freeze(normalized)
 }
 
 export function isModelFieldValue(field: ModelSelectorField, value: unknown): value is ModelSelectorFeatureValue {

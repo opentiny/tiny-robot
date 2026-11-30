@@ -67,6 +67,8 @@ jobs:
         with:
           name: build-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
+            packages/core/dist
+            packages/styles/dist
             packages/components/dist
             packages/chat/dist
             packages/kit/dist

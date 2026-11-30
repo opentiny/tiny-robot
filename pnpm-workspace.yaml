@@ -1,6 +1,7 @@
 packages:
   - packages/**
   - '!packages/cli/templates/**'
+  - '!packages/**/dist'
   - docs
 
 overrides:

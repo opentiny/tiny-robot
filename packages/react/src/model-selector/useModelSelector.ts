@@ -21,11 +21,15 @@ export function useModelSelector(props: ModelSelectorProps): UseModelSelectorRes
     onOpenChange: props.onOpenChange,
     onChange: props.onChange,
   })
-  callbacksRef.current = {
-    onValueChange: props.onValueChange,
-    onOpenChange: props.onOpenChange,
-    onChange: props.onChange,
-  }
+
+  // Update callbacks only on commit so aborted/suspended concurrent renders never mutate committed handlers.
+  useIsomorphicLayoutEffect(() => {
+    callbacksRef.current = {
+      onValueChange: props.onValueChange,
+      onOpenChange: props.onOpenChange,
+      onChange: props.onChange,
+    }
+  })
 
   const controlledFlagsRef = useRef<{
     valueControlled: boolean
@@ -102,9 +106,9 @@ export function useModelSelector(props: ModelSelectorProps): UseModelSelectorRes
     [store, latestConfig, internalSnapshot],
   )
 
-  // Keep imperative store config aligned after commit without causing render-phase notifications.
+  // Keep imperative store config aligned after commit; notify subscribers only if internal state normalized (e.g. query cleared).
   useIsomorphicLayoutEffect(() => {
-    store.syncConfig(latestConfig, { silent: true })
+    store.syncConfig(latestConfig, { silentConfigOnly: true })
   }, [store, latestConfig])
 
   return { store, snapshot }

@@ -99,10 +99,8 @@ const unsubscribe = store.subscribe(() => {
 
 watch(
   () => [
-    props.models,
     props.modelValue,
     props.open,
-    props.featureValues,
     props.disabled,
     props.searchable,
     props.placeholder,
@@ -117,6 +115,15 @@ watch(
     snapshot.value = store.getSnapshot()
   },
   { flush: 'sync' },
+)
+
+watch(
+  () => [props.models, props.featureValues],
+  () => {
+    store.syncConfig(buildCoreConfig(), { force: true })
+    snapshot.value = store.getSnapshot()
+  },
+  { flush: 'sync', deep: true },
 )
 
 const idPrefix = `tr-model-selector-${useStableId()}`
