@@ -145,11 +145,28 @@ const systemPrompt = genPrompt(
   {},
   {
     materials: [
-      { data: { framework: 'Vue', materials: { components: components.map((component) => ({ component })) } } },
+      {
+        data: {
+          framework: 'Vue',
+          materials: {
+            components: components.map((component) => ({
+              component,
+              description: component === 'Page' ? '根节点' : '静态 HTML 元素',
+              schema: { properties: [] },
+            })),
+          },
+        },
+      },
     ],
     examples: [],
     whiteList: components,
-    rules: ['需要生成界面时输出独立的 schemaJson 围栏。', '仅使用白名单组件和静态属性，并遵守订单表单字段约定。'],
+    rules: [
+      '需要生成界面时输出独立的 schemaJson 围栏。',
+      '仅使用白名单组件和静态属性。',
+      '订单查询表单使用 form，并设置 data-action="order-query"。',
+      '表单包含 keyword 字段（最多 80 个字符）和 status 字段；status 仅允许空字符串、pending 或 completed。',
+      '提交按钮使用原生 button，并设置 type="submit"。',
+    ],
   },
   undefined,
   {
@@ -266,7 +283,7 @@ sender: {
 
 该配置位于 `computed<ChatUIOptions>` 中，`busy` 根据当前会话是否正在生成计算。按钮默认关闭，生成期间禁止切换，`...defaults` 保留原有工具栏按钮；`active` 负责按钮高亮，插件和 Bubble 渲染判断共同控制实际能力。
 
-#### 验证接入
+### 验证接入
 
 在输入区启用“生成式 UI”，发送“生成一个订单查询表单，包含关键词、订单状态和提交按钮”。表单生成完成后填写关键词、选择订单状态并点击“提交查询”；成功时聊天记录会新增一条包含表单字段的用户消息，模型再根据这些条件回复。
 
