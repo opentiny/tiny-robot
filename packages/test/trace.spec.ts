@@ -791,6 +791,31 @@ test.describe('Trace vanilla component', () => {
     ])
   })
 
+  test('keeps contiguous timeline segments on the same pixel lane', async ({ page }) => {
+    const tops = await page.evaluate(() => {
+      const container = document.createElement('div')
+      container.style.width = '1200px'
+      document.body.append(container)
+      const instance = window.traceFixture.createTrace({
+        container,
+        items: [
+          { id: 'prepare', type: 'info', message: 'prepare', startTime: 0, endTime: 420 },
+          { id: 'load', type: 'success', message: 'load', startTime: 420, endTime: 2150 },
+          { id: 'analysis', type: 'analysis', message: 'analysis', startTime: 2150, endTime: 5820 },
+          { id: 'custom', type: 'info', message: 'custom', startTime: 5820, endTime: 7300 },
+        ],
+      })
+      const values = Array.from(container.querySelectorAll<HTMLElement>('.tr-trajectory__segment')).map(
+        (segment) => segment.style.top,
+      )
+      instance.destroy()
+      container.remove()
+      return values
+    })
+
+    expect(new Set(tops).size).toBe(1)
+  })
+
   test('lays out many overlapping timeline segments without losing their lanes', async ({ page }) => {
     const count = await page.evaluate(() => {
       const container = document.createElement('div')

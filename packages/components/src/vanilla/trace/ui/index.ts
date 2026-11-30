@@ -59,6 +59,8 @@ interface PixelLaneState {
   readonly lane: number
 }
 
+const PIXEL_LANE_EPSILON = 1e-6
+
 function comparePixelLane(left: PixelLaneState, right: PixelLaneState): number {
   return left.end - right.end || left.lane - right.lane
 }
@@ -118,7 +120,8 @@ function layoutTimelineSegments(
     const visualStart = item.width > 0 ? start : start - width / 2
     const visualEnd = visualStart + width
     const firstAvailable = laneEnds[0]
-    const reusableLane = firstAvailable && firstAvailable.end <= visualStart ? popPixelLane(laneEnds) : undefined
+    const reusableLane =
+      firstAvailable && firstAvailable.end <= visualStart + PIXEL_LANE_EPSILON ? popPixelLane(laneEnds) : undefined
     const lane = reusableLane?.lane ?? laneCount++
     pushPixelLane(laneEnds, { end: visualEnd, lane })
 

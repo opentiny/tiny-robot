@@ -141,23 +141,15 @@ item.color / item.textColor
 
 时间轴范围默认取所有数据的最早开始时间和最晚结束时间。时间轴只展示颜色轨道，不展示时间刻度文字。
 
-#### compact 紧凑格式
+#### 时长格式
 
-适合快速扫描，显示 `420ms`、`1.2s` 和 `1m 5s`。
+可以在下方 Demo 中切换三种时长格式，记录内容保持不变，方便直接比较显示效果：
 
-<demo vue="../../demos/trace/duration-compact.vue" title="compact" description="紧凑显示毫秒、秒和分钟。" />
+- `compact`：适合快速扫描，显示 `420ms`、`1.2s` 和 `1m 5s`。
+- `clock`：适合需要统一时分秒格式的场景，显示 `00:00:00`。
+- `none`：隐藏右侧时长，消息区域自动占满。
 
-#### clock 时钟格式
-
-适合需要统一时分秒格式的场景，显示 `00:00:00`。
-
-<demo vue="../../demos/trace/duration-clock.vue" title="clock" description="统一显示 HH:MM:SS。" />
-
-#### none 隐藏时长
-
-适合只关注标签和消息内容的场景，隐藏右侧时长并自动拉伸消息区域。
-
-<demo vue="../../demos/trace/duration-none.vue" title="none" description="不展示时长，消息区域自动占满。" />
+<demo vue="../../demos/trace/duration-format.vue" title="时长格式" description="在同一条轨迹中切换 compact、clock 和 none。" />
 
 ## 可访问性与设计约束
 
