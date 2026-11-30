@@ -5,108 +5,29 @@ pageClass: demo-container-page-bg
 
 # MCP Adapter 与 WebMCP
 
-WebMCP Adapter 将页面工具接入 TinyRobot 的统一 MCP 管理接口。应用通过 WebMCP SDK 初始化 Context、注册工具并实现业务逻辑；Adapter 负责工具发现、状态同步和调用转发。
+WebMCP 让网页把自己的功能提供为可调用的工具。例如，页面可以提供“读取当前区域”和“切换到详情区域”两个工具，让聊天助手读取并更新页面状态。
 
-## 包职责与公共 API
+通过 OpenTiny WebMCP SDK 注册页面工具，再使用 WebMCP Adapter 将它们接入 TinyRobot。你可以使用完整 Chat 组件，也可以使用组件与 Kit 组合自己的聊天界面；两种接法使用同一组页面工具。
 
-| 使用场景                       | 推荐包                                          | 说明                                                    |
-| ------------------------------ | ----------------------------------------------- | ------------------------------------------------------- |
-| WebMCP Adapter 或 MCP 管理能力 | @opentiny/tiny-robot                            | 导出公共 Adapter、MCP 状态契约和组合管理器。            |
-| 自己管理消息和模型工具调用     | @opentiny/tiny-robot + @opentiny/tiny-robot-kit | 业务使用公共 Adapter，并用 Kit 完成模型工具调用。       |
-| 使用完整聊天页面               | @opentiny/tiny-robot-chat                       | Chat Runtime 复用同一个 Adapter，并负责连接界面和会话。 |
+接入过程中将完成以下任务：
 
-公共 API 参考见 [MCP Adapter 公共 API](../components/mcp-extension#mcp-adapter-公共-api)。完整接入示例包含组件 + Kit、Chat，以及 WebMCP 与外部 MCP 共存三种场景。
+- 页面注册 `get-page-info`，读取当前页面标题和区域；
+- 页面注册 `set-page-section`，切换当前区域，例如切换到 `details`；
+- 在工具列表中观察工具发现、启停和动态变化；
+- 让 Kit 或 Chat 使用真实模型调用页面工具，并观察页面状态变化。
 
-> [!IMPORTANT]
-> `createWebMcpAdapter` 不负责初始化 WebMCP Polyfill，也不负责注册页面工具。应用需要通过 SDK 或其他方式准备 Context，并负责工具权限和业务副作用。
+`createWebMcpAdapter` 不负责初始化 WebMCP Polyfill，也不负责注册页面工具。页面应用负责工具注册、权限校验、用户确认和业务副作用；Adapter 负责工具发现、状态同步和调用转发。
 
-## 适用场景
+开始前，请按接入方式安装依赖：Chat 路径使用 `@opentiny/tiny-robot-chat` 和 `@opentiny/tiny-robot`；组件 + Kit 路径使用 `@opentiny/tiny-robot` 和 `@opentiny/tiny-robot-kit`，复制 Kit Demo 的图标代码时还需 `@opentiny/tiny-robot-svgs`；WebMCP SDK 示例使用 `@opentiny/next-sdk@0.4.11`。安装方式和样式引入见 [Chat 快速上手](../suites/quick-start#安装)。
 
-选择 WebMCP 接入时，工具通常满足以下特征：
+## 先体验页面工具
 
-- 工具依赖当前页面、当前路由或当前用户会话；
-- 工具执行需要浏览器环境中的状态或页面能力；
-- 工具不需要单独部署为外部 MCP 服务；
-- 工具的权限确认和业务副作用可以由页面应用控制。
+Demo 使用 `@opentiny/next-sdk@0.4.11` 初始化 WebMCP Polyfill，并注册上面两个页面工具。打开后，可以先观察以下行为：
 
-如果工具主要访问服务端数据、需要跨页面复用，或者需要独立的鉴权和部署边界，应优先使用外部 MCP Server。WebMCP 和外部 MCP 可以同时接入同一个工具运行时或 Chat Runtime。
-
-## 接入边界
-
-| 能力           | 应用侧负责                                          | TinyRobot 负责                        |
-| -------------- | --------------------------------------------------- | ------------------------------------- |
-| 页面工具       | 注册工具、实现工具逻辑和返回结果                    | 不负责注册页面工具                    |
-| 权限与副作用   | 登录态、权限校验、用户确认和业务操作                | 不替代业务鉴权                        |
-| WebMCP Context | 初始化 `document.modelContext` 或提供自定义 Context | 通过 `getContext` 接入 Context        |
-| 工具变化       | 工具增删或更新后触发 `toolchange`                   | 刷新工具列表并更新运行时状态          |
-| Server 信息    | 提供稳定的 `id`、`name` 和描述                      | 在 MCP 面板中展示 Server 和 Tool 状态 |
-| 组件与 Kit     | 将 Adapter 接入 `toolPlugin` 和自定义工具面板       | 提供统一状态和调用契约                |
-| Chat 接入      | 将 Adapter 传入 `useChatRuntime`                    | 完成工具适配、路由和调用结果处理      |
-
-公共 Adapter 的完整参数和生命周期见 [MCP Adapter 公共 API](../components/mcp-extension#mcp-adapter-公共-api)。
-
-业务不需要在标准接入中直接实现工具路由；组件、Kit 和 Chat 分别负责自己的展示与调用链。
-
-## 环境准备与体验前提
-
-示例使用 `@opentiny/next-sdk@0.4.11` 初始化 WebMCP Polyfill 并注册页面工具。文档站可以直接体验工具发现、动态注册/注销、Server/Tool 开关和 `toolchange` 同步。
-
-初始化顺序是先调用 `initializeBuiltinWebMCP()`，再从 `document.modelContext` 获取 Context，通过 `context.registerTool` 注册工具；工具注册返回的 `AbortController` 信号用于注销。示例已将这段流程封装在 `sdk-page-tools.ts` 的 `createSdkPageTools` 中。
-
-```ts
-import { initializeBuiltinWebMCP } from '@opentiny/next-sdk'
-
-initializeBuiltinWebMCP()
-const context = document.modelContext
-const controller = new AbortController()
-
-context?.registerTool(
-  {
-    name: 'get-page-info',
-    description: '读取当前页面信息。',
-    inputSchema: { type: 'object', properties: {} },
-    execute: async () => ({ content: [{ type: 'text', text: document.title }] }),
-  },
-  { signal: controller.signal },
-)
-
-// 页面卸载或工具移除时注销
-controller.abort()
-```
-
-文档站当前的模型接口是演示用 Mock，默认只返回文本，不保证返回真实 `tool_calls`。要验证模型实际选择并调用页面工具，请在自己的 Vue 应用中配置支持 Tool Calling 的模型服务，并发送“读取当前页面区域”或“切换到 details”等请求，检查工具结果和页面状态。
-
-真实模型服务需要支持 OpenAI 兼容的 `tools` 请求和 `assistant.tool_calls` 响应：第一轮返回工具调用后，Kit/Chat 执行 `callTool` 并追加 `tool` 消息，再发起下一轮请求获得最终文本。
-
-共存示例中的 `api/mcp/project-knowledge` 是占位地址。接入真实外部 MCP 时，请替换为实际 SSE 或 Streamable HTTP 地址，并确保浏览器 CORS 或服务端代理、认证和权限策略已配置。
-
-## 完整接入示例
-
-本节包含三个可在文档站查看的接入场景：不使用 Chat 的 Kit 接入、Chat 接入，以及 WebMCP 与外部 MCP 共存。三个场景使用同一组页面工具，并通过 OpenTiny WebMCP SDK 完成初始化、注册和注销；真实模型工具调用和外部 MCP 连接需要按“环境准备与体验前提”配置。
-
-### 示例一：Kit 接入 WebMCP
-
-这个示例不依赖 @opentiny/tiny-robot-chat，使用公共 WebMCP Adapter、TinyRobot 组件和 Kit 的 useMessage/toolPlugin 完成工具管理和模型调用。
-
-<demo
-  vue="../../demos/best-practices/webmcp-chat-integration/kit.vue"
-  :vueFiles="[
-    '../../demos/best-practices/webmcp-chat-integration/kit.vue',
-    '../../demos/best-practices/webmcp-chat-integration/sdk-page-tools.ts',
-  ]"
-  title="Kit 接入 WebMCP"
-  description="不依赖 Chat 套件，使用公共 Adapter、组件和 Kit 完成工具发现、启停与模型调用。"
-/>
-
-### 示例二：Chat 接入
-
-这个示例使用 OpenTiny WebMCP SDK，展示页面 WebMCP 的基础接入链路：
-
-1. 页面提供 `get-page-info` 和 `set-page-section` 两个工具；
-2. 点击按钮后动态注册 `get-demo-status`；
-3. 再次点击后移除动态工具，恢复初始工具列表；
-4. 每次工具变化都触发 `toolchange`，Chat 中的工具列表同步更新；
-5. 页面展示当前已发现的工具和 Runtime 操作状态。
+1. 页面工具出现在 MCP 工具列表中；
+2. 关闭 Server 或单个工具后，它们不再参与工具发现和调用；
+3. 注册或注销动态工具后，工具列表会通过 `toolchange` 自动同步；
+4. 页面区域状态由页面工具维护，而不是由 Chat 组件直接修改。
 
 <demo
   vue="../../demos/best-practices/webmcp-chat-integration/basic.vue"
@@ -115,14 +36,92 @@ controller.abort()
     '../../demos/best-practices/webmcp-chat-integration/sdk-page-tools.ts',
   ]"
   title="Chat 接入 WebMCP"
-  description="使用 OpenTiny WebMCP SDK，演示工具发现、动态注册、注销和 toolchange 同步。"
+  description="查看页面工具发现、启停和动态同步效果，再了解 Chat 的接入方式。"
 />
 
-#### 实际接入配置
+文档站的模型接口是演示用 Mock，默认只返回文本，不保证返回真实 `tool_calls`。因此可以在 Demo 中验证工具发现、启停和动态同步；要验证真实模型调用，请在自己的 Vue 应用中配置支持 Tool Calling 的模型服务，见[模型服务配置](../suites/chat-runtime#模型服务)。
 
-实际接入通常只需要创建 WebMCP Adapter，并将它放入 `useChatRuntime` 的 `mcp.adapters`：
+## 注册工具并创建 Adapter
+
+### 注册页面工具
+
+先初始化 WebMCP Context，再注册页面工具。`AbortController` 由应用创建，注册时传入它的 `signal`；页面卸载或工具不再可用时，由应用调用 `abort()` 注销工具。
+
+下面的代码放在 Vue SFC 的 `<script setup lang="ts">` 中；`onBeforeUnmount` 需要在组件 setup 生命周期内调用。
 
 ```ts
+import { initializeBuiltinWebMCP } from '@opentiny/next-sdk'
+import { onBeforeUnmount, ref } from 'vue'
+import type { WebMcpContext } from '@opentiny/tiny-robot'
+
+type SdkToolContext = WebMcpContext & {
+  registerTool: (
+    definition: {
+      name: string
+      description?: string
+      inputSchema?: unknown
+      execute: (args: Record<string, unknown>) => Promise<unknown>
+    },
+    options?: { signal?: AbortSignal },
+  ) => unknown
+}
+
+initializeBuiltinWebMCP()
+const context = (document as Document & { modelContext?: SdkToolContext }).modelContext
+if (!context) throw new Error('WebMCP modelContext is unavailable')
+const controller = new AbortController()
+const section = ref('overview')
+
+context.registerTool(
+  {
+    name: 'get-page-info',
+    description: '读取当前页面标题和页面区域。',
+    inputSchema: { type: 'object', properties: {} },
+    execute: async () => ({
+      content: [{ type: 'text', text: JSON.stringify({ title: document.title, section: section.value }) }],
+    }),
+  },
+  { signal: controller.signal },
+)
+
+context.registerTool(
+  {
+    name: 'set-page-section',
+    description: '切换当前页面展示区域。',
+    inputSchema: {
+      type: 'object',
+      properties: { section: { type: 'string' } },
+      required: ['section'],
+    },
+    execute: async (args) => {
+      if (typeof args.section !== 'string' || !args.section.trim()) throw new Error('section is required')
+      section.value = args.section
+      return {
+        content: [{ type: 'text', text: `页面区域已切换为：${section.value}` }],
+      }
+    },
+  },
+  { signal: controller.signal },
+)
+
+onBeforeUnmount(() => controller.abort())
+```
+
+将 `section` 绑定到 Vue 模板即可让工具调用产生可观察的页面变化：
+
+```vue
+<span>当前页面区域：{{ section }}</span>
+```
+
+真实页面应在工具实现中读取和更新自己的响应式状态，并在更新页面前完成权限校验。可运行 Demo 将共享状态、动态工具和错误处理封装在 `sdk-page-tools.ts` 中，并在 Demo 源码展开区域提供完整实现。
+
+### 创建 WebMCP Adapter
+
+Context 可用后，创建 Adapter 并为页面工具配置稳定且唯一的 Server ID：
+
+```ts
+import { createWebMcpAdapter } from '@opentiny/tiny-robot'
+
 const webmcpAdapter = createWebMcpAdapter({
   server: {
     id: 'page-webmcp',
@@ -130,8 +129,83 @@ const webmcpAdapter = createWebMcpAdapter({
     description: '当前页面提供的 WebMCP 工具',
   },
 })
+```
+
+省略 `getContext` 时，Adapter 会读取 `document.modelContext`。如果 WebMCP Context 的初始化是异步的，应等待初始化完成并注册页面工具后，再创建 Adapter 和挂载 Chat。应用也可以传入 `getContext`；如果工具源不是 WebMCP Context，则传入实现了 `WebMcpToolSource` 的 `source`。
+
+## 选择接入方式
+
+页面工具注册和 Adapter 创建方式相同，区别只在聊天界面的接线方式。
+
+### 组件 + Kit
+
+组件 + Kit 适合需要自己组织聊天界面、消息状态或工具面板的应用。将 Adapter 的状态接到组件，将 `listTools` 和 `callTool` 接到 Kit 的 `toolPlugin`：
+
+```ts
+import { toolPlugin, useMessage } from '@opentiny/tiny-robot-kit'
+
+const message = useMessage({
+  // 使用支持 Tool Calling 的 responseProvider，见模型服务配置。
+  responseProvider,
+  plugins: [
+    toolPlugin({
+      getTools: async () => {
+        await webmcpAdapter.refresh?.()
+        const server = webmcpAdapter.runtime.servers.value.find((item) => item.id === 'page-webmcp')
+        const tools = webmcpAdapter.runtime.tools.value['page-webmcp'] ?? []
+        if (!server?.enabled) return []
+
+        const definitions = await webmcpAdapter.listTools(['page-webmcp'], {
+          'page-webmcp': tools.filter((tool) => tool.enabled).map((tool) => tool.id),
+        })
+
+        return definitions.map((tool) => ({
+          type: 'function' as const,
+          function: {
+            name: tool.name,
+            description: tool.description ?? '',
+            parameters: tool.inputSchema ?? { type: 'object', properties: {} },
+          },
+        }))
+      },
+      callTool: async (toolCall) => {
+        const definitions = await webmcpAdapter.listTools(['page-webmcp'], {
+          'page-webmcp': (webmcpAdapter.runtime.tools.value['page-webmcp'] ?? [])
+            .filter((tool) => tool.enabled)
+            .map((tool) => tool.id),
+        })
+        const definition = definitions.find((tool) => tool.name === toolCall.function?.name)
+        if (!definition) throw new Error(`Tool is not enabled: ${toolCall.function?.name ?? ''}`)
+
+        const args = JSON.parse(toolCall.function?.arguments || '{}') as Record<string, unknown>
+        return webmcpAdapter.callTool(definition.serverId, definition.originalName, args)
+      },
+    }),
+  ],
+})
+```
+
+`responseProvider` 负责请求模型，格式见 [ResponseProvider](../tools/message#responseprovider)；`toolPlugin` 负责把模型返回的工具调用交给 Adapter，并把工具结果追加回请求流程。完整的组件、工具面板和清理代码见 Kit Demo 的展开源码。
+
+<demo
+  vue="../../demos/best-practices/webmcp-chat-integration/kit.vue"
+  :vueFiles="[
+    '../../demos/best-practices/webmcp-chat-integration/kit.vue',
+    '../../demos/best-practices/webmcp-chat-integration/sdk-page-tools.ts',
+  ]"
+  title="组件 + Kit 接入 WebMCP"
+  description="使用公共 Adapter、组件和 Kit 完成工具发现、启停与调用链接入。"
+/>
+
+### Chat
+
+完整 Chat 页面只需要把 Adapter 放入 `useChatRuntime` 的 `mcp.adapters`：
+
+```ts
+import { TrChat, useChatRuntime } from '@opentiny/tiny-robot-chat'
 
 const runtime = useChatRuntime({
+  // 使用支持 Tool Calling 的模型配置，见模型服务配置。
   modelProviders,
   mcp: {
     adapters: [webmcpAdapter],
@@ -139,27 +213,71 @@ const runtime = useChatRuntime({
 })
 ```
 
-应用侧需要关注的只有三件事：
+```vue
+<TrChat :runtime="runtime" />
+```
 
-- 在创建 Runtime 前确保 `document.modelContext` 已完成初始化；
-- 为页面工具配置稳定且唯一的 Server ID；
-- 工具注册、权限确认和业务副作用仍由页面应用自己管理。
+Chat Runtime 会发现工具、把工具 Schema 放入模型请求，并路由模型返回的工具调用。应用仍负责页面工具的注册、权限和业务副作用；Chat 样式按 [Chat 快速上手](../suites/quick-start#引入样式) 引入。
 
-示例中的 `sdk-page-tools.ts` 使用 OpenTiny WebMCP SDK 初始化 Polyfill，并通过 `registerTool` 注册工具；工具注销通过 `AbortController.abort()` 完成。实际项目如果已经初始化了 WebMCP Context，也可以省略 `getContext`，让 Adapter 读取默认的 `document.modelContext`。
-
-### 示例三：WebMCP 与外部 MCP 共存
-
-当页面工具和外部 MCP 都需要提供给同一个 Chat 时，使用统一的 `mcp` 配置：
+`modelProviders` 的服务类型、地址和模型配置见[模型服务](../suites/chat-runtime#模型服务)。
 
 <demo
-  vue="../../demos/best-practices/webmcp-chat-integration/combined.vue"
+  vue="../../demos/best-practices/webmcp-chat-integration/basic.vue"
   :vueFiles="[
-    '../../demos/best-practices/webmcp-chat-integration/combined.vue',
+    '../../demos/best-practices/webmcp-chat-integration/basic.vue',
     '../../demos/best-practices/webmcp-chat-integration/sdk-page-tools.ts',
   ]"
-  title="WebMCP 与外部 MCP 共存"
-  description="页面工具通过 adapters 接入，外部 MCP Server 通过 servers 接入。"
+  title="Chat 接入 WebMCP"
+  description="使用完整 Chat 页面查看相同页面工具的发现和接入效果。"
 />
+
+## 让模型调用工具
+
+使用真实模型前，确认以下条件：
+
+- Kit 已配置支持 Tool Calling 的 `responseProvider`，或 Chat 已配置 `modelProviders`；
+- 模型服务支持请求中的 `tools`，并能返回 `assistant.tool_calls`；
+- `document.modelContext` 已初始化，且 Adapter 创建时页面工具已经注册；
+- 页面工具的 Server 和 Tool 已启用。
+
+在输入框发送以下请求：
+
+1. `读取当前页面区域`；
+2. `切换到 details 区域`。
+
+预期结果是：
+
+- 第一个请求选择 `get-page-info`，工具结果包含当前 `section`；
+- 第二个请求选择 `set-page-section`，页面状态变为 `details`，工具结果说明区域已切换；
+- UI 工具列表通常显示页面工具的原始名称 `get-page-info` 和 `set-page-section`；发给模型的工具定义通常使用 `page-webmcp__get-page-info` 和 `page-webmcp__set-page-section`；
+- 工具名超过模型 API 限制或包含不支持的字符时，Adapter 会生成稳定别名，但调用仍使用页面工具的原始名称。
+
+文档站的 Mock 接口不保证产生真实工具调用。若模型没有调用工具，先检查请求是否包含 `tools`，以及模型响应是否包含 `assistant.tool_calls`；不要把 Mock 返回的普通文本当作 WebMCP 调用成功。
+
+## 页面清理与进一步使用
+
+### 页面卸载时清理
+
+页面工具的注销和 Adapter 的关闭是两个不同动作：
+
+```ts
+import { onBeforeUnmount } from 'vue'
+
+onBeforeUnmount(() => {
+  // 注销 SDK 注册的页面工具。
+  controller.abort()
+  // 解除 Adapter 的监听并清理本地工具状态。
+  void webmcpAdapter.close?.()
+})
+```
+
+对于 WebMCP Adapter 和静态配置的 Server，`removeServer(id)` 会卸载 Server、清空工具并停止监听，之后可以通过 `addServer(id)` 重新安装；它不会注销 `document.modelContext` 中的页面工具。页面卸载时仍需由应用调用 `AbortController.abort()`。
+
+内置 Adapter 通过 `runtime.registerMcpServer(config)` 创建的动态 URL 型 MCP Server，在 `removeServer(id)` 后会同时删除运行时配置，不能再用 `addServer(id)` 恢复，必须再次调用 `registerMcpServer(config)`。详细的 Adapter 生命周期见 [MCP Adapter 公共 API](../components/mcp-extension#mcp-adapter-公共-api)。
+
+### WebMCP 与外部 MCP 共存
+
+页面工具和外部 MCP 可以接入同一个 Chat Runtime：
 
 ```ts
 const runtime = useChatRuntime({
@@ -171,95 +289,26 @@ const runtime = useChatRuntime({
 })
 ```
 
-其中：
+<demo
+  vue="../../demos/best-practices/webmcp-chat-integration/combined.vue"
+  :vueFiles="[
+    '../../demos/best-practices/webmcp-chat-integration/combined.vue',
+    '../../demos/best-practices/webmcp-chat-integration/sdk-page-tools.ts',
+  ]"
+  title="WebMCP 与外部 MCP 共存"
+  description="页面工具通过 adapters 接入，外部 MCP Server 通过 servers 接入；真实服务地址需要替换 Demo 中的占位地址。"
+/>
 
-- `mcp.servers` 用于配置外部 MCP Server；
-- `mcp.adapters` 用于接入 WebMCP、业务 Adapter 或 SDK Adapter；
-- TinyRobot 会把它们合并到同一个 MCP Runtime 和 MCP 面板；
-- WebMCP 工具在模型侧通常使用 `${serverId}__${toolName}` 命名空间；名称过长时使用稳定短别名，避免超过模型 API 限制并保持原始工具调用映射。
+`mcp.servers` 用于静态配置外部 MCP Server，`mcp.adapters` 用于 WebMCP、业务或 SDK Adapter。示例中的外部 MCP 地址只是占位值，接入真实服务时请替换为实际 SSE 或 Streamable HTTP 地址，并确保浏览器 CORS、服务端代理、认证和权限策略已配置。
 
-## 接入流程
-
-三个示例都遵循以下接入流程；Kit 示例把“创建 Runtime”替换为创建 Kit 的 `useMessage` 和 `toolPlugin` 调用链：
-
-| 步骤            | 接入操作                                                                                      |
-| --------------- | --------------------------------------------------------------------------------------------- |
-| 1. 初始化       | 注册页面工具，并确保 `document.modelContext` 或自定义 Context 已可用。                        |
-| 2. 创建 Adapter | 使用 `createWebMcpAdapter` 配置 Server 的 `id`、`name` 和 Context。                           |
-| 3. 创建调用链   | Chat 将 Adapter 放入 `useChatRuntime` 的 `mcp.adapters`；Kit 使用 `toolPlugin` 接入 Adapter。 |
-| 4. 发现工具     | TinyRobot 读取页面工具列表，并在 MCP 面板或自定义工具面板中展示。                             |
-| 5. 同步变化     | 工具增删或更新后触发 `toolchange`，让 Adapter 刷新工具列表。                                  |
-| 6. 执行调用     | Chat 或 Kit 调用工具后，由工具实现完成权限校验和具体逻辑。                                    |
-
-工具发现发生在 Adapter 初始化和后续刷新阶段。业务只需要维护工具注册和 `toolchange` 通知，不需要自行实现 Adapter 的工具路由。
-
-### 动态 MCP Server 注册和事件兼容
-
-Chat 内置 Runtime 提供 `registerMcpServer` 时，MCP 表单提交会先交给 Runtime 完成连接和工具发现，再通过 `mcp-create-server` 通知应用已注册的 `serverId`。应用仍负责权限校验、认证信息补充、配置持久化和服务端策略。
-
-如果自定义 Runtime 没有提供 `registerMcpServer`，Chat 会继续直接触发 `mcp-create-server`，由应用接管连接、错误处理和列表更新。已有通过该事件接入 MCP 的业务可以继续使用；迁移到内置 Runtime 时，应避免重复连接同一个 Server。
-
-Adapter 的 `refreshServer` 用于按 Server 刷新。一个 Adapter 如果管理多个 Server，建议实现该方法；否则组合 Adapter 只能退回调用整个 Adapter 的 `refresh`，可能让其他禁用 Server 的刷新错误影响当前请求。
-
-## 页面工具实现建议
-
-页面工具会被模型根据名称、描述和 Schema 选择，因此建议在注册工具时遵循以下约定：
-
-| 设计项       | 建议                                                                                                       |
-| ------------ | ---------------------------------------------------------------------------------------------------------- |
-| 工具名称     | 使用稳定、能表达动作的英文名称，例如 `get-page-info`、`set-page-section`；不要把临时 ID 或用户数据放入名称 |
-| 工具描述     | 说明工具能做什么、作用范围和重要限制，避免只写“执行操作”                                                   |
-| 输入 Schema  | 提供 `object` 类型和明确的 `properties`、`required`；字段含义应与业务校验一致                              |
-| 权限和副作用 | 读取工具尽量保持无副作用；修改页面或提交数据前，由应用侧完成权限校验和必要的用户确认                       |
-| 返回结果     | 返回可序列化、能解释执行结果的内容；失败时返回明确错误，不要静默吞掉异常                                   |
-| 动态工具同步 | 工具增删或 Schema 变化后触发 `toolchange`，让 Chat 重新发现工具                                            |
-
-## 接入注意事项
-
-接入时，重点关注工具初始化、权限控制、生命周期和动态状态同步。
-
-### 初始化顺序
-
-建议先完成 WebMCP Context 或 Polyfill 初始化，再创建 Adapter 和 Chat Runtime。这样首次工具发现可以拿到完整列表，避免 Runtime 初始化时工具为空。
-
-如果 Context 的初始化依赖异步业务数据，应在初始化完成后再挂载 Chat；如果工具列表是在 Runtime 创建后变化，则必须触发 `toolchange`。
-
-### 权限与敏感操作
-
-TinyRobot 只负责转发工具调用，不判断当前用户是否有权执行具体操作。以下逻辑应在工具实现内部处理：
-
-- 登录态和资源权限校验；
-- 删除、提交、发送等敏感操作的用户确认；
-- 请求参数校验和数据范围限制；
-- 相关 API 的错误处理和审计记录。
-
-不要把长期有效的 API Key、Cookie 或 Authorization 直接写入页面工具配置。需要访问受保护资源时，应通过业务已有的服务端鉴权或受控的 API 代理完成。
-
-### 生命周期和状态
-
-`removeServer(id)` 会将 Server 设为未安装、禁用，清空工具并停止监听；Server 仍保留在状态列表中，可通过 `addServer(id)` 重新安装。它不会注销应用侧的页面工具。
-
-`removeAdapter(adapter)` 会从组合 Adapter 中移除指定实例并调用其 `close()`。页面卸载时，应用还应注销 SDK 工具（例如调用 `AbortController.abort()`），再关闭 Adapter。
-
-如果业务允许用户切换页面、账号或工作区，需要同步更新工具列表和工具执行上下文，并在变化后触发 `toolchange`，避免 Chat 继续看到旧工具或使用旧业务状态。
-
-### 何时使用自定义 Tool Source
+### 什么时候使用自定义 Tool Source
 
 只要业务使用 `document.modelContext`，通常不需要实现 `WebMcpToolSource`。以下情况才考虑传入自定义 `source`：
 
-- 项目没有 `document.modelContext`，但已经有一套兼容的工具目录和调用接口；
-- 需要把多个非浏览器工具源组合成一个 WebMCP Server；
-- 需要自定义工具发现、调用结果或订阅变化的实现方式。
+- 项目没有 `document.modelContext`，但已有兼容的工具目录和调用接口；
+- 需要把多个非浏览器工具源组合成一个页面 Server；
+- 需要自定义工具发现、调用结果或订阅变化。
 
-自定义 Source 至少需要实现 `listTools` 和 `callTool`；如果工具列表会变化，还应实现 `subscribe`。
+自定义 Source 至少需要实现 `listTools` 和 `callTool`；如果工具列表会变化，还应实现 `subscribe`。工具变化后由 Source 通知 Adapter，Adapter 再同步运行时工具状态。
 
-## 接入检查清单
-
-- 创建 Chat Runtime 前，确保 `document.modelContext` 或自定义 Context 已可用；
-- WebMCP Server 使用稳定且唯一的 `id`；
-- 工具名称、描述和输入 Schema 足够明确；
-- 工具执行函数包含业务权限校验和错误处理；
-- 工具列表动态变化后触发 `toolchange`；
-- 页面工具与外部 MCP 同时接入时，统一使用 `mcp: { servers, adapters }`；
-- 未把长期凭证直接暴露在浏览器配置或工具参数中；
-- 确认 `removeServer` 与 `removeAdapter` 的作用对象不同，并在页面卸载时注销 SDK 工具和关闭 Adapter。
+公共参数、组合 Adapter 和状态操作见 [MCP Adapter 公共 API](../components/mcp-extension#mcp-adapter-公共-api)；Chat 的配置和动态服务注册见 [Chat Runtime](../suites/chat-runtime#接入-mcp-工具)。

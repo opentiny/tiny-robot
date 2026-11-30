@@ -283,6 +283,8 @@ MCP Adapter 是 `@opentiny/tiny-robot` 提供的公共工具接入契约。WebMC
 
 ### 最小用法
 
+以下示例假定页面已经初始化 WebMCP，并通过 `document.modelContext` 注册了名为 `get-page-info` 的工具。Adapter 负责发现和调用已有工具，不负责初始化 Polyfill 或注册页面工具。
+
 ```ts
 import { createWebMcpAdapter } from '@opentiny/tiny-robot'
 
@@ -292,6 +294,9 @@ const adapter = createWebMcpAdapter({
     name: '页面工具',
   },
 })
+
+// 初始发现是异步的；读取状态或调用工具前等待一次刷新。
+await adapter.refresh?.()
 
 const server = adapter.runtime.servers.value[0]
 const tools = adapter.runtime.tools.value['page-webmcp'] ?? []
@@ -380,7 +385,7 @@ interface McpServerRegistrationConfig {
 
 #### Server 和 Tool 状态
 
-- `servers.value` 是当前 Adapter 管理的 Server；`installed: false` 表示已卸载但仍可通过 `addServer(id)` 重新安装；
+- `servers.value` 是当前 Adapter 管理的 Server；WebMCP Adapter 和静态配置的 Server 在 `installed: false` 时仍可通过 `addServer(id)` 重新安装；对于内置 Adapter，通过 `runtime.registerMcpServer` 注册的动态 URL Server 被移除后会从列表中删除；
 - `enabled: false` 时，Server 不参与模型工具发现和调用；
 - `loading` 表示正在发现或连接工具；`error` 表示最近一次发现失败；
 - `tools.value[serverId]` 是该 Server 当前已发现的工具及其启用状态。
@@ -388,7 +393,8 @@ interface McpServerRegistrationConfig {
 #### 生命周期操作
 
 - `removeServer(id)` 卸载 Server、清空工具并停止相关监听；它不会注销应用侧已注册的 WebMCP 工具；
-- `addServer(id)` 重新安装并发现工具；
+- WebMCP Adapter 和静态配置的 Server 在移除后仍保留 Server 状态，可通过 `addServer(id)` 重新安装并发现工具；
+- 对于内置 Adapter，`runtime.registerMcpServer(config)` 动态注册的 URL Server 在 `removeServer(id)` 后会删除运行时配置，不能通过 `addServer(id)` 恢复，必须再次注册；
 - `setServerEnabled` 和 `setToolEnabled` 的返回值可能是同步 `void`，也可能是 Promise，调用方应使用 `await`；
 - `close()` 释放连接和监听。页面卸载时，应用还应注销 SDK 工具，例如调用对应 `AbortController.abort()`。
 
