@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, inject, onErrorCaptured, ref } from 'vue'
+import { computed, inject, onErrorCaptured, ref, watch } from 'vue'
+import { DeltaPatcher } from '@opentiny/genui-sdk-core'
 import SchemaRenderer from '@opentiny/tiny-schema-renderer'
 import { useMessageContent, type BubbleContentRendererProps } from '@opentiny/tiny-robot'
 import { useChatRenderContext } from '@opentiny/tiny-robot-chat'
@@ -17,13 +18,24 @@ const complete = computed(() => content.value.closed === true && renderContext?.
 const streaming = computed(
   () => renderContext?.streamState.value === 'streaming' || (context?.busy.value && !complete.value),
 )
-const parsed = computed(() => {
-  try {
-    return { schema: parseSchema(String(content.value.text ?? ''), complete.value), error: '' }
-  } catch (error) {
-    return { schema: undefined, error: error instanceof Error ? error.message : 'Schema 解析失败' }
-  }
-})
+const schema = ref<ReturnType<typeof parseSchema>>()
+const schemaError = ref('')
+const patcher = new DeltaPatcher({ requiredCompleteFieldSelectors: ['componentName', 'type', ':empty:object'] })
+watch(
+  () => [String(content.value.text ?? ''), complete.value] as const,
+  ([text, isComplete]) => {
+    try {
+      const nextSchema = parseSchema(text, isComplete)
+      schemaError.value = ''
+      schema.value = schema.value
+        ? (patcher.patchWithDelta(schema.value, nextSchema, isComplete) as ReturnType<typeof parseSchema>)
+        : nextSchema
+    } catch (error) {
+      if (isComplete) schemaError.value = error instanceof Error ? error.message : 'Schema 解析失败'
+    }
+  },
+  { immediate: true },
+)
 const disabled = computed(() => !complete.value || context?.busy.value || submitting.value)
 onErrorCaptured(() => {
   renderError.value = '卡片渲染失败，请查看原始数据'
@@ -59,13 +71,13 @@ async function submit(event: Event) {
 
 <template>
   <section class="genui-card" aria-label="生成的界面" @submit.prevent="submit">
-    <p v-if="!complete" class="card-status">{{ streaming ? '界面生成中…' : '界面内容未完整生成，请重新发送' }}</p>
-    <p v-if="renderError || (complete && parsed.error)" role="alert">{{ renderError || parsed.error }}</p>
-    <fieldset v-else-if="parsed.schema" :disabled="disabled">
-      <SchemaRenderer :schema="parsed.schema" />
+    <p v-if="!complete && !streaming" class="card-status">界面内容未完整生成，请重新发送</p>
+    <p v-if="renderError || (complete && schemaError)" role="alert">{{ renderError || schemaError }}</p>
+    <fieldset v-else-if="schema" :disabled="disabled">
+      <SchemaRenderer :schema="schema" />
     </fieldset>
     <p v-if="submitError" role="alert">{{ submitError }}</p>
-    <details v-if="complete && (parsed.error || renderError)">
+    <details v-if="complete && (schemaError || renderError)">
       <summary>查看原始 Schema</summary>
       <pre>{{ content.text }}</pre>
     </details>
@@ -74,13 +86,16 @@ async function submit(event: Event) {
 
 <style scoped>
 .genui-card {
+  box-sizing: border-box;
   padding: 18px;
   border: 1px solid var(--tr-border-color, #dbe2ef);
   border-radius: 12px;
   background: var(--tr-bg-color, #fff);
   color: var(--tr-text-primary, #1f2937);
+  width: 480px;
   max-width: 100%;
-  overflow-x: auto;
+  height: 360px;
+  overflow: auto;
 }
 fieldset {
   border: 0;
