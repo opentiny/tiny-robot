@@ -141,11 +141,23 @@ const webmcpAdapter = createWebMcpAdapter({
 
 组件 + Kit 适合需要自己组织聊天界面、消息状态或工具面板的应用。将 Adapter 的状态接到组件，将 `listTools` 和 `callTool` 接到 Kit 的 `toolPlugin`：
 
+先配置 `responseProvider`。下面示例请求文档站的 SSE 接口；接入自己的模型服务时，替换请求地址，并由服务端负责凭证、协议转换以及对 `tools` 和 `assistant.tool_calls` 的支持。
+
 ```ts
-import { toolPlugin, useMessage } from '@opentiny/tiny-robot-kit'
+import { sseStreamToGenerator, toolPlugin, useMessage, type MessageRequestBody } from '@opentiny/tiny-robot-kit'
+
+const responseProvider = async (requestBody: MessageRequestBody, abortSignal: AbortSignal) => {
+  const response = await fetch(`${import.meta.env.BASE_URL}api/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...requestBody, stream: true }),
+    signal: abortSignal,
+  })
+  if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+  return sseStreamToGenerator(response, { signal: abortSignal })
+}
 
 const message = useMessage({
-  // 使用支持 Tool Calling 的 responseProvider，见模型服务配置。
   responseProvider,
   plugins: [
     toolPlugin({
