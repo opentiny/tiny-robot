@@ -179,7 +179,8 @@ type DynamicSkillPluginOptions<S extends SkillSelection> = SkillPluginHooks &
   }
 
 export type LegacySkillPluginOptions<S extends SkillSelection = SkillSelection> = (
-  StaticSkillPluginOptions<S> | DynamicSkillPluginOptions<S>
+  | StaticSkillPluginOptions<S>
+  | DynamicSkillPluginOptions<S>
 ) & {
   scope?: 'turn'
   sessionId?: never

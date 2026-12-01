@@ -7,12 +7,7 @@ import {
   type BasePluginContext,
 } from '../../core'
 import type { SkillDefinition } from '../types'
-import {
-  hasSkillInstructions,
-  isSkillContextMessage,
-  type SkillRequestMetadata,
-  type SkillLoadResult,
-} from '../../index'
+import { hasSkillInstructions, isSkillContextMessage, type SkillRequestMetadata, type SkillLoadResult } from '../../index'
 
 const skill: SkillDefinition = { name: 'A', description: 'summary', instructions: 'instructions' }
 const sources = { getSkillCandidates: () => [skill], getSkillByName: () => skill }

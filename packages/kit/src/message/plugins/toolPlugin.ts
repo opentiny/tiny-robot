@@ -667,7 +667,8 @@ export const toolPlugin = (
 
     // Persisted approval must not turn a removed runtime tool into an application fallback.
     const stored = toolMessage.metadata?.__tiny_robot_tool_source as
-      { source: ToolSource; runtime: boolean } | undefined
+      | { source: ToolSource; runtime: boolean }
+      | undefined
     const source = stored?.source ?? contextWithToolMessage.toolSource
     const currentSource = contextWithToolMessage.toolSource
     // Only the original in-memory tool resolution can identify an anonymous provider.
