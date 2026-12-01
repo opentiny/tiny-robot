@@ -76,7 +76,6 @@ const sharedSidebarItems = [
 const nav = [
   { text: '指南', link: '/guide/quick-start', activeMatch: '/guide/' },
   { text: '演示', link: '/examples/chat-tiny-robot', activeMatch: '/examples/' },
-  { text: '最佳实践', link: '/best-practices/tinypro-trchat-webmcp', activeMatch: '/best-practices/' },
   { text: '迁移指南', link: '/migration/', activeMatch: '/migration/' },
 ]
 
