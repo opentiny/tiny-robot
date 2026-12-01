@@ -127,6 +127,12 @@ function handleRuntimeActionError(payload: ChatRuntimeActionErrorPayload) {
   color: var(--tr-text-primary, #191919);
 }
 
+.webmcp-demo__tools li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .webmcp-demo__chat {
   width: 100%;
   height: clamp(420px, 58vh, 520px);
