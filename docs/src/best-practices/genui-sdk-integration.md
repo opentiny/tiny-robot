@@ -5,6 +5,8 @@ pageClass: demo-container-page-bg
 
 # TrChat 接入 GenUI SDK
 
+GenUI（生成式 UI）让模型根据对话生成结构化界面描述，再由应用渲染为可交互界面。更多概念与 SDK 用法参见 [GenUI SDK 文档][genui-docs]。
+
 在 TrChat 中接入 GenUI SDK，可以让模型根据对话生成表单等界面，并把用户在界面中的操作作为下一轮消息继续发送。
 
 本文以订单查询表单为例，介绍如何在已有的 Chat 套件中接入提示词、Schema 渲染、能力开关和表单交互。示例覆盖表单生成和查询条件回传，已通过真实模型手动验证。
@@ -297,7 +299,7 @@ sender: {
 - [Chat 快速上手](../suites/quick-start.md)：了解基础接入流程。
 - [界面与交互配置](../suites/chat.md)：配置输入区按钮和消息渲染。
 - [数据与逻辑配置](../suites/chat-runtime.md)：配置模型服务、会话和消息发送。
-- [GenUI SDK](https://github.com/opentiny/genui-sdk)。
+- [GenUI SDK 文档][genui-docs] · [源码仓库](https://github.com/opentiny/genui-sdk)。
 - [独立 Schema 渲染器](https://github.com/opentiny/tiny-schema-renderer)。
 
 [project]: https://github.com/opentiny/tiny-robot/tree/demo/trchat-genui-sdk-integration
@@ -307,3 +309,4 @@ sender: {
 [schema-content]: https://github.com/opentiny/tiny-robot/blob/demo/trchat-genui-sdk-integration/src/components/SchemaContent.vue
 [context]: https://github.com/opentiny/tiny-robot/blob/demo/trchat-genui-sdk-integration/src/genui/context.ts
 [renderer-types]: https://github.com/opentiny/tiny-robot/blob/demo/trchat-genui-sdk-integration/src/schema-renderer.d.ts
+[genui-docs]: https://opentiny.github.io/genui-sdk/
