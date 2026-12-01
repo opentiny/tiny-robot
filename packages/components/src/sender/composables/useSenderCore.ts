@@ -301,6 +301,7 @@ export function useSenderCore(props: SenderPropsWithDefaults, emit: SenderEmits)
     loading: computed(() => props.loading ?? false),
     disabled: computed(() => props.disabled ?? false),
     hasContent,
+    alwaysShowSubmit: computed(() => props.alwaysShowSubmit ?? false),
     hasEditorContent,
     canSubmit,
     isOverLimit,
