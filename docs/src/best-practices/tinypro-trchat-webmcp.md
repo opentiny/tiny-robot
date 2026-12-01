@@ -4,7 +4,9 @@ outline: [1, 3]
 
 # TinyPro 接入 TrChat WebMCP
 
-在 TinyPro 中接入 TrChat 后，通过 WebMCP 将页面工具提供给模型。本文基于 TinyPro 默认模板和 `@opentiny/tiny-robot-cli add chat` 的实际接入过程，说明初始化、宿主接线、工具调用和跨页验证。本文代码路径以仓库根目录为基准；Markdown 文件链接相对于本文档所在目录解析。
+TinyPro 是 OpenTiny 提供的开箱即用、前后端分离的 Vue 后台管理模板。项目初始化和使用说明见 [TinyPro 官方文档][tinypro-docs]。
+
+在 TinyPro 中接入 TrChat 后，通过 WebMCP 将页面工具提供给模型。本文基于 TinyPro 默认模板和 `@opentiny/tiny-robot-cli add chat` 的实际接入过程，说明初始化、宿主接线、工具调用和跨页验证。
 
 ## 接入方案
 
@@ -186,6 +188,7 @@ pnpm run build
 - [CLI 生成的 Chat 接入说明][chat-readme]
 
 [demo-project]: https://github.com/opentiny/tiny-robot/tree/demo/tinypro-trchat-webmcp
+[tinypro-docs]: https://opentiny.design/vue-pro/
 [main-entry]: https://github.com/opentiny/tiny-robot/blob/demo/tinypro-trchat-webmcp/web/src/main.ts
 [app-entry]: https://github.com/opentiny/tiny-robot/blob/demo/tinypro-trchat-webmcp/web/src/App.vue
 [chat-entry]: https://github.com/opentiny/tiny-robot/blob/demo/tinypro-trchat-webmcp/web/src/tiny-robot-chat/TinyRobotChat.vue
