@@ -28,7 +28,7 @@ outline: [1, 3]
 
 ### 运行完整示例
 
-完整 TinyPro 案例位于 [demo/tinypro-trchat-webmcp 分支][demo-project]。准备 Node.js `^20.19.0 || >=22.12.0` 和 pnpm，获取该分支后执行：
+完整 TinyPro 案例位于 [demo/tinypro-trchat-webmcp 分支][demo-project]。准备 Node.js `^20.19.0 || >=22.12.0` 和 pnpm `10.34.5`，获取该分支后执行：
 
 ```bash
 git clone --branch demo/tinypro-trchat-webmcp https://github.com/opentiny/tiny-robot.git
@@ -56,12 +56,15 @@ tiny init pro
 
 初始化器可能在当前目录下额外创建同名项目子目录。确认生成后的真实项目根目录，再从项目根目录执行 Chat CLI；出现多包 workspace 选择时选 `web` 包，添加完成后仍在项目根目录安装依赖：
 
+本文采用手动接入流程，初始化时请不要勾选“TinyRobot 智能助手”。若已勾选，生成项目已包含 Chat 和布局挂载，跳过 `add chat`，直接按后续步骤调整已有 Chat 配置。
+
 ```bash
 npx @opentiny/tiny-robot-cli add chat
+pnpm --dir web add @opentiny/tiny-robot@1.0.2-rc.0 @opentiny/tiny-robot-chat@1.0.2-rc.0 @opentiny/tiny-robot-kit@1.0.2-rc.0 @opentiny/tiny-robot-svgs@1.0.2-rc.0 --save-exact
 pnpm install
 ```
 
-TinyPro `1.6.0` 模板已在 `web` 包中声明并初始化 `@mcp-b/webmcp-polyfill`，无需单独安装。Chat CLI 会向选中的 `web` 包添加 Chat 代码和 TinyRobot 依赖，但不会替宿主项目修改 `main.ts`、`App.vue` 或布局。添加完成后核对文件落点和依赖所在的 package，再按下面步骤手动接线。
+TinyPro `1.6.0` 模板已在 `web` 包中声明并初始化 `@mcp-b/webmcp-polyfill`，无需单独安装。Chat CLI 会向选中的 `web` 包添加 Chat 代码和 TinyRobot 依赖，但不会替宿主项目修改 `main.ts`、`App.vue` 或布局。固定 TinyRobot 相关包为 `1.0.2-rc.0` 是为了使用本文中的 `createWebMcpAdapter` API。添加完成后核对文件落点和依赖所在的 package，再按下面步骤手动接线。
 
 ## 接入步骤
 
