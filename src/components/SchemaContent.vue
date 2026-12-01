@@ -87,14 +87,16 @@ async function submit(event: Event) {
 <style scoped>
 .genui-card {
   box-sizing: border-box;
-  padding: 18px;
-  border: 1px solid var(--tr-border-color, #dbe2ef);
-  border-radius: 12px;
+  padding: 20px;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
   background: var(--tr-bg-color, #fff);
   color: var(--tr-text-primary, #1f2937);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.06),
+    0 8px 24px rgba(15, 23, 42, 0.08);
   width: 480px;
   max-width: 100%;
-  height: 360px;
   overflow: auto;
 }
 fieldset {
@@ -102,6 +104,19 @@ fieldset {
   padding: 0;
   margin: 0;
   min-width: 0;
+}
+.genui-card :deep(fieldset h3) {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #0f172a;
+}
+.genui-card :deep(fieldset p) {
+  margin: 0 0 16px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #64748b;
 }
 .genui-card :deep(form),
 .genui-card :deep(label) {
@@ -113,15 +128,42 @@ fieldset {
 }
 .genui-card :deep(input),
 .genui-card :deep(select) {
-  padding: 10px;
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 12px;
   border: 1px solid #cbd5e1;
-  border-radius: 6px;
+  border-radius: 8px;
+  background: #fff;
   font: inherit;
+  font-size: 14px;
+  color: #0f172a;
   width: 100%;
 }
+.genui-card :deep(input:focus),
+.genui-card :deep(select:focus) {
+  border-color: #2563eb;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+.genui-card :deep(input::placeholder) {
+  color: #94a3b8;
+}
 .genui-card :deep(button) {
-  padding: 10px 16px;
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid #2563eb;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
+}
+.genui-card :deep(button:not(:disabled):hover) {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
 }
 .genui-card :deep(button:disabled) {
   opacity: 0.5;
