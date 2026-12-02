@@ -141,6 +141,13 @@ export interface SenderProps {
   clearable?: boolean
 
   /**
+   * 是否始终显示发送按钮
+   *
+   * @default false
+   */
+  alwaysShowSubmit?: boolean
+
+  /**
    * 是否存在外部可提交内容
    *
    * 用于附件、图片、文件列表等不写入编辑器文本的内容场景。

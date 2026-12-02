@@ -184,6 +184,12 @@ TrSender.Suggestion.configure({ items: suggestions, filterFn: customFilter })
 
 <demo vue="../../demos/sender/actions-config-basic.vue" title="默认按钮配置" description="通过 defaultActions 统一配置默认按钮的状态和提示。" />
 
+#### 始终显示发送按钮
+
+设置 `alwaysShowSubmit` 后，即使输入为空也会显示发送按钮；无可提交内容时按钮保持禁用。默认不设置时维持原有行为。
+
+<demo vue="../../demos/sender/always-show-submit.vue" title="始终显示发送按钮" description="对比默认空输入状态与 alwaysShowSubmit 启用后的按钮显示状态。" />
+
 #### 增强按钮
 
 通过插槽添加增强按钮（Upload、Voice 等），每个按钮都有独立的配置。
@@ -318,6 +324,7 @@ Sender 提供了多个插槽位置，方便扩展功能。`header` 和 `prefix` 
 | `enterkeyhint`                   | 设置移动端虚拟键盘的回车键提示                                                                                                     | `EnterKeyHint`        | `'send'`                     | 否   |
 | `auto-size`                      | 多行模式的自动高度范围；传 `true` 时使用 1～5 行                                                                                   | `AutoSize`            | `{ minRows: 1, maxRows: 5 }` | 否   |
 | `clearable`                      | 有编辑器文本时显示清空按钮                                                                                                         | `boolean`             | `false`                      | 否   |
+| `always-show-submit`             | 始终显示发送按钮；无可提交内容时按钮仍为禁用状态                                                                                   | `boolean`             | `false`                      | 否   |
 | `has-external-content`（已弃用） | 兼容性地把空文本视为可提交；1.0 仍保留该属性但不推荐新代码使用；不会生成 `externalPayloads`，请改用 `useSenderContentRegistration` | `boolean`             | `false`                      | 否   |
 | `max-length`                     | 最大字素数；超出后保留输入但禁止提交                                                                                               | `number`              | `Infinity`                   | 否   |
 | `show-word-limit`                | 提供 `max-length` 时显示字数统计                                                                                                   | `boolean`             | `false`                      | 否   |
@@ -772,7 +779,7 @@ interface SpeechHandler {
 | 编辑器         | `editor`、`editorRef`                                                                 |
 | 输入与布局状态 | `mode`、`isAutoSwitching`、`disabled`、`loading`、`size`                              |
 | 提交派生状态   | `hasContent`、`hasEditorContent`、`canSubmit`、`isOverLimit`、`characterCount`        |
-| 配置状态       | `maxLength`、`showWordLimit`、`clearable`、`defaultActions`、`submitType`、`stopText` |
+| 配置状态       | `maxLength`、`showWordLimit`、`clearable`、`alwaysShowSubmit`、`defaultActions`、`submitType`、`stopText` |
 | 动作           | `submit`、`clear`、`cancel`、`focus`、`blur`、`setContent`、`getContent`              |
 
 Context 动作与同名 Expose 方法具有相同行为；它们会修改编辑器内部状态或触发对应事件，但不会替应用结束外部请求，也不会在提交后自动清空受控值。

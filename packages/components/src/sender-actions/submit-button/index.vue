@@ -107,6 +107,7 @@ const handleClick = () => {
 
   &.is-disabled &__icon {
     color: var(--tr-text-disabled, #c0c4cc);
+    color: color-mix(in srgb, var(--tr-color-primary) 35%, var(--tr-container-bg-default));
     cursor: not-allowed;
   }
 
