@@ -155,6 +155,12 @@ item.color / item.textColor
 
 <demo vue="../../demos/trace/duration-format.vue" title="时长格式" description="在同一条轨迹中切换 compact、clock 和 none。" />
 
+### 典型场景
+
+下面的 Demo 展示多轮会话，包括用户消息、模型请求、推理摘要、工具调用、工具结果和最终回复，并支持按轮次追加对话。
+
+<demo vue="../../demos/trace/conversation.vue" title="综合场景" description="按轮次追加真实会话，并展示多种事件标签和渐变样式。" />
+
 ## 可访问性与设计约束
 
 ### 键盘与焦点
