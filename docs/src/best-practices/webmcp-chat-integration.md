@@ -327,6 +327,8 @@ const runtime = useChatRuntime({
 
 `mcp.servers` 用于静态配置外部 MCP Server，`mcp.adapters` 用于 WebMCP、业务或 SDK Adapter。上例使用 Streamable HTTP；如果实际服务使用 SSE，将 `type` 改为 `'sse'`。接入真实服务时请替换地址，并确保浏览器 CORS、服务端代理、认证和权限策略已配置。
 
+示例中的外部 Server 初始设置为 `installed: false`，因此不会立即参与工具调用。用户需要在 Chat 的 MCP 面板中点击安装，或由应用调用 `runtime.composer.mcp?.addServer('project-knowledge')`；安装并启用后，才能在工具列表中看到并使用它提供的工具。
+
 ### 什么时候使用自定义 Tool Source
 
 只要业务使用 `document.modelContext`，通常不需要实现 `WebMcpToolSource`。以下情况才考虑传入自定义 `source`：
