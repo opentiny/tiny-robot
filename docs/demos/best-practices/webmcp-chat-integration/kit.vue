@@ -15,6 +15,7 @@ const adapter = createWebMcpAdapter({
 const input = ref('')
 const statusToolAdded = pageTools.statusToolAdded
 const registrationError = pageTools.registrationError
+const section = pageTools.section
 const pageServer = computed(() => adapter.runtime.servers.value.find((server) => server.id === 'page-webmcp'))
 const pageToolsInKit = computed(() => adapter.runtime.tools.value['page-webmcp'] ?? [])
 const error = ref('')
@@ -108,6 +109,7 @@ async function handleToolToggle({ toolId, enabled }: { toolId: string; enabled: 
 <template>
   <section class="webmcp-kit-demo">
     <div class="webmcp-kit-demo__tools">
+      <p class="webmcp-kit-demo__section">当前页面区域：{{ section }}</p>
       <TrMcpExtensionDetail
         id="page-webmcp"
         name="页面工具"
@@ -124,8 +126,10 @@ async function handleToolToggle({ toolId, enabled }: { toolId: string; enabled: 
       >
         {{ statusToolAdded ? '注销动态工具' : '注册动态工具' }}
       </button>
-      <p v-if="registrationError" role="alert">页面工具注册失败：{{ registrationError }}</p>
-      <p v-if="error" role="alert">{{ error }}</p>
+      <p v-if="registrationError" class="webmcp-kit-demo__error" role="alert">
+        页面工具注册失败：{{ registrationError }}
+      </p>
+      <p v-if="error" class="webmcp-kit-demo__error" role="alert">{{ error }}</p>
     </div>
     <div class="webmcp-kit-demo__messages">
       <TrBubbleList :messages="message.messages.value" :role-configs="roles" />
@@ -165,7 +169,13 @@ async function handleToolToggle({ toolId, enabled }: { toolId: string; enabled: 
   margin-top: 12px;
 }
 
-.webmcp-kit-demo__tools p {
+.webmcp-kit-demo__section {
+  margin: 0 0 12px;
+  color: var(--tr-text-secondary, #575d6c);
+  font-size: 13px;
+}
+
+.webmcp-kit-demo__error {
   color: #c0392b;
 }
 </style>

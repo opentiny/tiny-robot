@@ -26,7 +26,7 @@ Demo 使用 `@opentiny/next-sdk@0.4.11` 初始化 WebMCP Polyfill，并注册上
 
 1. 页面工具出现在 MCP 工具列表中；
 2. 关闭 Server 或单个工具后，它们不再参与工具发现和调用；
-3. 注册或注销动态工具后，工具列表会通过 `toolchange` 自动同步；
+3. 保持 Server 启用，注册或注销动态工具后，工具列表会通过 `toolchange` 自动同步；如果刚刚关闭 Server，请先重新启用；
 4. 页面区域状态由页面工具维护，而不是由 Chat 组件直接修改。
 
 <demo
@@ -199,6 +199,8 @@ const message = useMessage({
 
 `responseProvider` 负责请求模型，格式见 [ResponseProvider](../tools/message#responseprovider)；`toolPlugin` 负责把模型返回的工具调用交给 Adapter，并把工具结果追加回请求流程。完整的组件、工具面板和清理代码见 Kit Demo 的展开源码。
 
+在自己的 Vue 应用中，可以将上例的请求地址替换为项目后端代理，例如 `POST /api/assistant/chat`。请求体至少保留 `messages`、`tools` 和 `stream: true`；后端负责选择支持 Tool Calling 的模型、保存模型凭证，并以 OpenAI 兼容的 SSE 返回结果，其中工具调用通过 `choices[].delta.tool_calls` 传回。若模型由前端选择，可额外在请求体中传递 `model`，由后端校验允许使用的模型。
+
 <demo
   vue="../../demos/best-practices/webmcp-chat-integration/kit.vue"
   :vueFiles="[
@@ -292,6 +294,18 @@ onBeforeUnmount(() => {
 页面工具和外部 MCP 可以接入同一个 Chat Runtime：
 
 ```ts
+import type { ChatMcpServers } from '@opentiny/tiny-robot-chat'
+
+const externalMcpServers: ChatMcpServers = [
+  {
+    id: 'project-knowledge',
+    name: '项目知识库',
+    type: 'streamableHttp',
+    baseUrl: 'https://your-service.example.com/mcp',
+    installed: false,
+  },
+]
+
 const runtime = useChatRuntime({
   modelProviders,
   mcp: {
@@ -311,7 +325,7 @@ const runtime = useChatRuntime({
   description="页面工具通过 adapters 接入，外部 MCP Server 通过 servers 接入；真实服务地址需要替换 Demo 中的占位地址。"
 />
 
-`mcp.servers` 用于静态配置外部 MCP Server，`mcp.adapters` 用于 WebMCP、业务或 SDK Adapter。示例中的外部 MCP 地址只是占位值，接入真实服务时请替换为实际 SSE 或 Streamable HTTP 地址，并确保浏览器 CORS、服务端代理、认证和权限策略已配置。
+`mcp.servers` 用于静态配置外部 MCP Server，`mcp.adapters` 用于 WebMCP、业务或 SDK Adapter。上例使用 Streamable HTTP；如果实际服务使用 SSE，将 `type` 改为 `'sse'`。接入真实服务时请替换地址，并确保浏览器 CORS、服务端代理、认证和权限策略已配置。
 
 ### 什么时候使用自定义 Tool Source
 
