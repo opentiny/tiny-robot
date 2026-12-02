@@ -184,6 +184,12 @@ TrSender.Suggestion.configure({ items: suggestions, filterFn: customFilter })
 
 <demo vue="../../demos/sender/actions-config-basic.vue" title="默认按钮配置" description="通过 defaultActions 统一配置默认按钮的状态和提示。" />
 
+#### 始终显示发送按钮
+
+设置 `alwaysShowSubmit` 后，即使输入为空也会显示发送按钮；按钮仍处于禁用状态，默认不设置时保持原有行为。
+
+<demo vue="../../demos/sender/always-show-submit.vue" title="始终显示发送按钮" description="对比默认空输入状态与 alwaysShowSubmit 启用后的按钮显示状态。" />
+
 #### 增强按钮
 
 通过插槽添加增强按钮（Upload、Voice 等），每个按钮都有独立的配置。
