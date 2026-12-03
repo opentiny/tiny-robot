@@ -15,6 +15,8 @@ test.describe('Trace vanilla component', () => {
     await expect(page.locator('.tr-trajectory__list')).not.toHaveAttribute('role', 'listbox')
     await expect(segments.first()).toHaveAttribute('aria-pressed', 'false')
     await expect(rows.first()).toHaveAttribute('aria-pressed', 'false')
+    await expect(segments.first()).toHaveClass(/is-lane-start/)
+    await expect(segments.last()).toHaveClass(/is-lane-end/)
 
     await segments.nth(1).click()
     await expect(segments.nth(1)).toHaveAttribute('aria-pressed', 'true')
@@ -23,6 +25,184 @@ test.describe('Trace vanilla component', () => {
     await rows.nth(2).click()
     await expect(segments.nth(2)).toHaveAttribute('aria-pressed', 'true')
     await expect(rows.nth(2)).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('shows structured details for the selected record', async ({ page }) => {
+    await page.evaluate(() => {
+      window.traceFixture.trace.setItems([
+        {
+          id: 'read-file',
+          type: 'tool_call',
+          label: 'tool_call',
+          message: 'Read the project README',
+          startTime: 1000,
+          endTime: 2250,
+          details: {
+            status: 'success',
+            model: 'DeepSeek-V3',
+            tool: {
+              name: 'read_file',
+              input: { path: 'README.md' },
+              output: { lines: 42 },
+            },
+            usage: { inputTokens: 120, outputTokens: 35 },
+          },
+          meta: { requestId: 'req-1' },
+        },
+      ])
+    })
+
+    await page.locator('.tr-trajectory__item').click()
+    const details = page.locator('.tr-trajectory__details')
+    await expect(details).toBeVisible()
+    await expect(details).toContainText('Read the project README')
+    await expect(details).toContainText('1.25 秒')
+    await expect(details).toContainText('read_file')
+    await expect(details).toContainText('README.md')
+    await expect(details).toContainText('42')
+    await expect(details).toContainText('DeepSeek-V3')
+    await expect(details).toContainText('req-1')
+
+    const layout = await page.evaluate(() => {
+      const list = document.querySelector<HTMLElement>('.tr-trajectory__list')!.getBoundingClientRect()
+      const detail = document.querySelector<HTMLElement>('.tr-trajectory__details')!.getBoundingClientRect()
+      return { listRight: list.right, detailLeft: detail.left }
+    })
+    expect(layout.detailLeft).toBeGreaterThanOrEqual(layout.listRight - 1)
+
+    await page.getByRole('button', { name: '预览' }).click()
+    await expect(page.locator('.tr-trajectory__detail-preview')).toBeHidden()
+
+    await page.getByRole('button', { name: '关闭详情' }).click()
+    await expect(details).toHaveCount(0)
+    await expect(page.locator('.tr-trajectory__item')).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  test('selects a timeline range and highlights the matching message rows', async ({ page }) => {
+    await page.evaluate(() => window.traceFixture.resetEvents())
+    const track = page.locator('.tr-trajectory__track')
+    const box = await track.boundingBox()
+    expect(box).not.toBeNull()
+    const bounds = box!
+    const y = bounds.y + bounds.height / 2
+    await page.mouse.move(bounds.x + bounds.width * 0.1, y)
+    await page.mouse.down()
+    await page.mouse.move(bounds.x + bounds.width * 0.8, y)
+    await page.mouse.up()
+
+    await expect(page.locator('.tr-trajectory__range-selection')).toBeVisible()
+    await expect(page.locator('.tr-trajectory__range-mask')).toHaveCount(2)
+    await expect(page.locator('.tr-trajectory__range-boundary')).toHaveCount(2)
+    await expect(page.locator('.tr-trajectory__item.is-range-selected')).toHaveCount(3)
+    await expect(page.locator('.tr-trajectory__item.is-range-dimmed')).toHaveCount(1)
+    const rangeSegmentShadow = await page
+      .locator('.tr-trajectory__segment.is-range-selected')
+      .first()
+      .evaluate((element) => getComputedStyle(element).boxShadow)
+    expect(rangeSegmentShadow).toBe('none')
+
+    const boundaryCoverage = await page.evaluate(() => {
+      const axis = document.querySelector<HTMLElement>('.tr-trajectory__axis')!.getBoundingClientRect()
+      const track = document.querySelector<HTMLElement>('.tr-trajectory__track')!.getBoundingClientRect()
+      const list = document.querySelector<HTMLElement>('.tr-trajectory__list')!.getBoundingClientRect()
+      const boundaries = Array.from(document.querySelectorAll<HTMLElement>('.tr-trajectory__range-boundary')).map(
+        (boundary) => boundary.getBoundingClientRect(),
+      )
+      return { axis, track, list, boundaries }
+    })
+    expect(
+      boundaryCoverage.boundaries.every(
+        (boundary) =>
+          boundary.top <= boundaryCoverage.track.top &&
+          boundary.bottom >= boundaryCoverage.track.bottom &&
+          boundary.bottom <= boundaryCoverage.list.top,
+      ),
+    ).toBe(true)
+
+    await page.locator('.tr-trajectory__segment').nth(1).click()
+    await expect(page.locator('.tr-trajectory__range-selection')).toHaveCount(0)
+    await expect(page.locator('.tr-trajectory__range-boundary')).toHaveCount(0)
+    await expect(page.locator('.tr-trajectory__item.is-range-selected')).toHaveCount(0)
+    await expect(page.locator('.tr-trajectory__segment').nth(1)).toHaveAttribute('aria-pressed', 'true')
+
+    const rangeEvent = await page.evaluate(() =>
+      window.traceFixture.events.find((event) => event.type === 'rangeSelect'),
+    )
+    expect(rangeEvent?.type).toBe('rangeSelect')
+    if (rangeEvent?.type === 'rangeSelect') {
+      expect(rangeEvent.range?.startTime).toBeLessThan(rangeEvent.range?.endTime ?? Number.POSITIVE_INFINITY)
+    }
+
+    await page.evaluate(() => window.traceFixture.trace.clearRangeSelection())
+    await expect(page.locator('.tr-trajectory__range-selection')).toHaveCount(0)
+    await expect(page.locator('.tr-trajectory__item.is-range-selected')).toHaveCount(0)
+  })
+
+  test('selects ranges from timeline gaps and keeps dragging after leaving a segment', async ({ page }) => {
+    await page.evaluate(() => {
+      window.traceFixture.trace.setItems([
+        { id: 'first', type: 'info', message: 'first', startTime: 0, endTime: 200 },
+        { id: 'second', type: 'success', message: 'second', startTime: 500, endTime: 700 },
+        { id: 'third', type: 'analysis', message: 'third', startTime: 900, endTime: 1100 },
+      ])
+    })
+
+    const track = page.locator('.tr-trajectory__track')
+    const bounds = (await track.boundingBox())!
+    const first = await page.locator('.tr-trajectory__segment').first().boundingBox()
+    expect(first).not.toBeNull()
+    const y = bounds.y + bounds.height / 2
+
+    await page.mouse.move(first!.x + first!.width / 2, y)
+    await page.mouse.down()
+    await page.mouse.move(bounds.x + bounds.width * 0.82, y)
+    await page.mouse.up()
+
+    await expect(page.locator('.tr-trajectory__range-selection')).toBeVisible()
+    await expect(page.locator('.tr-trajectory__item.is-range-selected')).toHaveCount(3)
+
+    await page.mouse.click(bounds.x + bounds.width * 0.32, y)
+    await expect(page.locator('.tr-trajectory__range-selection')).toBeVisible()
+    await expect(page.locator('.tr-trajectory__item.is-range-selected')).toHaveCount(2)
+  })
+
+  test('keeps range dragging available after selecting a timeline segment', async ({ page }) => {
+    await page.locator('.tr-trajectory__segment').first().click()
+    await expect(page.locator('.tr-trajectory__details')).toBeVisible()
+
+    const track = page.locator('.tr-trajectory__track')
+    const bounds = (await track.boundingBox())!
+    const first = await page.locator('.tr-trajectory__segment').first().boundingBox()
+    expect(first).not.toBeNull()
+    const y = bounds.y + bounds.height / 2
+
+    await page.mouse.move(first!.x + first!.width / 2, y)
+    await page.mouse.down()
+    await page.mouse.move(bounds.x + bounds.width * 0.8, y)
+    await page.mouse.up()
+
+    await expect(page.locator('.tr-trajectory__range-selection')).toBeVisible()
+  })
+
+  test('selects a range from the timeline white space below the track', async ({ page }) => {
+    const axis = page.locator('.tr-trajectory__axis')
+    const track = page.locator('.tr-trajectory__track')
+    const axisBounds = (await axis.boundingBox())!
+    const trackBounds = (await track.boundingBox())!
+    const axisBottom = axisBounds.y + axisBounds.height
+    const trackBottom = trackBounds.y + trackBounds.height
+    expect(axisBottom).toBeGreaterThan(trackBottom)
+    const y = trackBottom + (axisBottom - trackBottom) / 2
+
+    await page.mouse.move(axisBounds.x + axisBounds.width * 0.2, y)
+    await page.mouse.down()
+    await page.mouse.move(axisBounds.x + axisBounds.width * 0.7, y)
+    await page.mouse.up()
+    await expect(page.locator('.tr-trajectory__range-selection')).toBeVisible()
+
+    await page.evaluate(() => window.traceFixture.trace.clearRangeSelection())
+    await page.mouse.click(axisBounds.x + axisBounds.width * 0.3, y)
+    await expect(page.locator('.tr-trajectory__range-selection')).toBeVisible()
   })
 
   test('preserves keyboard focus after selecting a timeline segment', async ({ page }) => {
@@ -791,8 +971,8 @@ test.describe('Trace vanilla component', () => {
     ])
   })
 
-  test('keeps contiguous timeline segments on the same pixel lane', async ({ page }) => {
-    const tops = await page.evaluate(() => {
+  test('keeps contiguous timeline segments on the same pixel lane with visual gaps', async ({ page }) => {
+    const layout = await page.evaluate(() => {
       const container = document.createElement('div')
       container.style.width = '1200px'
       document.body.append(container)
@@ -805,15 +985,21 @@ test.describe('Trace vanilla component', () => {
           { id: 'custom', type: 'info', message: 'custom', startTime: 5820, endTime: 7300 },
         ],
       })
-      const values = Array.from(container.querySelectorAll<HTMLElement>('.tr-trajectory__segment')).map(
-        (segment) => segment.style.top,
-      )
+      const segments = Array.from(container.querySelectorAll<HTMLElement>('.tr-trajectory__segment'))
+      const values = segments.map((segment) => segment.style.top)
+      const rects = segments.map((segment) => {
+        const rect = segment.getBoundingClientRect()
+        return { left: rect.left, right: rect.right }
+      })
       instance.destroy()
       container.remove()
-      return values
+      return { values, rects }
     })
 
-    expect(new Set(tops).size).toBe(1)
+    expect(new Set(layout.values).size).toBe(1)
+    for (let index = 1; index < layout.rects.length; index += 1) {
+      expect(layout.rects[index]!.left - layout.rects[index - 1]!.right).toBeGreaterThanOrEqual(1)
+    }
   })
 
   test('lays out many overlapping timeline segments without losing their lanes', async ({ page }) => {

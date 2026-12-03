@@ -6,6 +6,7 @@ import type {
   TrajectoryItem,
   TrajectoryMessages,
   TrajectoryOptions,
+  TrajectoryRangeSelection,
   TrajectorySelectSource,
   TrajectoryUpdateOptions,
 } from '../types'
@@ -65,12 +66,14 @@ function createModel(
   items: readonly TrajectoryItem[],
   options: TrajectoryOptions,
   selectedId: string | null,
+  selectedRange: TrajectoryRangeSelection | null,
 ): TrajectoryRenderModel {
   const labels = { ...DEFAULT_LABEL_STYLES, ...(options.labels ?? {}) }
   const time = normalizeTrajectory(items, options.axis, labels)
   return {
     time,
     selectedId,
+    selectedRange,
     durationFormat: options.durationFormat ?? 'compact',
     messages: { ...DEFAULT_MESSAGES, ...(options.messages ?? {}) },
     formatDuration:
@@ -87,6 +90,7 @@ export function createTrace(input: TrajectoryOptions): TrajectoryInstance {
   let items: readonly TrajectoryItem[] = [...input.items]
   let options: TrajectoryOptions = { ...input, items }
   let selectedId = hasItem(items, input.selectedId ?? null) ? (input.selectedId ?? null) : null
+  let selectedRange: TrajectoryRangeSelection | null = null
   let destroyed = false
 
   const emit = (event: TrajectoryEvent): void => emitSafely(options.onEvent, event)
@@ -95,9 +99,10 @@ export function createTrace(input: TrajectoryOptions): TrajectoryInstance {
     nextItems: readonly TrajectoryItem[],
     nextOptions: TrajectoryOptions,
     nextSelectedId: string | null,
+    nextSelectedRange: TrajectoryRangeSelection | null = selectedRange,
   ): void => {
     if (destroyed) return
-    const model = createModel(nextItems, nextOptions, nextSelectedId)
+    const model = createModel(nextItems, nextOptions, nextSelectedId, nextSelectedRange)
     ui.render(model)
   }
 
@@ -106,16 +111,22 @@ export function createTrace(input: TrajectoryOptions): TrajectoryInstance {
   const select = (id: string | null, source: TrajectorySelectSource): boolean => {
     if (destroyed) return false
     if (id !== null && !hasItem(items, id)) return false
-    if (selectedId === id) return false
+    const nextSelectedRange = source === 'timeline' ? null : selectedRange
+    const rangeChanged = nextSelectedRange !== selectedRange
+    if (selectedId === id && !rangeChanged) return false
     try {
-      renderState(items, options, id)
+      renderState(items, options, id, nextSelectedRange)
     } catch (error) {
       const normalizedError = asError(error)
       ui.renderError(normalizedError)
       emit({ type: 'error', error: normalizedError })
       return false
     }
+    const previousSelectedId = selectedId
     selectedId = id
+    selectedRange = nextSelectedRange
+    if (rangeChanged) emit({ type: 'rangeSelect', range: null })
+    if (previousSelectedId === id) return true
     emit({
       type: 'select',
       itemId: selectedId,
@@ -134,7 +145,28 @@ export function createTrace(input: TrajectoryOptions): TrajectoryInstance {
     }
   }
 
-  const ui: TrajectoryUI = createTrajectoryUI({ document, onSelect: handleUISelect })
+  const ui: TrajectoryUI = createTrajectoryUI({
+    document,
+    onSelect: handleUISelect,
+    onClearSelection: () => {
+      select(null, 'api')
+    },
+    onRangeSelect: (range) => {
+      if (destroyed) return
+      const previousRange = selectedRange
+      try {
+        selectedRange = range
+        render()
+      } catch (error) {
+        selectedRange = previousRange
+        const normalizedError = asError(error)
+        ui.renderError(normalizedError)
+        emit({ type: 'error', error: normalizedError })
+        return
+      }
+      emit({ type: 'rangeSelect', range })
+    },
+  })
   input.container.append(ui.host)
 
   try {
@@ -156,10 +188,11 @@ export function createTrace(input: TrajectoryOptions): TrajectoryInstance {
       try {
         const candidateItems = [...nextItems]
         const candidateSelectedId = hasItem(candidateItems, selectedId) ? selectedId : null
-        renderState(candidateItems, options, candidateSelectedId)
+        renderState(candidateItems, options, candidateSelectedId, null)
         items = candidateItems
         options = { ...options, items: candidateItems }
         selectedId = candidateSelectedId
+        selectedRange = null
         emit({ type: 'update' })
       } catch (error) {
         const normalizedError = asError(error)
@@ -178,6 +211,17 @@ export function createTrace(input: TrajectoryOptions): TrajectoryInstance {
 
     getSelectedId(): string | null {
       return selectedId
+    },
+
+    getSelectedRange(): TrajectoryRangeSelection | null {
+      return selectedRange
+    },
+
+    clearRangeSelection(): void {
+      if (destroyed || selectedRange === null) return
+      selectedRange = null
+      render()
+      emit({ type: 'rangeSelect', range: null })
     },
 
     updateOptions(partial: TrajectoryUpdateOptions): void {
@@ -204,9 +248,10 @@ export function createTrace(input: TrajectoryOptions): TrajectoryInstance {
       const resolvedOptions: TrajectoryOptions = { ...nextOptions, selectedId: nextSelectedId }
       try {
         validateOptions(resolvedOptions)
-        renderState(items, resolvedOptions, nextSelectedId ?? null)
+        renderState(items, resolvedOptions, nextSelectedId ?? null, null)
         options = resolvedOptions
         selectedId = nextSelectedId ?? null
+        selectedRange = null
         emit({ type: 'update' })
       } catch (error) {
         const normalizedError = asError(error)

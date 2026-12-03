@@ -76,6 +76,11 @@ const sessionItem: TrajectoryItem = {
   message: 'Session started · timezone=America/Los_Angeles · workspace and tools are ready',
   startTime: 0,
   endTime: 180,
+  details: {
+    status: 'success',
+    model: 'DeepSeek-V3',
+    usage: { inputTokens: 48, outputTokens: 12 },
+  },
 }
 
 const rounds: TrajectoryItem[][] = [
@@ -93,6 +98,11 @@ const rounds: TrajectoryItem[][] = [
       message: 'model request started · turn=1 · no tool call required',
       startTime: 520,
       endTime: 760,
+      details: {
+        status: 'success',
+        model: 'DeepSeek-V3',
+        usage: { inputTokens: 86, outputTokens: 24, reasoningTokens: 8 },
+      },
     },
     {
       id: 'round-1-reasoning',
@@ -107,6 +117,10 @@ const rounds: TrajectoryItem[][] = [
       message: 'session_context {}',
       startTime: 1260,
       endTime: 1660,
+      details: {
+        status: 'success',
+        tool: { name: 'session_context', input: {}, output: { tools: 'ready' } },
+      },
     },
     {
       id: 'round-1-tool-output',
@@ -114,6 +128,10 @@ const rounds: TrajectoryItem[][] = [
       message: 'session_context → timezone=America/Los_Angeles · tools=ready',
       startTime: 1660,
       endTime: 1840,
+      details: {
+        status: 'success',
+        tool: { name: 'session_context', output: { timezone: 'America/Los_Angeles', tools: 'ready' } },
+      },
     },
     {
       id: 'round-1-agent',
@@ -121,6 +139,13 @@ const rounds: TrajectoryItem[][] = [
       message: '你好！有什么可以帮你？我可以帮你处理代码、文件、文档或数据分析等任务。',
       startTime: 1840,
       endTime: 2140,
+      details: {
+        source: 'request #1',
+        status: 'success',
+        preview: 'Hello! How can I help you today?',
+        usage: { totalTokens: 28, outputTokens: 28 },
+        timing: { totalMs: 1440, ttftMs: 1290, generationMs: 157, throughput: 178.3 },
+      },
     },
   ],
   [
@@ -152,6 +177,14 @@ const rounds: TrajectoryItem[][] = [
         'ask_user_question {"questions":[{"id":"location","header":"城市","question":"你想查询哪个城市的天气？"}]}',
       startTime: 3040,
       endTime: 3900,
+      details: {
+        status: 'success',
+        tool: {
+          name: 'ask_user_question',
+          input: { questions: [{ id: 'location', header: 'location' }] },
+          output: { waitingFor: 'location' },
+        },
+      },
     },
     {
       id: 'round-2-tool-output',
@@ -159,6 +192,10 @@ const rounds: TrajectoryItem[][] = [
       message: 'ask_user_question → waiting for the user to provide a city',
       startTime: 3900,
       endTime: 4100,
+      details: {
+        status: 'success',
+        tool: { name: 'ask_user_question', output: { waitingFor: 'location' } },
+      },
     },
     {
       id: 'round-2-agent',
@@ -203,6 +240,14 @@ const rounds: TrajectoryItem[][] = [
       message: 'web_search {"queries":["西安 今天 天气 预报","Xi\'an weather today"]}',
       startTime: 5480,
       endTime: 5900,
+      details: {
+        status: 'success',
+        tool: {
+          name: 'web_search',
+          input: { queries: ['Xi-an weather today'] },
+          output: { resultCount: 7 },
+        },
+      },
     },
     {
       id: 'round-3-search-output',
@@ -210,6 +255,10 @@ const rounds: TrajectoryItem[][] = [
       message: 'web_search → found weather.com.cn and local meteorological results',
       startTime: 5900,
       endTime: 6120,
+      details: {
+        status: 'success',
+        tool: { name: 'web_search', output: { resultCount: 7, sources: ['weather.com.cn'] } },
+      },
     },
     {
       id: 'round-3-fetch-call',
@@ -217,6 +266,14 @@ const rounds: TrajectoryItem[][] = [
       message: 'web_fetch {"url":"https://www.weather.com.cn/weather1d/101110101.shtml"}',
       startTime: 6120,
       endTime: 6560,
+      details: {
+        status: 'success',
+        tool: {
+          name: 'web_fetch',
+          input: { url: 'https://www.weather.com.cn/weather1d/101110101.shtml' },
+          output: { status: 200, contentType: 'text/html' },
+        },
+      },
     },
     {
       id: 'round-3-fetch-output',
@@ -224,6 +281,10 @@ const rounds: TrajectoryItem[][] = [
       message: 'web_fetch → 西安：晴间多云，3°C–12°C，西北风 3 级；来源时间：今日 08:00',
       startTime: 6560,
       endTime: 6760,
+      details: {
+        status: 'success',
+        tool: { name: 'web_fetch', output: { temperature: '3C-12C', wind: 'NW 3' } },
+      },
     },
     {
       id: 'round-3-final-agent',
@@ -236,7 +297,14 @@ const rounds: TrajectoryItem[][] = [
   ],
 ]
 
-const visibleItems = (): TrajectoryItem[] => [sessionItem, ...rounds.slice(0, visibleRoundCount.value).flat()]
+const conversationStart = Date.parse('2026-11-18T22:00:00.000-08:00')
+
+const visibleItems = (): TrajectoryItem[] =>
+  [sessionItem, ...rounds.slice(0, visibleRoundCount.value).flat()].map((item) => ({
+    ...item,
+    startTime: conversationStart + Number(item.startTime),
+    endTime: conversationStart + Number(item.endTime),
+  }))
 
 const activeItem = ref<TrajectoryItem>(sessionItem)
 
@@ -279,7 +347,7 @@ onBeforeUnmount(() => trace?.destroy())
 .trace-event-types-demo__trace {
   width: 100%;
   height: 300px;
-  overflow-y: auto;
+  overflow: hidden;
   overscroll-behavior: contain;
   background: var(--vp-c-bg);
 }

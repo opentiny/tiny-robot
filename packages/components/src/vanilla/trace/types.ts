@@ -15,6 +15,7 @@ export interface TrajectoryItem {
   /** CSS background value. Both colors and gradients are supported. */
   readonly color?: string
   readonly textColor?: string
+  readonly details?: TrajectoryItemDetails
   readonly meta?: Record<string, unknown>
 }
 
@@ -27,6 +28,48 @@ export interface TrajectoryLabelStyle {
 export interface TrajectoryAxisOptions {
   readonly startTime?: TrajectoryTime
   readonly endTime?: TrajectoryTime
+}
+
+export type TrajectoryItemStatus = 'pending' | 'running' | 'success' | 'error' | 'cancelled'
+
+export interface TrajectoryUsageDetails {
+  readonly inputTokens?: number
+  readonly outputTokens?: number
+  readonly reasoningTokens?: number
+  readonly totalTokens?: number
+  readonly [key: string]: unknown
+}
+
+export interface TrajectoryTimingDetails {
+  readonly totalMs?: number
+  readonly firstTokenAt?: TrajectoryTime
+  readonly completedAt?: TrajectoryTime
+  readonly ttftMs?: number
+  readonly generationMs?: number
+  readonly throughput?: number
+  readonly [key: string]: unknown
+}
+
+export interface TrajectoryToolDetails {
+  readonly name: string
+  readonly input?: unknown
+  readonly output?: unknown
+}
+
+/** Optional structured information shown when a record is selected. */
+export interface TrajectoryItemDetails {
+  readonly status?: TrajectoryItemStatus
+  readonly source?: unknown
+  readonly request?: unknown
+  readonly model?: unknown
+  readonly tool?: string | TrajectoryToolDetails
+  readonly preview?: unknown
+  readonly input?: unknown
+  readonly output?: unknown
+  readonly usage?: TrajectoryUsageDetails
+  readonly timing?: TrajectoryTimingDetails
+  readonly error?: unknown
+  readonly [key: string]: unknown
 }
 
 export type TrajectoryFormatDuration = (durationMs: number, item: TrajectoryItem) => string
@@ -55,6 +98,12 @@ export type TrajectoryUpdateOptions = Partial<Omit<TrajectoryOptions, 'container
 
 export type TrajectorySelectSource = 'timeline' | 'message' | 'api'
 
+/** A selected time range in normalized timestamp milliseconds. */
+export interface TrajectoryRangeSelection {
+  readonly startTime: number
+  readonly endTime: number
+}
+
 export type TrajectoryEvent =
   | {
       readonly type: 'select'
@@ -62,6 +111,7 @@ export type TrajectoryEvent =
       readonly source: TrajectorySelectSource
       readonly item?: TrajectoryItem
     }
+  | { readonly type: 'rangeSelect'; readonly range: TrajectoryRangeSelection | null }
   | { readonly type: 'update' }
   | { readonly type: 'error'; readonly error: Error }
 
@@ -70,6 +120,8 @@ export interface TrajectoryInstance {
   select: (id: string | null) => void
   clearSelection: () => void
   getSelectedId: () => string | null
+  getSelectedRange: () => TrajectoryRangeSelection | null
+  clearRangeSelection: () => void
   updateOptions: (options: TrajectoryUpdateOptions) => void
   destroy: () => void
 }

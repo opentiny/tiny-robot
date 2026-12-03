@@ -141,7 +141,7 @@ item.color / item.textColor
 
 ### 时间轴与时长
 
-时间轴范围默认取所有数据的最早开始时间和最晚结束时间，也可以通过 `axis.startTime` 和 `axis.endTime` 指定范围。单轴允许时间区间重叠，重叠记录会自动排列到不同的时间轴层级，保证每条记录都可以从时间轴点击选中。与轴范围相交的记录会裁剪到轴范围内显示，但消息列表中的时长仍按原始 `startTime` 和 `endTime` 计算；完全位于轴范围之外的记录只保留在消息列表中，不显示时间轴片段。时间轴只展示颜色轨道，不展示时间刻度文字。
+时间轴范围默认取所有数据的最早开始时间和最晚结束时间，也可以通过 `axis.startTime` 和 `axis.endTime` 指定范围。单轴允许时间区间重叠，重叠记录会自动排列到不同的时间轴层级，保证每条记录都可以从时间轴点击选中。与轴范围相交的记录会裁剪到轴范围内显示，但消息列表中的时长仍按原始 `startTime` 和 `endTime` 计算；完全位于轴范围之外的记录只保留在消息列表中，不显示时间轴片段。拖拽时间轴区域可以选择一个时间范围，选区边界线会覆盖时间轴白色区域，选区内的消息会同步高亮。时间轴只展示颜色轨道，不展示时间刻度文字。
 
 当 `axis.startTime` 和 `axis.endTime` 相同时，相交记录会以居中的点标记显示。
 
@@ -181,25 +181,26 @@ Trace 是命令式 vanilla 组件，以下 Props 对应 `createTrace(options)` �
 const trace = createTrace(options)
 ```
 
-| 属性名           | 说明                                | 类型                                   | 默认值       | 必填 |
-| ---------------- | ----------------------------------- | -------------------------------------- | ------------ | ---- |
-| `container`      | 组件挂载容器。                      | `HTMLElement`                          | -            | 是   |
-| `items`          | 要展示的轨迹记录数组。              | `readonly TrajectoryItem[]`            | -            | 是   |
-| `labels`         | 自定义标签类型、背景色和文字颜色。  | `Record<string, TrajectoryLabelStyle>` | 内置类型     | 否   |
-| `axis`           | 指定时间轴范围。                    | `TrajectoryAxisOptions`                | 自动计算     | 否   |
-| `durationFormat` | 时长显示格式，`none` 隐藏时长列。   | `'compact' \| 'clock' \| 'none'`       | `'compact'`  | 否   |
-| `formatDuration` | 自定义时长文本，`none` 时不会调用。 | `(durationMs, item) => string`         | 内置格式化   | 否   |
-| `messages`       | 空状态文案。                        | `{ empty?: string }`                   | `'暂无轨迹'` | 否   |
-| `selectedId`     | 初始选中的记录 ID。                 | `string \| null`                       | `null`       | 否   |
-| `onEvent`        | 监听选中、更新和错误事件。          | `(event: TrajectoryEvent) => void`     | -            | 否   |
+| 属性名           | 说明                                         | 类型                                   | 默认值       | 必填 |
+| ---------------- | -------------------------------------------- | -------------------------------------- | ------------ | ---- |
+| `container`      | 组件挂载容器。                               | `HTMLElement`                          | -            | 是   |
+| `items`          | 要展示的轨迹记录数组。                       | `readonly TrajectoryItem[]`            | -            | 是   |
+| `labels`         | 自定义标签类型、背景色和文字颜色。           | `Record<string, TrajectoryLabelStyle>` | 内置类型     | 否   |
+| `axis`           | 指定时间轴范围。                             | `TrajectoryAxisOptions`                | 自动计算     | 否   |
+| `durationFormat` | 时长显示格式，`none` 隐藏时长列。            | `'compact' \| 'clock' \| 'none'`       | `'compact'`  | 否   |
+| `formatDuration` | 自定义时长文本，`none` 时不会调用。          | `(durationMs, item) => string`         | 内置格式化   | 否   |
+| `messages`       | 空状态文案。                                 | `{ empty?: string }`                   | `'暂无轨迹'` | 否   |
+| `selectedId`     | 初始选中的记录 ID。                          | `string \| null`                       | `null`       | 否   |
+| `onEvent`        | 监听记录选中、时间范围选中、更新和错误事件。 | `(event: TrajectoryEvent) => void`     | -            | 否   |
 
 ### Events
 
-| 事件名   | 触发时机                                                          | 回调参数                                    |
-| -------- | ----------------------------------------------------------------- | ------------------------------------------- |
-| `select` | 用户激活记录，或 `select()` / `clearSelection()` 改变选中状态时。 | `{ type: 'select', itemId, source, item? }` |
-| `update` | 数据或配置更新完成时。                                            | `{ type: 'update' }`                        |
-| `error`  | 实例创建成功后，更新数据、配置或重新渲染发生错误时。              | `{ type: 'error', error }`                  |
+| 事件名        | 触发时机                                                          | 回调参数                                    |
+| ------------- | ----------------------------------------------------------------- | ------------------------------------------- |
+| `select`      | 用户激活记录，或 `select()` / `clearSelection()` 改变选中状态时。 | `{ type: 'select', itemId, source, item? }` |
+| `rangeSelect` | 用户拖拽时间轴选择或清除时间范围时。                              | `{ type: 'rangeSelect', range }`            |
+| `update`      | 数据或配置更新完成时。                                            | `{ type: 'update' }`                        |
+| `error`       | 实例创建成功后，更新数据、配置或重新渲染发生错误时。              | `{ type: 'error', error }`                  |
 
 `select.source` 的值为：
 
@@ -215,6 +216,39 @@ const trace = createTrace(options)
 - 用户重复点击当前记录时仍会触发 `select`，用于表示一次交互激活。
 - 通过 `select(id)` 选择已经选中的记录时不会重复触发事件。
 - `updateOptions({ selectedId })` 属于配置更新，成功后触发 `update`，不会额外触发 `select`。
+- `rangeSelect.range` 为 `null` 时表示已清除时间范围；非空时的 `startTime` 和 `endTime` 都是毫秒时间戳。
+- 已选择时间范围时，点击单个时间轴片段会清除范围并切换为单条记录选中；点击消息行不会自动清除时间范围。
+
+### 详细信息
+
+选中时间轴片段或消息后，Trace 会在宽屏布局的右侧显示紧凑检查器，列表和详情可以分别滚动；窄屏会自动切换为上下布局。检查器顶部展示来源、状态和 Token，中间可以展开预览，下面展示请求计时、首个 token 延迟、生成耗时和吞吐量。工具记录还会展示工具名称、输入和输出。点击详情右上角的关闭按钮可以隐藏检查器并清除当前单条记录选中状态。
+
+通过 `details` 传入结构化数据：
+
+```ts
+{
+  id: 'read-file',
+  type: 'tool_call',
+  message: '读取项目 README',
+  startTime: 1000,
+  endTime: 2250,
+  details: {
+    source: '请求 #1',
+    status: 'success',
+    preview: '读取项目 README',
+    model: 'DeepSeek-V3',
+    tool: {
+      name: 'read_file',
+      input: { path: 'README.md' },
+      output: { lines: 42 },
+    },
+    usage: { inputTokens: 120, outputTokens: 35 },
+    timing: { totalMs: 1250, ttftMs: 820, generationMs: 430, throughput: 81.4 },
+  },
+}
+```
+
+`details` 中的标准字段会被优先按结构化方式展示；其他字段也会自动显示。`meta` 中的字段会作为扩展信息展示，适合放置 `requestId`、traceId 或宿主应用自定义数据。
 
 ### Slots
 
@@ -222,18 +256,22 @@ Trace 是原生 DOM 组件，不提供 Vue Slots。需要扩展内容时，请�
 
 ### Methods / Expose
 
-| 方法名           | 说明                                                                                           | 签名                                         |
-| ---------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| `setItems`       | 替换记录，并重新计算时间轴范围和每条记录的时长；如果当前选中 ID 不在新记录中，会清除选中状态。 | `(items: readonly TrajectoryItem[]) => void` |
-| `select`         | 选中指定记录，传入 `null` 清除选中。                                                           | `(id: string \| null) => void`               |
-| `clearSelection` | 清除当前选中记录。                                                                             | `() => void`                                 |
-| `getSelectedId`  | 获取当前选中的记录 ID。                                                                        | `() => string \| null`                       |
-| `updateOptions`  | 更新配置并重新渲染。                                                                           | `(options: TrajectoryUpdateOptions) => void` |
-| `destroy`        | 移除组件创建的 DOM 和事件监听。                                                                | `() => void`                                 |
+| 方法名                | 说明                                                                                           | 签名                                         |
+| --------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `setItems`            | 替换记录，并重新计算时间轴范围和每条记录的时长；如果当前选中 ID 不在新记录中，会清除选中状态。 | `(items: readonly TrajectoryItem[]) => void` |
+| `select`              | 选中指定记录，传入 `null` 清除选中。                                                           | `(id: string \| null) => void`               |
+| `clearSelection`      | 清除当前选中记录。                                                                             | `() => void`                                 |
+| `getSelectedId`       | 获取当前选中的记录 ID。                                                                        | `() => string \| null`                       |
+| `getSelectedRange`    | 获取当前选中的时间范围，返回归一化后的毫秒时间戳。                                             | `() => TrajectoryRangeSelection \| null`     |
+| `clearRangeSelection` | 清除当前时间范围选中状态。                                                                     | `() => void`                                 |
+| `updateOptions`       | 更新配置并重新渲染。                                                                           | `(options: TrajectoryUpdateOptions) => void` |
+| `destroy`             | 移除组件创建的 DOM 和事件监听。                                                                | `() => void`                                 |
 
 ```ts
 trace.select('complete')
 trace.clearSelection()
+trace.getSelectedRange()
+trace.clearRangeSelection()
 trace.setItems(nextItems)
 trace.updateOptions({ durationFormat: 'clock' })
 trace.destroy()
@@ -259,6 +297,7 @@ interface TrajectoryItem {
   readonly endTime: TrajectoryTime
   readonly color?: string
   readonly textColor?: string
+  readonly details?: TrajectoryItemDetails
   readonly meta?: Record<string, unknown>
 }
 
@@ -271,6 +310,47 @@ interface TrajectoryLabelStyle {
 interface TrajectoryAxisOptions {
   readonly startTime?: TrajectoryTime
   readonly endTime?: TrajectoryTime
+}
+
+type TrajectoryItemStatus = 'pending' | 'running' | 'success' | 'error' | 'cancelled'
+
+interface TrajectoryToolDetails {
+  readonly name: string
+  readonly input?: unknown
+  readonly output?: unknown
+}
+
+interface TrajectoryItemDetails {
+  readonly status?: TrajectoryItemStatus
+  readonly source?: unknown
+  readonly request?: unknown
+  readonly model?: unknown
+  readonly tool?: string | TrajectoryToolDetails
+  readonly preview?: unknown
+  readonly input?: unknown
+  readonly output?: unknown
+  readonly usage?: TrajectoryUsageDetails
+  readonly timing?: TrajectoryTimingDetails
+  readonly error?: unknown
+  readonly [key: string]: unknown
+}
+
+interface TrajectoryUsageDetails {
+  readonly inputTokens?: number
+  readonly outputTokens?: number
+  readonly reasoningTokens?: number
+  readonly totalTokens?: number
+  readonly [key: string]: unknown
+}
+
+interface TrajectoryTimingDetails {
+  readonly totalMs?: number
+  readonly firstTokenAt?: TrajectoryTime
+  readonly completedAt?: TrajectoryTime
+  readonly ttftMs?: number
+  readonly generationMs?: number
+  readonly throughput?: number
+  readonly [key: string]: unknown
 }
 
 type TrajectoryFormatDuration = (durationMs: number, item: TrajectoryItem) => string
@@ -297,6 +377,11 @@ type TrajectoryUpdateOptions = Partial<Omit<TrajectoryOptions, 'container' | 'it
 
 type TrajectorySelectSource = 'timeline' | 'message' | 'api'
 
+interface TrajectoryRangeSelection {
+  readonly startTime: number
+  readonly endTime: number
+}
+
 type TrajectoryEvent =
   | {
       readonly type: 'select'
@@ -304,6 +389,7 @@ type TrajectoryEvent =
       readonly source: TrajectorySelectSource
       readonly item?: TrajectoryItem
     }
+  | { readonly type: 'rangeSelect'; readonly range: TrajectoryRangeSelection | null }
   | { readonly type: 'update' }
   | { readonly type: 'error'; readonly error: Error }
 
@@ -312,6 +398,8 @@ interface TrajectoryInstance {
   readonly select: (id: string | null) => void
   readonly clearSelection: () => void
   readonly getSelectedId: () => string | null
+  readonly getSelectedRange: () => TrajectoryRangeSelection | null
+  readonly clearRangeSelection: () => void
   readonly updateOptions: (options: TrajectoryUpdateOptions) => void
   readonly destroy: () => void
 }
