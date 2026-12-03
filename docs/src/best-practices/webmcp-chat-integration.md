@@ -141,7 +141,7 @@ const webmcpAdapter = createWebMcpAdapter({
 
 组件 + Kit 适合需要自己组织聊天界面、消息状态或工具面板的应用。将 Adapter 的状态接到组件，将 `listTools` 和 `callTool` 接到 Kit 的 `toolPlugin`：
 
-先配置 `responseProvider`。下面示例请求文档站的 SSE 接口；接入自己的模型服务时，替换请求地址，并由服务端负责凭证、协议转换以及对 `tools` 和 `assistant.tool_calls` 的支持。
+先配置 `responseProvider`。下面示例请求文档站的 SSE 接口；接入自己的模型服务时，替换请求地址，并由服务端负责凭证、协议转换以及对 `tools` 和流式 `choices[].delta.tool_calls` 的支持。
 
 ```ts
 import { sseStreamToGenerator, toolPlugin, useMessage, type MessageRequestBody } from '@opentiny/tiny-robot-kit'
@@ -250,7 +250,7 @@ Chat Runtime 会发现工具、把工具 Schema 放入模型请求，并路由�
 使用真实模型前，确认以下条件：
 
 - Kit 已配置支持 Tool Calling 的 `responseProvider`，或 Chat 已配置 `modelProviders`；
-- 模型服务支持请求中的 `tools`，并能返回 `assistant.tool_calls`；
+- 模型服务支持请求中的 `tools`，并能在流式响应的 `choices[].delta.tool_calls` 中返回工具调用；
 - `document.modelContext` 已初始化，且 Adapter 创建时页面工具已经注册；
 - 页面工具的 Server 和 Tool 已启用。
 
@@ -266,7 +266,7 @@ Chat Runtime 会发现工具、把工具 Schema 放入模型请求，并路由�
 - UI 工具列表通常显示页面工具的原始名称 `get-page-info` 和 `set-page-section`；发给模型的工具定义通常使用 `page-webmcp__get-page-info` 和 `page-webmcp__set-page-section`；
 - 工具名超过模型 API 限制或包含不支持的字符时，Adapter 会生成稳定别名，但调用仍使用页面工具的原始名称。
 
-文档站的 Mock 接口不保证产生真实工具调用。若模型没有调用工具，先检查请求是否包含 `tools`，以及模型响应是否包含 `assistant.tool_calls`；不要把 Mock 返回的普通文本当作 WebMCP 调用成功。
+文档站的 Mock 接口不保证产生真实工具调用。若模型没有调用工具，先检查请求是否包含 `tools`，以及 SSE 响应是否包含 `choices[].delta.tool_calls`；不要把 Mock 返回的普通文本当作 WebMCP 调用成功。
 
 ## 页面清理与进一步使用
 

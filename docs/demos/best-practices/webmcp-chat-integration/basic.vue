@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, useId } from 'vue'
 import { createWebMcpAdapter } from '@opentiny/tiny-robot'
 import { TrChat, useChatRuntime, type ChatRuntimeActionErrorPayload } from '@opentiny/tiny-robot-chat'
 import '@opentiny/tiny-robot-chat/dist/style.css'
@@ -27,6 +27,7 @@ const statusToolAdded = pageTools.statusToolAdded
 const registrationError = pageTools.registrationError
 const pageToolsInChat = computed(() => runtime.composer.mcp?.tools.value['page-webmcp'] ?? [])
 const expandedToolDescriptions = ref(new Set<number>())
+const toolDescriptionIdPrefix = useId()
 
 onBeforeUnmount(() => {
   pageTools.dispose()
@@ -42,6 +43,10 @@ function toggleToolDescription(index: number) {
   if (next.has(index)) next.delete(index)
   else next.add(index)
   expandedToolDescriptions.value = next
+}
+
+function getToolDescriptionId(toolId: string) {
+  return `${toolDescriptionIdPrefix}-tool-description-${toolId}`
 }
 </script>
 
@@ -66,7 +71,7 @@ function toggleToolDescription(index: number) {
         <code>{{ tool.name }}</code>
         <div v-if="tool.description" class="webmcp-demo__tool-description">
           <span
-            :id="`webmcp-tool-description-${index}`"
+            :id="getToolDescriptionId(tool.id)"
             :class="{ 'is-expanded': expandedToolDescriptions.has(index) }"
             :title="tool.description"
           >
@@ -76,7 +81,7 @@ function toggleToolDescription(index: number) {
             type="button"
             class="webmcp-demo__tool-description-toggle"
             :aria-expanded="expandedToolDescriptions.has(index)"
-            :aria-controls="`webmcp-tool-description-${index}`"
+            :aria-controls="getToolDescriptionId(tool.id)"
             @click="toggleToolDescription(index)"
           >
             {{ expandedToolDescriptions.has(index) ? '收起' : '展开' }}
