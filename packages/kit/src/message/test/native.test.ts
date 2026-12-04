@@ -635,6 +635,40 @@ describe('createMessageEngine', () => {
     expect(responseProvider).not.toHaveBeenCalled()
   })
 
+  it('normalizes a command state when the engine is disposed during the handler', async () => {
+    let markStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    let release!: () => void
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const engine = createTestMessageEngine({
+      plugins: [
+        ...silentDefaultPlugins,
+        {
+          onInit: ({ setRequestState }) => setRequestState('paused'),
+          commands: {
+            resume: async (_payload, context) => {
+              markStarted()
+              await blocked
+              context.setRequestState('processing', 'calling-tools')
+            },
+          },
+        },
+      ],
+    })
+
+    const command = engine.dispatchCommand('resume')
+    await started
+    engine.dispose()
+    release()
+
+    await expect(command).rejects.toThrow('disposed')
+    expect(engine.getState().requestState).toBe('aborted')
+  })
+
   it('should execute multiple plugin hooks in the correct order', async () => {
     const beforeRequest = vi.fn()
     const completionChunk = vi.fn()
@@ -828,5 +862,127 @@ describe('createMessageEngine', () => {
     })
     expect(snapshots).toHaveLength(expectedMessageSnapshots.length + 1)
     expect(snapshots.at(-1)?.at(-1)?.metadata?.completedAt).toBeTypeOf('number')
+  })
+
+  it('disposes plugin resources exactly once', () => {
+    let disposeCount = 0
+    const engine = createTestMessageEngine({
+      plugins: [
+        ...silentDefaultPlugins,
+        {
+          onDispose: () => {
+            disposeCount += 1
+          },
+        },
+      ],
+    })
+
+    engine.dispose()
+    engine.dispose()
+
+    expect(disposeCount).toBe(1)
+  })
+
+  it('does not accept new work after disposal', async () => {
+    const engine = createTestMessageEngine({ plugins: silentDefaultPlugins })
+
+    engine.dispose()
+    await engine.sendMessage('ignored')
+
+    expect(engine.getState().messages).toEqual([])
+    await expect(engine.dispatchCommand('missing')).rejects.toThrow('disposed')
+  })
+
+  it('clears the assistant loading placeholder when disposed before the first chunk', async () => {
+    let release!: (chunk: ChatResponseChunk) => void
+    let providerStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      providerStarted = resolve
+    })
+    const engine = createTestMessageEngine({
+      plugins: silentDefaultPlugins,
+      responseProvider: () => {
+        providerStarted()
+        return new Promise<ChatResponseChunk>((resolve) => {
+          release = resolve
+        })
+      },
+    })
+
+    const send = engine.sendMessage('dispose loading')
+    await started
+    engine.dispose()
+    release({ choices: [{ index: 0, delta: { content: 'late' }, finish_reason: 'stop' }] })
+    await send
+
+    expect(engine.getState().messages.at(-1)?.loading).toBeUndefined()
+  })
+
+  it('stops before the provider when a message subscriber disposes the engine', async () => {
+    const responseProvider = vi.fn<ResponseProvider>(async () => {
+      throw new Error('responseProvider should not run after disposal')
+    })
+    const engine = createTestMessageEngine({
+      plugins: silentDefaultPlugins,
+      responseProvider,
+    })
+
+    engine.subscribe('messages', ({ messages }) => {
+      if (messages.at(-1)?.loading) engine.dispose()
+    })
+
+    await engine.sendMessage('dispose from subscriber')
+
+    expect(responseProvider).not.toHaveBeenCalled()
+    expect(engine.getState().requestState).toBe('aborted')
+    expect(engine.getState().messages.at(-1)?.loading).toBeUndefined()
+  })
+
+  it('stops chunk processing when a request-state subscriber disposes the engine', async () => {
+    const responseProvider: ResponseProvider = async function* () {
+      yield { choices: [{ index: 0, delta: { content: 'late content' }, finish_reason: 'stop' }] }
+    }
+    const engine = createTestMessageEngine({
+      plugins: silentDefaultPlugins,
+      responseProvider,
+    })
+
+    engine.subscribe('requestState', ({ processingState }) => {
+      if (processingState === 'completing') engine.dispose()
+    })
+
+    await engine.sendMessage('dispose during chunk')
+
+    expect(engine.getState().messages.at(-1)?.content).not.toBe('late content')
+    expect(engine.getState().messages.at(-1)?.loading).toBeUndefined()
+    expect(engine.getState().requestState).toBe('aborted')
+  })
+
+  it('stops processing a provider result after disposal', async () => {
+    let release!: (chunk: ChatResponseChunk) => void
+    let providerStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      providerStarted = resolve
+    })
+    const engine = createTestMessageEngine({
+      plugins: silentDefaultPlugins,
+      responseProvider: () => {
+        providerStarted()
+        return new Promise<ChatResponseChunk>((resolve) => {
+          release = resolve
+        })
+      },
+    })
+
+    const send = engine.sendMessage('ignored after disposal')
+    await started
+    engine.dispose()
+    release({
+      choices: [{ index: 0, delta: { content: 'late result' }, finish_reason: 'stop' }],
+    })
+    await send
+
+    expect(engine.getState().requestState).toBe('aborted')
+    expect(engine.getState().messages.at(-1)?.content).not.toBe('late result')
   })
 })

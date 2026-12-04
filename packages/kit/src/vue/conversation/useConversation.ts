@@ -5,6 +5,7 @@ import { UseMessageOptions, UseMessagePlugin, UseMessageReturn } from '../messag
 import { useMessage } from '../message/useMessage'
 import { Conversation, ConversationInfo, UseConversationOptions, UseConversationReturn } from './types'
 import { useThrottleFn } from './useThrottleFn'
+import { createDetachedScope, registerScopeDispose } from '../scope'
 
 export const useConversation = (options: UseConversationOptions): UseConversationReturn => {
   // 如果没有提供存储策略，使用默认的 LocalStorage 策略
@@ -29,6 +30,17 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
    * complete out of order.
    */
   const persistenceQueues = new Map<string, Promise<void>>()
+  const conversationVersions = new Map<string, number>()
+  const deletedConversationIds = new Set<string>()
+  const autoSaveScope = createDetachedScope()
+  let scopeDisposed = false
+  let conversationListVersion = 0
+
+  const getConversationVersion = (id: string): number => conversationVersions.get(id) ?? 0
+
+  const invalidateConversation = (id: string): void => {
+    conversationVersions.set(id, getConversationVersion(id) + 1)
+  }
 
   const enqueuePersistence = (id: string, operation: () => Promise<void>): Promise<void> => {
     const previousOperation = persistenceQueues.get(id)
@@ -123,8 +135,12 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
       true, // leading: 在节流周期开始时执行
     )
 
-    // 监听消息变化并自动保存
-    const stopMessageWatcher = watch(engine.messages, throttledSave, { deep: true })
+    // Keep the watcher out of the scope that called createConversation().
+    const stopMessageWatcher = autoSaveScope.detached
+      ? autoSaveScope.run(() => watch(engine.messages, throttledSave, { deep: true }))
+      : engine.subscribe('messages', () => {
+          void throttledSave()
+        })
     watchers.set(id, () => {
       stopMessageWatcher()
     })
@@ -149,6 +165,7 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
 
     return useMessage({
       ...messageOptions,
+      autoDispose: false,
       plugins: options.autoSaveMessages ? [pausePersistencePlugin, ...plugins] : plugins,
     })
   }
@@ -157,16 +174,23 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
    * Load initial conversation list from storage (if provided).
    */
   if (storage?.loadConversations) {
+    const loadVersion = conversationListVersion
     Promise.resolve(storage.loadConversations())
       .then((list) => {
+        if (scopeDisposed || loadVersion !== conversationListVersion) {
+          return conversations.value
+        }
+
+        const availableList = (list ?? []).filter((conversation) => !deletedConversationIds.has(conversation.id))
+
         // 存储为空时仍返回加载期间创建的内存会话
-        if (!list?.length) {
+        if (!availableList.length) {
           return conversations.value
         }
 
         // 如果当前内存中的会话列表为空，直接使用加载的列表
         if (conversations.value.length === 0) {
-          conversations.value = list
+          conversations.value = availableList
           return conversations.value
         }
 
@@ -175,7 +199,7 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
         // 2. 添加存储中存在但内存中不存在的会话
         // 这样可以避免覆盖在 loadConversations 完成之前通过 createConversation 创建的会话
         const merged = new Map(conversations.value.map((c) => [c.id, c]))
-        list.forEach((c) => {
+        availableList.forEach((c) => {
           if (!merged.has(c.id)) {
             merged.set(c.id, c)
           }
@@ -188,7 +212,9 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
         return conversations.value
       })
       .then((loadedList) => {
-        options.onLoad?.(loadedList)
+        if (!scopeDisposed && loadVersion === conversationListVersion) {
+          options.onLoad?.(loadedList)
+        }
       })
       .catch((error) => {
         console.error('[useConversation] loadConversations failed:', error)
@@ -199,7 +225,14 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
    * Ensure an engine instance exists for the given conversation id.
    * If not, it will be created using stored messages (when storage is available).
    */
-  const ensureEngine = async (id: string, overrideOptions?: UseMessageOptions): Promise<UseMessageReturn> => {
+  const ensureEngine = async (
+    id: string,
+    overrideOptions?: UseMessageOptions,
+  ): Promise<UseMessageReturn | undefined> => {
+    if (scopeDisposed) {
+      throw new Error('Conversation scope has been disposed.')
+    }
+    const version = getConversationVersion(id)
     const existing = workingEngines.get(id)
     if (existing) return existing
 
@@ -213,6 +246,15 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
         console.error('[useConversation] loadMessages failed:', error)
       }
     }
+
+    if (scopeDisposed) {
+      throw new Error('Conversation scope has been disposed.')
+    }
+    if (version !== getConversationVersion(id) || !conversations.value.some((conversation) => conversation.id === id)) {
+      return undefined
+    }
+    const cached = workingEngines.get(id)
+    if (cached) return cached
 
     const engine = createConversationEngine(id, {
       ...options.useMessageOptions,
@@ -239,7 +281,13 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
     metadata?: Record<string, unknown>
     useMessageOptions?: Partial<UseMessageOptions>
   }): Conversation => {
+    if (scopeDisposed) {
+      throw new Error('Conversation scope has been disposed.')
+    }
+
     const { id = generateId(), title, metadata, useMessageOptions } = params || {}
+    deletedConversationIds.delete(id)
+    invalidateConversation(id)
 
     const now = Date.now()
     const info: ConversationInfo = {
@@ -276,15 +324,25 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
 
       if (engine.canStartTurn.value) {
         stopAutoSave(key)
+        engine.dispose()
         workingEngines.delete(key)
       }
     })
+  }
+
+  const disposeEngine = (engine: UseMessageReturn): void => {
+    const abortPromise = engine.canStartTurn.value ? undefined : engine.abortRequest().catch(() => undefined)
+    engine.dispose()
+    void abortPromise
   }
 
   /**
    * Switch active conversation by id.
    */
   const switchConversation = async (id: string): Promise<Conversation | null> => {
+    if (scopeDisposed) {
+      throw new Error('Conversation scope has been disposed.')
+    }
     if (!id) return null
 
     if (activeConversationId.value === id) return activeConversation.value
@@ -293,7 +351,13 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
     if (!conversation) return null
 
     // Ensure active conversation has an engine (lazy creation from storage).
-    await ensureEngine(id)
+    const engine = await ensureEngine(id)
+    if (scopeDisposed) {
+      throw new Error('Conversation scope has been disposed.')
+    }
+    if (!engine || !conversations.value.some((item) => item.id === id)) {
+      return null
+    }
 
     // Cleanup engines that are not active and not processing.
     // This helps to release memory for engines that are no longer in use.
@@ -310,13 +374,17 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
   const deleteConversation = async (id: string) => {
     const idx = conversations.value.findIndex((c) => c.id === id)
     if (idx === -1) return
+    deletedConversationIds.add(id)
+    invalidateConversation(id)
 
-    // Abort running request when closing this conversation.
+    // Notify the running request, then dispose without waiting for a provider
+    // that may ignore AbortSignal.
     const engine = workingEngines.get(id)
-    await engine?.abortRequest()
+    if (engine) disposeEngine(engine)
 
     // Stop auto-save watcher before removing engine
     stopAutoSave(id)
+    engine?.dispose()
     workingEngines.delete(id)
 
     conversations.value.splice(idx, 1)
@@ -341,12 +409,14 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
    * Clear all conversations and their messages.
    */
   const clear = () => {
+    conversationListVersion += 1
     const ids = conversations.value.map((c) => c.id)
     ids.forEach((id) => {
+      invalidateConversation(id)
       storage?.deleteConversation?.(id)
     })
     workingEngines.forEach((engine) => {
-      engine.abortRequest()
+      disposeEngine(engine)
     })
     watchers.forEach((watcher) => {
       watcher()
@@ -356,6 +426,16 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
     watchers.clear()
     activeConversationId.value = null
   }
+
+  registerScopeDispose(() => {
+    scopeDisposed = true
+    conversationListVersion += 1
+    workingEngines.forEach(disposeEngine)
+    watchers.forEach((watcher) => watcher())
+    workingEngines.clear()
+    watchers.clear()
+    autoSaveScope.stop()
+  })
 
   /**
    * Update conversation title and persist it via storage.

@@ -1,8 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ComputedRef, Ref } from 'vue'
-import type { BasePluginContext as CoreBasePluginContext, MutateMessageStateFn } from '../../message/types'
+import type {
+  BasePluginContext as CoreBasePluginContext,
+  MessageEngine,
+  MutateMessageStateFn,
+} from '../../message/types'
 import type { AsyncStreamableResult, ChatMessage, MaybePromise, ToolCall } from '../../types'
 import type { ChatTokenUsage } from '../../message/types'
+import type { CompletionTraceCollector } from '../../trace/completionTraceTypes'
 export type { ChatTokenUsage }
 
 export interface Tool {
@@ -93,6 +98,8 @@ export type UseMessagePluginCommandHandler = (
 
 export interface UseMessageOptions {
   initialMessages?: ChatMessage[]
+  /** Whether to dispose the engine automatically with the current Vue scope. Defaults to true. */
+  autoDispose?: boolean
   /**
    * 请求消息时，要包含的字段（白名单）。默认包含所有字段。
    * 如果 `requestMessageFieldsExclude` 存在，会先取 `requestMessageFields` 中的字段，再排除 `requestMessageFieldsExclude` 中的字段
@@ -105,6 +112,8 @@ export interface UseMessageOptions {
   requestMessageFieldsExclude?: string[]
   plugins?: UseMessagePlugin[]
   responseProvider: ResponseProvider
+  /** Optional collector for automatic completion and tool lifecycle tracing. */
+  trace?: CompletionTraceCollector
   /**
    * 全局的数据块处理钩子，在接收到每个响应数据块时触发。
    * 注意：此钩子与插件中的 onCompletionChunk 有区别。
@@ -133,6 +142,8 @@ export interface UseMessageReturn {
   rerun: (target: ChatMessage, replacement?: ChatMessage) => Promise<boolean>
   abortRequest: () => Promise<void>
   dispatchCommand: <Result = unknown>(command: string, payload?: unknown) => Promise<Result>
+  subscribe: MessageEngine['subscribe']
+  dispose: () => void
 }
 
 export interface BasePluginContext {
@@ -195,6 +206,7 @@ export interface UseMessagePlugin {
    */
   disabled?: boolean | ((context: BasePluginContext) => boolean)
   onInit?: (context: UseMessagePluginInitContext) => void
+  onDispose?: () => void
   onTurnResume?: (context: BasePluginContext) => MaybePromise<void>
   onTurnPause?: (context: BasePluginContext) => MaybePromise<void>
   /**
@@ -220,6 +232,11 @@ export interface UseMessagePlugin {
    * 用途：增补 tools、注入上下文参数、进行参数校验等。
    */
   onBeforeRequest?: (
+    context: BasePluginContext & {
+      requestBody: MessageRequestBody
+    },
+  ) => MaybePromise<void>
+  onRequestPrepared?: (
     context: BasePluginContext & {
       requestBody: MessageRequestBody
     },

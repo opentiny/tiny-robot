@@ -14,6 +14,7 @@ import {
 } from '../../message/types'
 import { ChatMessage } from '../../types'
 import type { VueMessagePluginRuntime } from './types.internal'
+import { registerScopeDispose } from '../scope'
 import {
   ChatCompletion,
   CompletionChoice,
@@ -27,10 +28,12 @@ import {
 export const useMessage = (options: UseMessageOptions): UseMessageReturn => {
   const {
     initialMessages = [],
+    autoDispose = true,
     requestMessageFields = [],
     requestMessageFieldsExclude = ['state', 'metadata', 'loading'],
     plugins = [],
     responseProvider: initialResponseProvider,
+    trace,
     onCompletionChunk,
   } = options
 
@@ -86,6 +89,7 @@ export const useMessage = (options: UseMessageOptions): UseMessageReturn => {
       name,
       disabled,
       onInit,
+      onDispose,
       onTurnResume,
       onTurnPause,
       commands,
@@ -93,6 +97,7 @@ export const useMessage = (options: UseMessageOptions): UseMessageReturn => {
       onTurnEnd,
       onTurnAbort,
       onBeforeRequest,
+      onRequestPrepared,
       onAfterRequest,
       onCompletionChunk,
       onError,
@@ -129,6 +134,10 @@ export const useMessage = (options: UseMessageOptions): UseMessageReturn => {
           setRequestState: context.setRequestState,
         })
       }
+    }
+
+    if (onDispose) {
+      corePlugin.onDispose = onDispose
     }
 
     if (onTurnResume) {
@@ -169,6 +178,14 @@ export const useMessage = (options: UseMessageOptions): UseMessageReturn => {
     if (onBeforeRequest) {
       corePlugin.onBeforeRequest = (context: CoreBeforeRequestContext) =>
         onBeforeRequest({
+          ...createVueBaseContext(context),
+          requestBody: context.requestBody as MessageRequestBody,
+        })
+    }
+
+    if (onRequestPrepared) {
+      corePlugin.onRequestPrepared = (context: CoreBeforeRequestContext) =>
+        onRequestPrepared({
           ...createVueBaseContext(context),
           requestBody: context.requestBody as MessageRequestBody,
         })
@@ -233,19 +250,29 @@ export const useMessage = (options: UseMessageOptions): UseMessageReturn => {
     requestMessageFields,
     requestMessageFieldsExclude,
     responseProvider: initialResponseProvider as CoreResponseProvider<ChatResponseChunk>,
+    trace,
     onCompletionChunk: onCompletionChunk ? onCompletionChunkHandler : undefined,
     plugins: plugins.map((plugin) => createCorePlugin(plugin)),
   })
 
   const responseProvider = ref(initialResponseProvider)
 
-  watch(
+  const stopResponseProviderWatch = watch(
     responseProvider,
     (provider) => {
       engine.setResponseProvider(provider as CoreResponseProvider<ChatResponseChunk>)
     },
     { flush: 'sync' },
   )
+
+  let disposed = false
+  const dispose = (): void => {
+    if (disposed) return
+    disposed = true
+    stopResponseProviderWatch()
+    engine.dispose()
+  }
+  if (autoDispose) registerScopeDispose(dispose)
 
   return {
     requestState: adapter.requestState,
@@ -266,5 +293,7 @@ export const useMessage = (options: UseMessageOptions): UseMessageReturn => {
       ),
     abortRequest: engine.abort,
     dispatchCommand: engine.dispatchCommand,
+    subscribe: engine.subscribe,
+    dispose,
   } as UseMessageReturn
 }
