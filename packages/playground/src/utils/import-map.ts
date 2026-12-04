@@ -55,10 +55,10 @@ export * from ${JSON.stringify(`${monacoBaseUrl}/editor/editor.api?target=es2022
       '@opentiny/vue-common': 'https://cdn.jsdelivr.net/npm/@opentiny/vue-runtime@3/dist3/tiny-vue-common.mjs',
 
       // 其他常用库
-      '@vueuse/core': 'https://cdn.jsdelivr.net/npm/@vueuse/core@13/index.iife.min.js',
-      dompurify: 'https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js',
-      'markdown-it': 'https://cdn.jsdelivr.net/npm/markdown-it@14/dist/markdown-it.min.js',
-      echarts: 'https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js',
+      '@vueuse/core': 'https://esm.sh/@vueuse/core@13?external=vue',
+      dompurify: 'https://esm.sh/dompurify@3',
+      'markdown-it': 'https://esm.sh/markdown-it@14',
+      echarts: 'https://esm.sh/echarts@5',
       idb: 'https://cdn.jsdelivr.net/npm/idb@8/+esm',
       yaml: 'https://cdn.jsdelivr.net/npm/yaml@2/browser/index.min.js',
       'monaco-editor/editor/editor.api': `data:text/javascript,${encodeURIComponent(monacoEditorModule)}`,

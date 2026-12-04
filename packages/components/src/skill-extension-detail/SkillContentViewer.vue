@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { TinyButton } from '@opentiny/vue'
 import { IconFile } from '@opentiny/tiny-robot-svgs'
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { SkillResourceDescriptor } from '../skill-import-form/index.type'
-import SkillMarkdownEditor from './SkillMarkdownEditor.vue'
+
+const SkillMarkdownEditor = defineAsyncComponent(() => import('./SkillMarkdownEditor.vue'))
 
 const props = defineProps<{
   selectedResource?: SkillResourceDescriptor
