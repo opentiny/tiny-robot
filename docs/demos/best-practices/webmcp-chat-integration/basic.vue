@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useId } from 'vue'
+import { computed, getCurrentInstance, onBeforeUnmount, ref } from 'vue'
 import { createWebMcpAdapter } from '@opentiny/tiny-robot'
 import { TrChat, useChatRuntime, type ChatRuntimeActionErrorPayload } from '@opentiny/tiny-robot-chat'
 import '@opentiny/tiny-robot-chat/dist/style.css'
@@ -27,7 +27,7 @@ const statusToolAdded = pageTools.statusToolAdded
 const registrationError = pageTools.registrationError
 const pageToolsInChat = computed(() => runtime.composer.mcp?.tools.value['page-webmcp'] ?? [])
 const expandedToolDescriptions = ref(new Set<number>())
-const toolDescriptionIdPrefix = useId()
+const toolDescriptionIdPrefix = `webmcp-demo-${getCurrentInstance()?.uid ?? 0}`
 
 onBeforeUnmount(() => {
   pageTools.dispose()
