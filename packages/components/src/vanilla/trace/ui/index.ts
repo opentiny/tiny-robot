@@ -1,0 +1,714 @@
+import { displayValue, toTimestamp } from '../core/time'
+import type { NormalizedTrajectoryItem, TrajectoryTimeModel } from '../core/time'
+import type {
+  TrajectoryDurationFormat,
+  TrajectoryMessages,
+  TrajectoryRangeSelection,
+  TrajectorySelectSource,
+  TrajectoryTime,
+} from '../types'
+import { bindVanillaTheme } from '../../theme/service'
+
+export interface TrajectoryRenderModel {
+  readonly time: TrajectoryTimeModel
+  readonly selectedId: string | null
+  readonly selectedRange: TrajectoryRangeSelection | null
+  readonly durationFormat: TrajectoryDurationFormat
+  readonly messages: TrajectoryMessages
+  readonly formatDuration: (durationMs: number, item: NormalizedTrajectoryItem['item']) => string
+}
+
+export interface TrajectoryUI {
+  readonly host: HTMLElement
+  render: (model: TrajectoryRenderModel) => void
+  renderError: (error: Error) => void
+  destroy: () => void
+}
+
+function createElement<K extends keyof HTMLElementTagNameMap>(
+  document: Document,
+  tagName: K,
+  className: string,
+): HTMLElementTagNameMap[K] {
+  const element = document.createElement(tagName)
+  element.className = className
+  return element
+}
+
+function setText(element: HTMLElement, value: string): void {
+  element.textContent = value
+  element.title = value
+}
+
+function formatDetailValue(value: unknown): string {
+  if (typeof value === 'string') return value
+  try {
+    const serialized = JSON.stringify(
+      value,
+      (_key, current) => (typeof current === 'bigint' ? `${current}n` : current),
+      2,
+    )
+    if (serialized !== undefined) return serialized
+  } catch {
+    // Fall back to the same safe display conversion used by the list.
+  }
+  return displayValue(value)
+}
+
+function formatDetailTime(timestamp: number): string {
+  if (Math.abs(timestamp) < 100_000_000_000) {
+    const sign = timestamp < 0 ? '-' : '+'
+    return `${sign}${formatDetailDuration(Math.abs(timestamp))}`
+  }
+  const date = new Date(timestamp)
+  const pad = (value: number, length = 2): string => String(value).padStart(length, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(
+    date.getMinutes(),
+  )}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`
+}
+
+function detailTimestamp(value: unknown): number | undefined {
+  if (value === undefined) return undefined
+  try {
+    return toTimestamp(value as TrajectoryTime, 'detail time')
+  } catch {
+    return undefined
+  }
+}
+
+function formatDetailDuration(durationMs: number): string {
+  if (durationMs < 1000) return `${Math.round(durationMs)} 毫秒`
+  return `${(durationMs / 1000).toFixed(2)} 秒`
+}
+
+function formatStatus(value: unknown): string {
+  switch (value) {
+    case 'pending':
+      return '等待中'
+    case 'running':
+      return '进行中'
+    case 'success':
+      return '已完成'
+    case 'error':
+      return '失败'
+    case 'cancelled':
+      return '已取消'
+    default:
+      return formatDetailValue(value)
+  }
+}
+
+function isGradient(value: string): boolean {
+  return /gradient\(/iu.test(value)
+}
+
+function isInSelectedRange(item: NormalizedTrajectoryItem, range: TrajectoryRangeSelection | null): boolean {
+  return range !== null && item.start <= range.endTime && item.end >= range.startTime
+}
+
+function renderSegment(
+  document: Document,
+  item: NormalizedTrajectoryItem,
+  selected: boolean,
+  selectedRange: TrajectoryRangeSelection | null,
+): HTMLButtonElement {
+  const segment = createElement(document, 'button', 'tr-trajectory__segment')
+  segment.type = 'button'
+  segment.dataset.trTrajectoryId = item.item.id
+  segment.dataset.trTrajectorySource = 'timeline'
+  segment.style.top = `${item.lane * 22}px`
+  segment.style.left = `${item.left * 100}%`
+  segment.style.height = '18px'
+  segment.style.width = item.width > 0 ? `${item.width * 100}%` : '4px'
+  segment.style.transform = item.width > 0 ? '' : 'translateX(-50%)'
+  segment.style.background = item.color
+  segment.title = `${item.label} · ${item.message}`
+  segment.setAttribute('aria-label', `${item.label}: ${item.message}`)
+  segment.setAttribute('aria-pressed', String(selected))
+  segment.classList.toggle('is-selected', selected)
+  segment.classList.toggle('is-range-selected', isInSelectedRange(item, selectedRange))
+  return segment
+}
+
+interface PixelLaneState {
+  readonly end: number
+  readonly lane: number
+}
+
+const PIXEL_LANE_EPSILON = 1e-6
+const SEGMENT_GAP_PX = 2
+
+function comparePixelLane(left: PixelLaneState, right: PixelLaneState): number {
+  return left.end - right.end || left.lane - right.lane
+}
+
+function pushPixelLane(heap: PixelLaneState[], state: PixelLaneState): void {
+  heap.push(state)
+  let index = heap.length - 1
+  while (index > 0) {
+    const parent = Math.floor((index - 1) / 2)
+    if (comparePixelLane(heap[parent], heap[index]) <= 0) break
+    ;[heap[parent], heap[index]] = [heap[index], heap[parent]]
+    index = parent
+  }
+}
+
+function popPixelLane(heap: PixelLaneState[]): PixelLaneState | undefined {
+  if (!heap.length) return undefined
+  const first = heap[0]
+  const last = heap.pop()!
+  if (heap.length) {
+    heap[0] = last
+    let index = 0
+    while (true) {
+      const left = index * 2 + 1
+      const right = left + 1
+      let smallest = index
+      if (left < heap.length && comparePixelLane(heap[left], heap[smallest]) < 0) smallest = left
+      if (right < heap.length && comparePixelLane(heap[right], heap[smallest]) < 0) smallest = right
+      if (smallest === index) break
+      ;[heap[index], heap[smallest]] = [heap[smallest], heap[index]]
+      index = smallest
+    }
+  }
+  return first
+}
+
+function layoutTimelineSegments(
+  track: HTMLElement,
+  items: readonly NormalizedTrajectoryItem[],
+  fallbackLaneCount: number,
+): number {
+  const trackWidth = track.clientWidth
+  if (!trackWidth) return Math.max(1, fallbackLaneCount)
+
+  const laneEnds: PixelLaneState[] = []
+  let laneCount = 0
+  const segments = new Map(
+    Array.from(track.querySelectorAll<HTMLButtonElement>('[data-tr-trajectory-source="timeline"]')).map((segment) => [
+      segment.dataset.trTrajectoryId,
+      segment,
+    ]),
+  )
+  const layoutItems = items.slice().sort((left, right) => left.start - right.start || left.end - right.end)
+  for (const item of layoutItems) {
+    const start = item.left * trackWidth
+    const width = Math.max(item.width * trackWidth, 4)
+    const visualWidth = item.width > 0 ? Math.max(width - SEGMENT_GAP_PX, 4) : width
+    const visualStart = item.width > 0 ? start + SEGMENT_GAP_PX / 2 : start - width / 2
+    const visualEnd = visualStart + visualWidth
+    const firstAvailable = laneEnds[0]
+    const reusableLane =
+      firstAvailable && firstAvailable.end <= visualStart + PIXEL_LANE_EPSILON ? popPixelLane(laneEnds) : undefined
+    const lane = reusableLane?.lane ?? laneCount++
+    pushPixelLane(laneEnds, { end: visualEnd, lane })
+
+    const segment = segments.get(item.item.id)
+    if (!segment) continue
+    segment.style.top = `${lane * 22}px`
+    segment.style.left = `${item.width > 0 ? start + SEGMENT_GAP_PX / 2 : start}px`
+    segment.style.width = `${visualWidth}px`
+    segment.style.minWidth = '0'
+    segment.style.transform = item.width > 0 ? '' : 'translateX(-50%)'
+  }
+  return Math.max(1, laneCount)
+}
+
+function renderRangeSelection(document: Document, model: TrajectoryRenderModel): HTMLElement | undefined {
+  if (model.selectedRange === null || model.time.total <= 0) return undefined
+  const selection = createElement(document, 'div', 'tr-trajectory__range-selection')
+  const left = ((model.selectedRange.startTime - model.time.start) / model.time.total) * 100
+  const width = ((model.selectedRange.endTime - model.selectedRange.startTime) / model.time.total) * 100
+  selection.style.left = `${Math.max(0, Math.min(100, left))}%`
+  selection.style.width = `${Math.max(0, Math.min(100 - left, width))}%`
+  selection.setAttribute('aria-hidden', 'true')
+  return selection
+}
+
+function renderRangeMasks(document: Document, model: TrajectoryRenderModel): HTMLElement[] {
+  if (model.selectedRange === null || model.time.total <= 0) return []
+  const start = Math.max(0, Math.min(1, (model.selectedRange.startTime - model.time.start) / model.time.total))
+  const end = Math.max(0, Math.min(1, (model.selectedRange.endTime - model.time.start) / model.time.total))
+  const left = createElement(document, 'div', 'tr-trajectory__range-mask tr-trajectory__range-mask--before')
+  left.style.left = '0'
+  left.style.width = `${start * 100}%`
+  left.setAttribute('aria-hidden', 'true')
+  const right = createElement(document, 'div', 'tr-trajectory__range-mask tr-trajectory__range-mask--after')
+  right.style.left = `${end * 100}%`
+  right.style.width = `${(1 - end) * 100}%`
+  right.setAttribute('aria-hidden', 'true')
+  return [left, right]
+}
+
+function renderRangeBoundaries(document: Document, model: TrajectoryRenderModel): HTMLElement[] {
+  if (model.selectedRange === null || model.time.total <= 0) return []
+  return ['start', 'end'].map((edge) => {
+    const boundary = createElement(document, 'div', 'tr-trajectory__range-boundary')
+    boundary.dataset.trTrajectoryRangeBoundary = edge
+    boundary.setAttribute('aria-hidden', 'true')
+    return boundary
+  })
+}
+
+function positionRangeBoundaries(axis: HTMLElement, track: HTMLElement, model: TrajectoryRenderModel): void {
+  if (model.selectedRange === null || model.time.total <= 0) return
+  const axisRect = axis.getBoundingClientRect()
+  const trackRect = track.getBoundingClientRect()
+  const start = Math.max(0, Math.min(1, (model.selectedRange.startTime - model.time.start) / model.time.total))
+  const end = Math.max(0, Math.min(1, (model.selectedRange.endTime - model.time.start) / model.time.total))
+  const positions = { start, end }
+  axis.querySelectorAll<HTMLElement>('[data-tr-trajectory-range-boundary]').forEach((boundary) => {
+    const edge = boundary.dataset.trTrajectoryRangeBoundary as 'start' | 'end'
+    boundary.style.left = `${trackRect.left - axisRect.left + trackRect.width * positions[edge]}px`
+  })
+}
+
+function renderTimeline(document: Document, model: TrajectoryRenderModel): HTMLElement {
+  const section = createElement(document, 'section', 'tr-trajectory__axis')
+  section.setAttribute('aria-label', 'Trajectory timeline')
+
+  const track = createElement(document, 'div', 'tr-trajectory__track')
+  for (const item of model.time.items) {
+    if (item.visible)
+      track.append(renderSegment(document, item, item.item.id === model.selectedId, model.selectedRange))
+  }
+  const selection = renderRangeSelection(document, model)
+  if (selection) track.append(selection)
+  for (const mask of renderRangeMasks(document, model)) track.append(mask)
+  for (const boundary of renderRangeBoundaries(document, model)) section.append(boundary)
+  const laneCount = Math.max(1, model.time.laneCount)
+  track.style.height = `${laneCount * 18 + Math.max(0, laneCount - 1) * 4}px`
+  section.append(track)
+  return section
+}
+
+function applyTimelineLayout(track: HTMLElement, model: TrajectoryRenderModel): void {
+  const laneCount = layoutTimelineSegments(
+    track,
+    model.time.items.filter((item) => item.visible),
+    model.time.laneCount,
+  )
+  track.style.height = `${laneCount * 18 + Math.max(0, laneCount - 1) * 4}px`
+
+  const segmentsByLane = new Map<number, HTMLButtonElement[]>()
+  for (const segment of track.querySelectorAll<HTMLButtonElement>('[data-tr-trajectory-source="timeline"]')) {
+    segment.classList.remove('is-lane-start', 'is-lane-end')
+    const lane = Math.round(Number.parseFloat(segment.style.top) / 22)
+    const laneSegments = segmentsByLane.get(lane) ?? []
+    laneSegments.push(segment)
+    segmentsByLane.set(lane, laneSegments)
+  }
+  for (const laneSegments of segmentsByLane.values()) {
+    laneSegments.sort((left, right) => Number.parseFloat(left.style.left) - Number.parseFloat(right.style.left))
+    laneSegments[0]?.classList.add('is-lane-start')
+    laneSegments.at(-1)?.classList.add('is-lane-end')
+  }
+}
+
+function renderItem(
+  document: Document,
+  item: NormalizedTrajectoryItem,
+  model: TrajectoryRenderModel,
+): HTMLButtonElement {
+  const selected = item.item.id === model.selectedId
+  const rangeSelected = isInSelectedRange(item, model.selectedRange)
+  const row = createElement(document, 'button', 'tr-trajectory__item')
+  row.type = 'button'
+  row.dataset.trTrajectoryId = item.item.id
+  row.dataset.trTrajectorySource = 'message'
+  row.setAttribute('aria-pressed', String(selected))
+  row.classList.toggle('is-selected', selected)
+  row.classList.toggle('is-range-selected', rangeSelected)
+  row.classList.toggle('is-range-dimmed', model.selectedRange !== null && !rangeSelected)
+
+  const label = createElement(document, 'span', 'tr-trajectory__label')
+  label.title = item.label
+  label.style.background = item.color
+
+  const labelText = createElement(document, 'span', 'tr-trajectory__label-text')
+  setText(labelText, item.label)
+  if (isGradient(item.textColor)) {
+    labelText.style.backgroundImage = item.textColor
+    labelText.style.backgroundClip = 'text'
+    labelText.style.webkitBackgroundClip = 'text'
+    labelText.style.color = 'transparent'
+    labelText.style.webkitTextFillColor = 'transparent'
+  } else {
+    labelText.style.color = item.textColor
+  }
+  label.append(labelText)
+
+  const message = createElement(document, 'span', 'tr-trajectory__message')
+  setText(message, item.message)
+
+  row.append(label, message)
+  if (model.durationFormat !== 'none') {
+    const duration = createElement(document, 'span', 'tr-trajectory__duration')
+    setText(duration, model.formatDuration(item.duration, item.item))
+    row.append(duration)
+  }
+  return row
+}
+
+function renderList(document: Document, model: TrajectoryRenderModel): HTMLElement {
+  const list = createElement(document, 'div', 'tr-trajectory__list')
+  list.classList.toggle('is-no-duration', model.durationFormat === 'none')
+  for (const item of model.time.items) list.append(renderItem(document, item, model))
+  return list
+}
+
+function renderDetailValue(document: Document, value: unknown): HTMLElement {
+  const text = formatDetailValue(value)
+  const element = createElement(document, typeof value === 'string' ? 'span' : 'pre', 'tr-trajectory__detail-value')
+  setText(element, text)
+  return element
+}
+
+function renderDetailField(document: Document, label: string, value: unknown): HTMLElement {
+  const field = createElement(document, 'div', 'tr-trajectory__detail-field')
+  const name = createElement(document, 'dt', 'tr-trajectory__detail-label')
+  setText(name, label)
+  const content = createElement(document, 'dd', 'tr-trajectory__detail-content')
+  content.append(renderDetailValue(document, value))
+  field.append(name, content)
+  return field
+}
+
+function renderDetailSection(document: Document, label: string, content: HTMLElement): HTMLElement {
+  const section = createElement(document, 'div', 'tr-trajectory__detail-section')
+  section.dataset.trTrajectoryDetailOpen = 'true'
+  const toggle = createElement(document, 'button', 'tr-trajectory__detail-section-toggle')
+  toggle.type = 'button'
+  toggle.setAttribute('aria-expanded', 'true')
+  setText(toggle, label)
+  toggle.addEventListener('click', () => {
+    const open = section.dataset.trTrajectoryDetailOpen === 'true'
+    section.dataset.trTrajectoryDetailOpen = String(!open)
+    toggle.setAttribute('aria-expanded', String(!open))
+    content.hidden = open
+  })
+  section.append(toggle, content)
+  return section
+}
+
+function renderDetails(document: Document, model: TrajectoryRenderModel, onClose: () => void): HTMLElement | undefined {
+  const selected = model.time.items.find((item) => item.item.id === model.selectedId)
+  if (!selected) return undefined
+
+  const panel = createElement(document, 'section', 'tr-trajectory__details')
+  panel.dataset.trTrajectoryDetail = ''
+  panel.setAttribute('aria-label', 'Selected trajectory details')
+  if (selected.item.details?.status) panel.dataset.trTrajectoryStatus = selected.item.details.status
+
+  const header = createElement(document, 'div', 'tr-trajectory__details-header')
+  const title = createElement(document, 'strong', 'tr-trajectory__details-title')
+  setText(title, '详情')
+  const close = createElement(document, 'button', 'tr-trajectory__details-close')
+  close.type = 'button'
+  close.setAttribute('aria-label', '关闭详情')
+  close.title = '关闭详情'
+  close.textContent = '×'
+  close.addEventListener('click', onClose)
+  header.append(title, close)
+
+  const fields = createElement(document, 'dl', 'tr-trajectory__details-fields')
+  const details = selected.item.details
+  const usage = details?.usage
+  const totalTokens =
+    usage?.totalTokens ??
+    (typeof usage?.inputTokens === 'number' ? usage.inputTokens : 0) +
+      (typeof usage?.outputTokens === 'number' ? usage.outputTokens : 0) +
+      (typeof usage?.reasoningTokens === 'number' ? usage.reasoningTokens : 0)
+  const source =
+    details?.source ?? (details?.request === undefined ? selected.label : `请求 #${formatDetailValue(details.request)}`)
+  fields.append(renderDetailField(document, '来源', source))
+  if (details?.status !== undefined) fields.append(renderDetailField(document, '状态', formatStatus(details.status)))
+  if (totalTokens > 0) fields.append(renderDetailField(document, 'Token', `${totalTokens} tok`))
+  if (details?.model !== undefined) fields.append(renderDetailField(document, '模型', details.model))
+
+  const preview = details?.preview ?? selected.message
+  const previewContent = createElement(document, 'div', 'tr-trajectory__detail-preview')
+  previewContent.append(renderDetailValue(document, preview))
+  const previewSection = renderDetailSection(document, '预览', previewContent)
+
+  const timing = details?.timing
+  const firstTokenAt = detailTimestamp(timing?.firstTokenAt)
+  const completedAt = detailTimestamp(timing?.completedAt) ?? selected.end
+  const startedAt = selected.start
+  const totalMs = typeof timing?.totalMs === 'number' ? timing.totalMs : Math.max(0, completedAt - startedAt)
+  const ttftMs =
+    typeof timing?.ttftMs === 'number'
+      ? timing.ttftMs
+      : firstTokenAt === undefined
+        ? undefined
+        : Math.max(0, firstTokenAt - startedAt)
+  const generationMs =
+    typeof timing?.generationMs === 'number'
+      ? timing.generationMs
+      : firstTokenAt === undefined
+        ? undefined
+        : Math.max(0, completedAt - firstTokenAt)
+  const outputTokens = usage?.outputTokens
+  const throughput =
+    typeof timing?.throughput === 'number'
+      ? timing.throughput
+      : typeof outputTokens === 'number' && generationMs !== undefined && generationMs > 0
+        ? outputTokens / (generationMs / 1000)
+        : undefined
+  const timingFields = createElement(document, 'dl', 'tr-trajectory__details-fields')
+  timingFields.append(
+    renderDetailField(document, '开始时间', formatDetailTime(startedAt)),
+    renderDetailField(document, '总时长', formatDetailDuration(totalMs)),
+  )
+  if (ttftMs !== undefined)
+    timingFields.append(renderDetailField(document, '首个 token 延迟', formatDetailDuration(ttftMs)))
+  if (generationMs !== undefined)
+    timingFields.append(renderDetailField(document, '生成', formatDetailDuration(generationMs)))
+  if (throughput !== undefined)
+    timingFields.append(renderDetailField(document, '吞吐量', `${throughput.toFixed(1)} tok/s`))
+  const timingSection = renderDetailSection(document, '请求计时', timingFields)
+
+  const sections: HTMLElement[] = [previewSection, timingSection]
+  if (details?.tool !== undefined) {
+    const tool = typeof details.tool === 'string' ? { name: details.tool } : details.tool
+    const toolFields = createElement(document, 'dl', 'tr-trajectory__details-fields')
+    toolFields.append(renderDetailField(document, '工具', tool.name))
+    if (tool.input !== undefined) toolFields.append(renderDetailField(document, '输入', tool.input))
+    if (tool.output !== undefined) toolFields.append(renderDetailField(document, '输出', tool.output))
+    sections.push(renderDetailSection(document, '工具调用', toolFields))
+  }
+  if (details?.input !== undefined || details?.output !== undefined) {
+    const ioFields = createElement(document, 'dl', 'tr-trajectory__details-fields')
+    if (details.input !== undefined) ioFields.append(renderDetailField(document, '输入', details.input))
+    if (details.output !== undefined) ioFields.append(renderDetailField(document, '输出', details.output))
+    sections.push(renderDetailSection(document, '请求内容', ioFields))
+  }
+  if (details?.error !== undefined) {
+    const errorFields = createElement(document, 'dl', 'tr-trajectory__details-fields')
+    errorFields.append(renderDetailField(document, '错误', details.error))
+    sections.push(renderDetailSection(document, '错误信息', errorFields))
+  }
+
+  const knownDetailKeys = new Set([
+    'status',
+    'source',
+    'request',
+    'model',
+    'tool',
+    'preview',
+    'input',
+    'output',
+    'usage',
+    'timing',
+    'error',
+  ])
+  const extraFields = createElement(document, 'dl', 'tr-trajectory__details-fields')
+  for (const [key, value] of Object.entries(details ?? {})) {
+    if (!knownDetailKeys.has(key)) extraFields.append(renderDetailField(document, key, value))
+  }
+  for (const [key, value] of Object.entries(selected.item.meta ?? {})) {
+    extraFields.append(renderDetailField(document, `Meta · ${key}`, value))
+  }
+  if (extraFields.childElementCount > 0) sections.push(renderDetailSection(document, '其他信息', extraFields))
+
+  panel.append(header, fields, ...sections)
+  return panel
+}
+
+function getFocusedTarget(host: HTMLElement): { id: string; source: string } | undefined {
+  const root = host.getRootNode()
+  const active = root.nodeType === 9 || root.nodeType === 11 ? (root as Document | ShadowRoot).activeElement : null
+  if (!active || active.nodeType !== 1 || !host.contains(active)) return undefined
+  const element = active as HTMLElement
+  const id = element.dataset.trTrajectoryId
+  const source = element.dataset.trTrajectorySource
+  return id && source ? { id, source } : undefined
+}
+
+function restoreFocus(host: HTMLElement, target: { id: string; source: string } | undefined): void {
+  if (!target) return
+  const element = Array.from(host.querySelectorAll<HTMLElement>('[data-tr-trajectory-id]')).find(
+    (candidate) =>
+      candidate.dataset.trTrajectoryId === target.id && candidate.dataset.trTrajectorySource === target.source,
+  )
+  element?.focus()
+}
+
+export function createTrajectoryUI(options: {
+  document: Document
+  onSelect: (id: string, source: TrajectorySelectSource) => void
+  onRangeSelect: (range: TrajectoryRangeSelection | null) => void
+  onClearSelection: () => void
+}): TrajectoryUI {
+  const host = createElement(options.document, 'div', 'tr-trajectory')
+  host.dataset.trTrajectory = ''
+  let releaseTheme: (() => void) | undefined
+  releaseTheme = bindVanillaTheme(host, options.document)
+  let destroyed = false
+  let currentModel: TrajectoryRenderModel | undefined
+  let rendering = false
+  let lastTrackWidth = -1
+  const ResizeObserverConstructor = options.document.defaultView?.ResizeObserver
+  const resizeObserver = ResizeObserverConstructor
+    ? new ResizeObserverConstructor((entries) => {
+        const width = Math.round(entries[0]?.contentRect.width ?? 0)
+        if (width === lastTrackWidth) return
+        lastTrackWidth = width
+        const track = entries[0]?.target as HTMLElement | undefined
+        if (currentModel && track && !rendering) {
+          applyTimelineLayout(track, currentModel)
+          const axis = track.closest<HTMLElement>('.tr-trajectory__axis')
+          if (axis) positionRangeBoundaries(axis, track, currentModel)
+        }
+      })
+    : undefined
+  let suppressNextClick = false
+
+  const handleClick = (event: MouseEvent): void => {
+    if (destroyed) return
+    if (suppressNextClick) {
+      suppressNextClick = false
+      event.preventDefault()
+      return
+    }
+    const targetNode = event.target
+    if (!targetNode) return
+    const targetElement = targetNode as Element
+    if (targetElement.nodeType !== 1) return
+    const target = targetElement.closest<HTMLElement>('[data-tr-trajectory-id]')
+    if (!target || !host.contains(target)) return
+    const id = target.dataset.trTrajectoryId
+    const source = target.dataset.trTrajectorySource
+    if (!id || (source !== 'timeline' && source !== 'message')) return
+    options.onSelect(id, source)
+  }
+
+  const bindRangeSelection = (axis: HTMLElement, track: HTMLElement, model: TrajectoryRenderModel): void => {
+    let drag: { pointerId: number; startTime: number; startX: number; moved: boolean; itemId?: string } | undefined
+    const timeAt = (event: PointerEvent): number => {
+      const rect = track.getBoundingClientRect()
+      const fraction = Math.max(0, Math.min(1, (event.clientX - rect.left) / Math.max(1, rect.width)))
+      return model.time.start + fraction * model.time.total
+    }
+    axis.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (event.button !== 0 || model.time.total <= 0) return
+        const target = (event.target as Element | null)?.closest<HTMLElement>('[data-tr-trajectory-source="timeline"]')
+        drag = {
+          pointerId: event.pointerId,
+          startTime: timeAt(event),
+          startX: event.clientX,
+          moved: false,
+          ...(target?.dataset.trTrajectoryId === undefined ? {} : { itemId: target.dataset.trTrajectoryId }),
+        }
+        axis.setPointerCapture?.(event.pointerId)
+      },
+      true,
+    )
+    axis.addEventListener('pointermove', (event) => {
+      if (!drag || drag.pointerId !== event.pointerId) return
+      if (Math.abs(event.clientX - drag.startX) >= 8) {
+        drag.moved = true
+        axis.setPointerCapture?.(event.pointerId)
+        event.preventDefault()
+      }
+    })
+    axis.addEventListener('pointerup', (event) => {
+      if (!drag || drag.pointerId !== event.pointerId) return
+      const current = timeAt(event)
+      const previous = drag
+      drag = undefined
+      if (axis.hasPointerCapture?.(event.pointerId)) axis.releasePointerCapture(event.pointerId)
+      if (!previous.moved) {
+        suppressNextClick = true
+        setTimeout(() => {
+          suppressNextClick = false
+        }, 0)
+        if (previous.itemId !== undefined) {
+          options.onSelect(previous.itemId, 'timeline')
+          return
+        }
+        const visibleCount = model.time.items.filter((item) => item.visible).length
+        const duration = Math.min(model.time.total, model.time.total / Math.max(1, visibleCount))
+        const start = Math.max(model.time.start, Math.min(timeAt(event) - duration / 2, model.time.end - duration))
+        options.onRangeSelect({ startTime: start, endTime: start + duration })
+        return
+      }
+      suppressNextClick = true
+      setTimeout(() => {
+        suppressNextClick = false
+      }, 0)
+      options.onRangeSelect({
+        startTime: Math.min(previous.startTime, current),
+        endTime: Math.max(previous.startTime, current),
+      })
+    })
+    axis.addEventListener('pointercancel', () => {
+      drag = undefined
+    })
+  }
+
+  host.addEventListener('click', handleClick)
+
+  const renderModel = (model: TrajectoryRenderModel): void => {
+    if (destroyed) return
+    rendering = true
+    try {
+      currentModel = model
+      const focusedTarget = getFocusedTarget(host)
+      resizeObserver?.disconnect()
+      if (!model.time.items.length) {
+        const empty = createElement(options.document, 'div', 'tr-trajectory__empty')
+        setText(empty, model.messages.empty)
+        host.replaceChildren(empty)
+        return
+      }
+      const timeline = renderTimeline(options.document, model)
+      const detail = renderDetails(options.document, model, options.onClearSelection)
+      const content = createElement(options.document, 'div', 'tr-trajectory__content')
+      content.classList.toggle('has-details', detail !== undefined)
+      content.append(renderList(options.document, model))
+      if (detail) content.append(detail)
+      host.replaceChildren(timeline, content)
+      const track = timeline.querySelector<HTMLElement>('.tr-trajectory__track')
+      if (track) {
+        bindRangeSelection(timeline, track, model)
+        applyTimelineLayout(track, model)
+        positionRangeBoundaries(timeline, track, model)
+        lastTrackWidth = Math.round(track.clientWidth)
+        resizeObserver?.observe(track)
+      }
+      restoreFocus(host, focusedTarget)
+    } finally {
+      rendering = false
+    }
+  }
+
+  const controller: TrajectoryUI = {
+    host,
+    render: renderModel,
+
+    renderError(error): void {
+      if (destroyed) return
+      currentModel = undefined
+      resizeObserver?.disconnect()
+      const message = createElement(options.document, 'div', 'tr-trajectory__error')
+      setText(message, error.message)
+      host.replaceChildren(message)
+    },
+
+    destroy(): void {
+      if (destroyed) return
+      destroyed = true
+      currentModel = undefined
+      resizeObserver?.disconnect()
+      host.removeEventListener('click', handleClick)
+      releaseTheme?.()
+      releaseTheme = undefined
+      host.remove()
+    },
+  }
+
+  return controller
+}
