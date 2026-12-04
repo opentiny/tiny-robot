@@ -524,4 +524,122 @@ describe('useConversation lifecycle', () => {
     await expect(switching).rejects.toThrow('scope has been disposed')
     expect(api.activeConversation.value).toBeNull()
   })
+
+  it('does not recreate an engine after a pending load is invalidated by clear', async () => {
+    let markLoadStarted!: () => void
+    const loadStarted = new Promise<void>((resolve) => {
+      markLoadStarted = resolve
+    })
+    let releaseLoad!: (messages: ChatMessage[]) => void
+    let engineCreated = 0
+    const api = useConversation({
+      storage: {
+        loadConversations: () => [info('stored')],
+        loadMessages: () => {
+          markLoadStarted()
+          return new Promise<ChatMessage[]>((resolve) => {
+            releaseLoad = resolve
+          })
+        },
+        saveConversation: () => undefined,
+        saveMessages: () => undefined,
+      },
+      useMessageOptions: {
+        responseProvider,
+        plugins: [{ onInit: () => engineCreated++ }],
+      },
+    })
+
+    await vi.waitFor(() => expect(api.conversations.value).toHaveLength(1))
+    const switching = api.switchConversation('stored')
+    await loadStarted
+    api.clear()
+    releaseLoad([])
+
+    await expect(switching).resolves.toBeNull()
+    expect(engineCreated).toBe(0)
+    expect(api.activeConversation.value).toBeNull()
+  })
+
+  it('does not recreate an engine after a pending load is invalidated by deletion', async () => {
+    let markLoadStarted!: () => void
+    const loadStarted = new Promise<void>((resolve) => {
+      markLoadStarted = resolve
+    })
+    let releaseLoad!: (messages: ChatMessage[]) => void
+    let engineCreated = 0
+    const api = useConversation({
+      storage: {
+        loadConversations: () => [info('stored')],
+        loadMessages: () => {
+          markLoadStarted()
+          return new Promise<ChatMessage[]>((resolve) => {
+            releaseLoad = resolve
+          })
+        },
+        saveConversation: () => undefined,
+        saveMessages: () => undefined,
+        deleteConversation: () => undefined,
+      },
+      useMessageOptions: {
+        responseProvider,
+        plugins: [{ onInit: () => engineCreated++ }],
+      },
+    })
+
+    await vi.waitFor(() => expect(api.conversations.value).toHaveLength(1))
+    const switching = api.switchConversation('stored')
+    await loadStarted
+    const deletion = api.deleteConversation('stored')
+    releaseLoad([])
+
+    await deletion
+    await expect(switching).resolves.toBeNull()
+    expect(engineCreated).toBe(0)
+    expect(api.activeConversation.value).toBeNull()
+  })
+
+  it('rejects conversation creation after its scope is disposed', () => {
+    const scope = effectScope()
+    let api!: ReturnType<typeof useConversation>
+    scope.run(() => {
+      api = useConversation({ useMessageOptions: { responseProvider } })
+    })
+
+    scope.stop()
+
+    expect(() => api.createConversation({ id: 'after-dispose' })).toThrow('scope has been disposed')
+  })
+
+  it('ignores a pending conversation list load after its scope is disposed', async () => {
+    let resolveLoad!: (items: ConversationInfo[]) => void
+    const load = new Promise<ConversationInfo[]>((resolve) => {
+      resolveLoad = resolve
+    })
+    let loaded: ConversationInfo[] | undefined
+    const scope = effectScope()
+    let api!: ReturnType<typeof useConversation>
+    scope.run(() => {
+      api = useConversation({
+        storage: {
+          loadConversations: () => load,
+          loadMessages: () => [],
+          saveConversation: () => undefined,
+          saveMessages: () => undefined,
+        },
+        useMessageOptions: { responseProvider },
+        onLoad: (items) => {
+          loaded = items
+        },
+      })
+    })
+
+    scope.stop()
+    resolveLoad([info('late')])
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(api.conversations.value).toEqual([])
+    expect(loaded).toBeUndefined()
+  })
 })
