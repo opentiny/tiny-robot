@@ -29,6 +29,7 @@ import {
 import { runRequestBodyFinalizers } from './requestFinalizers'
 import { projectRequestWhenDisabled, type RequestProjectionPlugin } from './requestProjection'
 import { isChatTokenUsage } from '../usage'
+import { createCompletionTracePlugin } from '../../trace/completionTracePlugin'
 
 type ChatCompletionChoice = ChatResponseChoice
 
@@ -83,6 +84,7 @@ export const createMessageEngine = (
     requestMessageFields = [],
     requestMessageFieldsExclude = ['state', 'metadata', 'loading'],
     responseProvider: initialResponseProvider = defaultResponseProvider,
+    trace,
     onCompletionChunk,
     plugins: pluginsFromOptions = [],
   } = options
@@ -90,7 +92,8 @@ export const createMessageEngine = (
   const createMessage = <T extends ChatMessage>(message: T): T => adapter.createMessage(message)
 
   const defaultPlugins: MessageEnginePlugin[] = [thinkingPlugin(), lengthPlugin()]
-  const plugins = deduplicatePlugins(defaultPlugins.concat(pluginsFromOptions))
+  const tracePlugin = trace ? createCompletionTracePlugin(trace) : undefined
+  const plugins = deduplicatePlugins(defaultPlugins.concat(pluginsFromOptions, tracePlugin ? [tracePlugin] : []))
   const runtimeMessages = initialMessages.map((message) => createMessage(message))
 
   const initialState: InternalMessageState = {
@@ -108,6 +111,7 @@ export const createMessageEngine = (
     abortController: null,
     responseProvider: initialResponseProvider,
   }
+  let disposed = false
 
   const commandHandlers = new Map<string, CommandRegistration>()
 
@@ -166,6 +170,12 @@ export const createMessageEngine = (
       draft.requestState = requestState
       draft.processingState = requestState === 'processing' ? (processingState ?? 'requesting') : undefined
     })
+  }
+
+  const throwIfDisposed = (): void => {
+    if (disposed) {
+      throw new AbortError('Message engine has been disposed.')
+    }
   }
 
   const appendMessages = (...messages: ChatMessage[]) => {
@@ -275,6 +285,13 @@ export const createMessageEngine = (
     assistantMessage?: ChatMessage | null,
     completedAt?: number,
   ) => {
+    if (disposed || abortSignal.aborted) {
+      if (getState().requestState === 'processing' || getState().requestState === 'paused') {
+        setRequestState('aborted')
+      }
+      return
+    }
+
     if (isPausing() || getState().requestState === 'paused') {
       await finishTurnPause(abortSignal)
       return
@@ -330,6 +347,7 @@ export const createMessageEngine = (
       for (const plugin of plugins.filter((plugin) => !isPluginDisabled(plugin, baseContextAtStart))) {
         if (!options.resume) {
           await plugin.onTurnStart?.(baseContextAtStart)
+          throwIfDisposed()
         }
       }
 
@@ -377,11 +395,13 @@ export const createMessageEngine = (
       throw error
     } finally {
       const context = getBaseContext(ac.signal)
-      for (const plugin of plugins.filter((plugin) => !isPluginDisabled(plugin, context))) {
-        try {
-          plugin.onFinally?.(context)
-        } catch (error) {
-          console.error(`Error in onFinally hook for plugin [${plugin.name || 'Anonymous'}]:`, error)
+      if (!disposed) {
+        for (const plugin of plugins.filter((plugin) => !isPluginDisabled(plugin, context))) {
+          try {
+            plugin.onFinally?.(context)
+          } catch (error) {
+            console.error(`Error in onFinally hook for plugin [${plugin.name || 'Anonymous'}]:`, error)
+          }
         }
       }
 
@@ -393,17 +413,22 @@ export const createMessageEngine = (
         runtime.turnId = null
       }
 
-      mutate('messages', (_, skipNotify) => {
-        if (assistantMessage?.loading) {
-          assistantMessage.loading = undefined
-        } else {
-          skipNotify()
-        }
-      })
+      if (!disposed) {
+        mutate('messages', (_, skipNotify) => {
+          if (assistantMessage?.loading) {
+            assistantMessage.loading = undefined
+          } else {
+            skipNotify()
+          }
+        })
+      }
     }
   }
 
   const dispatchCommand = async <Result = unknown>(command: string, payload?: unknown): Promise<Result> => {
+    if (disposed) {
+      throw new Error('Message engine has been disposed.')
+    }
     const registration = commandHandlers.get(command)
 
     if (!registration) {
@@ -449,6 +474,10 @@ export const createMessageEngine = (
       })
     }
 
+    if (disposed) {
+      throw new Error('Message engine has been disposed.')
+    }
+
     const previousAbortController = runtime.abortController
     const ac = new AbortController()
     runtime.abortController = ac
@@ -489,6 +518,9 @@ export const createMessageEngine = (
       }
 
       result = (await handler(payload, { ...baseContext, appendMessage, requestNext, resumeTurn })) as Result
+      if (disposed) {
+        throw new Error('Message engine has been disposed.')
+      }
       commandSucceeded = true
       shouldFinishTurn = wasPaused && !shouldRequest && getState().requestState !== 'paused' && !isPausing()
     } finally {
@@ -533,6 +565,7 @@ export const createMessageEngine = (
     abortSignal: AbortSignal,
     options: { setAssistantMessage?: (message: ChatMessage, completedAt?: number) => void } = {},
   ) {
+    throwIfDisposed()
     // executeRequest 可能递归调用，需要再设置 requesting 状态
     setRequestState('processing', 'requesting')
 
@@ -550,6 +583,7 @@ export const createMessageEngine = (
       } else {
         await plugin.onBeforeRequest?.({ ...baseContext, requestBody })
       }
+      throwIfDisposed()
     }
     runRequestBodyFinalizers(requestBody)
 
@@ -557,6 +591,7 @@ export const createMessageEngine = (
     requestBody.messages = sanitizeMessages(requestBody.messages)
 
     let assistantMessage = { role: 'assistant', content: '', loading: true } as ChatMessage
+    throwIfDisposed()
     ;[assistantMessage] = appendMessages(assistantMessage)
     options.setAssistantMessage?.(assistantMessage)
 
@@ -566,6 +601,7 @@ export const createMessageEngine = (
     let lastChoice: ChatCompletionChoice | undefined = undefined
 
     for await (const chunk of chunks) {
+      throwIfDisposed()
       setRequestState('processing', 'completing')
 
       mutate('messages', (_, skipNotify) => {
@@ -651,6 +687,7 @@ export const createMessageEngine = (
         runDefault()
       }
 
+      throwIfDisposed()
       const currentContext = getBaseContext(abortSignal)
       for (const plugin of plugins.filter((plugin) => !isPluginDisabled(plugin, currentContext))) {
         plugin.onCompletionChunk?.({
@@ -664,6 +701,7 @@ export const createMessageEngine = (
       }
     }
 
+    throwIfDisposed()
     options.setAssistantMessage?.(assistantMessage, Math.floor(Date.now() / 1000))
     await postRequest(assistantMessage, responseProvider, abortSignal, lastChoice, options)
   }
@@ -675,6 +713,7 @@ export const createMessageEngine = (
     lastChoice?: ChatCompletionChoice,
     options?: { setAssistantMessage?: (message: ChatMessage, completedAt?: number) => void },
   ) {
+    throwIfDisposed()
     let shouldRequest = false
     let active = true
 
@@ -721,6 +760,7 @@ export const createMessageEngine = (
   }
 
   async function sendMessage(content: string) {
+    if (disposed) return
     // Validate input content
     if (!content || !content.trim()) {
       console.warn('Cannot send empty message')
@@ -742,7 +782,26 @@ export const createMessageEngine = (
     await runTurn()
   }
 
+  const dispose = (): void => {
+    if (disposed) return
+    disposed = true
+    runtime.abortController?.abort()
+    if (getState().requestState === 'processing' || getState().requestState === 'paused') {
+      setRequestState('aborted')
+    }
+    runtime.currentTurn = []
+    runtime.turnId = null
+    for (const plugin of plugins) {
+      try {
+        plugin.onDispose?.()
+      } catch (error) {
+        console.error(`Error in onDispose hook for plugin [${plugin.name || 'Anonymous'}]:`, error)
+      }
+    }
+  }
+
   async function send(...msgs: ChatMessage[]) {
+    if (disposed) return
     // Validate current state - only allow sending when not processing
     if (!getState().canStartTurn || runtime.currentTurn.length > 0 || runtime.abortController) {
       console.warn('Cannot send message while processing is in progress')
@@ -755,6 +814,7 @@ export const createMessageEngine = (
   }
 
   async function rerun(target: ChatMessage, replacement?: ChatMessage): Promise<boolean> {
+    if (disposed) return false
     const state = getState()
     if (!state.canStartTurn || runtime.currentTurn.length > 0 || runtime.abortController) return false
 
@@ -785,6 +845,7 @@ export const createMessageEngine = (
   }
 
   async function abort() {
+    if (disposed) return
     if (getState().requestState === 'paused') {
       // 暂停状态下插件命令可能仍在异步处理中。
       // 安装清理钩子使用的 controller 前，先取消该命令。
@@ -836,7 +897,9 @@ export const createMessageEngine = (
     rerun,
     abort,
     dispatchCommand,
+    dispose,
     setResponseProvider(provider) {
+      if (disposed) return
       runtime.responseProvider = provider
     },
   }

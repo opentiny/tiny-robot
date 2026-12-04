@@ -1,0 +1,262 @@
+import { describe, expect, it } from 'vitest'
+import { completionToTraceItems, createCompletionTraceAdapter } from './completionTraceAdapter'
+
+describe('completionToTraceItems', () => {
+  it('converts request, response, usage, reasoning and tool calls into trace items', () => {
+    const items = completionToTraceItems({
+      requestId: 'req-1',
+      model: 'gpt-test',
+      startedAt: 1_000,
+      firstTokenAt: 1_250,
+      completedAt: 2_000,
+      messages: [
+        {
+          id: 'user-1',
+          role: 'user',
+          content: 'Check the weather',
+          metadata: { createdAt: 1 },
+        },
+      ],
+      completion: {
+        id: 'completion-1',
+        created: 1,
+        model: 'gpt-test',
+        choices: [
+          {
+            index: 0,
+            finish_reason: 'stop',
+            message: {
+              role: 'assistant',
+              content: 'It is sunny.',
+              reasoning_content: 'I checked the forecast.',
+              tool_calls: [
+                {
+                  id: 'call-1',
+                  type: 'function',
+                  function: { name: 'weather', arguments: '{"city":"Xiâ€™an"}' },
+                },
+              ],
+            },
+          },
+        ],
+        usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 },
+      },
+    })
+
+    expect(items.map((item) => item.type)).toEqual(['model_request', 'message', 'message', 'analysis', 'tool_call'])
+    expect(items[0]).toMatchObject({
+      id: 'req-1:request',
+      startTime: 1_000,
+      endTime: 2_000,
+      details: {
+        model: 'gpt-test',
+        usage: { inputTokens: 12, outputTokens: 8, totalTokens: 20 },
+        timing: { totalMs: 1_000, ttftMs: 250, generationMs: 750 },
+      },
+    })
+    expect(items[1]).toMatchObject({
+      id: 'user-1',
+      startTime: 1_000,
+      endTime: 1_000,
+    })
+    expect(items[3]).toMatchObject({
+      message: 'I checked the forecast.',
+      details: { source: 'assistant' },
+    })
+    expect(items[4]).toMatchObject({
+      details: {
+        tool: { name: 'weather', input: { city: 'Xiâ€™an' } },
+      },
+    })
+  })
+
+  it('aggregates streaming chunks and preserves partial tool arguments', () => {
+    const adapter = createCompletionTraceAdapter({ idPrefix: 'stream', includeRequest: false })
+    const items = adapter.convert({
+      startedAt: 10,
+      completedAt: 30,
+      completion: [
+        {
+          id: 'stream-1',
+          created: 2,
+          model: 'gpt-test',
+          choices: [{ index: 0, delta: { role: 'assistant', content: 'hel' }, finish_reason: null }],
+        },
+        {
+          id: 'stream-1',
+          created: 2,
+          choices: [
+            {
+              index: 0,
+              delta: {
+                content: 'lo',
+                tool_calls: [{ index: 0, id: 'call-1', function: { name: 'lookup', arguments: '{"q":' } }],
+              },
+              finish_reason: null,
+            },
+          ],
+        },
+        {
+          id: 'stream-1',
+          created: 2,
+          choices: [
+            {
+              index: 0,
+              delta: { tool_calls: [{ index: 0, function: { arguments: '"docs"}' } }] },
+              finish_reason: 'tool_calls',
+            },
+          ],
+        },
+      ],
+    })
+
+    expect(items).toHaveLength(2)
+    expect(items[0]).toMatchObject({ message: 'hello', startTime: 10, endTime: 30 })
+    expect(items[1]).toMatchObject({
+      type: 'tool_call',
+      details: { tool: { name: 'lookup', input: { q: 'docs' } } },
+    })
+  })
+
+  it('keeps an in-progress stream running when finish_reason is null', () => {
+    const items = completionToTraceItems({
+      startedAt: 10,
+      completion: {
+        object: 'chat.completion.chunk',
+        choices: [{ delta: { content: 'still streaming' }, finish_reason: null }],
+      },
+    })
+
+    expect(items[0]).toMatchObject({
+      type: 'model_request',
+      details: { status: 'running' },
+    })
+  })
+
+  it('normalizes Chat Completions created seconds while keeping explicit timings in milliseconds', () => {
+    const items = completionToTraceItems({
+      startedAt: 420,
+      completion: {
+        created: 1_700_000_000,
+        choices: [{ message: { role: 'assistant', content: 'ok' } }],
+      },
+    })
+
+    expect(items[0]).toMatchObject({ startTime: 420, endTime: 420 })
+    expect(items[1]).toMatchObject({ startTime: 420, endTime: 420 })
+  })
+
+  it('converts useChatRuntime-style messages without requiring a response object', () => {
+    const items = completionToTraceItems({
+      messages: [
+        { role: 'user', content: 'hello', metadata: { createdAt: 10, updatedAt: 11 } },
+        {
+          role: 'assistant',
+          content: 'hi',
+          metadata: {
+            createdAt: 10,
+            completedAt: 12,
+            model: 'gpt-test',
+            usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
+          },
+        },
+      ],
+    })
+
+    expect(items[0]).toMatchObject({ startTime: 10_000, endTime: 12_000 })
+    expect(items[1]).toMatchObject({ startTime: 10_000, endTime: 11_000 })
+    expect(items[2]).toMatchObject({
+      startTime: 10_000,
+      endTime: 12_000,
+      details: { model: 'gpt-test', usage: { inputTokens: 3, outputTokens: 2, totalTokens: 5 } },
+    })
+  })
+
+  it('falls back to delta when a non-standard response includes an empty message', () => {
+    const items = completionToTraceItems({
+      completion: {
+        choices: [
+          {
+            message: {},
+            delta: { role: 'assistant', content: 'from delta' },
+            finish_reason: 'stop',
+          },
+        ],
+      },
+    })
+
+    expect(items.find((item) => item.type === 'message')).toMatchObject({ message: 'from delta' })
+  })
+
+  it('merges message fields when delta only contains role metadata', () => {
+    const items = completionToTraceItems({
+      completion: {
+        choices: [
+          {
+            delta: { role: 'assistant' },
+            message: { role: 'assistant', content: 'from message' },
+            finish_reason: 'stop',
+          },
+        ],
+      },
+    })
+
+    expect(items.find((item) => item.type === 'message')).toMatchObject({ message: 'from message' })
+  })
+
+  it('merges tool calls from message and delta by id or index', () => {
+    const items = completionToTraceItems({
+      completion: {
+        choices: [
+          {
+            delta: {
+              tool_calls: [{ index: 0, function: { arguments: '{}' } }],
+            },
+            message: {
+              role: 'assistant',
+              tool_calls: [
+                { index: 0, id: 'first', function: { name: 'first', arguments: '{}' } },
+                { index: 1, id: 'second', function: { name: 'second', arguments: '{}' } },
+              ],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+      },
+    })
+
+    expect(items.filter((item) => item.type === 'tool_call')).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          details: expect.objectContaining({ tool: expect.objectContaining({ name: 'first' }) }),
+        }),
+        expect.objectContaining({
+          details: expect.objectContaining({ tool: expect.objectContaining({ name: 'second' }) }),
+        }),
+      ]),
+    )
+  })
+
+  it('joins split tool arguments when both message and delta carry the same call', () => {
+    const items = completionToTraceItems({
+      completion: {
+        choices: [
+          {
+            delta: {
+              tool_calls: [{ index: 0, function: { arguments: '"docs"}' } }],
+            },
+            message: {
+              role: 'assistant',
+              tool_calls: [{ index: 0, id: 'lookup', function: { name: 'lookup', arguments: '{"q":' } }],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+      },
+    })
+
+    expect(items.find((item) => item.type === 'tool_call')).toMatchObject({
+      details: { tool: { input: { q: 'docs' } } },
+    })
+  })
+})

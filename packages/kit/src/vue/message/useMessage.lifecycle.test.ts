@@ -1,3 +1,4 @@
+import { effectScope } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 import type { ChatMessage } from '../../types'
 import type { ChatCompletion, MessageRequestBody, ResponseProvider } from './types'
@@ -39,6 +40,21 @@ describe('useMessage lifecycle', () => {
       completion_tokens: 7,
       total_tokens: 19,
     })
+  })
+
+  it('disposes the engine automatically with its Vue effect scope', () => {
+    let disposeCount = 0
+    const scope = effectScope()
+
+    scope.run(() => {
+      useMessage({
+        responseProvider: async () => completion('unused'),
+        plugins: [{ onDispose: () => disposeCount++ }],
+      })
+    })
+
+    scope.stop()
+    expect(disposeCount).toBe(1)
   })
 
   it('exposes reactive lifecycle context and plugin-produced messages to consumers', async () => {

@@ -132,6 +132,7 @@ const message = useMessage(options: UseMessageOptions): UseMessageReturn
 | `requestMessageFields`        | `string[]`                      | 否   | `[]`（保留所有字段）               | 请求消息字段白名单。非空时先选择这些字段。                                                              |
 | `requestMessageFieldsExclude` | `string[]`                      | 否   | `['state', 'metadata', 'loading']` | 在白名单处理后排除字段，避免把界面状态发给模型。                                                        |
 | `plugins`                     | `UseMessagePlugin[]`            | 否   | `[]`                               | 在默认插件之后安装的插件。配置只在初始化时读取；同名插件以后者覆盖前者。                                |
+| `trace`                       | `CompletionTraceCollector`      | 否   | —                                  | 自动收集模型请求、流式响应、工具调用、错误和取消事件；可直接将 `getItems()` 结果传给 Trace 组件。       |
 | `onCompletionChunk`           | `(context, runDefault) => void` | 否   | —                                  | 顶层响应块处理入口；提供后不会自动执行默认合并。                                                        |
 
 #### ResponseProvider
@@ -144,6 +145,36 @@ type ResponseProvider<T = ChatCompletion> = (
 ```
 
 每次请求都会创建新的 `AbortSignal`。Provider 应把它传给 `fetch` 或自己的异步任务，并在取消后停止继续产出响应块。返回结果需要符合 `ChatCompletion` 的完整响应或流式 chunk 结构；每个 chunk 从 `choices` 中按 `index === 0` 优先选择内容。
+
+#### Trace
+
+```typescript
+import { createCompletionTraceCollector, useMessage } from '@opentiny/tiny-robot-kit'
+
+const trace = createCompletionTraceCollector()
+const message = useMessage({ responseProvider, trace })
+
+trace.subscribe((items) => {
+  // 将 items 传给 framework-free Trace 组件，或保存到应用自己的观测系统。
+  console.log(items)
+})
+```
+
+`trace` 会自动收集当前消息引擎的模型请求、流式响应、错误和取消状态。注册 `toolPlugin` 后，工具调用、等待确认、工具结果和工具失败也会自动收集。
+
+每个回合使用 `beginTurn()` 保留此前回合的数据；`complete()`、`fail()` 和 `cancel()` 分别结束模型请求。引擎销毁时，未结束的模型请求和工具调用会被标记为 `cancelled`。工具准备阶段抛错时，会生成对应的失败工具结果。
+
+直接使用 `@opentiny/tiny-robot-kit/core` 的消息引擎时，可以通过 `trace` 选项接入同一套自动追踪：
+
+```typescript
+import { createMessageEngine, createCompletionTraceCollector } from '@opentiny/tiny-robot-kit/core'
+
+const trace = createCompletionTraceCollector()
+const engine = createMessageEngine(adapter, {
+  responseProvider,
+  trace,
+})
+```
 
 ### 状态
 
@@ -170,6 +201,7 @@ type ResponseProvider<T = ChatCompletion> = (
 | `send`            | `(...messages: ChatMessage[]) => Promise<void>`                   | 原样追加一组消息并运行回合。当前不能开始回合时警告并直接完成；请求错误会拒绝 Promise。                                   |
 | `abortRequest`    | `() => Promise<void>`                                             | 取消正在处理的 Provider 并等待回合离开 processing；暂停时执行插件清理并转为 aborted；没有活动回合时直接完成。            |
 | `dispatchCommand` | `<Result>(command: string, payload?: unknown) => Promise<Result>` | 调用注册该命令的插件。未知、禁用或当前状态不允许的命令会拒绝 Promise；命令可以追加消息、恢复暂停回合或请求下一轮。       |
+| `dispose`         | `() => void`                                                       | 永久销毁消息引擎并释放插件资源。`useMessage` 在 Vue effect scope 销毁时会自动调用；手动创建或提前移除引擎时应显式调用。 |
 
 ### 请求状态
 
@@ -335,6 +367,9 @@ Vue 的 `useMessage` 通过 `toolPlugin` 的 `getTools` 和 `callTool` 接入应
 | ------------------------------------------------------- | ----------- | ----------------------------------------------------- |
 | `UseMessageOptions`                                     | 配置        | `useMessage` 初始化配置。                             |
 | `UseMessageReturn`                                      | 返回值      | 响应式状态、派生状态和动作。                          |
+| `CompletionTraceCollector`                              | Trace 状态  | 收集模型请求、流式响应、工具调用和生命周期结果。      |
+| `TraceItem`                                              | Trace 数据  | 可直接传给 framework-free Trace 组件的轨迹项。         |
+| `createCompletionTracePlugin`                            | Trace 工厂  | 创建将 MessageEngine 模型与工具生命周期写入 collector 的插件。 |
 | `ResponseProvider<T>`                                   | 回调        | 完整或流式响应提供者。                                |
 | `MessageRequestBody`                                    | 请求模型    | 至少包含 `messages`，并允许 Provider 所需的其他字段。 |
 | `ChatMessage`                                           | 数据模型    | 消息对象；包含角色、内容、元数据和可选工具字段。      |

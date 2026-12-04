@@ -1,0 +1,281 @@
+import { describe, expect, it } from 'vitest'
+import { createCompletionTraceCollector } from './completionTraceCollector'
+
+describe('createCompletionTraceCollector', () => {
+  it('publishes lifecycle updates for a streaming completion and tool execution', () => {
+    let timestamp = 1_000
+    const collector = createCompletionTraceCollector({ now: () => timestamp, idPrefix: 'turn-1' })
+    let updateCount = 0
+    collector.subscribe(() => updateCount++)
+
+    collector.start({
+      requestId: 'request-1',
+      model: 'gpt-test',
+      messages: [{ role: 'user', content: 'Look up the docs' }],
+    })
+    expect(collector.getItems()[0]).toMatchObject({
+      type: 'model_request',
+      details: { status: 'running' },
+    })
+
+    timestamp = 1_100
+    collector.pushChunk({
+      id: 'completion-1',
+      object: 'chat.completion.chunk',
+      created: 1,
+      model: 'gpt-test',
+      choices: [{ index: 0, delta: { role: 'assistant', content: 'I found it.' }, finish_reason: null }],
+    })
+
+    timestamp = 1_200
+    collector.recordToolCall({
+      id: 'tool-1',
+      name: 'search_docs',
+      input: { query: 'trace' },
+      startedAt: 1_200,
+    })
+    timestamp = 1_350
+    collector.recordToolResult({
+      id: 'tool-1',
+      name: 'search_docs',
+      input: { query: 'trace' },
+      output: { count: 3 },
+      startedAt: 1_200,
+      completedAt: 1_350,
+    })
+
+    timestamp = 1_500
+    collector.complete()
+
+    const items = collector.getItems()
+    expect(items.map((item) => item.type)).toEqual([
+      'model_request',
+      'message',
+      'message',
+      'tool_call',
+      'tool_call_output',
+    ])
+    expect(items[0]).toMatchObject({
+      startTime: 1_000,
+      endTime: 1_500,
+      details: { status: 'success', timing: { ttftMs: 100 } },
+    })
+    expect(items[3]).toMatchObject({
+      startTime: 1_200,
+      endTime: 1_200,
+      details: { status: 'running', tool: { name: 'search_docs' } },
+    })
+    expect(items[4]).toMatchObject({
+      startTime: 1_200,
+      endTime: 1_350,
+      details: { status: 'success', output: { count: 3 } },
+    })
+    expect(updateCount).toBeGreaterThan(4)
+  })
+
+  it('publishes an error trace and can be reset', () => {
+    let timestamp = 2_000
+    const collector = createCompletionTraceCollector({ now: () => timestamp })
+    const error = new Error('network failed')
+
+    collector.start({ requestId: 'request-2' })
+    timestamp = 2_100
+    collector.fail(error)
+
+    expect(collector.getItems()[0]).toMatchObject({
+      type: 'model_request',
+      startTime: 2_000,
+      endTime: 2_100,
+      details: { status: 'error' },
+    })
+    expect(collector.getItems()[0]?.details?.error).toBe(error)
+
+    collector.reset()
+    expect(collector.getItems()).toEqual([])
+  })
+
+  it('keeps multiple model requests in one turn and maps cancellation/tool failures', () => {
+    let timestamp = 3_000
+    const collector = createCompletionTraceCollector({ now: () => timestamp, idPrefix: 'turn-2' })
+
+    collector.start({ requestId: 'request-1', messages: [{ role: 'user', content: 'continue' }] })
+    timestamp = 3_100
+    collector.pushChunk({ choices: [{ index: 0, delta: { role: 'assistant', content: 'tool' } }] })
+    timestamp = 3_200
+    collector.complete()
+
+    timestamp = 3_300
+    collector.startRequest({ requestId: 'request-2' })
+    timestamp = 3_400
+    collector.pushChunk({ choices: [{ index: 0, delta: { role: 'assistant', content: 'done' } }] })
+    timestamp = 3_500
+    collector.cancel('user cancelled')
+    collector.recordToolResult({ id: 'tool-failed', name: 'search', status: 'failed', error: 'timeout' })
+
+    const items = collector.getItems()
+    expect(items.filter((item) => item.type === 'model_request')).toHaveLength(2)
+    expect(items.filter((item) => item.type === 'model_request' && item.details?.status === 'cancelled')).toHaveLength(
+      1,
+    )
+    expect(items.find((item) => item.meta?.toolCallId === 'tool-failed')).toMatchObject({
+      details: { status: 'error' },
+    })
+  })
+
+  it('isolates subscriber failures', () => {
+    const collector = createCompletionTraceCollector({ now: () => 4_000 })
+    let received = 0
+    collector.subscribe(() => {
+      throw new Error('render failed')
+    })
+    collector.subscribe(() => received++)
+
+    collector.start({ requestId: 'request-3' })
+    expect(received).toBeGreaterThan(0)
+  })
+
+  it('uses the collector clock and preserves completion time when a late error arrives', () => {
+    let timestamp = 5_000
+    const collector = createCompletionTraceCollector({ now: () => timestamp })
+
+    expect(collector.getTimestamp()).toBe(5_000)
+    collector.start({ requestId: 'request-5', messages: [{ role: 'user', content: 'hello' }] })
+    timestamp = 5_100
+    collector.complete()
+    collector.fail('late failure')
+    collector.cancel('late cancellation')
+
+    expect(collector.getItems()[0]).toMatchObject({
+      details: { status: 'error' },
+      endTime: 5_100,
+    })
+  })
+
+  it('does not restore a cancelled or failed request to success', () => {
+    const collector = createCompletionTraceCollector({ now: () => 5_200 })
+    const completion = {
+      object: 'chat.completion',
+      choices: [{ message: { role: 'assistant', content: 'late' }, finish_reason: 'stop' }],
+    }
+
+    collector.start({ requestId: 'failed-request' })
+    collector.fail('failed')
+    collector.complete(completion)
+    expect(collector.getItems()[0]).toMatchObject({
+      details: { status: 'error', error: 'failed' },
+    })
+
+    collector.start({ requestId: 'cancelled-request' })
+    collector.cancel('cancelled')
+    collector.complete(completion)
+    expect(collector.getItems().find((item) => item.meta?.traceRequestId === 'cancelled-request')).toMatchObject({
+      details: { status: 'cancelled', error: 'cancelled' },
+    })
+  })
+
+  it('can attach a final completion after the request was already completed', () => {
+    const collector = createCompletionTraceCollector({ now: () => 5_500 })
+    const completion = {
+      object: 'chat.completion',
+      choices: [{ message: { role: 'assistant', content: 'final' }, finish_reason: 'stop' }],
+    }
+
+    collector.start({ requestId: 'request-final' })
+    collector.complete()
+    collector.complete(completion)
+
+    expect(collector.getItems().some((item) => item.message === 'final')).toBe(true)
+  })
+
+  it('does not treat role-only or empty chunks as the first token', () => {
+    let timestamp = 6_000
+    const collector = createCompletionTraceCollector({ now: () => timestamp })
+
+    collector.start({ requestId: 'request-6' })
+    collector.pushChunk({ choices: [{ index: 0, delta: { role: 'assistant', content: '' } }] })
+    timestamp = 6_100
+    collector.pushChunk({ choices: [{ index: 0, delta: { content: 'hello' } }] })
+    timestamp = 6_200
+    collector.complete()
+
+    expect(collector.getItems()[0]).toMatchObject({
+      details: { timing: { ttftMs: 100 } },
+    })
+  })
+
+  it('keeps previous turns when beginning a new turn', () => {
+    let timestamp = 7_000
+    const collector = createCompletionTraceCollector({ now: () => timestamp })
+
+    collector.start({ requestId: 'turn-1', messages: [{ role: 'user', content: 'one' }] })
+    collector.pushChunk({ choices: [{ delta: { content: 'first' } }] })
+    collector.complete()
+
+    timestamp = 8_000
+    expect(collector.beginTurn).toBeTypeOf('function')
+    collector.beginTurn!({ requestId: 'turn-2', messages: [{ role: 'user', content: 'two' }] })
+    collector.pushChunk({ choices: [{ delta: { content: 'second' } }] })
+    collector.complete()
+
+    expect(collector.getItems().filter((item) => item.type === 'model_request')).toHaveLength(2)
+    expect(collector.getItems().some((item) => item.message === 'first')).toBe(true)
+    expect(collector.getItems().some((item) => item.message === 'second')).toBe(true)
+  })
+
+  it('routes interleaved chunks and completions to their request ids', () => {
+    const collector = createCompletionTraceCollector({ now: () => 9_000 })
+
+    collector.start({ requestId: 'turn-a:request-1' })
+    collector.startRequest({ requestId: 'turn-b:request-1' })
+    collector.pushChunk({ choices: [{ delta: { content: 'A' } }] }, 'turn-a:request-1')
+    collector.pushChunk({ choices: [{ delta: { content: 'B' } }] }, 'turn-b:request-1')
+    collector.complete(undefined, 'turn-a:request-1')
+    collector.complete(undefined, 'turn-b:request-1')
+
+    const requests = collector.getItems().filter((item) => item.type === 'model_request')
+    expect(requests).toHaveLength(2)
+    expect(collector.getItems().some((item) => item.message === 'A')).toBe(true)
+    expect(collector.getItems().some((item) => item.message === 'B')).toBe(true)
+  })
+
+  it('does not hide a reused tool call id from another request', () => {
+    const collector = createCompletionTraceCollector({ now: () => 10_000 })
+
+    collector.start({ requestId: 'request-a' })
+    collector.pushChunk(
+      {
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              tool_calls: [{ id: 'reused', function: { name: 'first', arguments: '{}' } }],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+      },
+      'request-a',
+    )
+    collector.complete(undefined, 'request-a')
+
+    collector.startRequest({ requestId: 'request-b' })
+    collector.pushChunk(
+      {
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              tool_calls: [{ id: 'reused', function: { name: 'second', arguments: '{}' } }],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+      },
+      'request-b',
+    )
+
+    expect(
+      collector.getItems().filter((item) => item.type === 'tool_call' && item.meta?.toolCallId === 'reused'),
+    ).toHaveLength(2)
+  })
+})

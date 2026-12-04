@@ -1,13 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { toolPlugin as createCoreToolPlugin } from '../../../message/plugins'
-import type { ToolProviderItem, ToolSource } from '../../../message/plugins'
+import type { ToolCallTraceObserver, ToolProviderItem, ToolSource } from '../../../message/plugins'
 import { normalizeToAsyncGenerator } from '../../../message/utils'
 import type { ChatMessage, MaybePromise, MaybeStreamableResult, ToolCall } from '../../../types'
 import type { VueMessagePluginRuntime } from '../types.internal'
 import type { BasePluginContext, UseMessagePlugin } from '../types'
 
 export { TOOL_REJECT_COMMAND, TOOL_RESUME_COMMAND } from '../../../message/plugins'
-export type { ToolCallCommandPayload, ToolCallCommandResult } from '../../../message/plugins'
+export type { ToolCallCommandPayload, ToolCallCommandResult, ToolCallTraceObserver } from '../../../message/plugins'
 
 export interface UseMessageToolActionContext extends BasePluginContext {
   assistantMessage: ChatMessage
@@ -81,6 +81,11 @@ export const toolPlugin = (
      */
     onToolCallStart?: (toolCall: ToolCall, context: UseMessageToolCallContext) => void
     /**
+     * 工具调用进入等待确认状态时的回调函数。
+     * 触发时机：shouldPauseToolCall 返回 true，工具尚未真正执行。
+     */
+    onToolCallPending?: (toolCall: ToolCall, context: UseMessageToolCallContext) => void
+    /**
      * 工具调用结束时的回调函数。
      * 触发时机：工具调用完成（成功、失败或取消）时触发。
      * @param toolCall - 工具调用对象
@@ -131,6 +136,7 @@ export const toolPlugin = (
     shouldPauseToolCall,
     callTool,
     onToolCallStart,
+    onToolCallPending,
     onToolCallEnd,
     toolCallAwaitingApprovalContent,
     toolCallCancelledContent = 'Tool call cancelled.',
@@ -141,13 +147,30 @@ export const toolPlugin = (
     askUserPrompt,
     ...restOptions
   } = options
+  type CoreToolPlugin = ReturnType<typeof createCoreToolPlugin>
+  const toolCallTraceObservers = new Map<ToolCallTraceObserver, Map<CoreToolPlugin, () => void>>()
+  const corePlugins = new Set<CoreToolPlugin>()
 
   return {
     name: 'tool',
+    addToolCallTraceObserver(observer: ToolCallTraceObserver) {
+      const cleanups = toolCallTraceObservers.get(observer) ?? new Map<CoreToolPlugin, () => void>()
+      toolCallTraceObservers.set(observer, cleanups)
+      for (const corePlugin of corePlugins) {
+        cleanups.set(corePlugin, corePlugin.addToolCallTraceObserver(observer))
+      }
+
+      return () => {
+        const currentCleanups = toolCallTraceObservers.get(observer)
+        if (!currentCleanups) return
+        for (const cleanup of currentCleanups.values()) cleanup()
+        toolCallTraceObservers.delete(observer)
+      }
+    },
     __corePluginFactory(runtime: VueMessagePluginRuntime) {
       const wrappedRestOptions = runtime.createCorePlugin(restOptions)
 
-      return createCoreToolPlugin({
+      const corePlugin = createCoreToolPlugin({
         ...wrappedRestOptions,
         askUser,
         askUserPrompt,
@@ -224,6 +247,20 @@ export const toolPlugin = (
               })
             }
           : undefined,
+        onToolCallPending: onToolCallPending
+          ? (toolCall, context) => {
+              const assistantMessage = runtime.resolveReactiveMessage(context.assistantMessage as ChatMessage)
+              const toolMessage = runtime.resolveReactiveMessage(context.toolMessage as ChatMessage)
+
+              onToolCallPending(toolCall as unknown as ToolCall, {
+                ...runtime.createVueBaseContext(context),
+                assistantMessage,
+                primaryMessage: assistantMessage,
+                toolMessage,
+                toolSource: context.toolSource,
+              })
+            }
+          : undefined,
         onToolCallEnd: onToolCallEnd
           ? (toolCall, context) => {
               const assistantMessage = runtime.resolveReactiveMessage(context.assistantMessage as ChatMessage)
@@ -246,6 +283,25 @@ export const toolPlugin = (
         persistPausedTurn,
         autoFillMissingToolMessages,
       })
+
+      corePlugins.add(corePlugin)
+      for (const observer of toolCallTraceObservers.keys()) {
+        toolCallTraceObservers.get(observer)!.set(corePlugin, corePlugin.addToolCallTraceObserver(observer))
+      }
+
+      const disposeCorePlugin = corePlugin.onDispose
+      corePlugin.onDispose = () => {
+        for (const cleanups of toolCallTraceObservers.values()) {
+          const cleanup = cleanups.get(corePlugin)
+          cleanup?.()
+          cleanups.delete(corePlugin)
+        }
+        corePlugins.delete(corePlugin)
+        disposeCorePlugin?.()
+      }
+      return corePlugin
     },
-  } as UseMessagePlugin
+  } as UseMessagePlugin & {
+    addToolCallTraceObserver: (observer: ToolCallTraceObserver) => () => void
+  }
 }

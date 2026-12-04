@@ -1,4 +1,4 @@
-import { isReactive, isReadonly, ref, toRaw, watch } from 'vue'
+import { getCurrentScope, isReactive, isReadonly, onScopeDispose, ref, toRaw, watch } from 'vue'
 import { createVueMessageAdapter } from '../../message/adapters'
 import { createMessageEngine } from '../../message/core'
 import {
@@ -31,6 +31,7 @@ export const useMessage = (options: UseMessageOptions): UseMessageReturn => {
     requestMessageFieldsExclude = ['state', 'metadata', 'loading'],
     plugins = [],
     responseProvider: initialResponseProvider,
+    trace,
     onCompletionChunk,
   } = options
 
@@ -86,6 +87,7 @@ export const useMessage = (options: UseMessageOptions): UseMessageReturn => {
       name,
       disabled,
       onInit,
+      onDispose,
       onTurnResume,
       onTurnPause,
       commands,
@@ -129,6 +131,10 @@ export const useMessage = (options: UseMessageOptions): UseMessageReturn => {
           setRequestState: context.setRequestState,
         })
       }
+    }
+
+    if (onDispose) {
+      corePlugin.onDispose = onDispose
     }
 
     if (onTurnResume) {
@@ -233,19 +239,29 @@ export const useMessage = (options: UseMessageOptions): UseMessageReturn => {
     requestMessageFields,
     requestMessageFieldsExclude,
     responseProvider: initialResponseProvider as CoreResponseProvider<ChatResponseChunk>,
+    trace,
     onCompletionChunk: onCompletionChunk ? onCompletionChunkHandler : undefined,
     plugins: plugins.map((plugin) => createCorePlugin(plugin)),
   })
 
   const responseProvider = ref(initialResponseProvider)
 
-  watch(
+  const stopResponseProviderWatch = watch(
     responseProvider,
     (provider) => {
       engine.setResponseProvider(provider as CoreResponseProvider<ChatResponseChunk>)
     },
     { flush: 'sync' },
   )
+
+  let disposed = false
+  const dispose = (): void => {
+    if (disposed) return
+    disposed = true
+    stopResponseProviderWatch()
+    engine.dispose()
+  }
+  if (getCurrentScope()) onScopeDispose(dispose)
 
   return {
     requestState: adapter.requestState,
@@ -266,5 +282,6 @@ export const useMessage = (options: UseMessageOptions): UseMessageReturn => {
       ),
     abortRequest: engine.abort,
     dispatchCommand: engine.dispatchCommand,
+    dispose,
   } as UseMessageReturn
 }

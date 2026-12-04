@@ -829,4 +829,61 @@ describe('createMessageEngine', () => {
     expect(snapshots).toHaveLength(expectedMessageSnapshots.length + 1)
     expect(snapshots.at(-1)?.at(-1)?.metadata?.completedAt).toBeTypeOf('number')
   })
+
+  it('disposes plugin resources exactly once', () => {
+    let disposeCount = 0
+    const engine = createTestMessageEngine({
+      plugins: [
+        ...silentDefaultPlugins,
+        {
+          onDispose: () => {
+            disposeCount += 1
+          },
+        },
+      ],
+    })
+
+    engine.dispose()
+    engine.dispose()
+
+    expect(disposeCount).toBe(1)
+  })
+
+  it('does not accept new work after disposal', async () => {
+    const engine = createTestMessageEngine({ plugins: silentDefaultPlugins })
+
+    engine.dispose()
+    await engine.sendMessage('ignored')
+
+    expect(engine.getState().messages).toEqual([])
+    await expect(engine.dispatchCommand('missing')).rejects.toThrow('disposed')
+  })
+
+  it('stops processing a provider result after disposal', async () => {
+    let release!: (chunk: ChatResponseChunk) => void
+    let providerStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      providerStarted = resolve
+    })
+    const engine = createTestMessageEngine({
+      plugins: silentDefaultPlugins,
+      responseProvider: () => {
+        providerStarted()
+        return new Promise<ChatResponseChunk>((resolve) => {
+          release = resolve
+        })
+      },
+    })
+
+    const send = engine.sendMessage('ignored after disposal')
+    await started
+    engine.dispose()
+    release({
+      choices: [{ index: 0, delta: { content: 'late result' }, finish_reason: 'stop' }],
+    })
+    await send
+
+    expect(engine.getState().requestState).toBe('aborted')
+    expect(engine.getState().messages.at(-1)?.content).not.toBe('late result')
+  })
 })

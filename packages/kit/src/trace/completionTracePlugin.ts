@@ -1,0 +1,314 @@
+import type { MessageEnginePlugin, MessageRequestBody } from '../message/types'
+import type { ToolCallTraceObserver } from '../message/plugins'
+import type {
+  CompletionLike,
+  CompletionMessageLike,
+  CompletionToolCallLike,
+  CompletionTraceCollector,
+} from './completionTraceTypes'
+
+interface TurnTraceState {
+  requestCount: number
+  requestId: string
+  toolStarts: Map<string, number>
+  pendingTools: Map<string, TracedToolCall>
+  completedToolIds: Set<string>
+}
+
+interface TracedToolCall {
+  id: string
+  name: string
+  input: unknown
+  startedAt?: number
+}
+
+interface TraceableToolPlugin extends MessageEnginePlugin {
+  addToolCallTraceObserver?: (observer: ToolCallTraceObserver) => () => void
+}
+
+function parseToolArguments(value: unknown): unknown {
+  if (typeof value !== 'string' || !value.trim()) return value
+  try {
+    return JSON.parse(value)
+  } catch {
+    return value
+  }
+}
+
+function normalizeToolCall(toolCall: unknown): CompletionToolCallLike {
+  return toolCall as CompletionToolCallLike
+}
+
+function toolName(toolCall: unknown): string {
+  const normalized = normalizeToolCall(toolCall)
+  return normalized.function?.name ?? normalized.id ?? 'tool'
+}
+
+function toolArguments(toolCall: unknown): unknown {
+  return parseToolArguments(normalizeToolCall(toolCall).function?.arguments)
+}
+
+function turnKey(turnId: string | null): string {
+  return turnId ?? 'trace-turn'
+}
+
+function requestId(turnId: string | null, requestCount: number): string {
+  return `${turnKey(turnId)}:request-${requestCount}`
+}
+
+function toolKey(turnId: string | null, toolCallId: string): string {
+  return `${turnKey(turnId)}:${toolCallId}`
+}
+
+function completedToolKey(requestId: string, toolCallId: string): string {
+  return `${requestId}:${toolCallId}`
+}
+
+function requestMessages(
+  requestBody: MessageRequestBody,
+  currentTurn: readonly CompletionMessageLike[],
+): readonly CompletionMessageLike[] {
+  return Array.isArray(requestBody.messages) ? (requestBody.messages as readonly CompletionMessageLike[]) : currentTurn
+}
+
+function toolStatus(message: CompletionMessageLike, toolCallId: string): string | undefined {
+  const state = message.state
+  if (!state || typeof state !== 'object') return undefined
+  const toolCallState = (state as { toolCall?: Record<string, { status?: unknown }> }).toolCall
+  const status = toolCallState?.[toolCallId]?.status
+  return typeof status === 'string' ? status : undefined
+}
+
+function isTerminalToolStatus(status: string | undefined): boolean {
+  return status === 'success' || status === 'failed' || status === 'cancelled' || status === 'denied'
+}
+
+export function createCompletionTracePlugin(collector: CompletionTraceCollector): MessageEnginePlugin {
+  const turns = new Map<string, TurnTraceState>()
+  const observerCleanups: Array<() => void> = []
+
+  const detachObservers = (): void => {
+    for (const cleanup of observerCleanups) cleanup()
+    observerCleanups.length = 0
+  }
+
+  const attachObservers = (plugins: readonly MessageEnginePlugin[]): void => {
+    detachObservers()
+    const observer: ToolCallTraceObserver = {
+      onToolCallPending: (toolCall, context) => {
+        const state = turns.get(turnKey(context.turnId))
+        if (!state) return
+        state.pendingTools.set(toolKey(context.turnId, toolCall.id), {
+          id: toolCall.id,
+          name: toolName(toolCall),
+          input: toolArguments(toolCall),
+        })
+        collector.recordToolCall({
+          id: toolCall.id,
+          name: toolName(toolCall),
+          input: toolArguments(toolCall),
+          status: 'pending',
+          meta: { traceRequestId: state.requestId },
+        })
+      },
+      onToolCallStart: (toolCall, context) => {
+        const state = turns.get(turnKey(context.turnId))
+        if (!state) return
+        const startedAt = collector.getTimestamp()
+        state.toolStarts.set(toolKey(context.turnId, toolCall.id), startedAt)
+        state.pendingTools.set(toolKey(context.turnId, toolCall.id), {
+          id: toolCall.id,
+          name: toolName(toolCall),
+          input: toolArguments(toolCall),
+          startedAt,
+        })
+        collector.recordToolCall({
+          id: toolCall.id,
+          name: toolName(toolCall),
+          input: toolArguments(toolCall),
+          startedAt,
+          status: 'running',
+          meta: { traceRequestId: state.requestId },
+        })
+      },
+      onToolCallEnd: (toolCall, context) => {
+        const state = turns.get(turnKey(context.turnId))
+        if (!state) return
+        const completedAt = collector.getTimestamp()
+        const key = toolKey(context.turnId, toolCall.id)
+        const startedAt = state.toolStarts.get(key) ?? completedAt
+        state.toolStarts.delete(key)
+        state.pendingTools.delete(key)
+        state.completedToolIds.add(completedToolKey(state.requestId, toolCall.id))
+        collector.recordToolResult({
+          id: toolCall.id,
+          name: toolName(toolCall),
+          input: toolArguments(toolCall),
+          output: context.toolMessage.content,
+          startedAt,
+          completedAt,
+          status: context.status,
+          error: context.error,
+          meta: { traceRequestId: state.requestId },
+        })
+      },
+    }
+
+    for (const plugin of plugins) {
+      const traceable = plugin as TraceableToolPlugin
+      const cleanup = traceable.addToolCallTraceObserver?.(observer)
+      if (cleanup) observerCleanups.push(cleanup)
+    }
+  }
+
+  const beginTurn = (turnId: string | null, currentTurn: readonly CompletionMessageLike[]): TurnTraceState => {
+    const state: TurnTraceState = {
+      requestCount: 0,
+      requestId: requestId(turnId, 1),
+      toolStarts: new Map(),
+      pendingTools: new Map(),
+      completedToolIds: new Set(),
+    }
+    turns.set(turnKey(turnId), state)
+    collector.beginTurn({ requestId: state.requestId, messages: currentTurn })
+    return state
+  }
+
+  const getTurn = (turnId: string | null): TurnTraceState | undefined => turns.get(turnKey(turnId))
+
+  const flushUnfinishedTools = (
+    state: TurnTraceState,
+    messages: readonly CompletionMessageLike[],
+    status: 'failed' | 'cancelled',
+    error: unknown,
+  ): void => {
+    const completedAt = collector.getTimestamp()
+    const handledToolIds = new Set<string>()
+    for (const [key, tool] of state.pendingTools) {
+      const startedAt = tool.startedAt ?? completedAt
+      collector.recordToolResult({
+        id: tool.id,
+        name: tool.name,
+        input: tool.input,
+        startedAt,
+        completedAt,
+        status,
+        error,
+        meta: { traceRequestId: state.requestId },
+      })
+      handledToolIds.add(tool.id)
+      state.pendingTools.delete(key)
+    }
+
+    const toolMessages = new Map(
+      messages
+        .filter((message) => message.role === 'tool' && typeof message.tool_call_id === 'string')
+        .map((message) => [message.tool_call_id!, message]),
+    )
+
+    for (const message of messages) {
+      if (message.role !== 'assistant' || !message.tool_calls?.length) continue
+      for (const toolCall of message.tool_calls) {
+        const id = toolCall.id
+        if (typeof id !== 'string' || !id) continue
+        if (handledToolIds.has(id) || state.completedToolIds.has(completedToolKey(state.requestId, id))) continue
+        const statusForMessage = toolStatus(message, id)
+        if (isTerminalToolStatus(statusForMessage) || (statusForMessage !== undefined && toolMessages.has(id))) continue
+
+        const name = toolName(toolCall)
+        const input = toolArguments(toolCall)
+        collector.recordToolCall({
+          id,
+          name,
+          input,
+          startedAt: completedAt,
+          status: 'running',
+          meta: { traceRequestId: state.requestId },
+        })
+        collector.recordToolResult({
+          id,
+          name,
+          input,
+          startedAt: completedAt,
+          completedAt,
+          status,
+          error,
+          meta: { traceRequestId: state.requestId },
+        })
+        state.completedToolIds.add(completedToolKey(state.requestId, id))
+      }
+    }
+  }
+
+  const plugin: MessageEnginePlugin = {
+    name: 'completion-trace',
+
+    onInit({ plugins }) {
+      attachObservers(plugins)
+    },
+
+    onTurnStart({ turnId, currentTurn }) {
+      beginTurn(turnId, currentTurn as readonly CompletionMessageLike[])
+    },
+
+    onBeforeRequest({ turnId, requestBody, currentTurn }) {
+      let state = getTurn(turnId)
+      if (!state) state = beginTurn(turnId, currentTurn as readonly CompletionMessageLike[])
+
+      state.requestCount += 1
+      state.requestId = requestId(turnId, state.requestCount)
+      const input = {
+        requestId: state.requestId,
+        messages: requestMessages(requestBody, currentTurn as readonly CompletionMessageLike[]),
+        ...(typeof requestBody.model === 'string' ? { model: requestBody.model } : {}),
+      }
+
+      if (state.requestCount === 1) collector.updateRequest(input)
+      else collector.startRequest(input)
+    },
+
+    onCompletionChunk({ chunk, turnId }) {
+      const state = getTurn(turnId)
+      if (!state) return
+      collector.pushChunk(chunk as unknown as CompletionLike, state.requestId)
+    },
+
+    onAfterRequest({ turnId }) {
+      const state = getTurn(turnId)
+      if (state) collector.complete(undefined, state.requestId)
+    },
+
+    onError({ error, currentTurn, turnId }) {
+      const state = getTurn(turnId)
+      if (state) {
+        flushUnfinishedTools(state, currentTurn as readonly CompletionMessageLike[], 'failed', error)
+        collector.fail(error, state.requestId)
+      }
+    },
+
+    onTurnAbort({ currentTurn, turnId }) {
+      const state = getTurn(turnId)
+      if (state) {
+        const error = new Error('Turn aborted.')
+        flushUnfinishedTools(state, currentTurn as readonly CompletionMessageLike[], 'cancelled', error)
+        collector.cancel({ reason: 'turn aborted' }, state.requestId)
+      }
+    },
+
+    onFinally({ getState, turnId }) {
+      if (getState().requestState !== 'paused') turns.delete(turnKey(turnId))
+    },
+
+    onDispose() {
+      for (const state of turns.values()) {
+        const error = new Error('Message engine disposed.')
+        flushUnfinishedTools(state, [], 'cancelled', error)
+        collector.cancel({ reason: 'engine disposed' }, state.requestId)
+      }
+      detachObservers()
+      turns.clear()
+    },
+  }
+
+  return plugin
+}

@@ -7,6 +7,7 @@ import {
   ChatCompletionMessageToolCall,
 } from 'openai/resources'
 import type { AsyncStreamableResult, MaybePromise } from '../types'
+import type { CompletionTraceCollector } from '../trace/completionTraceTypes'
 import type { ChatTokenUsage } from './usage'
 
 export type { ChatTokenUsage }
@@ -95,6 +96,7 @@ export interface MessageEngine {
   abort(): Promise<void>
   setResponseProvider(provider: ResponseProvider): void
   dispatchCommand<Result = unknown>(command: string, payload?: unknown): Promise<Result>
+  dispose(): void
 }
 
 export type MessageUpdateKind = 'messages' | 'requestState'
@@ -232,6 +234,8 @@ export interface MessageEnginePlugin {
   disabled?: boolean | ((context: BasePluginContext) => boolean)
   /** 引擎创建时初始化插件拥有的运行时状态。 */
   onInit?: (context: MessageEngineInitContext) => void
+  /** Called when the owning message engine is permanently disposed. */
+  onDispose?: () => void
   /** 一次回合离开暂停状态、继续执行前触发。 */
   onTurnResume?: (context: BasePluginContext) => MaybePromise<void>
   /** 一次回合进入暂停状态后触发。 */
@@ -291,6 +295,8 @@ export interface CreateMessageEngineOptions {
    */
   requestMessageFieldsExclude?: string[]
   responseProvider?: ResponseProvider
+  /** Optional collector for automatic completion and tool lifecycle tracing. */
+  trace?: CompletionTraceCollector
   /**
    * 全局的数据块处理钩子，在接收到每个响应数据块时触发。
    * 注意：此钩子与插件中的 onCompletionChunk 有区别。

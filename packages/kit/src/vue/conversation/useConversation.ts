@@ -1,4 +1,4 @@
-import { computed, ref, watch, WatchStopHandle } from 'vue'
+import { computed, getCurrentScope, onScopeDispose, ref, watch, WatchStopHandle } from 'vue'
 import { localStorageStrategyFactory } from '../../storage/factories'
 import { ChatMessage } from '../../types'
 import { UseMessageOptions, UseMessagePlugin, UseMessageReturn } from '../message/types'
@@ -276,9 +276,22 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
 
       if (engine.canStartTurn.value) {
         stopAutoSave(key)
+        engine.dispose()
         workingEngines.delete(key)
       }
     })
+  }
+
+  const disposeEngine = (engine: UseMessageReturn): void => {
+    if (engine.canStartTurn.value) {
+      engine.dispose()
+      return
+    }
+
+    void engine
+      .abortRequest()
+      .catch(() => undefined)
+      .finally(() => engine.dispose())
   }
 
   /**
@@ -317,6 +330,7 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
 
     // Stop auto-save watcher before removing engine
     stopAutoSave(id)
+    engine?.dispose()
     workingEngines.delete(id)
 
     conversations.value.splice(idx, 1)
@@ -346,7 +360,7 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
       storage?.deleteConversation?.(id)
     })
     workingEngines.forEach((engine) => {
-      engine.abortRequest()
+      disposeEngine(engine)
     })
     watchers.forEach((watcher) => {
       watcher()
@@ -355,6 +369,15 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
     workingEngines.clear()
     watchers.clear()
     activeConversationId.value = null
+  }
+
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      workingEngines.forEach(disposeEngine)
+      watchers.forEach((watcher) => watcher())
+      workingEngines.clear()
+      watchers.clear()
+    })
   }
 
   /**
