@@ -251,7 +251,7 @@ Sender 提供了多个插槽位置，方便扩展功能。`header` 和 `prefix` 
 
 - **`header`** - 顶部区域，可添加标题、提示信息等
 - **`prefix`** - 输入框前缀区域，可添加图标、标签等（位于输入框内部）
-- **`input-prefix`** - 多行模式首行前置区域，支持自定义交互内容
+- **`input-prefix`** - 输入文字前置区域；单行作用于当前行，多行仅作用于首行，支持自定义交互内容
 - **`footer`** - 底部左侧区域，可添加功能按钮
 - **`footer-right`** - 底部右侧区域，可添加操作按钮
 
@@ -267,8 +267,8 @@ Sender 提供了多个插槽位置，方便扩展功能。`header` 和 `prefix` 
 
 <demo
   vue="../../demos/sender/input-prefix-placeholder.vue"
-  title="首行前置插槽与超长占位文本"
-  description="展示多行模式下超长占位文本的换行，以及首行前置插槽的动态添加和移除。"
+  title="input-prefix 单行与多行模式"
+  description="切换模式观察同一个 input-prefix 插槽的位置。"
 />
 
 #### 方法调用
@@ -501,7 +501,7 @@ Sender Actions 的基础图标按钮，也可以独立用于自定义操作区�
 | ---------------- | ------------------------------------------------ | --------------------------------- |
 | `header`         | 在输入区域上方添加内容                           | —                                 |
 | `prefix`         | 在编辑器左侧添加内容                             | —                                 |
-| `input-prefix`   | 多行模式首行前置插槽                             | —                                 |
+| `input-prefix`   | 输入文字前置；多行模式下仅作用于首行             | —                                 |
 | `content`        | 完全替换默认编辑器内容                           | `{ editor: Editor \| undefined }` |
 | `actions-inline` | 在默认操作按钮前添加内容，多行模式下移至底部右侧 | `SenderSlotScope`                 |
 | `footer`         | 在多行模式底部左侧添加内容                       | `SenderSlotScope`                 |

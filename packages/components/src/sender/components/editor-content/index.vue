@@ -5,7 +5,7 @@ import { useMutationObserver, useResizeObserver } from '@vueuse/core'
 import { useSenderContext } from '../../context'
 
 // editorRef 在模板中通过 ref="editorRef" 使用
-const { editor, editorRef, mode } = useSenderContext()
+const { editor, editorRef, mode, checkOverflow } = useSenderContext()
 const editorScrollRef = ref<HTMLElement | null>(null)
 const inputPrefixRef = ref<HTMLElement | null>(null)
 const placeholder = ref('')
@@ -19,6 +19,7 @@ useResizeObserver(inputPrefixRef, ([entry]) => {
   if (!entry) return
 
   editorScrollRef.value?.style.setProperty('--tr-sender-input-prefix-width', `${entry.contentRect.width}px`)
+  checkOverflow()
 })
 
 useMutationObserver(editorScrollRef, syncPlaceholder, {

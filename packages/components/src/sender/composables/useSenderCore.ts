@@ -297,6 +297,7 @@ export function useSenderCore(props: SenderPropsWithDefaults, emit: SenderEmits)
     editor,
     editorRef,
     mode: currentMode,
+    checkOverflow,
     isAutoSwitching,
     loading: computed(() => props.loading ?? false),
     disabled: computed(() => props.disabled ?? false),
