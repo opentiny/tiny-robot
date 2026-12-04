@@ -203,6 +203,24 @@ describe('createCompletionTraceCollector', () => {
     })
   })
 
+  it('uses the selected choice when recording first-token timing', () => {
+    let timestamp = 1_000
+    const collector = createCompletionTraceCollector({ now: () => timestamp, choiceIndex: 1 })
+
+    collector.start({ requestId: 'choice-1' })
+    timestamp = 1_100
+    collector.pushChunk({ choices: [{ index: 0, delta: { content: 'other choice' } }] })
+    timestamp = 1_200
+    collector.pushChunk({ choices: [{ index: 1, delta: { role: 'assistant', content: '' } }] })
+    timestamp = 1_300
+    collector.pushChunk({ choices: [{ index: 1, delta: { content: 'selected choice' } }] })
+    collector.complete()
+
+    expect(collector.getItems()[0]).toMatchObject({
+      details: { timing: { ttftMs: 300 } },
+    })
+  })
+
   it('keeps previous turns when beginning a new turn', () => {
     let timestamp = 7_000
     const collector = createCompletionTraceCollector({ now: () => timestamp })

@@ -42,6 +42,26 @@ describe('createCompletionTracePlugin', () => {
     )
   })
 
+  it('traces the sanitized request messages sent to the provider', async () => {
+    const trace = createCompletionTraceCollector({ now: () => 1_500 })
+    const engine = createMessageEngine(createNativeMessageAdapter(), {
+      trace,
+      requestMessageFieldsExclude: ['metadata'],
+      plugins: silentPlugins,
+      responseProvider: async () =>
+        ({
+          id: 'sanitized-request',
+          object: 'chat.completion',
+          choices: [{ index: 0, message: { role: 'assistant', content: 'done' }, finish_reason: 'stop' }],
+        }) as ChatCompletion,
+    })
+
+    await engine.send({ role: 'user', content: 'hello', metadata: { internal: true } })
+
+    const request = trace.getItems().find((item) => item.type === 'model_request')
+    expect(request?.details?.request).toEqual([{ role: 'user', content: 'hello' }])
+  })
+
   it('automatically traces tool calls from the tool plugin', async () => {
     let requestCount = 0
     const trace = createCompletionTraceCollector({ now: () => 2_000 })

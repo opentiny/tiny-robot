@@ -94,6 +94,8 @@ export type UseMessagePluginCommandHandler = (
 
 export interface UseMessageOptions {
   initialMessages?: ChatMessage[]
+  /** Whether to dispose the engine automatically with the current Vue scope. Defaults to true. */
+  autoDispose?: boolean
   /**
    * 请求消息时，要包含的字段（白名单）。默认包含所有字段。
    * 如果 `requestMessageFieldsExclude` 存在，会先取 `requestMessageFields` 中的字段，再排除 `requestMessageFieldsExclude` 中的字段
@@ -225,6 +227,11 @@ export interface UseMessagePlugin {
    * 用途：增补 tools、注入上下文参数、进行参数校验等。
    */
   onBeforeRequest?: (
+    context: BasePluginContext & {
+      requestBody: MessageRequestBody
+    },
+  ) => MaybePromise<void>
+  onRequestPrepared?: (
     context: BasePluginContext & {
       requestBody: MessageRequestBody
     },

@@ -270,6 +270,16 @@ export function createCompletionTracePlugin(collector: CompletionTraceCollector)
       else collector.startRequest(input)
     },
 
+    onRequestPrepared({ turnId, requestBody }) {
+      const state = getTurn(turnId)
+      if (!state) return
+      collector.updateRequest({
+        requestId: state.requestId,
+        messages: requestBody.messages as readonly CompletionMessageLike[],
+        ...(typeof requestBody.model === 'string' ? { model: requestBody.model } : {}),
+      })
+    },
+
     onCompletionChunk({ chunk, turnId }) {
       const state = getTurn(turnId)
       if (!state) return

@@ -608,10 +608,23 @@ export const createMessageEngine = (
     // 请求前对消息进行清洗，去掉不必要的字段
     requestBody.messages = sanitizeMessages(requestBody.messages)
 
+    const preparedContext = getBaseContext(abortSignal)
+    for (const plugin of plugins.filter((plugin) => !isPluginDisabled(plugin, preparedContext))) {
+      await plugin.onRequestPrepared?.({ ...preparedContext, requestBody })
+      throwIfDisposed()
+    }
+
     let assistantMessage = { role: 'assistant', content: '', loading: true } as ChatMessage
     throwIfDisposed()
     ;[assistantMessage] = appendMessages(assistantMessage)
     options.setAssistantMessage?.(assistantMessage)
+    if (disposed) {
+      mutate('messages', () => {
+        assistantMessage.loading = undefined
+      })
+      activeAssistantMessage = null
+      throwIfDisposed()
+    }
 
     const result = responseProvider(requestBody, abortSignal)
     const chunks = normalizeToAsyncGenerator(result)

@@ -83,6 +83,43 @@ describe('useConversation lifecycle', () => {
     await expect(conversation.switchConversation('stored')).resolves.toBe(active)
   })
 
+  it('reuses one engine for overlapping switches while messages are loading', async () => {
+    let markLoadStarted!: () => void
+    const loadStarted = new Promise<void>((resolve) => {
+      markLoadStarted = resolve
+    })
+    let releaseLoad!: (messages: ChatMessage[]) => void
+    const pendingMessages = new Promise<ChatMessage[]>((resolve) => {
+      releaseLoad = resolve
+    })
+    let engineCreated = 0
+    const api = useConversation({
+      storage: {
+        loadConversations: () => [info('stored')],
+        loadMessages: () => {
+          markLoadStarted()
+          return pendingMessages
+        },
+        saveConversation: () => undefined,
+        saveMessages: () => undefined,
+      },
+      useMessageOptions: {
+        responseProvider,
+        plugins: [{ onInit: () => engineCreated++ }],
+      },
+    })
+
+    await vi.waitFor(() => expect(api.conversations.value).toHaveLength(1))
+    const firstSwitch = api.switchConversation('stored')
+    await loadStarted
+    const secondSwitch = api.switchConversation('stored')
+    releaseLoad([])
+
+    const [first, second] = await Promise.all([firstSwitch, secondSwitch])
+    expect(first?.engine).toBe(second?.engine)
+    expect(engineCreated).toBe(1)
+  })
+
   it('merges an async storage load without overwriting conversations created in memory', async () => {
     let resolveLoad!: (items: ConversationInfo[]) => void
     const delayedLoad = new Promise<ConversationInfo[]>((resolve) => {
@@ -142,6 +179,35 @@ describe('useConversation lifecycle', () => {
 
     await vi.waitFor(() => expect(loaded).toBeDefined())
     expect(loaded?.map(({ id, title }) => ({ id, title }))).toEqual([{ id: 'local', title: 'Local conversation' }])
+  })
+
+  it('does not restore a conversation deleted before the initial list load completes', async () => {
+    let resolveLoad!: (items: ConversationInfo[]) => void
+    const delayedLoad = new Promise<ConversationInfo[]>((resolve) => {
+      resolveLoad = resolve
+    })
+    let loaded: ConversationInfo[] | undefined
+    const api = useConversation({
+      storage: {
+        loadConversations: () => delayedLoad,
+        loadMessages: () => [],
+        saveConversation: () => undefined,
+        saveMessages: () => undefined,
+        deleteConversation: () => undefined,
+      },
+      useMessageOptions: { responseProvider },
+      onLoad: (items) => {
+        loaded = items
+      },
+    })
+
+    api.createConversation({ id: 'deleted' })
+    await api.deleteConversation('deleted')
+    resolveLoad([info('deleted'), info('remote')])
+
+    await vi.waitFor(() => expect(loaded).toBeDefined())
+    expect(api.conversations.value.map(({ id }) => id)).toEqual(['remote'])
+    expect(loaded?.map(({ id }) => id)).toEqual(['remote'])
   })
 
   it('persists consumer-visible create, message, title, and delete operations', async () => {
@@ -609,6 +675,36 @@ describe('useConversation lifecycle', () => {
     scope.stop()
 
     expect(() => api.createConversation({ id: 'after-dispose' })).toThrow('scope has been disposed')
+  })
+
+  it('keeps conversation-owned engines until the owner scope is disposed', () => {
+    const ownerScope = effectScope()
+    let api!: ReturnType<typeof useConversation>
+    let disposeCount = 0
+    ownerScope.run(() => {
+      api = useConversation({
+        storage: {
+          loadConversations: () => [],
+          loadMessages: () => [],
+          saveConversation: () => undefined,
+          saveMessages: () => undefined,
+        },
+        useMessageOptions: {
+          responseProvider,
+          plugins: [{ onDispose: () => disposeCount++ }],
+        },
+      })
+    })
+
+    const childScope = effectScope()
+    childScope.run(() => {
+      api.createConversation({ id: 'child-owned' })
+    })
+    childScope.stop()
+
+    expect(disposeCount).toBe(0)
+    ownerScope.stop()
+    expect(disposeCount).toBe(1)
   })
 
   it('ignores a pending conversation list load after its scope is disposed', async () => {

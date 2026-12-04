@@ -918,6 +918,26 @@ describe('createMessageEngine', () => {
     expect(engine.getState().messages.at(-1)?.loading).toBeUndefined()
   })
 
+  it('stops before the provider when a message subscriber disposes the engine', async () => {
+    const responseProvider = vi.fn<ResponseProvider>(async () => {
+      throw new Error('responseProvider should not run after disposal')
+    })
+    const engine = createTestMessageEngine({
+      plugins: silentDefaultPlugins,
+      responseProvider,
+    })
+
+    engine.subscribe('messages', ({ messages }) => {
+      if (messages.at(-1)?.loading) engine.dispose()
+    })
+
+    await engine.sendMessage('dispose from subscriber')
+
+    expect(responseProvider).not.toHaveBeenCalled()
+    expect(engine.getState().requestState).toBe('aborted')
+    expect(engine.getState().messages.at(-1)?.loading).toBeUndefined()
+  })
+
   it('stops processing a provider result after disposal', async () => {
     let release!: (chunk: ChatResponseChunk) => void
     let providerStarted!: () => void

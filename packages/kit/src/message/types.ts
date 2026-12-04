@@ -262,6 +262,8 @@ export interface MessageEnginePlugin {
    * 执行策略：按插件注册顺序串行执行，避免并发修改 requestBody 产生冲突。
    */
   onBeforeRequest?: (context: BeforeRequestContext) => MaybePromise<void>
+  /** 请求体完成 finalizer 和字段清洗后的生命周期钩子。 */
+  onRequestPrepared?: (context: BeforeRequestContext) => MaybePromise<void>
   /**
    * 请求完成后的生命周期钩子。
    * 触发时机：本次请求（含流式）结束后。

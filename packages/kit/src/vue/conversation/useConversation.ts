@@ -31,6 +31,7 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
    */
   const persistenceQueues = new Map<string, Promise<void>>()
   const conversationVersions = new Map<string, number>()
+  const deletedConversationIds = new Set<string>()
   let scopeDisposed = false
   let conversationListVersion = 0
 
@@ -159,6 +160,7 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
 
     return useMessage({
       ...messageOptions,
+      autoDispose: false,
       plugins: options.autoSaveMessages ? [pausePersistencePlugin, ...plugins] : plugins,
     })
   }
@@ -174,14 +176,16 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
           return conversations.value
         }
 
+        const availableList = (list ?? []).filter((conversation) => !deletedConversationIds.has(conversation.id))
+
         // 存储为空时仍返回加载期间创建的内存会话
-        if (!list?.length) {
+        if (!availableList.length) {
           return conversations.value
         }
 
         // 如果当前内存中的会话列表为空，直接使用加载的列表
         if (conversations.value.length === 0) {
-          conversations.value = list
+          conversations.value = availableList
           return conversations.value
         }
 
@@ -190,7 +194,7 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
         // 2. 添加存储中存在但内存中不存在的会话
         // 这样可以避免覆盖在 loadConversations 完成之前通过 createConversation 创建的会话
         const merged = new Map(conversations.value.map((c) => [c.id, c]))
-        list.forEach((c) => {
+        availableList.forEach((c) => {
           if (!merged.has(c.id)) {
             merged.set(c.id, c)
           }
@@ -244,6 +248,8 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
     if (version !== getConversationVersion(id) || !conversations.value.some((conversation) => conversation.id === id)) {
       return undefined
     }
+    const cached = workingEngines.get(id)
+    if (cached) return cached
 
     const engine = createConversationEngine(id, {
       ...options.useMessageOptions,
@@ -275,6 +281,7 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
     }
 
     const { id = generateId(), title, metadata, useMessageOptions } = params || {}
+    deletedConversationIds.delete(id)
     invalidateConversation(id)
 
     const now = Date.now()
@@ -356,6 +363,7 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
   const deleteConversation = async (id: string) => {
     const idx = conversations.value.findIndex((c) => c.id === id)
     if (idx === -1) return
+    deletedConversationIds.add(id)
     invalidateConversation(id)
 
     // Notify the running request, then dispose without waiting for a provider

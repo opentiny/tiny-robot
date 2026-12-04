@@ -129,6 +129,7 @@ const message = useMessage(options: UseMessageOptions): UseMessageReturn
 | ----------------------------- | ------------------------------- | ---- | ---------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `responseProvider`            | `ResponseProvider`              | 是   | —                                  | 接收清洗后的请求体与 `AbortSignal`，返回完整或流式响应。初始化后也可通过返回对象中的同名 Ref 动态替换。 |
 | `initialMessages`             | `ChatMessage[]`                 | 否   | `[]`                               | 创建引擎时读取并转为响应式消息；后续替换原数组不会同步。                                                |
+| `autoDispose`                 | `boolean`                       | 否   | `true`                             | 是否在当前 Vue scope 销毁时自动释放引擎。由 `useConversation` 创建的会话引擎由 conversation owner 管理。 |
 | `requestMessageFields`        | `string[]`                      | 否   | `[]`（保留所有字段）               | 请求消息字段白名单。非空时先选择这些字段。                                                              |
 | `requestMessageFieldsExclude` | `string[]`                      | 否   | `['state', 'metadata', 'loading']` | 在白名单处理后排除字段，避免把界面状态发给模型。                                                        |
 | `plugins`                     | `UseMessagePlugin[]`            | 否   | `[]`                               | 在默认插件之后安装的插件。配置只在初始化时读取；同名插件以后者覆盖前者。                                |
@@ -232,6 +233,7 @@ const engine = createMessageEngine(adapter, {
 | `onInit`                       | 引擎创建时同步执行；必须通过初始化上下文的 setter 修改状态，不能返回 Promise 或其他值。   |
 | `onTurnStart`                  | 新用户回合开始后、首个请求前，按插件顺序等待执行。恢复暂停回合时不重复调用。              |
 | `onBeforeRequest`              | 每次请求发送前按插件顺序等待执行，包括插件触发的后续请求。                                |
+| `onRequestPrepared`            | 请求 finalizer 和消息字段清洗完成后、Provider 调用前按插件顺序等待执行。                 |
 | `onCompletionChunk`            | 顶层响应块处理完成后同步调用；是否已经执行默认合并取决于顶层处理是否调用 `runDefault()`。 |
 | `onAfterRequest`               | 一次 Provider 响应消费完成后并行执行；可以追加消息或请求下一轮。                          |
 | `onTurnPause` / `onTurnResume` | 回合进入暂停状态后 / 从暂停状态恢复请求前，按插件顺序等待执行。                           |

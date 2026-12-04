@@ -133,7 +133,12 @@ function findToolCallIndex(
   incoming: CompletionToolCallLike,
   fallbackIndex: number,
 ): number {
-  if (incoming.id) return current.findIndex((toolCall) => toolCall.id === incoming.id)
+  if (incoming.id) {
+    const idIndex = current.findIndex((toolCall) => toolCall.id === incoming.id)
+    if (idIndex >= 0) return idIndex
+    if (typeof incoming.index !== 'number') return -1
+    return current.findIndex((toolCall, index) => !toolCall.id && (toolCall.index ?? index) === incoming.index)
+  }
   return current.findIndex((toolCall, index) => (toolCall.index ?? index) === fallbackIndex)
 }
 
@@ -269,7 +274,7 @@ function mergeToolCalls(
     current[existingIndex] = {
       ...existing,
       ...toolCall,
-      index,
+      index: existing.index ?? index,
       function: {
         ...existingFunction,
         ...incomingFunction,

@@ -308,4 +308,53 @@ describe('completionToTraceItems', () => {
 
     expect(items.filter((item) => item.type === 'tool_call')).toHaveLength(2)
   })
+
+  it('allows an explicit index to add an id to an existing id-less call', () => {
+    const items = completionToTraceItems({
+      completion: [
+        { choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '{"q":' } }] } }] },
+        {
+          choices: [
+            {
+              delta: {
+                tool_calls: [{ index: 0, id: 'lookup', function: { name: 'lookup', arguments: '"docs"}' } }],
+              },
+            },
+          ],
+        },
+      ],
+    })
+
+    expect(items.filter((item) => item.type === 'tool_call')).toHaveLength(1)
+    expect(items.find((item) => item.type === 'tool_call')).toMatchObject({
+      meta: { toolCallId: 'lookup' },
+      details: { tool: { input: { q: 'docs' } } },
+    })
+  })
+
+  it('preserves the existing index when an id-matched update omits it', () => {
+    const items = completionToTraceItems({
+      completion: [
+        {
+          choices: [
+            {
+              delta: {
+                tool_calls: [
+                  { index: 0, id: 'first', function: { name: 'first', arguments: '{}' } },
+                  { index: 1, id: 'second', function: { name: 'second', arguments: '{"q":' } },
+                ],
+              },
+            },
+          ],
+        },
+        { choices: [{ delta: { tool_calls: [{ id: 'second', function: { arguments: '"docs"}' } }] } }] },
+        { choices: [{ delta: { tool_calls: [{ index: 1, function: { arguments: '' } }] } }] },
+      ],
+    })
+
+    expect(items.filter((item) => item.type === 'tool_call')).toHaveLength(2)
+    expect(items.find((item) => item.meta?.toolCallId === 'second')).toMatchObject({
+      details: { tool: { input: { q: 'docs' } } },
+    })
+  })
 })

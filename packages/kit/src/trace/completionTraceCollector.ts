@@ -67,8 +67,9 @@ function hasMeaningfulContent(value: unknown): boolean {
   return false
 }
 
-function hasMeaningfulChunk(chunk: CompletionLike): boolean {
+function hasMeaningfulChunk(chunk: CompletionLike, choiceIndex: number): boolean {
   for (const choice of chunk.choices ?? []) {
+    if ((choice.index ?? 0) !== choiceIndex) continue
     for (const part of [choice.delta, choice.message]) {
       if (!part) continue
       if (hasMeaningfulContent(part.content) || hasMeaningfulContent(part.reasoning_content)) return true
@@ -287,7 +288,9 @@ export function createCompletionTraceCollector(
     pushChunk(chunk, requestId): void {
       const request = ensureRequest(requestId)
       request.chunks.push(snapshot(chunk))
-      if (request.firstTokenAt === undefined && hasMeaningfulChunk(chunk)) request.firstTokenAt = now()
+      if (request.firstTokenAt === undefined && hasMeaningfulChunk(chunk, adapterOptions.choiceIndex ?? 0)) {
+        request.firstTokenAt = now()
+      }
       notify()
     },
 

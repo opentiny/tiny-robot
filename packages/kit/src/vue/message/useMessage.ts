@@ -28,6 +28,7 @@ import {
 export const useMessage = (options: UseMessageOptions): UseMessageReturn => {
   const {
     initialMessages = [],
+    autoDispose = true,
     requestMessageFields = [],
     requestMessageFieldsExclude = ['state', 'metadata', 'loading'],
     plugins = [],
@@ -96,6 +97,7 @@ export const useMessage = (options: UseMessageOptions): UseMessageReturn => {
       onTurnEnd,
       onTurnAbort,
       onBeforeRequest,
+      onRequestPrepared,
       onAfterRequest,
       onCompletionChunk,
       onError,
@@ -176,6 +178,14 @@ export const useMessage = (options: UseMessageOptions): UseMessageReturn => {
     if (onBeforeRequest) {
       corePlugin.onBeforeRequest = (context: CoreBeforeRequestContext) =>
         onBeforeRequest({
+          ...createVueBaseContext(context),
+          requestBody: context.requestBody as MessageRequestBody,
+        })
+    }
+
+    if (onRequestPrepared) {
+      corePlugin.onRequestPrepared = (context: CoreBeforeRequestContext) =>
+        onRequestPrepared({
           ...createVueBaseContext(context),
           requestBody: context.requestBody as MessageRequestBody,
         })
@@ -262,7 +272,7 @@ export const useMessage = (options: UseMessageOptions): UseMessageReturn => {
     stopResponseProviderWatch()
     engine.dispose()
   }
-  registerScopeDispose(dispose)
+  if (autoDispose) registerScopeDispose(dispose)
 
   return {
     requestState: adapter.requestState,
