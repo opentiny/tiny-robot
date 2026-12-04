@@ -120,6 +120,17 @@ test.describe('Sender upstream layout regressions', () => {
     await expect(inputPrefix).toBeVisible()
   })
 
+  test('Slots: input-prefix 宽度变化后重新检测溢出', async () => {
+    await helper.typeContent('这段内容当前可以在单行中显示')
+    await expect(helper.getSender()).toHaveClass(/tr-sender--single/)
+
+    await page.locator(helper.selectors.inputPrefix).evaluate((element) => {
+      ;(element as HTMLElement).style.width = '1000px'
+    })
+
+    await expect(helper.getSender()).toHaveClass(/tr-sender--multiple/)
+  })
+
   test('Slots: 单行操作切换多行后应显示在 footer-right', async () => {
     await expect(page.locator(helper.selectors.actionsInlineBtn)).toBeVisible()
     await expect(page.locator(`${helper.selectors.footer} ${helper.selectors.actionsInlineBtn}`)).toHaveCount(0)
