@@ -5,29 +5,21 @@ pageClass: demo-container-page-bg
 
 # MCP Adapter 与 WebMCP
 
-WebMCP 让网页把自己的功能提供为可调用的工具。例如，页面可以提供“读取当前区域”和“切换到详情区域”两个工具，让聊天助手读取并更新页面状态。
+WebMCP 让网页把自身功能提供为可调用的工具。聊天助手可以调用这些工具读取或更新页面状态。
 
-通过 OpenTiny WebMCP SDK 注册页面工具，再使用 WebMCP Adapter 将它们接入 TinyRobot。你可以使用完整 Chat 组件，也可以使用组件与 Kit 组合自己的聊天界面；两种接法使用同一组页面工具。
+下面将通过一个带聊天助手的 Vue 示例，演示如何将 WebMCP 页面工具接入 TinyRobot。接入支持工具调用的模型后，你可以在聊天框查询当前区域，也可以让助手把页面显示的区域从 `overview` 切换为 `details`。
 
-接入过程中将完成以下任务：
+示例使用 OpenTiny WebMCP SDK 注册页面工具，再通过 WebMCP Adapter 将工具接入 TinyRobot。你可以使用 Chat 搭建完整的聊天界面，也可以使用组件与 Kit 自行组合。两种接入方式共用同一组页面工具。
 
-- 页面注册 `get-page-info`，读取当前页面标题和区域；
-- 页面注册 `set-page-section`，切换当前区域，例如切换到 `details`；
-- 在工具列表中观察工具发现、启停和动态变化；
-- 让 Kit 或 Chat 使用真实模型调用页面工具，并观察页面状态变化。
+## 页面工具演示
 
-`createWebMcpAdapter` 不负责初始化 WebMCP Polyfill，也不负责注册页面工具。页面应用负责工具注册、权限校验、用户确认和业务副作用；Adapter 负责工具发现、状态同步和调用转发。
+文档站的 Demo 使用模拟模型响应，默认返回普通文本。你可以在这里体验工具发现、启停和动态同步。要验证工具调用和页面更新，请在自己的 Vue 应用中接入支持工具调用的模型。
 
-开始前，请按接入方式安装依赖：Chat 路径使用 `@opentiny/tiny-robot-chat` 和 `@opentiny/tiny-robot`；组件 + Kit 路径使用 `@opentiny/tiny-robot` 和 `@opentiny/tiny-robot-kit`，复制 Kit Demo 的图标代码时还需 `@opentiny/tiny-robot-svgs`；WebMCP SDK 示例使用 `@opentiny/next-sdk@0.4.11`。安装方式和样式引入见 [Chat 快速上手](../suites/quick-start#安装)。
-
-## 先体验页面工具
-
-Demo 使用 `@opentiny/next-sdk@0.4.11` 初始化 WebMCP Polyfill，并注册上面两个页面工具。打开后，可以先观察以下行为：
+在下方 Demo 中查看页面工具并尝试更改工具状态。
 
 1. 页面工具出现在 MCP 工具列表中；
 2. 关闭 Server 或单个工具后，它们不再参与工具发现和调用；
-3. 保持 Server 启用，注册或注销动态工具后，工具列表会通过 `toolchange` 自动同步；如果刚刚关闭 Server，请先重新启用；
-4. 页面区域状态由页面工具维护，而不是由 Chat 组件直接修改。
+3. 保持 Server 启用，注册或注销动态工具后，工具列表会通过 `toolchange` 自动同步。如果刚刚关闭 Server，请先重新启用。
 
 <demo
   vue="../../demos/best-practices/webmcp-chat-integration/basic.vue"
@@ -39,9 +31,15 @@ Demo 使用 `@opentiny/next-sdk@0.4.11` 初始化 WebMCP Polyfill，并注册上
   description="查看页面工具发现、启停和动态同步效果，再了解 Chat 的接入方式。"
 />
 
-文档站的模型接口是演示用 Mock，默认只返回文本，不保证返回真实 `tool_calls`。因此可以在 Demo 中验证工具发现、启停和动态同步；要验证真实模型调用，请在自己的 Vue 应用中配置支持 Tool Calling 的模型服务，见[模型服务配置](../suites/chat-runtime#模型服务)。
-
 ## 注册工具并创建 Adapter
+
+### 安装依赖
+
+在你的 Vue 项目中安装 WebMCP SDK 和 TinyRobot 基础组件包。两种接入方式都需要这两个包。
+
+```bash
+pnpm add @opentiny/next-sdk@0.4.11 @opentiny/tiny-robot
+```
 
 ### 注册页面工具
 
@@ -113,11 +111,15 @@ onBeforeUnmount(() => controller.abort())
 <span>当前页面区域：{{ section }}</span>
 ```
 
-真实页面应在工具实现中读取和更新自己的响应式状态，并在更新页面前完成权限校验。可运行 Demo 将共享状态、动态工具和错误处理封装在 `sdk-page-tools.ts` 中，并在 Demo 源码展开区域提供完整实现。
+工具的执行函数读取或更新应用的响应式状态，也可以发起业务请求。应用在执行相关操作前校验权限，并在需要时请求用户确认。Demo 的 `sdk-page-tools.ts` 包含共享状态、动态工具和错误处理的完整实现。
 
 ### 创建 WebMCP Adapter
 
-Context 可用后，创建 Adapter 并为页面工具配置稳定且唯一的 Server ID：
+::: tip 注意
+应用先初始化 WebMCP Polyfill 并注册页面工具。`createWebMcpAdapter()` 负责发现已注册的工具、同步工具状态，并把 TinyRobot 的调用转交给页面工具。
+:::
+
+为这组页面工具配置稳定且唯一的 Server ID。
 
 ```ts
 import { createWebMcpAdapter } from '@opentiny/tiny-robot'
@@ -138,6 +140,20 @@ const webmcpAdapter = createWebMcpAdapter({
 页面工具注册和 Adapter 创建方式相同，区别只在聊天界面的接线方式。
 
 ### 组件 + Kit
+
+安装 TinyRobot Kit。
+
+```bash
+pnpm add @opentiny/tiny-robot-kit
+```
+
+复制完整 Kit Demo 时，还需安装示例使用的图标包。
+
+```bash
+pnpm add @opentiny/tiny-robot-svgs
+```
+
+按[基础组件引入与使用](../guide/quick-start#基础组件引入与使用)引入基础组件样式。
 
 组件 + Kit 适合需要自己组织聊天界面、消息状态或工具面板的应用。将 Adapter 的状态接到组件，将 `listTools` 和 `callTool` 接到 Kit 的 `toolPlugin`：
 
@@ -213,6 +229,14 @@ const message = useMessage({
 
 ### Chat
 
+安装 Chat 套件。
+
+```bash
+pnpm add @opentiny/tiny-robot-chat
+```
+
+按 [Chat 快速上手](../suites/quick-start#引入样式)引入基础组件和 Chat 的样式。
+
 完整 Chat 页面只需要把 Adapter 放入 `useChatRuntime` 的 `mcp.adapters`：
 
 ```ts
@@ -231,7 +255,7 @@ const runtime = useChatRuntime({
 <TrChat :runtime="runtime" />
 ```
 
-Chat Runtime 会发现工具、把工具 Schema 放入模型请求，并路由模型返回的工具调用。应用仍负责页面工具的注册、权限和业务副作用；Chat 样式按 [Chat 快速上手](../suites/quick-start#引入样式) 引入。
+Chat Runtime 会发现工具、把工具 Schema 放入模型请求，并路由模型返回的工具调用。
 
 `modelProviders` 的服务类型、地址和模型配置见[模型服务](../suites/chat-runtime#模型服务)。
 
@@ -245,7 +269,7 @@ Chat Runtime 会发现工具、把工具 Schema 放入模型请求，并路由�
   description="使用完整 Chat 页面查看相同页面工具的发现和接入效果。"
 />
 
-## 让模型调用工具
+## 验证工具调用
 
 使用真实模型前，确认以下条件：
 
@@ -266,7 +290,7 @@ Chat Runtime 会发现工具、把工具 Schema 放入模型请求，并路由�
 - UI 工具列表通常显示页面工具的原始名称 `get-page-info` 和 `set-page-section`；发给模型的工具定义通常使用 `page-webmcp__get-page-info` 和 `page-webmcp__set-page-section`；
 - 工具名超过模型 API 限制或包含不支持的字符时，Adapter 会生成稳定别名，但调用仍使用页面工具的原始名称。
 
-文档站的 Mock 接口不保证产生真实工具调用。若模型没有调用工具，先检查请求是否包含 `tools`，以及 SSE 响应是否包含 `choices[].delta.tool_calls`；不要把 Mock 返回的普通文本当作 WebMCP 调用成功。
+若模型没有调用工具，先检查请求是否包含 `tools`，以及 SSE 响应是否包含 `choices[].delta.tool_calls`。
 
 ## 页面清理与进一步使用
 
