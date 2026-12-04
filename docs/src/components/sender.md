@@ -267,8 +267,8 @@ Sender 提供了多个插槽位置，方便扩展功能。`header` 和 `prefix` 
 
 <demo
   vue="../../demos/sender/input-prefix-placeholder.vue"
-  title="首行前置插槽与超长占位文本"
-  description="展示多行模式下超长占位文本的换行，以及首行前置插槽的动态添加和移除。"
+  title="input-prefix 单行与多行模式"
+  description="切换模式观察同一个 input-prefix 插槽的位置。"
 />
 
 #### 方法调用
