@@ -13,6 +13,18 @@ export const getUniqueStringArray = (value: unknown) => {
   return [...new Set(value.filter((item): item is string => typeof item === 'string'))]
 }
 
+function getSSEData(line: string): string | undefined {
+  let splitIndex = -1
+  if (line.startsWith('data: ')) {
+    splitIndex = 6 // Length of 'data: '
+  } else if (line.startsWith('data:')) {
+    splitIndex = 5 // Length of 'data:'
+  }
+
+  if (splitIndex === -1) return
+  return line.slice(splitIndex) // Remove 'data: ' prefix
+}
+
 /**
  * 处理SSE流式响应
  * @param response fetch响应对象
@@ -61,7 +73,15 @@ export async function handleSSEStream(response: Response, handler: StreamHandler
 
       for (const line of lines) {
         if (line.trim() === '') continue
-        if (line.trim() === 'data: [DONE]') {
+
+        let data: string | undefined
+        for (const eventLine of line.split('\n')) {
+          data = getSSEData(eventLine)
+          if (data !== undefined) break
+        }
+        if (data === undefined) continue
+
+        if (data.trim() === '[DONE]') {
           if (latestFinishReason) {
             finishReason = latestFinishReason
           }
@@ -72,12 +92,9 @@ export async function handleSSEStream(response: Response, handler: StreamHandler
 
         try {
           // 解析SSE消息
-          const dataMatch = line.match(/^data: (.+)$/m)
-          if (!dataMatch) continue
-
-          const data = JSON.parse(dataMatch[1]) as ChatCompletionStreamResponse
-          handler.onData(data)
-          latestFinishReason = data.choices?.[0]?.finish_reason || undefined
+          const parsedData = JSON.parse(data) as ChatCompletionStreamResponse
+          handler.onData(parsedData)
+          latestFinishReason = parsedData.choices?.[0]?.finish_reason || undefined
         } catch (error) {
           console.error('Error parsing SSE message:', error)
         }
@@ -224,9 +241,8 @@ export async function* sseStreamToGenerator<T = any>(
         }
 
         // Only process data lines
-        if (line.startsWith('data: ')) {
-          const data = line.slice(6) // Remove 'data: ' prefix
-
+        const data = getSSEData(line)
+        if (data !== undefined) {
           if (data === '[DONE]') {
             return
           }
