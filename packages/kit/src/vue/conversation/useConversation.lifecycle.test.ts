@@ -709,11 +709,34 @@ describe('useConversation lifecycle', () => {
     childScope.stop()
 
     expect(disposeCount).toBe(0)
+    await api.saveMessages('child-owned')
     const initialSaveCount = saveCount
     engine.messages.value.push({ role: 'user', content: 'after child scope' })
     await vi.waitFor(() => expect(saveCount).toBeGreaterThan(initialSaveCount))
     ownerScope.stop()
     expect(disposeCount).toBe(1)
+  })
+
+  it('rejects a switch that resumes after the conversation owner scope is disposed', async () => {
+    const ownerScope = effectScope()
+    let api!: ReturnType<typeof useConversation>
+    ownerScope.run(() => {
+      api = useConversation({
+        storage: {
+          loadConversations: () => [info('stored')],
+          loadMessages: () => [],
+          saveConversation: () => undefined,
+          saveMessages: () => undefined,
+        },
+        useMessageOptions: { responseProvider },
+      })
+    })
+
+    await vi.waitFor(() => expect(api.conversations.value).toHaveLength(1))
+    await api.switchConversation('stored')
+    ownerScope.stop()
+
+    await expect(api.switchConversation('stored')).rejects.toThrow('scope has been disposed')
   })
 
   it('ignores a pending conversation list load after its scope is disposed', async () => {

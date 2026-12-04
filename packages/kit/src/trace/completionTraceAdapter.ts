@@ -132,6 +132,7 @@ function findToolCallIndex(
   current: readonly CompletionToolCallLike[],
   incoming: CompletionToolCallLike,
   fallbackIndex: number,
+  allowIdentifiedFallback = false,
 ): number {
   if (incoming.id) {
     const idIndex = current.findIndex((toolCall) => toolCall.id === incoming.id)
@@ -139,7 +140,21 @@ function findToolCallIndex(
     if (typeof incoming.index !== 'number') return -1
     return current.findIndex((toolCall, index) => !toolCall.id && (toolCall.index ?? index) === incoming.index)
   }
-  return current.findIndex((toolCall, index) => (toolCall.index ?? index) === fallbackIndex)
+  const idlessIndex = current.findIndex(
+    (toolCall, index) => !toolCall.id && (toolCall.index ?? index) === fallbackIndex,
+  )
+  if (idlessIndex >= 0) return idlessIndex
+  if (typeof incoming.index === 'number' || allowIdentifiedFallback) {
+    return current.findIndex((toolCall, index) => (toolCall.index ?? index) === fallbackIndex)
+  }
+  return -1
+}
+
+function nextAvailableToolIndex(current: readonly CompletionToolCallLike[], preferredIndex: number): number {
+  const usedIndexes = new Set(current.map((toolCall, index) => toolCall.index ?? index))
+  let nextIndex = preferredIndex
+  while (usedIndexes.has(nextIndex)) nextIndex += 1
+  return nextIndex
 }
 
 function mergeChoiceToolCalls(
@@ -148,10 +163,12 @@ function mergeChoiceToolCalls(
 ): CompletionToolCallLike[] {
   const merged = messageToolCalls.map((toolCall) => ({ ...toolCall }))
   for (const [position, incoming] of deltaToolCalls.entries()) {
-    const incomingIndex = typeof incoming.index === 'number' ? incoming.index : position
+    const incomingIndex = typeof incoming.index === 'number' ? incoming.index : nextAvailableToolIndex(merged, position)
     const existingIndex = findToolCallIndex(merged, incoming, incomingIndex)
     if (existingIndex < 0) {
-      merged.push(typeof incoming.index === 'number' ? { ...incoming, index: incomingIndex } : { ...incoming })
+      merged.push(
+        typeof incoming.index === 'number' || !incoming.id ? { ...incoming, index: incomingIndex } : { ...incoming },
+      )
       continue
     }
 
@@ -262,7 +279,7 @@ function mergeToolCalls(
   if (!incoming?.length) return current
   for (const [position, toolCall] of incoming.entries()) {
     const index = typeof toolCall.index === 'number' ? toolCall.index : position
-    const existingIndex = findToolCallIndex(current, toolCall, index)
+    const existingIndex = findToolCallIndex(current, toolCall, index, true)
     if (existingIndex < 0) {
       current.push({ ...toolCall, index })
       continue

@@ -649,6 +649,9 @@ export const createMessageEngine = (
           skipNotify()
         }
       })
+      if (disposed) {
+        throwIfDisposed()
+      }
 
       const choice = (chunk.choices || []).find((item) => item.index === 0) ?? chunk.choices?.[0]
 

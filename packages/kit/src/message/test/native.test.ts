@@ -938,6 +938,26 @@ describe('createMessageEngine', () => {
     expect(engine.getState().messages.at(-1)?.loading).toBeUndefined()
   })
 
+  it('stops chunk processing when a request-state subscriber disposes the engine', async () => {
+    const responseProvider: ResponseProvider = async function* () {
+      yield { choices: [{ index: 0, delta: { content: 'late content' }, finish_reason: 'stop' }] }
+    }
+    const engine = createTestMessageEngine({
+      plugins: silentDefaultPlugins,
+      responseProvider,
+    })
+
+    engine.subscribe('requestState', ({ processingState }) => {
+      if (processingState === 'completing') engine.dispose()
+    })
+
+    await engine.sendMessage('dispose during chunk')
+
+    expect(engine.getState().messages.at(-1)?.content).not.toBe('late content')
+    expect(engine.getState().messages.at(-1)?.loading).toBeUndefined()
+    expect(engine.getState().requestState).toBe('aborted')
+  })
+
   it('stops processing a provider result after disposal', async () => {
     let release!: (chunk: ChatResponseChunk) => void
     let providerStarted!: () => void

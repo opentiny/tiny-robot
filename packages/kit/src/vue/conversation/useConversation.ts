@@ -340,6 +340,9 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
    * Switch active conversation by id.
    */
   const switchConversation = async (id: string): Promise<Conversation | null> => {
+    if (scopeDisposed) {
+      throw new Error('Conversation scope has been disposed.')
+    }
     if (!id) return null
 
     if (activeConversationId.value === id) return activeConversation.value
@@ -349,6 +352,9 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
 
     // Ensure active conversation has an engine (lazy creation from storage).
     const engine = await ensureEngine(id)
+    if (scopeDisposed) {
+      throw new Error('Conversation scope has been disposed.')
+    }
     if (!engine || !conversations.value.some((item) => item.id === id)) {
       return null
     }

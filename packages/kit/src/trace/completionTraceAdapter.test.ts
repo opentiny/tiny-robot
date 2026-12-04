@@ -372,4 +372,31 @@ describe('completionToTraceItems', () => {
       details: { tool: { input: { q: 'docs' } } },
     })
   })
+
+  it('keeps id-less delta calls away from indexed message calls', () => {
+    const items = completionToTraceItems({
+      completion: [
+        {
+          choices: [
+            {
+              message: {
+                role: 'assistant',
+                tool_calls: [{ id: 'message-call', index: 1, function: { name: 'message', arguments: '{}' } }],
+              },
+              delta: { tool_calls: [{ function: { name: 'delta', arguments: '{}' } }] },
+            },
+          ],
+        },
+        { choices: [{ delta: { tool_calls: [{ function: { arguments: '' } }] } }] },
+      ],
+    })
+
+    expect(items.filter((item) => item.type === 'tool_call')).toHaveLength(2)
+    expect(items.map((item) => item.details?.tool)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'message' }),
+        expect.objectContaining({ name: 'delta' }),
+      ]),
+    )
+  })
 })
