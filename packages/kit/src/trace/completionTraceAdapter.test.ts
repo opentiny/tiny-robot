@@ -259,4 +259,53 @@ describe('completionToTraceItems', () => {
       details: { tool: { input: { q: 'docs' } } },
     })
   })
+
+  it('matches tool calls by id before falling back to position', () => {
+    const items = completionToTraceItems({
+      completion: {
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              tool_calls: [
+                { id: 'first', function: { name: 'first', arguments: '{}' } },
+                { id: 'second', function: { name: 'second', arguments: '{}' } },
+              ],
+            },
+            delta: { tool_calls: [{ id: 'second', function: { name: 'updated-second', arguments: '{}' } }] },
+            finish_reason: 'tool_calls',
+          },
+        ],
+      },
+    })
+
+    expect(items.filter((item) => item.type === 'tool_call').map((item) => item.details?.tool)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'first' }),
+        expect.objectContaining({ name: 'updated-second' }),
+      ]),
+    )
+  })
+
+  it('does not merge a chunk from a different choice into the selected choice', () => {
+    const items = completionToTraceItems({
+      completion: [
+        { choices: [{ index: 0, delta: { content: 'choice zero' }, finish_reason: null }] },
+        { choices: [{ index: 1, delta: { content: 'choice one' }, finish_reason: 'stop' }] },
+      ],
+    })
+
+    expect(items.find((item) => item.type === 'message')).toMatchObject({ message: 'choice zero' })
+  })
+
+  it('merges streamed tool calls by id when indexes are omitted', () => {
+    const items = completionToTraceItems({
+      completion: [
+        { choices: [{ delta: { tool_calls: [{ id: 'first', function: { name: 'first', arguments: '{}' } }] } }] },
+        { choices: [{ delta: { tool_calls: [{ id: 'second', function: { name: 'second', arguments: '{}' } }] } }] },
+      ],
+    })
+
+    expect(items.filter((item) => item.type === 'tool_call')).toHaveLength(2)
+  })
 })

@@ -1,10 +1,11 @@
-import { computed, getCurrentScope, onScopeDispose, ref, watch, WatchStopHandle } from 'vue'
+import { computed, ref, watch, WatchStopHandle } from 'vue'
 import { localStorageStrategyFactory } from '../../storage/factories'
 import { ChatMessage } from '../../types'
 import { UseMessageOptions, UseMessagePlugin, UseMessageReturn } from '../message/types'
 import { useMessage } from '../message/useMessage'
 import { Conversation, ConversationInfo, UseConversationOptions, UseConversationReturn } from './types'
 import { useThrottleFn } from './useThrottleFn'
+import { registerScopeDispose } from '../scope'
 
 export const useConversation = (options: UseConversationOptions): UseConversationReturn => {
   // 如果没有提供存储策略，使用默认的 LocalStorage 策略
@@ -29,6 +30,7 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
    * complete out of order.
    */
   const persistenceQueues = new Map<string, Promise<void>>()
+  let scopeDisposed = false
 
   const enqueuePersistence = (id: string, operation: () => Promise<void>): Promise<void> => {
     const previousOperation = persistenceQueues.get(id)
@@ -200,6 +202,9 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
    * If not, it will be created using stored messages (when storage is available).
    */
   const ensureEngine = async (id: string, overrideOptions?: UseMessageOptions): Promise<UseMessageReturn> => {
+    if (scopeDisposed) {
+      throw new Error('Conversation scope has been disposed.')
+    }
     const existing = workingEngines.get(id)
     if (existing) return existing
 
@@ -212,6 +217,10 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
       } catch (error) {
         console.error('[useConversation] loadMessages failed:', error)
       }
+    }
+
+    if (scopeDisposed) {
+      throw new Error('Conversation scope has been disposed.')
     }
 
     const engine = createConversationEngine(id, {
@@ -283,15 +292,9 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
   }
 
   const disposeEngine = (engine: UseMessageReturn): void => {
-    if (engine.canStartTurn.value) {
-      engine.dispose()
-      return
-    }
-
-    void engine
-      .abortRequest()
-      .catch(() => undefined)
-      .finally(() => engine.dispose())
+    const abortPromise = engine.canStartTurn.value ? undefined : engine.abortRequest().catch(() => undefined)
+    engine.dispose()
+    void abortPromise
   }
 
   /**
@@ -324,9 +327,10 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
     const idx = conversations.value.findIndex((c) => c.id === id)
     if (idx === -1) return
 
-    // Abort running request when closing this conversation.
+    // Notify the running request, then dispose without waiting for a provider
+    // that may ignore AbortSignal.
     const engine = workingEngines.get(id)
-    await engine?.abortRequest()
+    if (engine) disposeEngine(engine)
 
     // Stop auto-save watcher before removing engine
     stopAutoSave(id)
@@ -371,14 +375,13 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
     activeConversationId.value = null
   }
 
-  if (getCurrentScope()) {
-    onScopeDispose(() => {
-      workingEngines.forEach(disposeEngine)
-      watchers.forEach((watcher) => watcher())
-      workingEngines.clear()
-      watchers.clear()
-    })
-  }
+  registerScopeDispose(() => {
+    scopeDisposed = true
+    workingEngines.forEach(disposeEngine)
+    watchers.forEach((watcher) => watcher())
+    workingEngines.clear()
+    watchers.clear()
+  })
 
   /**
    * Update conversation title and persist it via storage.

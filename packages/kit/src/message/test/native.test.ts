@@ -635,6 +635,40 @@ describe('createMessageEngine', () => {
     expect(responseProvider).not.toHaveBeenCalled()
   })
 
+  it('normalizes a command state when the engine is disposed during the handler', async () => {
+    let markStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    let release!: () => void
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const engine = createTestMessageEngine({
+      plugins: [
+        ...silentDefaultPlugins,
+        {
+          onInit: ({ setRequestState }) => setRequestState('paused'),
+          commands: {
+            resume: async (_payload, context) => {
+              markStarted()
+              await blocked
+              context.setRequestState('processing', 'calling-tools')
+            },
+          },
+        },
+      ],
+    })
+
+    const command = engine.dispatchCommand('resume')
+    await started
+    engine.dispose()
+    release()
+
+    await expect(command).rejects.toThrow('disposed')
+    expect(engine.getState().requestState).toBe('aborted')
+  })
+
   it('should execute multiple plugin hooks in the correct order', async () => {
     const beforeRequest = vi.fn()
     const completionChunk = vi.fn()
@@ -857,6 +891,31 @@ describe('createMessageEngine', () => {
 
     expect(engine.getState().messages).toEqual([])
     await expect(engine.dispatchCommand('missing')).rejects.toThrow('disposed')
+  })
+
+  it('clears the assistant loading placeholder when disposed before the first chunk', async () => {
+    let release!: (chunk: ChatResponseChunk) => void
+    let providerStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      providerStarted = resolve
+    })
+    const engine = createTestMessageEngine({
+      plugins: silentDefaultPlugins,
+      responseProvider: () => {
+        providerStarted()
+        return new Promise<ChatResponseChunk>((resolve) => {
+          release = resolve
+        })
+      },
+    })
+
+    const send = engine.sendMessage('dispose loading')
+    await started
+    engine.dispose()
+    release({ choices: [{ index: 0, delta: { content: 'late' }, finish_reason: 'stop' }] })
+    await send
+
+    expect(engine.getState().messages.at(-1)?.loading).toBeUndefined()
   })
 
   it('stops processing a provider result after disposal', async () => {

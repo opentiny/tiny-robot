@@ -112,6 +112,7 @@ export const createMessageEngine = (
     responseProvider: initialResponseProvider,
   }
   let disposed = false
+  let activeAssistantMessage: ChatMessage | null = null
 
   const commandHandlers = new Map<string, CommandRegistration>()
 
@@ -332,6 +333,7 @@ export const createMessageEngine = (
     let completedAt: number | undefined
     const setAssistantMessage = (message: ChatMessage, timestamp?: number) => {
       assistantMessage = message
+      activeAssistantMessage = message
       completedAt = timestamp
     }
 
@@ -422,11 +424,17 @@ export const createMessageEngine = (
           }
         })
       }
+      if (activeAssistantMessage === assistantMessage) activeAssistantMessage = null
     }
   }
 
   const dispatchCommand = async <Result = unknown>(command: string, payload?: unknown): Promise<Result> => {
     if (disposed) {
+      if (getState().requestState === 'processing' || getState().requestState === 'paused') {
+        setRequestState('aborted')
+      }
+      runtime.currentTurn = []
+      runtime.turnId = null
       throw new Error('Message engine has been disposed.')
     }
     const registration = commandHandlers.get(command)
@@ -475,6 +483,11 @@ export const createMessageEngine = (
     }
 
     if (disposed) {
+      if (getState().requestState === 'processing' || getState().requestState === 'paused') {
+        setRequestState('aborted')
+      }
+      runtime.currentTurn = []
+      runtime.turnId = null
       throw new Error('Message engine has been disposed.')
     }
 
@@ -519,6 +532,11 @@ export const createMessageEngine = (
 
       result = (await handler(payload, { ...baseContext, appendMessage, requestNext, resumeTurn })) as Result
       if (disposed) {
+        if (getState().requestState === 'processing' || getState().requestState === 'paused') {
+          setRequestState('aborted')
+        }
+        runtime.currentTurn = []
+        runtime.turnId = null
         throw new Error('Message engine has been disposed.')
       }
       commandSucceeded = true
@@ -789,6 +807,12 @@ export const createMessageEngine = (
     if (getState().requestState === 'processing' || getState().requestState === 'paused') {
       setRequestState('aborted')
     }
+    if (activeAssistantMessage?.loading) {
+      mutate('messages', () => {
+        activeAssistantMessage!.loading = undefined
+      })
+    }
+    activeAssistantMessage = null
     runtime.currentTurn = []
     runtime.turnId = null
     for (const plugin of plugins) {

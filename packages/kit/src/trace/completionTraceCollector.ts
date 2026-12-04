@@ -21,6 +21,25 @@ interface RequestRecord {
   error?: unknown
 }
 
+function snapshot<T>(value: T): T {
+  const clone = (globalThis as { structuredClone?: <Value>(input: Value) => Value }).structuredClone
+  if (clone) {
+    try {
+      return clone(value)
+    } catch {
+      // Fall back to a structural copy for non-cloneable extension fields.
+    }
+  }
+  if (Array.isArray(value)) return value.map((item) => snapshot(item)) as T
+  if (value instanceof Date) return new Date(value.getTime()) as T
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, item]) => [key, snapshot(item)]),
+    ) as T
+  }
+  return value
+}
+
 function toMilliseconds(value: unknown, fallback: number): number {
   if (typeof value === 'number' && Number.isFinite(value)) return value
   if (value instanceof Date) {
@@ -178,7 +197,7 @@ export function createCompletionTraceCollector(
         meta: { ...item.meta, ...request.input.meta, traceRequestId: requestKey },
       }))
     })
-    return sortItems([...items, ...toolItems])
+    return sortItems([...items, ...(adapterOptions.includeToolCalls === false ? [] : toolItems)])
   }
 
   const notify = (): void => {
@@ -267,7 +286,7 @@ export function createCompletionTraceCollector(
 
     pushChunk(chunk, requestId): void {
       const request = ensureRequest(requestId)
-      request.chunks.push(chunk)
+      request.chunks.push(snapshot(chunk))
       if (request.firstTokenAt === undefined && hasMeaningfulChunk(chunk)) request.firstTokenAt = now()
       notify()
     },

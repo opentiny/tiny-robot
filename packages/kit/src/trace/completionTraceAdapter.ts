@@ -128,6 +128,15 @@ function mergeToolArguments(existing: unknown, incoming: unknown): unknown {
   return `${existing}${incoming}`
 }
 
+function findToolCallIndex(
+  current: readonly CompletionToolCallLike[],
+  incoming: CompletionToolCallLike,
+  fallbackIndex: number,
+): number {
+  if (incoming.id) return current.findIndex((toolCall) => toolCall.id === incoming.id)
+  return current.findIndex((toolCall, index) => (toolCall.index ?? index) === fallbackIndex)
+}
+
 function mergeChoiceToolCalls(
   messageToolCalls: readonly CompletionToolCallLike[] = [],
   deltaToolCalls: readonly CompletionToolCallLike[] = [],
@@ -135,9 +144,7 @@ function mergeChoiceToolCalls(
   const merged = messageToolCalls.map((toolCall) => ({ ...toolCall }))
   for (const [position, incoming] of deltaToolCalls.entries()) {
     const incomingIndex = typeof incoming.index === 'number' ? incoming.index : position
-    const existingIndex = merged.findIndex(
-      (toolCall, index) => (incoming.id && toolCall.id === incoming.id) || (toolCall.index ?? index) === incomingIndex,
-    )
+    const existingIndex = findToolCallIndex(merged, incoming, incomingIndex)
     if (existingIndex < 0) {
       merged.push({ ...incoming, index: incomingIndex })
       continue
@@ -250,7 +257,7 @@ function mergeToolCalls(
   if (!incoming?.length) return current
   for (const [position, toolCall] of incoming.entries()) {
     const index = typeof toolCall.index === 'number' ? toolCall.index : position
-    const existingIndex = current.findIndex((item, itemIndex) => (item.index ?? itemIndex) === index)
+    const existingIndex = findToolCallIndex(current, toolCall, index)
     if (existingIndex < 0) {
       current.push({ ...toolCall, index })
       continue
@@ -295,7 +302,7 @@ function aggregateCompletion(completions: readonly CompletionLike[], choiceIndex
     if (result.model === undefined && completion.model !== undefined) result.model = completion.model
     if (completion.usage) result.usage = { ...(result.usage ?? {}), ...completion.usage }
 
-    const choice = completion.choices?.find((item) => (item.index ?? 0) === choiceIndex) ?? completion.choices?.[0]
+    const choice = completion.choices?.find((item) => (item.index ?? 0) === choiceIndex)
     if (!choice) continue
     if (choice.finish_reason !== undefined) result.finishReason = choice.finish_reason
     const part = mergeChoicePart(choice)

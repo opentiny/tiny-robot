@@ -1,4 +1,4 @@
-import { getCurrentScope, isReactive, isReadonly, onScopeDispose, ref, toRaw, watch } from 'vue'
+import { isReactive, isReadonly, ref, toRaw, watch } from 'vue'
 import { createVueMessageAdapter } from '../../message/adapters'
 import { createMessageEngine } from '../../message/core'
 import {
@@ -14,6 +14,7 @@ import {
 } from '../../message/types'
 import { ChatMessage } from '../../types'
 import type { VueMessagePluginRuntime } from './types.internal'
+import { registerScopeDispose } from '../scope'
 import {
   ChatCompletion,
   CompletionChoice,
@@ -261,7 +262,7 @@ export const useMessage = (options: UseMessageOptions): UseMessageReturn => {
     stopResponseProviderWatch()
     engine.dispose()
   }
-  if (getCurrentScope()) onScopeDispose(dispose)
+  registerScopeDispose(dispose)
 
   return {
     requestState: adapter.requestState,

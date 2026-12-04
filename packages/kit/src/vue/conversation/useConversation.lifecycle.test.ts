@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { effectScope } from 'vue'
 import type { ChatMessage } from '../../types'
 import type { ConversationStorageStrategy } from '../../storage'
 import type { ConversationInfo } from './types'
@@ -452,5 +453,75 @@ describe('useConversation lifecycle', () => {
     const active = await api.switchConversation('stored')
 
     expect(active?.engine.messages.value).toEqual([{ role: 'system', content: 'fallback context' }])
+  })
+
+  it('disposes a running engine without waiting for a provider that ignores abort', async () => {
+    let markStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    let release!: (value: ChatCompletion) => void
+    let disposeCount = 0
+    const api = useConversation({
+      storage: {
+        loadConversations: () => [],
+        loadMessages: () => [],
+        saveConversation: () => undefined,
+        saveMessages: () => undefined,
+        deleteConversation: () => undefined,
+      },
+      useMessageOptions: {
+        responseProvider: () =>
+          new Promise<ChatCompletion>((resolve) => {
+            markStarted()
+            release = resolve
+          }),
+        plugins: [{ onDispose: () => disposeCount++ }],
+      },
+    })
+    api.createConversation({ id: 'running' })
+
+    const send = api.sendMessage('pending')
+    await started
+    api.clear()
+
+    expect(disposeCount).toBe(1)
+    release(completion())
+    await send
+  })
+
+  it('does not create an engine after its scope is disposed during message loading', async () => {
+    let markLoadStarted!: () => void
+    const loadStarted = new Promise<void>((resolve) => {
+      markLoadStarted = resolve
+    })
+    let releaseLoad!: (messages: ChatMessage[]) => void
+    const scope = effectScope()
+    let api!: ReturnType<typeof useConversation>
+    scope.run(() => {
+      api = useConversation({
+        storage: {
+          loadConversations: () => [info('stored')],
+          loadMessages: () => {
+            markLoadStarted()
+            return new Promise<ChatMessage[]>((resolve) => {
+              releaseLoad = resolve
+            })
+          },
+          saveConversation: () => undefined,
+          saveMessages: () => undefined,
+        },
+        useMessageOptions: { responseProvider },
+      })
+    })
+
+    await vi.waitFor(() => expect(api.conversations.value).toHaveLength(1))
+    const switching = api.switchConversation('stored')
+    await loadStarted
+    scope.stop()
+    releaseLoad([])
+
+    await expect(switching).rejects.toThrow('scope has been disposed')
+    expect(api.activeConversation.value).toBeNull()
   })
 })

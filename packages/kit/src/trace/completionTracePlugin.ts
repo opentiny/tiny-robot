@@ -10,6 +10,7 @@ import type {
 interface TurnTraceState {
   requestCount: number
   requestId: string
+  currentTurn: readonly CompletionMessageLike[]
   toolStarts: Map<string, number>
   pendingTools: Map<string, TracedToolCall>
   completedToolIds: Set<string>
@@ -165,6 +166,7 @@ export function createCompletionTracePlugin(collector: CompletionTraceCollector)
     const state: TurnTraceState = {
       requestCount: 0,
       requestId: requestId(turnId, 1),
+      currentTurn,
       toolStarts: new Map(),
       pendingTools: new Map(),
       completedToolIds: new Set(),
@@ -254,6 +256,7 @@ export function createCompletionTracePlugin(collector: CompletionTraceCollector)
     onBeforeRequest({ turnId, requestBody, currentTurn }) {
       let state = getTurn(turnId)
       if (!state) state = beginTurn(turnId, currentTurn as readonly CompletionMessageLike[])
+      state.currentTurn = currentTurn as readonly CompletionMessageLike[]
 
       state.requestCount += 1
       state.requestId = requestId(turnId, state.requestCount)
@@ -281,7 +284,8 @@ export function createCompletionTracePlugin(collector: CompletionTraceCollector)
     onError({ error, currentTurn, turnId }) {
       const state = getTurn(turnId)
       if (state) {
-        flushUnfinishedTools(state, currentTurn as readonly CompletionMessageLike[], 'failed', error)
+        state.currentTurn = currentTurn as readonly CompletionMessageLike[]
+        flushUnfinishedTools(state, state.currentTurn, 'failed', error)
         collector.fail(error, state.requestId)
       }
     },
@@ -290,7 +294,8 @@ export function createCompletionTracePlugin(collector: CompletionTraceCollector)
       const state = getTurn(turnId)
       if (state) {
         const error = new Error('Turn aborted.')
-        flushUnfinishedTools(state, currentTurn as readonly CompletionMessageLike[], 'cancelled', error)
+        state.currentTurn = currentTurn as readonly CompletionMessageLike[]
+        flushUnfinishedTools(state, state.currentTurn, 'cancelled', error)
         collector.cancel({ reason: 'turn aborted' }, state.requestId)
       }
     },
@@ -302,7 +307,7 @@ export function createCompletionTracePlugin(collector: CompletionTraceCollector)
     onDispose() {
       for (const state of turns.values()) {
         const error = new Error('Message engine disposed.')
-        flushUnfinishedTools(state, [], 'cancelled', error)
+        flushUnfinishedTools(state, state.currentTurn, 'cancelled', error)
         collector.cancel({ reason: 'engine disposed' }, state.requestId)
       }
       detachObservers()

@@ -278,4 +278,32 @@ describe('createCompletionTraceCollector', () => {
       collector.getItems().filter((item) => item.type === 'tool_call' && item.meta?.toolCallId === 'reused'),
     ).toHaveLength(2)
   })
+
+  it('snapshots chunks before the message engine can mutate them', () => {
+    const collector = createCompletionTraceCollector({ now: () => 11_000 })
+    const firstChunk = {
+      choices: [{ delta: { tool_calls: [{ index: 0, id: 'lookup', function: { arguments: '{"q":' } }] } }],
+    }
+
+    collector.start({ requestId: 'snapshot-request' })
+    collector.pushChunk(firstChunk)
+    firstChunk.choices[0].delta.tool_calls[0].function.arguments = '{"q":"docs"}'
+    collector.pushChunk({ choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '"docs"}' } }] } }] })
+    collector.complete()
+
+    expect(collector.getItems().find((item) => item.type === 'tool_call')).toMatchObject({
+      details: { tool: { input: { q: 'docs' } } },
+    })
+  })
+
+  it('does not emit separately recorded tool items when includeToolCalls is false', () => {
+    const collector = createCompletionTraceCollector({ includeToolCalls: false })
+    collector.start({ requestId: 'no-tools' })
+    collector.recordToolCall({ id: 'tool-1', name: 'lookup', input: {} })
+    collector.recordToolResult({ id: 'tool-1', name: 'lookup', input: {}, output: 'ok' })
+
+    expect(collector.getItems().some((item) => item.type === 'tool_call' || item.type === 'tool_call_output')).toBe(
+      false,
+    )
+  })
 })

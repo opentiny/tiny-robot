@@ -135,6 +135,70 @@ describe('createCompletionTracePlugin', () => {
     })
   })
 
+  it('flushes tool calls from the live turn when disposed before tool preparation completes', async () => {
+    let markPreparationStarted!: () => void
+    const preparationStarted = new Promise<void>((resolve) => {
+      markPreparationStarted = resolve
+    })
+    let releasePreparation!: () => void
+    const preparationBlocked = new Promise<void>((resolve) => {
+      releasePreparation = resolve
+    })
+    const trace = createCompletionTraceCollector({ now: () => 3_500 })
+    const tools = toolPlugin({
+      getTools: () => [
+        {
+          type: 'function',
+          function: { name: 'lookup', parameters: { type: 'object', properties: {} } },
+        },
+      ],
+      beforeCallTools: async () => {
+        markPreparationStarted()
+        await preparationBlocked
+      },
+      callTool: async () => 'unreachable',
+    })
+    const engine = createMessageEngine(createNativeMessageAdapter(), {
+      trace,
+      plugins: [...silentPlugins, tools],
+      responseProvider: async () =>
+        ({
+          id: 'dispose-during-tool-preparation',
+          object: 'chat.completion',
+          created: 3,
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                tool_calls: [
+                  { id: 'lookup-disposed', type: 'function', function: { name: 'lookup', arguments: '{}' } },
+                ],
+              },
+              finish_reason: 'tool_calls',
+            },
+          ],
+        }) as ChatCompletion,
+    })
+
+    const send = engine.sendMessage('lookup')
+    await preparationStarted
+    engine.dispose()
+    releasePreparation()
+    await send
+
+    expect(trace.getItems()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: 'tool_call_output',
+          meta: expect.objectContaining({ toolCallId: 'lookup-disposed' }),
+          details: expect.objectContaining({ status: 'cancelled' }),
+        }),
+      ]),
+    )
+  })
+
   it('records a failed tool result when tool preparation throws', async () => {
     const trace = createCompletionTraceCollector({ now: () => 4_000 })
     const error = new Error('tool preparation failed')
