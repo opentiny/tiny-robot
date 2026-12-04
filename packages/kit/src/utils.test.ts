@@ -56,4 +56,18 @@ describe('SSE data line parsing', () => {
     expect(handler.onData).toHaveBeenNthCalledWith(2, finalChunk)
     expect(handler.onDone).toHaveBeenCalledWith('stop')
   })
+
+  it('skips empty data lines before the JSON payload', async () => {
+    const body = `data:\ndata: ${JSON.stringify(firstChunk)}\n\ndata:[DONE]\n\n`
+    const handler = {
+      onData: vi.fn(),
+      onError: vi.fn(),
+      onDone: vi.fn(),
+    }
+
+    await handleSSEStream(sseResponse(body), handler)
+
+    expect(handler.onData).toHaveBeenCalledExactlyOnceWith(firstChunk)
+    expect(handler.onDone).toHaveBeenCalled()
+  })
 })

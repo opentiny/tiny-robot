@@ -76,8 +76,11 @@ export async function handleSSEStream(response: Response, handler: StreamHandler
 
         let data: string | undefined
         for (const eventLine of line.split('\n')) {
-          data = getSSEData(eventLine)
-          if (data !== undefined) break
+          const candidate = getSSEData(eventLine)
+          if (candidate !== undefined && candidate !== '') {
+            data = candidate
+            break
+          }
         }
         if (data === undefined) continue
 
