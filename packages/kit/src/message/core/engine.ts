@@ -634,6 +634,13 @@ export const createMessageEngine = (
     for await (const chunk of chunks) {
       throwIfDisposed()
       setRequestState('processing', 'completing')
+      if (disposed) {
+        mutate('messages', () => {
+          assistantMessage.loading = undefined
+        })
+        activeAssistantMessage = null
+        throwIfDisposed()
+      }
 
       mutate('messages', (_, skipNotify) => {
         if (assistantMessage.loading) {

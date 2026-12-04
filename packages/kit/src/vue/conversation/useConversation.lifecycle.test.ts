@@ -677,17 +677,22 @@ describe('useConversation lifecycle', () => {
     expect(() => api.createConversation({ id: 'after-dispose' })).toThrow('scope has been disposed')
   })
 
-  it('keeps conversation-owned engines until the owner scope is disposed', () => {
+  it('keeps conversation-owned engines and auto-save until the owner scope is disposed', async () => {
     const ownerScope = effectScope()
     let api!: ReturnType<typeof useConversation>
     let disposeCount = 0
+    let saveCount = 0
     ownerScope.run(() => {
       api = useConversation({
+        autoSaveMessages: true,
+        autoSaveThrottle: 0,
         storage: {
           loadConversations: () => [],
           loadMessages: () => [],
           saveConversation: () => undefined,
-          saveMessages: () => undefined,
+          saveMessages: () => {
+            saveCount += 1
+          },
         },
         useMessageOptions: {
           responseProvider,
@@ -697,12 +702,16 @@ describe('useConversation lifecycle', () => {
     })
 
     const childScope = effectScope()
+    let engine!: ReturnType<typeof api.createConversation>['engine']
     childScope.run(() => {
-      api.createConversation({ id: 'child-owned' })
+      engine = api.createConversation({ id: 'child-owned' }).engine
     })
     childScope.stop()
 
     expect(disposeCount).toBe(0)
+    const initialSaveCount = saveCount
+    engine.messages.value.push({ role: 'user', content: 'after child scope' })
+    await vi.waitFor(() => expect(saveCount).toBeGreaterThan(initialSaveCount))
     ownerScope.stop()
     expect(disposeCount).toBe(1)
   })

@@ -5,7 +5,7 @@ import { UseMessageOptions, UseMessagePlugin, UseMessageReturn } from '../messag
 import { useMessage } from '../message/useMessage'
 import { Conversation, ConversationInfo, UseConversationOptions, UseConversationReturn } from './types'
 import { useThrottleFn } from './useThrottleFn'
-import { registerScopeDispose } from '../scope'
+import { createDetachedScope, registerScopeDispose } from '../scope'
 
 export const useConversation = (options: UseConversationOptions): UseConversationReturn => {
   // 如果没有提供存储策略，使用默认的 LocalStorage 策略
@@ -32,6 +32,7 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
   const persistenceQueues = new Map<string, Promise<void>>()
   const conversationVersions = new Map<string, number>()
   const deletedConversationIds = new Set<string>()
+  const autoSaveScope = createDetachedScope()
   let scopeDisposed = false
   let conversationListVersion = 0
 
@@ -134,8 +135,12 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
       true, // leading: 在节流周期开始时执行
     )
 
-    // 监听消息变化并自动保存
-    const stopMessageWatcher = watch(engine.messages, throttledSave, { deep: true })
+    // Keep the watcher out of the scope that called createConversation().
+    const stopMessageWatcher = autoSaveScope.detached
+      ? autoSaveScope.run(() => watch(engine.messages, throttledSave, { deep: true }))
+      : engine.subscribe('messages', () => {
+          void throttledSave()
+        })
     watchers.set(id, () => {
       stopMessageWatcher()
     })
@@ -423,6 +428,7 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
     watchers.forEach((watcher) => watcher())
     workingEngines.clear()
     watchers.clear()
+    autoSaveScope.stop()
   })
 
   /**

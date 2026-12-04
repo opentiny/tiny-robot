@@ -151,7 +151,7 @@ function mergeChoiceToolCalls(
     const incomingIndex = typeof incoming.index === 'number' ? incoming.index : position
     const existingIndex = findToolCallIndex(merged, incoming, incomingIndex)
     if (existingIndex < 0) {
-      merged.push({ ...incoming, index: incomingIndex })
+      merged.push(typeof incoming.index === 'number' ? { ...incoming, index: incomingIndex } : { ...incoming })
       continue
     }
 
@@ -162,7 +162,7 @@ function mergeChoiceToolCalls(
     merged[existingIndex] = {
       ...existing,
       ...incoming,
-      index: existing.index ?? incomingIndex,
+      index: typeof incoming.index === 'number' ? incoming.index : (existing.index ?? incomingIndex),
       function: {
         ...existingFunction,
         ...incomingFunction,
@@ -274,7 +274,7 @@ function mergeToolCalls(
     current[existingIndex] = {
       ...existing,
       ...toolCall,
-      index: existing.index ?? index,
+      index: typeof toolCall.index === 'number' ? toolCall.index : (existing.index ?? index),
       function: {
         ...existingFunction,
         ...incomingFunction,

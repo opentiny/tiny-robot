@@ -357,4 +357,19 @@ describe('completionToTraceItems', () => {
       details: { tool: { input: { q: 'docs' } } },
     })
   })
+
+  it('prefers an explicit index from an id-matched update', () => {
+    const items = completionToTraceItems({
+      completion: [
+        { choices: [{ delta: { tool_calls: [{ id: 'lookup', function: { name: 'lookup', arguments: '{"q":' } }] } }] },
+        { choices: [{ delta: { tool_calls: [{ id: 'lookup', index: 1, function: { arguments: '"docs"}' } }] } }] },
+        { choices: [{ delta: { tool_calls: [{ index: 1, function: { arguments: '' } }] } }] },
+      ],
+    })
+
+    expect(items.filter((item) => item.type === 'tool_call')).toHaveLength(1)
+    expect(items.find((item) => item.type === 'tool_call')).toMatchObject({
+      details: { tool: { input: { q: 'docs' } } },
+    })
+  })
 })

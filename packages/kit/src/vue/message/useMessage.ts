@@ -293,6 +293,7 @@ export const useMessage = (options: UseMessageOptions): UseMessageReturn => {
       ),
     abortRequest: engine.abort,
     dispatchCommand: engine.dispatchCommand,
+    subscribe: engine.subscribe,
     dispose,
   } as UseMessageReturn
 }

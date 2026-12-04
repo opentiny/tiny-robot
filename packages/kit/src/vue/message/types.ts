@@ -1,6 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ComputedRef, Ref } from 'vue'
-import type { BasePluginContext as CoreBasePluginContext, MutateMessageStateFn } from '../../message/types'
+import type {
+  BasePluginContext as CoreBasePluginContext,
+  MessageEngine,
+  MutateMessageStateFn,
+} from '../../message/types'
 import type { AsyncStreamableResult, ChatMessage, MaybePromise, ToolCall } from '../../types'
 import type { ChatTokenUsage } from '../../message/types'
 import type { CompletionTraceCollector } from '../../trace/completionTraceTypes'
@@ -138,6 +142,7 @@ export interface UseMessageReturn {
   rerun: (target: ChatMessage, replacement?: ChatMessage) => Promise<boolean>
   abortRequest: () => Promise<void>
   dispatchCommand: <Result = unknown>(command: string, payload?: unknown) => Promise<Result>
+  subscribe: MessageEngine['subscribe']
   dispose: () => void
 }
 
