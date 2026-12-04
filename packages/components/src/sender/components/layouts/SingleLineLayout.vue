@@ -13,6 +13,7 @@ const slotScope = useSlotScope()
 defineSlots<{
   header?: () => unknown
   prefix?: () => unknown
+  'input-prefix'?: () => unknown
   content?: (props: { editor: Editor | undefined }) => unknown
   'actions-inline'?: (scope: SenderSlotScope) => unknown
 }>()
@@ -37,7 +38,11 @@ defineSlots<{
         <!-- 编辑器内容 -->
         <div class="tr-sender-content">
           <slot name="content" :editor="editor">
-            <EditorContent />
+            <EditorContent>
+              <template v-if="$slots['input-prefix']" #input-prefix>
+                <slot name="input-prefix" />
+              </template>
+            </EditorContent>
           </slot>
         </div>
       </div>

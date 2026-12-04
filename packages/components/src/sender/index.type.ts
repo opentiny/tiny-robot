@@ -361,7 +361,7 @@ export interface SenderSlots {
   prefix?: () => unknown
 
   /**
-   * 多行模式首行前置插槽
+   * 输入文字前置插槽；多行模式下仅作用于首行
    */
   'input-prefix'?: () => unknown
 

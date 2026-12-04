@@ -36,11 +36,26 @@ test.describe('Sender upstream layout regressions', () => {
       .toBe(true)
   })
 
-  test('Slots: input-prefix - 应该只作用于多行首行并支持交互', async () => {
-    await expect(page.locator(helper.selectors.inputPrefix)).toHaveCount(0)
+  test('Slots: input-prefix - 单行和多行均渲染，且多行只缩进首行', async () => {
+    const inputPrefix = page.locator(helper.selectors.inputPrefix)
+    await expect(inputPrefix).toBeVisible()
+    await expect(helper.getSender()).toHaveClass(/tr-sender--single/)
+
+    await helper.typeContent('单行内容')
+    const singleLineIndent = await helper
+      .getEditor()
+      .locator('p')
+      .evaluate((paragraph) => getComputedStyle(paragraph).textIndent)
+    expect(parseFloat(singleLineIndent)).toBeGreaterThan(0)
+
+    await inputPrefix.locator(helper.selectors.inputPrefixBtn).click()
+    await helper.expectResult('input-prefix 被点击')
 
     await helper.toggleMode()
-    await expect(page.locator(helper.selectors.inputPrefix)).toBeVisible()
+    await expect(inputPrefix).toBeVisible()
+    await expect(helper.getSender()).toHaveClass(/tr-sender--multiple/)
+
+    await helper.clearContent()
 
     await helper.typeContent('第一行')
     await page.keyboard.press('Control+Enter')
@@ -54,7 +69,7 @@ test.describe('Sender upstream layout regressions', () => {
     expect(parseFloat(paragraphIndents[0])).toBeGreaterThan(0)
     expect(paragraphIndents[1]).toBe('0px')
 
-    await page.locator(helper.selectors.inputPrefixBtn).click()
+    await inputPrefix.locator(helper.selectors.inputPrefixBtn).click()
     await helper.expectResult('input-prefix 被点击')
 
     await helper.clearContent()
@@ -89,6 +104,20 @@ test.describe('Sender upstream layout regressions', () => {
     await expect
       .poll(() => page.locator(helper.selectors.inputPrefix).evaluate((element) => element.getBoundingClientRect().top))
       .toBeLessThan(prefixTopBeforeScroll)
+  })
+
+  test('Slots: input-prefix - 自动切换模式后持续渲染', async () => {
+    const inputPrefix = page.locator(helper.selectors.inputPrefix)
+    await expect(inputPrefix).toBeVisible()
+
+    await helper.toggleConstrainedWidth()
+    await helper.typeContent('自动切换测试内容'.repeat(10))
+    await expect(helper.getSender()).toHaveClass(/tr-sender--multiple/)
+    await expect(inputPrefix).toBeVisible()
+
+    await helper.clearContent()
+    await expect(helper.getSender()).toHaveClass(/tr-sender--single/)
+    await expect(inputPrefix).toBeVisible()
   })
 
   test('Slots: 单行操作切换多行后应显示在 footer-right', async () => {
