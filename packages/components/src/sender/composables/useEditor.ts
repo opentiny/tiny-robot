@@ -10,7 +10,7 @@ import Text from '@tiptap/extension-text'
 import History from '@tiptap/extension-history'
 import Placeholder from '@tiptap/extension-placeholder'
 import CharacterCount from '@tiptap/extension-character-count'
-import type { AnyExtension } from '@tiptap/core'
+import type { AnyExtension, JSONContent } from '@tiptap/core'
 import type { SenderEmits, UseEditorReturn } from '../index.type'
 import type { SenderPropsWithDefaults } from '../index.vue'
 import { countGraphemes } from '../utils/countGraphemes'
@@ -63,11 +63,20 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
     return extensions
   }
 
+  const createDocumentFromText = (text: string): JSONContent => ({
+    type: 'doc',
+    content: text.split(/\r\n?|\n/).map((line) => ({
+      type: 'paragraph',
+      ...(line ? { content: [{ type: 'text', text: line }] } : {}),
+    })),
+  })
+
   const editor = useTiptapEditor({
-    content: props.modelValue ?? props.defaultValue ?? '',
+    content: props.modelValue != null ? createDocumentFromText(props.modelValue) : (props.defaultValue ?? ''),
     extensions: buildExtensions(),
     autofocus: props.autofocus ? 'end' : false,
     editorProps: {
+      clipboardTextSerializer: (slice) => slice.content.textBetween(0, slice.content.size, '\n'),
       attributes: {
         class: 'tr-sender-editor',
         enterkeyhint: props.enterkeyhint,
@@ -92,8 +101,8 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
 
               hasPendingModelValue.value = false
               const externalValue = props.modelValue ?? ''
-              if (externalValue !== currentEditor.getText()) {
-                currentEditor.commands.setContent(externalValue, { emitUpdate: false })
+              if (externalValue !== currentEditor.getText({ blockSeparator: '\n' })) {
+                currentEditor.commands.setContent(createDocumentFromText(externalValue), { emitUpdate: false })
               }
             }, 0)
           }
@@ -123,7 +132,7 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
       },
     },
     onUpdate: (props) => {
-      const text = props.editor.getText()
+      const text = props.editor.getText({ blockSeparator: '\n' })
       emit('update:modelValue', text)
       emit('input', text)
     },
@@ -144,8 +153,8 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
         return
       }
 
-      if (editor.value && newValue !== editor.value.getText()) {
-        editor.value.commands.setContent(newValue ?? '', { emitUpdate: false })
+      if (editor.value && newValue !== editor.value.getText({ blockSeparator: '\n' })) {
+        editor.value.commands.setContent(createDocumentFromText(newValue ?? ''), { emitUpdate: false })
       }
     },
   )
