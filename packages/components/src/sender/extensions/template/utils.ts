@@ -6,6 +6,7 @@ import type { Editor } from '@tiptap/core'
 import type { TemplateItem } from '../../index.type'
 import type { StructuredDataItem } from '../../types/base'
 import { NODE_TYPE_NAMES, USER_API_TYPES } from '../constants'
+import { forEachParagraph } from '../utils/paragraphs'
 
 /**
  * 零宽字符常量
@@ -51,11 +52,7 @@ function collectStructuredData(editor: Editor, includeMentions: boolean): Struct
   const items: StructuredDataItem[] = []
 
   let hasParagraph = false
-  editor.state.doc.forEach((paragraph) => {
-    if (paragraph.type.name !== NODE_TYPE_NAMES.PARAGRAPH) {
-      return
-    }
-
+  forEachParagraph(editor.state.doc, (paragraph) => {
     if (hasParagraph) {
       const lastItem = items[items.length - 1]
       if (lastItem && lastItem.type === USER_API_TYPES.TEXT) {

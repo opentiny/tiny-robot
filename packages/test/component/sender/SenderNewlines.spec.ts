@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
 import SenderNewlinesFixture from './SenderNewlines.fixture.vue'
+import SenderNestedStructuredDataFixture from './SenderNestedStructuredData.fixture.vue'
 
 test('uses one newline per Enter in model, getContent, submit, and copied text', async ({ mount, page }) => {
   const component = await mount(SenderNewlinesFixture)
@@ -122,3 +123,17 @@ test('normalizes CRLF model updates without moving the caret to the document end
   await expect(editor).toHaveText('XYfirstsecond')
   await expect(component.getByTestId('model')).toHaveJSProperty('textContent', 'XYfirst\r\nsecond')
 })
+
+for (const kind of ['mention', 'template'] as const) {
+  test(`includes nested block paragraphs in ${kind} structured submission data`, async ({ mount }) => {
+    const component = await mount(SenderNestedStructuredDataFixture, { props: { kind } })
+
+    await component.getByTestId('set-nested-content').click()
+    await component.getByTestId('submit').click()
+
+    const submittedData = JSON.parse((await component.getByTestId('submitted-data').textContent()) || '[]') as Array<{
+      content?: string
+    }>
+    expect(submittedData.map((item) => item.content ?? '').join('')).toBe('quoted\ntail')
+  })
+}

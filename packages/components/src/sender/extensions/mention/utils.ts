@@ -5,6 +5,7 @@
 import type { Editor } from '@tiptap/core'
 import type { MentionItem, MentionStructuredItem } from './types'
 import { NODE_TYPE_NAMES, USER_API_TYPES } from '../constants'
+import { forEachParagraph } from '../utils/paragraphs'
 
 /**
  * 获取所有 mention 节点（辅助函数）
@@ -60,11 +61,7 @@ export function getMentionStructuredData(editor: Editor): MentionStructuredItem[
   const items: MentionStructuredItem[] = []
 
   let hasParagraph = false
-  editor.state.doc.forEach((paragraph) => {
-    if (paragraph.type.name !== NODE_TYPE_NAMES.PARAGRAPH) {
-      return
-    }
-
+  forEachParagraph(editor.state.doc, (paragraph) => {
     if (hasParagraph) {
       const lastItem = items[items.length - 1]
       if (lastItem && lastItem.type === USER_API_TYPES.TEXT) {
