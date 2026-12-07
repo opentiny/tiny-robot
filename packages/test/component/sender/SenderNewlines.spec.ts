@@ -60,3 +60,56 @@ test('synchronizes external multiline model values without changing newline coun
 
   await expect(component.getByTestId('model')).toHaveJSProperty('textContent', 'a\n\n\nb')
 })
+
+test('counts paragraph breaks consistently for pasted and external text', async ({ mount }) => {
+  const pasted = await mount(SenderNewlinesFixture, { props: { maxLength: 2 } })
+  const pastedEditor = pasted.locator('.tiptap')
+
+  await pastedEditor.evaluate((element) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', 'a\nb')
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+  })
+  await pasted.getByTestId('submit').click()
+  await expect(pasted.getByTestId('submitted')).toHaveText('')
+
+  const external = await mount(SenderNewlinesFixture, { props: { maxLength: 2, modelValue: 'a\nb' } })
+  await external.getByTestId('submit').click()
+  await expect(external.getByTestId('submitted')).toHaveText('')
+})
+
+test('preserves paragraph breaks when submitting with Mention enabled', async ({ mount }) => {
+  const component = await mount(SenderNewlinesFixture, {
+    props: { mention: true, modelValue: 'hello\nworld' },
+  })
+
+  await component.getByTestId('submit').click()
+  await expect(component.getByTestId('submitted')).toHaveText('hello\nworld')
+})
+
+test('treats HTML-like model values as plain text', async ({ mount }) => {
+  const html = '<p>Hello &amp; bye</p>'
+  const component = await mount(SenderNewlinesFixture, { props: { modelValue: html } })
+  const editor = component.locator('.tiptap')
+
+  await expect(editor).toHaveText(html)
+  await component.getByTestId('set-external-html').click()
+  await expect(editor).toHaveText('<p>second</p>')
+
+  const defaultValue = await mount(SenderNewlinesFixture, { props: { defaultValue: html } })
+  await expect(defaultValue.locator('.tiptap')).toHaveText(html)
+})
+
+test('normalizes CRLF model updates without moving the caret to the document end', async ({ mount }) => {
+  const component = await mount(SenderNewlinesFixture, {
+    props: { modelValue: 'first\r\nsecond', normalizeCrLf: true },
+  })
+  const editor = component.locator('.tiptap')
+
+  await editor.click()
+  await editor.press('ControlOrMeta+Home')
+  await editor.pressSequentially('XY')
+
+  await expect(editor).toHaveText('XYfirstsecond')
+  await expect(component.getByTestId('model')).toHaveJSProperty('textContent', 'XYfirst\r\nsecond')
+})

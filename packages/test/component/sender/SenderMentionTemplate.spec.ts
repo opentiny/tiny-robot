@@ -50,10 +50,11 @@ test('submits a mention node without surrounding text when Template is enabled',
     props: {
       template: true,
       maxLength: 1,
-      defaultValue: '<p><span data-mention data-id="user-1" data-label="张三" data-value="user-123">@张三</span></p>',
+      initialHtml: '<p><span data-mention data-id="user-1" data-label="张三" data-value="user-123">@张三</span></p>',
     },
   })
 
+  await component.getByTestId('set-initial-html').click()
   await expect(component.locator('.tr-sender-word-counter')).toHaveText('0/1')
   await expect(component.locator('.tr-sender-submit-button')).not.toHaveClass(/is-disabled/)
   await component.locator('.tr-sender-submit-button').click()
@@ -139,10 +140,11 @@ test('submits nonempty Template and Mention data in document order', async ({ mo
   const component = await mount(SenderMentionTemplateFixture, {
     props: {
       template: true,
-      defaultValue:
+      initialHtml:
         '<p><span data-mention data-id="user-1" data-label="张三" data-value="user-123">@张三</span>分析一下<span data-template data-id="template-1" data-content="背景资料">背景资料</span></p>',
     },
   })
+  await component.getByTestId('set-initial-html').click()
   await component.locator('.tr-sender-submit-button').click()
 
   await expect(component.getByTestId('submit-output')).toHaveText(

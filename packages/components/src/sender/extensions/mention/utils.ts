@@ -4,7 +4,7 @@
 
 import type { Editor } from '@tiptap/core'
 import type { MentionItem, MentionStructuredItem } from './types'
-import { EXTENSION_NAMES, NODE_TYPE_NAMES, USER_API_TYPES } from '../constants'
+import { NODE_TYPE_NAMES, USER_API_TYPES } from '../constants'
 
 /**
  * 获取所有 mention 节点（辅助函数）
@@ -40,25 +40,7 @@ export function getMentions(editor: Editor): MentionItem[] {
  * // 如果配置了 char: '#'，则返回：#代码分析 hello world #文本分析 12315
  */
 export function getTextWithMentions(editor: Editor): string {
-  // 获取 mention 扩展的 char 配置
-  const mentionExt = editor.extensionManager.extensions.find((ext) => ext.name === EXTENSION_NAMES.MENTION)
-  const char = mentionExt?.options?.char || '@'
-
-  let text = ''
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  editor.state.doc.descendants((node: any) => {
-    if (node.type.name === NODE_TYPE_NAMES.MENTION) {
-      // Mention 节点 (atom: true)：手动添加 char + label
-      // 因为 atom 节点在 getText() 中会被跳过
-      text += `${char}${node.attrs.label as string}`
-    } else if (node.type.name === NODE_TYPE_NAMES.TEXT) {
-      // 文本节点：直接添加文本
-      text += node.text || ''
-    }
-  })
-
-  return text.trim()
+  return editor.getText({ blockSeparator: '\n' }).trim()
 }
 
 /**

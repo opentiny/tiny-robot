@@ -158,6 +158,10 @@ v0.3.x Sender → SenderCompat (改导入，小调整)
 SenderCompat → v0.4 Sender (使用新 API)
 ```
 
+:::warning 输入内容格式
+v0.4 Sender 的 `modelValue` 和 `defaultValue` 按纯文本解析。若旧代码通过这两个属性加载 HTML，请改为在挂载后调用 `setContent()`；该方法仍支持 HTML。
+:::
+
 ---
 
 ### 1. 语音输入迁移 {#语音输入迁移}

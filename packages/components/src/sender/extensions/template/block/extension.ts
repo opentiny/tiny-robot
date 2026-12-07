@@ -92,6 +92,10 @@ export const TemplateBlock = Node.create<TemplateOptions>({
     ]
   },
 
+  renderText({ node }) {
+    return (node.textContent || '').replace(/\u200B/g, '')
+  },
+
   // 使用 Vue 组件渲染
   addNodeView() {
     // @ts-expect-error - Vue SFC type compatibility

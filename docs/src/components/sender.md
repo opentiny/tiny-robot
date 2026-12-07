@@ -313,8 +313,8 @@ Sender 提供了多个插槽位置，方便扩展功能。`header` 和 `prefix` 
 
 | 属性名                           | 说明                                                                                                                               | 类型                  | 默认值                       | 必填 |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------- | ---------------------------- | ---- |
-| `model-value`                    | 受控输入内容；父组件收到 `update:model-value` 后需要更新绑定值                                                                     | `string`              | —                            | 否   |
-| `default-value`                  | 非受控初始内容，只在初始化时读取；同时提供 `model-value` 时以受控值为准                                                            | `string`              | `''`                         | 否   |
+| `model-value`                    | 受控纯文本；换行按段落保留；父组件收到 `update:model-value` 后需要更新绑定值                                                       | `string`              | —                            | 否   |
+| `default-value`                  | 非受控初始纯文本，只在初始化时读取；同时提供 `model-value` 时以受控值为准                                                          | `string`              | `''`                         | 否   |
 | `placeholder`                    | 编辑器为空时显示的占位文本                                                                                                         | `string`              | `'请输入内容...'`            | 否   |
 | `mode`                           | 输入布局；单行内容溢出或插入换行时可自动切换为多行                                                                                 | `InputMode`           | `'single'`                   | 否   |
 | `size`                           | Sender 及其默认操作按钮的尺寸                                                                                                      | `'normal' \| 'small'` | `'normal'`                   | 否   |
@@ -332,6 +332,10 @@ Sender 提供了多个插槽位置，方便扩展功能。`header` 和 `prefix` 
 | `stop-text`                      | `loading` 状态下停止操作旁的文字；省略或传空字符串时只显示图标                                                                     | `string`              | `''`（仅图标）               | 否   |
 | `default-actions`                | 配置默认提交和清空按钮的禁用状态与 Tooltip；提交按钮禁用会参与 `canSubmit` 计算                                                    | `DefaultActions`      | —                            | 否   |
 | `extensions`                     | Tiptap 扩展列表，例如 Template、Mention 和 Suggestion                                                                              | `Extension[]`         | `[]`                         | 否   |
+
+:::warning HTML 内容迁移
+`model-value` 和 `default-value` 按纯文本解析。旧代码若用它们加载 HTML 字符串，请改用 `setContent()`；该方法仍支持 HTML。
+:::
 
 :::tip 扩展系统
 使用 `extensions` 属性配置功能扩展，提供灵活的配置和完整的类型支持。

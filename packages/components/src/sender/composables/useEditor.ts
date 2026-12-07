@@ -63,16 +63,20 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
     return extensions
   }
 
+  const normalizeLineEndings = (text: string) => text.replace(/\r\n?/g, '\n')
+
   const createDocumentFromText = (text: string): JSONContent => ({
     type: 'doc',
-    content: text.split(/\r\n?|\n/).map((line) => ({
-      type: 'paragraph',
-      ...(line ? { content: [{ type: 'text', text: line }] } : {}),
-    })),
+    content: normalizeLineEndings(text)
+      .split('\n')
+      .map((line) => ({
+        type: 'paragraph',
+        ...(line ? { content: [{ type: 'text', text: line }] } : {}),
+      })),
   })
 
   const editor = useTiptapEditor({
-    content: props.modelValue != null ? createDocumentFromText(props.modelValue) : (props.defaultValue ?? ''),
+    content: createDocumentFromText(props.modelValue ?? props.defaultValue ?? ''),
     extensions: buildExtensions(),
     autofocus: props.autofocus ? 'end' : false,
     coreExtensionOptions: {
@@ -105,7 +109,7 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
 
               hasPendingModelValue.value = false
               const externalValue = props.modelValue ?? ''
-              if (externalValue !== currentEditor.getText({ blockSeparator: '\n' })) {
+              if (normalizeLineEndings(externalValue) !== currentEditor.getText({ blockSeparator: '\n' })) {
                 currentEditor.commands.setContent(createDocumentFromText(externalValue), { emitUpdate: false })
               }
             }, 0)
@@ -157,7 +161,7 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
         return
       }
 
-      if (editor.value && newValue !== editor.value.getText({ blockSeparator: '\n' })) {
+      if (editor.value && normalizeLineEndings(newValue ?? '') !== editor.value.getText({ blockSeparator: '\n' })) {
         editor.value.commands.setContent(createDocumentFromText(newValue ?? ''), { emitUpdate: false })
       }
     },

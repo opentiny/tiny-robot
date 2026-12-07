@@ -22,7 +22,7 @@ import {
   getTextWithMentions,
   getMentions,
 } from '../extensions'
-import { getCombinedStructuredData, getTextFromStructuredData } from '../extensions/template/utils'
+import { getCombinedStructuredData } from '../extensions/template/utils'
 import { EXTENSION_NAMES } from '../extensions/constants'
 import { isImeKeyEvent } from '../extensions/ime'
 import { SENDER_CONTEXT_KEY, type SenderContext } from '../types/context'
@@ -134,8 +134,7 @@ export function useSenderCore(props: SenderPropsWithDefaults, emit: SenderEmits)
         structuredData = templateStructuredData as StructuredData
       }
       if (hasMentionExtension) {
-        const mentionExtension = extensions.find((ext) => ext.name === EXTENSION_NAMES.MENTION)
-        textContent = getTextFromStructuredData(templateStructuredData, mentionExtension?.options?.char || '@')
+        textContent = editor.value.getText({ blockSeparator: '\n' })
       } else {
         textContent = getTextWithTemplates(editor.value)
       }
