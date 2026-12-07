@@ -49,11 +49,23 @@ jobs:
       - name: Test Kit types
         run: pnpm -F @opentiny/tiny-robot-kit test:types
 
-      - name: Test vanilla theme scripts
+      - name: Test CLI
+        run: pnpm -F @opentiny/tiny-robot-cli test
+
+      - name: Test vanilla theme
         run: pnpm -F @opentiny/tiny-robot test:vanilla-theme
 
       - name: Build components
         run: pnpm build
+
+      - name: Test chat
+        run: pnpm -F @opentiny/tiny-robot-chat test
+
+      - name: Test vanilla
+        run: pnpm test:vanilla
+
+      - name: Type check component tests
+        run: pnpm -F tiny-robot-test type-check:ct
 
       - name: Test npm and pnpm package installation
         run: pnpm test:package-install
