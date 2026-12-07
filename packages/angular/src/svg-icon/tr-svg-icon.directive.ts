@@ -21,6 +21,15 @@ const ALLOWED_SVG_TAGS = new Set([
   'lineargradient',
   'radialgradient',
   'stop',
+  'filter',
+  'feblend',
+  'fecolormatrix',
+  'fecomposite',
+  'feflood',
+  'fegaussianblur',
+  'feoffset',
+  'animate',
+  'animatetransform',
   'title',
   'desc',
   'symbol',
@@ -28,33 +37,99 @@ const ALLOWED_SVG_TAGS = new Set([
 ])
 
 const UNSAFE_URL_ATTRS = new Set(['href', 'xlink:href', 'src', 'action', 'formaction'])
+const SAFE_ANIMATE_ATTR_NAMES = new Set([
+  'transform',
+  'x',
+  'y',
+  'x1',
+  'y1',
+  'x2',
+  'y2',
+  'cx',
+  'cy',
+  'r',
+  'rx',
+  'ry',
+  'width',
+  'height',
+  'opacity',
+  'fill-opacity',
+  'stroke-opacity',
+  'stroke-dashoffset',
+])
+const SAFE_FRAGMENT_REF_PATTERN = /^#[A-Za-z_][\w:.-]*$/
 const SAFE_RASTER_DATA_URL_PATTERN = /^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=\s]+$/i
+const SAFE_LOCAL_URL_CALL_PATTERN = /^url\(\s*(?:#[A-Za-z_][\w:.-]*|(['"])#[A-Za-z_][\w:.-]*\1)\s*\)$/i
+const DANGEROUS_SCHEME_PATTERN = /(?:javascript:|vbscript:|expression\s*\(|@import)/i
+
+function hasOnlyLocalUrlCalls(value: string): boolean {
+  if (/\\/.test(value)) {
+    return false
+  }
+  const compact = value.replace(/[\u0000-\u001f\u007f]+/g, '')
+  if (DANGEROUS_SCHEME_PATTERN.test(compact.replace(/\s+/g, ''))) {
+    return false
+  }
+  if (!/url\s*\(/i.test(compact)) {
+    return true
+  }
+
+  let cursor = 0
+  while (cursor < compact.length) {
+    const rest = compact.slice(cursor)
+    const match = /url\s*\(/i.exec(rest)
+    if (!match) {
+      break
+    }
+    const start = cursor + match.index
+    const closeIdx = compact.indexOf(')', start)
+    if (closeIdx === -1) {
+      return false
+    }
+    const urlCall = compact.slice(start, closeIdx + 1)
+    if (!SAFE_LOCAL_URL_CALL_PATTERN.test(urlCall)) {
+      return false
+    }
+    cursor = closeIdx + 1
+  }
+  return true
+}
 
 function isSafeSvgAttribute(tagName: string, name: string, value: string): boolean {
+  const lowerTag = tagName.toLowerCase()
   const lowerName = name.toLowerCase()
   if (lowerName.startsWith('on')) {
     return false
   }
+
   const trimmedValue = value.trim()
   if (UNSAFE_URL_ATTRS.has(lowerName)) {
-    if (trimmedValue.startsWith('#')) {
+    if (SAFE_FRAGMENT_REF_PATTERN.test(trimmedValue)) {
       return true
     }
-    if (tagName === 'image' && (lowerName === 'href' || lowerName === 'xlink:href')) {
+    if (lowerTag === 'image' && (lowerName === 'href' || lowerName === 'xlink:href')) {
       return SAFE_RASTER_DATA_URL_PATTERN.test(trimmedValue)
     }
     return false
   }
-  if (lowerName === 'style' && /(?:javascript:|vbscript:|expression\s*\()/i.test(value)) {
-    return false
+
+  if (lowerName === 'attributename' && (lowerTag === 'animate' || lowerTag === 'animatetransform')) {
+    return SAFE_ANIMATE_ATTR_NAMES.has(trimmedValue.toLowerCase())
   }
-  return true
+
+  return hasOnlyLocalUrlCalls(trimmedValue)
 }
 
 function sanitizeSvgTree(node: Element, doc: Document): Element | null {
   const tagName = node.tagName.toLowerCase()
   if (!ALLOWED_SVG_TAGS.has(tagName)) {
     return null
+  }
+  if (tagName === 'animate' || tagName === 'animatetransform') {
+    const attrName = node.getAttribute('attributeName')?.trim().toLowerCase() ?? ''
+    if (!SAFE_ANIMATE_ATTR_NAMES.has(attrName)) {
+      return null
+    }
   }
   const clone = doc.createElementNS('http://www.w3.org/2000/svg', node.localName || tagName)
   for (const attr of Array.from(node.attributes)) {

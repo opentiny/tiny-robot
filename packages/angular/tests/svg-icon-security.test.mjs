@@ -28,7 +28,7 @@ test('F004: sanitizes SVG descriptors, preserves titles/namespaces/safe raster i
     name: 'EvilIcon',
     attrs: { onload: 'globalThis.__xssTriggered = true', viewBox: '0 0 16 16' },
     innerHtml:
-      '<foreignObject><img src="x" onerror="globalThis.__xssTriggered = true" /></foreignObject><script>globalThis.__xssTriggered = true</script><image xlink:href="https://evil.example/tracker.png" /><image href="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" /><path d="M0 0h16v16H0z" onclick="globalThis.__xssTriggered = true"/>',
+      '<foreignObject><img src="x" onerror="globalThis.__xssTriggered = true" /></foreignObject><script>globalThis.__xssTriggered = true</script><image xlink:href="https://evil.example/tracker.png" /><image href="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" /><animate attributeName="href" to="javascript:alert(1)" /><g filter="URL(\'https://evil.example/filter#f\')" clip-path="url(https://evil.example/clip)" style="fill: \\75rl(https://evil.example/escaped)"><path d="M0 0h16v16H0z" fill="url(https://evil.example/paint)" onclick="globalThis.__xssTriggered = true"/></g>',
     markup: '',
   }
 
@@ -84,6 +84,13 @@ test('F004: sanitizes SVG descriptors, preserves titles/namespaces/safe raster i
     const pathEl = sanitizedEl.querySelector('path')
     assert.ok(pathEl)
     assert.equal(pathEl.getAttribute('onclick'), null)
+    assert.equal(pathEl.getAttribute('fill'), null)
+    assert.equal(sanitizedEl.querySelector('animate'), null)
+    const gEl = sanitizedEl.querySelector('g')
+    assert.ok(gEl)
+    assert.equal(gEl.getAttribute('filter'), null)
+    assert.equal(gEl.getAttribute('clip-path'), null)
+    assert.equal(gEl.getAttribute('style'), null)
 
     // 3. Trusted icon preserves <title> text node
     const trustedEl = dom.window.document.querySelector('[data-testid="trusted"]')
