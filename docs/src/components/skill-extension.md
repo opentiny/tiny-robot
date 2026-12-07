@@ -130,7 +130,14 @@ description: 用于试用 Skill 导入。
 
 ### 从 GitHub 导入
 
-`source="github"` 接受 Skill 目录的 GitHub `tree` 地址，或直接指向 `SKILL.md` 的 `blob` 地址。解析和下载需要访问 GitHub。GitHub Loader 只读取文件，不返回空目录；需要保留空目录时，可改用浏览器 `directoryHandle`，或使用 Node 文件系统 Loader 并注意它会跳过点开头目录（如 `.config`），也默认忽略 `node_modules`（可通过 `ignoredDirectories` 调整）；还可以在应用保存前补充 `directories`。详情见 [SkillDefinition 目录说明](../tools/skill.md#skilldefinition)。
+`source="github"` 要求 URL 指向包含 `SKILL.md` 的 Skill 子目录，接受 GitHub `tree` 目录地址或直接指向该目录下 `SKILL.md` 的 `blob` 文件地址。例如：
+
+```text
+https://github.com/owner/repo/tree/main/skills/demo
+https://github.com/owner/repo/blob/main/skills/demo/SKILL.md
+```
+
+仓库根目录的 `tree/main` 和根目录入口文件的 `blob/main/SKILL.md` 不包含 Skill 子目录，会被 URL 校验拒绝。解析和下载需要访问 GitHub。GitHub Loader 只读取文件，不返回空目录；需要保留空目录时，可改用浏览器 `directoryHandle`，或使用 Node 文件系统 Loader 并注意它会跳过点开头目录（如 `.config`），也默认忽略 `node_modules`（可通过 `ignoredDirectories` 调整）；还可以在应用保存前补充 `directories`。详情见 [SkillDefinition 目录说明](../tools/skill.md#skilldefinition)。
 
 <demo
   vue="../../demos/skill-import-form/github-import.vue"
@@ -169,7 +176,7 @@ example-skill/
 
 ### GitHub ref 解析与重试
 
-默认解析器会查询仓库真实的分支和标签，并按最长匹配从 GitHub URL 中识别 `ref` 与 Skill 目录边界；40 位 commit SHA 可直接作为 `ref`。查询 refs 时，网络错误、HTTP 429 和 5xx 会自动重试，最多 5 次，间隔从 200 ms 起按指数增长；其他状态错误会显示在导入表单中。链接格式和权限错误可先检查仓库、分支/标签及目录路径。
+默认解析器会查询仓库真实的分支和标签，并按最长匹配从 GitHub URL 中识别 `ref` 与 Skill 目录边界；40 位 commit SHA 可直接作为 `ref`。分支和标签 refs 会并行查询；每个 refs API 请求最多尝试 5 次（包括首次请求，即最多重试 4 次），网络错误、HTTP 429 和 5xx 会重试，间隔从 200 ms 起按指数增长。其他状态错误会显示在导入表单中。链接格式和权限错误可先检查仓库、分支/标签及目录路径。
 
 ### 自定义解析器与超时
 
