@@ -18,9 +18,24 @@ const mimeTypes = {
 }
 
 const server = http.createServer((req, res) => {
-  const urlPath = (req.url ?? '/').split('?')[0]
-  const safePath = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '')
-  let filePath = path.join(rootDir, safePath)
+  let rawPath = (req.url ?? '/').split('?')[0]
+  try {
+    rawPath = decodeURIComponent(rawPath)
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' })
+    res.end('Bad Request')
+    return
+  }
+
+  const normalizedRequest = rawPath === '/' ? 'index.html' : rawPath.replace(/^\/+/, '')
+  let filePath = path.resolve(rootDir, normalizedRequest)
+  const relativePath = path.relative(rootDir, filePath)
+
+  if (relativePath.startsWith('..') || path.isAbsolute(relativePath)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' })
+    res.end('Forbidden')
+    return
+  }
 
   if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
     filePath = path.join(rootDir, 'index.html')

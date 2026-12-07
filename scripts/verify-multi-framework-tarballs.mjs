@@ -59,8 +59,15 @@ try {
   assert(!corePkg.dependencies?.vue && !corePkg.peerDependencies?.vue, 'core must not depend on vue')
   assert(!corePkg.dependencies?.react && !corePkg.peerDependencies?.react, 'core must not depend on react')
   assert(!corePkg.dependencies?.['@angular/core'], 'core must not depend on @angular/core')
+  assert(corePkg.exports?.['.']?.import?.types === './dist/index.d.ts', 'core . import types missing')
+  assert(corePkg.exports?.['.']?.require?.types === './dist/index.d.cts', 'core . require types missing')
+  assert(corePkg.exports?.['./dom']?.import?.types === './dist/dom/index.d.ts', 'core ./dom import types missing')
+  assert(corePkg.exports?.['./dom']?.require?.types === './dist/dom/index.d.cts', 'core ./dom require types missing')
   assert(fs.existsSync(path.join(unpacked.core, 'dist/index.js')), 'core dist/index.js missing')
+  assert(fs.existsSync(path.join(unpacked.core, 'dist/index.cjs')), 'core dist/index.cjs missing')
   assert(fs.existsSync(path.join(unpacked.core, 'dist/index.d.ts')), 'core dist/index.d.ts missing')
+  assert(fs.existsSync(path.join(unpacked.core, 'dist/index.d.cts')), 'core dist/index.d.cts missing')
+  assert(fs.existsSync(path.join(unpacked.core, 'dist/dom/index.d.cts')), 'core dist/dom/index.d.cts missing')
 
   // 2. Styles checks
   const stylesPkg = readPkg('styles')
@@ -74,8 +81,12 @@ try {
     svgsPkg.exports?.['.'] && svgsPkg.exports?.['./react'] && svgsPkg.exports?.['./raw'],
     'svgs exports incomplete',
   )
-  assert(svgsPkg.exports['./react'].require === './dist/react.cjs', 'svgs ./react require export missing')
-  assert(svgsPkg.exports['./raw'].require === './dist/raw.cjs', 'svgs ./raw require export missing')
+  assert(svgsPkg.exports['./react'].import?.types === './dist/react.d.ts', 'svgs ./react import types missing')
+  assert(svgsPkg.exports['./react'].require?.types === './dist/react.d.cts', 'svgs ./react require types missing')
+  assert(svgsPkg.exports['./react'].require?.default === './dist/react.cjs', 'svgs ./react require export missing')
+  assert(svgsPkg.exports['./raw'].import?.types === './dist/raw.d.ts', 'svgs ./raw import types missing')
+  assert(svgsPkg.exports['./raw'].require?.types === './dist/raw.d.cts', 'svgs ./raw require types missing')
+  assert(svgsPkg.exports['./raw'].require?.default === './dist/raw.cjs', 'svgs ./raw require export missing')
   assert(svgsPkg.peerDependenciesMeta?.vue?.optional === true, 'svgs vue peer must be optional')
   assert(svgsPkg.peerDependenciesMeta?.react?.optional === true, 'svgs react peer must be optional')
   assert(fs.existsSync(path.join(unpacked.svgs, 'dist/react.js')), 'svgs dist/react.js missing')
@@ -91,8 +102,12 @@ try {
   const reactPkg = readPkg('react')
   assert(!reactPkg.dependencies?.vue && !reactPkg.peerDependencies?.vue, 'react package must not depend on vue')
   assert(reactPkg.peerDependencies?.react && reactPkg.peerDependencies?.['react-dom'], 'react peers missing')
+  assert(reactPkg.exports?.['.']?.import?.types === './dist/index.d.ts', 'react . import types missing')
+  assert(reactPkg.exports?.['.']?.require?.types === './dist/index.d.cts', 'react . require types missing')
   assert(fs.existsSync(path.join(unpacked.react, 'dist/index.js')), 'react dist/index.js missing')
+  assert(fs.existsSync(path.join(unpacked.react, 'dist/index.cjs')), 'react dist/index.cjs missing')
   assert(fs.existsSync(path.join(unpacked.react, 'dist/index.d.ts')), 'react dist/index.d.ts missing')
+  assert(fs.existsSync(path.join(unpacked.react, 'dist/index.d.cts')), 'react dist/index.d.cts missing')
   const reactBundle = fs.readFileSync(path.join(unpacked.react, 'dist/index.js'), 'utf8')
   assert(!/from\s+['"]vue['"]/.test(reactBundle), 'react bundle must not import vue')
 
@@ -179,6 +194,42 @@ export function App() {
     reactAppDir,
   )
   console.log('[verify-tarballs] Isolated React consumer (no vue) type-check PASSED!')
+
+  // 6a-node16. Node16 ESM (.mts) + CommonJS (.cts) declaration resolution check
+  fs.writeFileSync(
+    path.join(reactAppDir, 'tsconfig.node16.json'),
+    JSON.stringify(
+      {
+        compilerOptions: {
+          target: 'ES2020',
+          module: 'Node16',
+          moduleResolution: 'Node16',
+          strict: true,
+          noEmit: true,
+          skipLibCheck: false,
+        },
+        include: ['consumer-esm.mts', 'consumer-cjs.cts'],
+      },
+      null,
+      2,
+    ),
+  )
+  const node16Probe = `import { resolveOverlayTarget } from '@opentiny/tiny-robot-core'
+import { createFloatingController } from '@opentiny/tiny-robot-core/dom'
+import { useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
+import { IconDeepseek as ReactIcon } from '@opentiny/tiny-robot-svgs/react'
+import { IconDeepseek as RawIcon } from '@opentiny/tiny-robot-svgs/raw'
+
+export const check = [resolveOverlayTarget, createFloatingController, useIsomorphicLayoutEffect, ReactIcon, RawIcon]
+`
+  fs.writeFileSync(path.join(reactAppDir, 'consumer-esm.mts'), node16Probe)
+  fs.writeFileSync(path.join(reactAppDir, 'consumer-cjs.cts'), node16Probe)
+  run(
+    path.join(rootDir, 'packages/react/node_modules/.bin/tsc'),
+    ['-p', path.join(reactAppDir, 'tsconfig.node16.json')],
+    reactAppDir,
+  )
+  console.log('[verify-tarballs] Isolated Node16 ESM (.mts) & CommonJS (.cts) declaration check PASSED!')
 
   // 6a-runtime. Real Node CJS require() & ESM import() smoke check
   run(

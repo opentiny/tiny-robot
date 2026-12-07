@@ -1,4 +1,5 @@
-import { Component, signal } from '@angular/core'
+import { DOCUMENT } from '@angular/common'
+import { Component, effect, inject, signal } from '@angular/core'
 import { TrSvgIconDirective } from '@opentiny/tiny-robot-angular'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/raw'
 
@@ -27,8 +28,15 @@ import { IconDeepseek } from '@opentiny/tiny-robot-svgs/raw'
   `,
 })
 export class AppComponent {
+  private readonly document = inject(DOCUMENT)
   readonly colorMode = signal<'light' | 'dark'>('light')
   readonly icon = IconDeepseek
+
+  constructor() {
+    effect(() => {
+      this.document.documentElement.dataset.trColorMode = this.colorMode()
+    })
+  }
 
   toggleTheme() {
     this.colorMode.update((mode) => (mode === 'light' ? 'dark' : 'light'))

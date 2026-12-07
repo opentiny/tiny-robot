@@ -10,6 +10,10 @@ export function App() {
     setMounted(true)
   }, [])
 
+  useIsomorphicLayoutEffect(() => {
+    document.documentElement.dataset.trColorMode = colorMode
+  }, [colorMode])
+
   return (
     <main className="demo-page" data-framework="react" data-tr-color-mode={colorMode} data-mounted={String(mounted)}>
       <header className="demo-header">

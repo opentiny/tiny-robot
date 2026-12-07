@@ -13,11 +13,14 @@ test.describe('Multi-Framework Infrastructure Smoke (Vue 3 / React 18 / Angular 
     await expect(page.getByTestId('svg-icon').locator('path')).not.toHaveCount(0)
 
     const root = page.locator('main.demo-page')
+    const html = page.locator('html')
     await expect(root).toHaveAttribute('data-tr-color-mode', 'light')
+    await expect(html).toHaveAttribute('data-tr-color-mode', 'light')
     await expect(page.getByTestId('theme-status')).toHaveText('light')
 
     await page.getByTestId('toggle-theme').click()
     await expect(root).toHaveAttribute('data-tr-color-mode', 'dark')
+    await expect(html).toHaveAttribute('data-tr-color-mode', 'dark')
     await expect(page.getByTestId('theme-status')).toHaveText('dark')
   })
 })

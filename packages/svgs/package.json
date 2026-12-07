@@ -26,14 +26,24 @@
       "import": "./dist/tiny-robot-svgs.js"
     },
     "./react": {
-      "types": "./dist/react.d.ts",
-      "import": "./dist/react.js",
-      "require": "./dist/react.cjs"
+      "import": {
+        "types": "./dist/react.d.ts",
+        "default": "./dist/react.js"
+      },
+      "require": {
+        "types": "./dist/react.d.cts",
+        "default": "./dist/react.cjs"
+      }
     },
     "./raw": {
-      "types": "./dist/raw.d.ts",
-      "import": "./dist/raw.js",
-      "require": "./dist/raw.cjs"
+      "import": {
+        "types": "./dist/raw.d.ts",
+        "default": "./dist/raw.js"
+      },
+      "require": {
+        "types": "./dist/raw.d.cts",
+        "default": "./dist/raw.cjs"
+      }
     }
   },
   "typesVersions": {

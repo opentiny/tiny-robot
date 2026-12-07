@@ -16,6 +16,8 @@ const ALLOWED_SVG_TAGS = new Set([
   'defs',
   'clippath',
   'mask',
+  'pattern',
+  'image',
   'lineargradient',
   'radialgradient',
   'stop',
@@ -26,15 +28,22 @@ const ALLOWED_SVG_TAGS = new Set([
 ])
 
 const UNSAFE_URL_ATTRS = new Set(['href', 'xlink:href', 'src', 'action', 'formaction'])
+const SAFE_RASTER_DATA_URL_PATTERN = /^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=\s]+$/i
 
-function isSafeSvgAttribute(name: string, value: string): boolean {
+function isSafeSvgAttribute(tagName: string, name: string, value: string): boolean {
   const lowerName = name.toLowerCase()
   if (lowerName.startsWith('on')) {
     return false
   }
-  const trimmedValue = value.trim().toLowerCase()
+  const trimmedValue = value.trim()
   if (UNSAFE_URL_ATTRS.has(lowerName)) {
-    return trimmedValue.startsWith('#')
+    if (trimmedValue.startsWith('#')) {
+      return true
+    }
+    if (tagName === 'image' && (lowerName === 'href' || lowerName === 'xlink:href')) {
+      return SAFE_RASTER_DATA_URL_PATTERN.test(trimmedValue)
+    }
+    return false
   }
   if (lowerName === 'style' && /(?:javascript:|vbscript:|expression\s*\()/i.test(value)) {
     return false
@@ -49,14 +58,26 @@ function sanitizeSvgTree(node: Element, doc: Document): Element | null {
   }
   const clone = doc.createElementNS('http://www.w3.org/2000/svg', node.localName || tagName)
   for (const attr of Array.from(node.attributes)) {
-    if (isSafeSvgAttribute(attr.name, attr.value)) {
-      clone.setAttribute(attr.name, attr.value)
+    if (isSafeSvgAttribute(tagName, attr.name, attr.value)) {
+      if (attr.namespaceURI) {
+        clone.setAttributeNS(attr.namespaceURI, attr.name, attr.value)
+      } else {
+        clone.setAttribute(attr.name, attr.value)
+      }
     }
   }
-  for (const child of Array.from(node.children)) {
-    const sanitizedChild = sanitizeSvgTree(child, doc)
-    if (sanitizedChild) {
-      clone.appendChild(sanitizedChild)
+  for (const child of Array.from(node.childNodes)) {
+    if (child.nodeType === 3) {
+      if (child.textContent) {
+        clone.appendChild(doc.createTextNode(child.textContent))
+      }
+      continue
+    }
+    if (child.nodeType === 1) {
+      const sanitizedChild = sanitizeSvgTree(child as Element, doc)
+      if (sanitizedChild) {
+        clone.appendChild(sanitizedChild)
+      }
     }
   }
   return clone
@@ -103,7 +124,7 @@ export class TrSvgIconDirective implements OnChanges {
     }
 
     for (const [name, value] of Object.entries(descriptor.attrs)) {
-      if (typeof value === 'string' && isSafeSvgAttribute(name, value)) {
+      if (typeof value === 'string' && isSafeSvgAttribute('svg', name, value)) {
         this.renderer.setAttribute(svgEl, name, value)
         this.appliedAttrs.push(name)
       }
@@ -118,10 +139,18 @@ export class TrSvgIconDirective implements OnChanges {
       )
       const root = parsed.documentElement
       if (root && root.tagName.toLowerCase() === 'svg') {
-        for (const child of Array.from(root.children)) {
-          const sanitized = sanitizeSvgTree(child, doc)
-          if (sanitized) {
-            svgEl.appendChild(sanitized)
+        for (const child of Array.from(root.childNodes)) {
+          if (child.nodeType === 3) {
+            if (child.textContent) {
+              svgEl.appendChild(doc.createTextNode(child.textContent))
+            }
+            continue
+          }
+          if (child.nodeType === 1) {
+            const sanitized = sanitizeSvgTree(child as Element, doc)
+            if (sanitized) {
+              svgEl.appendChild(sanitized)
+            }
           }
         }
       }

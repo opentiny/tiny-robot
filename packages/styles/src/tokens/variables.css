@@ -190,6 +190,10 @@
   --tr-flow-layout-dropdown-selected-border-color: #191919;
   --tr-flow-layout-dropdown-item-hover-bg-color: rgba(0, 0, 0, 0.04);
 
+  /* ===== Icon Button ===== */
+  --tr-icon-button-bg: transparent;
+  --tr-icon-button-hover-bg: var(--tr-container-bg-hover);
+
   /* ===== Suggestion Popover ===== */
   --tr-suggestion-popover-bg-color: #ffffff;
   --tr-suggestion-popover-box-shadow: 0 0 20px rgba(0, 0, 0, 0.08);
@@ -416,6 +420,10 @@
   --tr-flow-layout-dropdown-selected-bg-color: #262626;
   --tr-flow-layout-dropdown-selected-border-color: rgba(255, 255, 255, 0.15);
   --tr-flow-layout-dropdown-item-hover-bg-color: #262626;
+
+  /* ===== Icon Button ===== */
+  --tr-icon-button-bg: transparent;
+  --tr-icon-button-hover-bg: var(--tr-container-bg-hover);
 
   /* ===== Suggestion Popover ===== */
   --tr-suggestion-popover-bg-color: #333333;

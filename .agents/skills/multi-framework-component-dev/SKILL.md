@@ -60,7 +60,7 @@ Define before writing implementation code:
 ### 4. Ensure Multi-Target Icons (`packages/svgs`)
 
 - Place raw `.svg` assets in `packages/svgs/src/assets/`.
-- Run `pnpm -F @opentiny/tiny-robot-svgs build` to generate `.` / `./vue`, `./react`, and `./raw` (ESM + CJS + `.d.ts` + `.d.cts`) simultaneously.
+- Run `pnpm -F @opentiny/tiny-robot-svgs build` to generate `.` and `./vue` (ESM + `.d.ts`), plus `./react` and `./raw` (ESM + CJS with `.d.ts` and `.d.cts`) simultaneously.
 - In Angular, always render raw SVG descriptors through `TrSvgIconDirective` (`@opentiny/tiny-robot-angular`) with branded `@opentiny/tiny-robot-svgs/raw` descriptors — never inject untrusted SVG HTML directly.
 
 ### 5. Refactor Vue Baseline First (`packages/components/src/<component>/`)
@@ -89,7 +89,7 @@ Define before writing implementation code:
 
 - Add the component's interactive scenarios to all 3 independent consumer apps (`packages/demos/{vue,react,angular}-demo`).
 - Add ONE shared Playwright E2E spec in `packages/test/multi-framework/<component>.e2e.spec.ts` asserting identical DOM/ARIA, keyboard/IME, controlled/uncontrolled, theming, and custom renderer behavior across Vue 3, React 18, and Angular 19.
-- Update `scripts/verify-multi-framework-tarballs.mjs` if new package exports or consumer smoke assertions should be covered, and verify React/Angular tarballs install, type-check, and load (ESM + CJS) with **zero `vue` runtime dependency**.
+- Update `scripts/verify-multi-framework-tarballs.mjs` if new package exports or consumer smoke assertions should be covered, and verify that Core, React, and SVGs (`./react` / `./raw`) load and type-check in both ESM and CJS while the Angular APF tarball (ESM-only) compiles under `ngc --strictTemplates` — all with **zero `vue` runtime dependency**.
 
 ## Hard Constraints
 

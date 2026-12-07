@@ -1,11 +1,21 @@
 const LAYOUT_MODE_ATTRIBUTE = 'data-tr-layout-mode'
 const FLOATING_OVERLAY_HOST_ATTRIBUTE = 'data-tr-floating-overlay-host'
 
+function getHtmlElementConstructor(reference: Element): typeof HTMLElement | null {
+  return reference.ownerDocument?.defaultView?.HTMLElement ?? (typeof HTMLElement !== 'undefined' ? HTMLElement : null)
+}
+
+function getShadowRootConstructor(reference: Element): typeof ShadowRoot | null {
+  return reference.ownerDocument?.defaultView?.ShadowRoot ?? (typeof ShadowRoot !== 'undefined' ? ShadowRoot : null)
+}
+
 export function getFloatingOverlayHost(reference: Element): HTMLElement | null {
   const surface = reference.closest<HTMLElement>(`[${LAYOUT_MODE_ATTRIBUTE}="floating"]`)
+  const HtmlElementCtor = getHtmlElementConstructor(reference)
   const host = Array.from(surface?.children ?? []).find(
     (child): child is HTMLElement =>
-      child instanceof HTMLElement && child.hasAttribute(FLOATING_OVERLAY_HOST_ATTRIBUTE),
+      Boolean(HtmlElementCtor && child instanceof HtmlElementCtor) &&
+      child.hasAttribute(FLOATING_OVERLAY_HOST_ATTRIBUTE),
   )
 
   return host ?? null
@@ -23,15 +33,15 @@ export function observeLayoutMode(reference: Element, onChange: () => void): () 
 
   function observeAncestors() {
     observer.disconnect()
-    const surfaces = new Set<HTMLElement>()
-    let surface = reference.closest<HTMLElement>(`[${LAYOUT_MODE_ATTRIBUTE}]`)
+    const ancestors = new Set<Element>()
+    let current: Element | null = reference
 
-    while (surface) {
-      surfaces.add(surface)
-      surface = surface.parentElement?.closest<HTMLElement>(`[${LAYOUT_MODE_ATTRIBUTE}]`) ?? null
+    while (current) {
+      ancestors.add(current)
+      current = current.parentElement
     }
 
-    for (const item of surfaces) {
+    for (const item of ancestors) {
       observer.observe(item, {
         attributes: true,
         attributeFilter: [LAYOUT_MODE_ATTRIBUTE],
@@ -67,8 +77,10 @@ export function resolveOverlayTarget(
 
   const ownerDocument = reference.ownerDocument
   const rootNode = reference.getRootNode?.()
-  const inShadowDOM = typeof ShadowRoot !== 'undefined' && rootNode instanceof ShadowRoot
-  const baseTarget: HTMLElement | ShadowRoot | null = inShadowDOM ? rootNode : ownerDocument.body
+  const ShadowRootCtor = getShadowRootConstructor(reference)
+  const HtmlElementCtor = getHtmlElementConstructor(reference)
+  const inShadowDOM = Boolean(ShadowRootCtor && rootNode instanceof ShadowRootCtor)
+  const baseTarget: HTMLElement | ShadowRoot | null = inShadowDOM ? (rootNode as ShadowRoot) : ownerDocument.body
   const defaultTarget = options.fallback === 'body' ? ownerDocument.body : baseTarget
   const floatingHost = getFloatingOverlayHost(reference)
   const fallbackTarget = floatingHost ?? defaultTarget
@@ -89,7 +101,7 @@ export function resolveOverlayTarget(
   const searchableTarget = defaultTarget as (Node & ParentNode) | null
   try {
     const found = searchableTarget?.querySelector?.(requestedTarget)
-    if (found instanceof HTMLElement) {
+    if (HtmlElementCtor && found instanceof HtmlElementCtor) {
       return found
     }
     return fallbackTarget

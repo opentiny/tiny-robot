@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { shallowRef } from 'vue'
+import { shallowRef, watchEffect } from 'vue'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs'
 
 const colorMode = shallowRef<'light' | 'dark'>('light')
+
+watchEffect(() => {
+  document.documentElement.dataset.trColorMode = colorMode.value
+})
 
 function toggleTheme() {
   colorMode.value = colorMode.value === 'light' ? 'dark' : 'light'

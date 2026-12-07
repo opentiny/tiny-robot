@@ -204,13 +204,14 @@ fs.writeFileSync(path.join(distDir, 'raw.d.cts'), rawDtsContent, 'utf8')
 const reactFactoryBody = [
   'function createReactSvgIcon(displayName, defaultAttrs, innerHtml) {',
   '  const Icon = forwardRef(function TinyRobotSvgIcon(props, ref) {',
+  '    const { children: _children, dangerouslySetInnerHTML: _dangerouslySetInnerHTML, style, ...restProps } = props || {};',
   '    const mergedStyle =',
-  '      defaultAttrs.style && props && props.style',
-  '        ? { ...defaultAttrs.style, ...props.style }',
-  '        : (props && props.style) || defaultAttrs.style;',
+  '      defaultAttrs.style && style',
+  '        ? { ...defaultAttrs.style, ...style }',
+  '        : style || defaultAttrs.style;',
   '    return createElement("svg", {',
   '      ...defaultAttrs,',
-  '      ...props,',
+  '      ...restProps,',
   '      ...(mergedStyle ? { style: mergedStyle } : {}),',
   '      ref,',
   '      dangerouslySetInnerHTML: { __html: innerHtml },',
@@ -258,7 +259,7 @@ fs.writeFileSync(path.join(distDir, 'react.cjs'), `${reactCjsLines.join('\n')}\n
 const reactDtsLines: string[] = [
   "import type { ForwardRefExoticComponent, RefAttributes, SVGProps } from 'react';",
   '',
-  'export type TinyRobotReactSvgIcon = ForwardRefExoticComponent<SVGProps<SVGSVGElement> & RefAttributes<SVGSVGElement>>;',
+  "export type TinyRobotReactSvgIcon = ForwardRefExoticComponent<Omit<SVGProps<SVGSVGElement>, 'children' | 'dangerouslySetInnerHTML'> & RefAttributes<SVGSVGElement>>;",
   '',
 ]
 for (const entry of entries) {

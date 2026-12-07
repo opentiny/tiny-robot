@@ -44,6 +44,7 @@ export function createFloatingController(options: FloatingControllerOptions): ()
   }
 
   ownerDocument.addEventListener('pointerdown', handlePointerDown, true)
+  floating.style.position = 'fixed'
 
   async function updatePosition() {
     const request = ++positionRequest
@@ -59,6 +60,10 @@ export function createFloatingController(options: FloatingControllerOptions): ()
           size({
             padding: 8,
             apply({ availableHeight, availableWidth, rects, elements }) {
+              if (!active || request !== positionRequest) {
+                return
+              }
+
               const matchedWidth = Math.min(rects.reference.width, Math.max(0, availableWidth))
 
               elements.floating.style.minWidth = `${Math.round(matchedWidth)}px`
@@ -85,6 +90,7 @@ export function createFloatingController(options: FloatingControllerOptions): ()
       const y = Math.round(result.y * devicePixelRatio) / devicePixelRatio
 
       Object.assign(floating.style, {
+        position: 'fixed',
         left: `${x}px`,
         top: `${y}px`,
       })
