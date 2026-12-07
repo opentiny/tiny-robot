@@ -84,7 +84,7 @@ test('preserves paragraph breaks when submitting with Mention enabled', async ({
   })
 
   await component.getByTestId('submit').click()
-  await expect(component.getByTestId('submitted')).toHaveText('hello\nworld')
+  await expect(component.getByTestId('submitted')).toHaveJSProperty('textContent', 'hello\nworld')
 })
 
 test('treats HTML-like model values as plain text', async ({ mount }) => {
@@ -106,8 +106,7 @@ test('normalizes CRLF model updates without moving the caret to the document end
   })
   const editor = component.locator('.tiptap')
 
-  await editor.click()
-  await editor.press('ControlOrMeta+Home')
+  await component.getByTestId('set-caret-start').click()
   await editor.pressSequentially('XY')
 
   await expect(editor).toHaveText('XYfirstsecond')

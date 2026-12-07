@@ -92,8 +92,13 @@ export const TemplateBlock = Node.create<TemplateOptions>({
     ]
   },
 
-  renderText({ node }) {
-    return (node.textContent || '').replace(/\u200B/g, '')
+  renderText(props) {
+    const { node, pos } = props
+    const range = (props as typeof props & { range: { from: number; to: number } }).range
+    const from = Math.max(0, range.from - pos - 1)
+    const to = Math.min(node.content.size, range.to - pos - 1)
+
+    return node.textBetween(from, Math.max(from, to), '', '').replace(/\u200B/g, '')
   },
 
   // 使用 Vue 组件渲染

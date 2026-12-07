@@ -34,6 +34,12 @@ function setExternalContent() {
 function setExternalHtml() {
   content.value = '<p>second</p>'
 }
+
+function setCaretAtStart() {
+  const editor = sender.value?.editor
+  editor?.commands.setTextSelection(1)
+  editor?.commands.focus()
+}
 </script>
 
 <template>
@@ -54,5 +60,6 @@ function setExternalHtml() {
     <button data-testid="read" type="button" @click="readContent">Read</button>
     <button data-testid="set-external" type="button" @click="setExternalContent">Set external value</button>
     <button data-testid="set-external-html" type="button" @click="setExternalHtml">Set external HTML</button>
+    <button data-testid="set-caret-start" type="button" @click="setCaretAtStart">Set caret at start</button>
   </div>
 </template>

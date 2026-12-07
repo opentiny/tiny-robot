@@ -134,7 +134,7 @@ export function useSenderCore(props: SenderPropsWithDefaults, emit: SenderEmits)
         structuredData = templateStructuredData as StructuredData
       }
       if (hasMentionExtension) {
-        textContent = editor.value.getText({ blockSeparator: '\n' })
+        textContent = getTextWithTemplates(editor.value, true)
       } else {
         textContent = getTextWithTemplates(editor.value)
       }

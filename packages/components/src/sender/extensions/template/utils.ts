@@ -19,13 +19,13 @@ export const ZERO_WIDTH_CHAR = '\u200B'
  *
  * 例如：请帮我分析 [模板内容1] 和 [模板内容2]
  */
-export function getTextWithTemplates(editor: Editor): string {
-  return editor.getText({
+export function getTextWithTemplates(editor: Editor, includeMentions = false): string {
+  const text = editor.getText({
     blockSeparator: '\n',
-    textSerializers: {
-      mention: () => '',
-    },
+    textSerializers: includeMentions ? {} : { mention: () => '' },
   })
+
+  return text.replace(/\u200B/g, '')
 }
 
 export function getTextFromStructuredData(items: StructuredDataItem[], mentionChar = '@'): string {
