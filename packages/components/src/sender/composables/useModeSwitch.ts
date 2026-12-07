@@ -155,16 +155,24 @@ export function useModeSwitch(
         }
       }
       if (prefixFocusIndex >= 0) {
-        const nextPrefix = editorRef.value?.querySelector('.tr-sender-input-prefix')
-        const nextFocusableElements = nextPrefix?.querySelectorAll<HTMLElement>(INPUT_PREFIX_FOCUSABLE_SELECTOR)
-        const nextFocusedElement = nextFocusableElements?.[prefixFocusIndex]
-        nextFocusedElement?.focus()
-        if (prefixSelection && nextFocusedElement && isTextSelectionControl(nextFocusedElement)) {
-          nextFocusedElement.setSelectionRange(
-            prefixSelection.start,
-            prefixSelection.end,
-            prefixSelection.direction ?? undefined,
-          )
+        const currentActiveElement = getActiveElement()
+        const focusWasNotMovedOutside =
+          !currentActiveElement ||
+          currentActiveElement === editor.value?.view.dom.ownerDocument.body ||
+          Boolean(editorRef.value?.contains(currentActiveElement))
+
+        if (focusWasNotMovedOutside) {
+          const nextPrefix = editorRef.value?.querySelector('.tr-sender-input-prefix')
+          const nextFocusableElements = nextPrefix?.querySelectorAll<HTMLElement>(INPUT_PREFIX_FOCUSABLE_SELECTOR)
+          const nextFocusedElement = nextFocusableElements?.[prefixFocusIndex]
+          nextFocusedElement?.focus()
+          if (prefixSelection && nextFocusedElement && isTextSelectionControl(nextFocusedElement)) {
+            nextFocusedElement.setSelectionRange(
+              prefixSelection.start,
+              prefixSelection.end,
+              prefixSelection.direction ?? undefined,
+            )
+          }
         }
       }
       isAutoSwitching.value = false

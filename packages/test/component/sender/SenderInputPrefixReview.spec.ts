@@ -2,6 +2,26 @@ import { expect, test } from '@playwright/experimental-ct-vue'
 import SenderInputPrefixReviewFixture from './fixtures/SenderInputPrefixReview.fixture.vue'
 
 test.describe('Sender input-prefix review regressions', () => {
+  test('does not restore prefix focus after the consumer moves focus outside Sender', async ({ mount, page }) => {
+    const component = await mount(SenderInputPrefixReviewFixture)
+    const prefixInput = component.getByTestId('prefix-input')
+    const externalFocusTarget = component.getByTestId('external-focus-target')
+
+    await prefixInput.focus()
+    await component.getByTestId('switch-mode').evaluate((element) => (element as HTMLButtonElement).click())
+
+    await expect(component.locator('.tr-sender')).toHaveClass(/tr-sender--multiple/)
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+          return document.activeElement?.getAttribute('data-testid')
+        }),
+      )
+      .toBe('external-focus-target')
+    await expect(externalFocusTarget).toBeFocused()
+  })
+
   test('keeps focus in the prefix control when resizing switches to multiple mode', async ({ mount, page }) => {
     const component = await mount(SenderInputPrefixReviewFixture)
     const sender = component.locator('.tr-sender')

@@ -41,6 +41,7 @@ test.describe('Sender upstream layout regressions', () => {
     await expect(inputPrefix).toBeVisible()
     await expect(helper.getSender()).toHaveClass(/tr-sender--single/)
 
+    await helper.getSender().evaluate((sender) => sender.style.setProperty('--tr-sender-gap', 'initial'))
     await helper.typeContent('单行内容')
     await expect
       .poll(async () => {
@@ -50,14 +51,29 @@ test.describe('Sender upstream layout regressions', () => {
           const scroll = document.querySelector('.tr-sender-editor-scroll')
           if (!paragraph || !prefix || !scroll) return null
 
+          const rawGap = getComputedStyle(scroll).getPropertyValue('--tr-sender-gap').trim()
           return {
             indent: parseFloat(getComputedStyle(paragraph).textIndent),
             prefixWidth: prefix.getBoundingClientRect().width,
-            gap: parseFloat(getComputedStyle(scroll).getPropertyValue('--tr-sender-gap')),
+            gap: rawGap ? parseFloat(rawGap) : 8,
           }
         })
         return metrics !== null && Math.abs(metrics.indent - metrics.prefixWidth - metrics.gap) < 1
       })
+      .toBe(true)
+
+    await helper.getSender().evaluate((sender) => sender.style.setProperty('--tr-sender-gap', '0px'))
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const paragraph = document.querySelector('.tr-sender-editor-content p')
+          const prefix = document.querySelector('.tr-sender-input-prefix')
+          if (!paragraph || !prefix) return false
+
+          const indent = parseFloat(getComputedStyle(paragraph).textIndent)
+          return Math.abs(indent - prefix.getBoundingClientRect().width) < 1
+        }),
+      )
       .toBe(true)
 
     await inputPrefix.locator(helper.selectors.inputPrefixBtn).click()
