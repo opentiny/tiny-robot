@@ -87,6 +87,16 @@ test('preserves paragraph breaks when submitting with Mention enabled', async ({
   await expect(component.getByTestId('submitted')).toHaveJSProperty('textContent', 'hello\nworld')
 })
 
+test('preserves leading and trailing newlines when submitting with Mention enabled', async ({ mount }) => {
+  const value = '\n\nhello\nworld\n\n'
+  const component = await mount(SenderNewlinesFixture, {
+    props: { mention: true, modelValue: value },
+  })
+
+  await component.getByTestId('submit').click()
+  await expect(component.getByTestId('submitted')).toHaveJSProperty('textContent', value)
+})
+
 test('treats HTML-like model values as plain text', async ({ mount }) => {
   const html = '<p>Hello &amp; bye</p>'
   const component = await mount(SenderNewlinesFixture, { props: { modelValue: html } })

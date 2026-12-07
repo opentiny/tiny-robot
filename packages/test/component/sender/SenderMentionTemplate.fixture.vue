@@ -5,10 +5,12 @@ import { TrSender as Sender } from '@opentiny/tiny-robot'
 const props = defineProps<{
   template?: boolean
   initialHtml?: string
+  modelValue?: string
   maxLength?: number
   mode?: 'single' | 'multiple'
 }>()
 const submitted = shallowRef('')
+const modelValue = ref(props.modelValue ?? '')
 const sender = ref<InstanceType<typeof Sender> | null>(null)
 const extensions = [
   ...(props.template === false ? [] : [Sender.Template.configure({ items: [] })]),
@@ -17,6 +19,10 @@ const extensions = [
 
 function handleSubmit(text: string, data?: unknown) {
   submitted.value = JSON.stringify({ text, data })
+}
+
+function handleModelUpdate(value: string) {
+  modelValue.value = value
 }
 
 function setInitialHtml() {
@@ -28,10 +34,12 @@ function setInitialHtml() {
   <div>
     <Sender
       ref="sender"
+      :model-value="modelValue"
       :extensions="extensions"
       :max-length="props.maxLength"
       :mode="props.mode"
       show-word-limit
+      @update:model-value="handleModelUpdate"
       @submit="handleSubmit"
     />
     <output data-testid="submit-output">{{ submitted }}</output>

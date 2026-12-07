@@ -179,3 +179,37 @@ test('submits mention data when Template is not enabled', async ({ mount, page }
     }),
   )
 })
+
+test('preserves paragraph boundaries in structured Mention data for restored and pasted drafts', async ({ mount }) => {
+  const restored = await mount(SenderMentionTemplateFixture, {
+    props: { template: false, mode: 'multiple', modelValue: 'hello\nworld' },
+  })
+  await restored.locator('.tr-sender-submit-button').click()
+
+  const restoredSubmit = JSON.parse((await restored.getByTestId('submit-output').textContent()) ?? '')
+  expect(restoredSubmit.data.map((item: { content: string }) => item.content).join('')).toBe('hello\nworld')
+
+  const pasted = await mount(SenderMentionTemplateFixture, {
+    props: { template: false, mode: 'multiple' },
+  })
+  await pasted.locator('.tiptap').evaluate((element) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', 'hello\nworld')
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+  })
+  await pasted.locator('.tr-sender-submit-button').click()
+
+  const pastedSubmit = JSON.parse((await pasted.getByTestId('submit-output').textContent()) ?? '')
+  expect(pastedSubmit.data.map((item: { content: string }) => item.content).join('')).toBe('hello\nworld')
+})
+
+test('preserves paragraph boundaries in structured Template data', async ({ mount }) => {
+  const component = await mount(SenderMentionTemplateFixture, {
+    props: { template: true, mode: 'multiple', modelValue: 'hello\nworld' },
+  })
+
+  await component.locator('.tr-sender-submit-button').click()
+
+  const submitted = JSON.parse((await component.getByTestId('submit-output').textContent()) ?? '')
+  expect(submitted.data.map((item: { content: string }) => item.content).join('')).toBe('hello\nworld')
+})

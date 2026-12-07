@@ -40,7 +40,7 @@ export function getMentions(editor: Editor): MentionItem[] {
  * // 如果配置了 char: '#'，则返回：#代码分析 hello world #文本分析 12315
  */
 export function getTextWithMentions(editor: Editor): string {
-  return editor.getText({ blockSeparator: '\n' }).trim()
+  return editor.getText({ blockSeparator: '\n' })
 }
 
 /**
@@ -59,10 +59,26 @@ export function getTextWithMentions(editor: Editor): string {
 export function getMentionStructuredData(editor: Editor): MentionStructuredItem[] {
   const items: MentionStructuredItem[] = []
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  editor.state.doc.descendants((node: any, _pos: number, parent: any) => {
-    // 只处理段落的直接子节点，避免重复收集
-    if (parent && parent.type.name === NODE_TYPE_NAMES.PARAGRAPH) {
+  let hasParagraph = false
+  editor.state.doc.forEach((paragraph) => {
+    if (paragraph.type.name !== NODE_TYPE_NAMES.PARAGRAPH) {
+      return
+    }
+
+    if (hasParagraph) {
+      const lastItem = items[items.length - 1]
+      if (lastItem && lastItem.type === USER_API_TYPES.TEXT) {
+        lastItem.content += '\n'
+      } else {
+        items.push({
+          type: USER_API_TYPES.TEXT,
+          content: '\n',
+        })
+      }
+    }
+    hasParagraph = true
+
+    paragraph.forEach((node) => {
       if (node.type.name === NODE_TYPE_NAMES.MENTION) {
         // Mention 节点
         items.push({
@@ -86,7 +102,7 @@ export function getMentionStructuredData(editor: Editor): MentionStructuredItem[
           }
         }
       }
-    }
+    })
   })
 
   return items
