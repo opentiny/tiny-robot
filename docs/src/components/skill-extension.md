@@ -107,6 +107,8 @@ Loader 和 Storage 的完整闭环见 [导入和保存 Skill](../tools/skill.md#
 
 本地表单的选择和拖放都只提供文件列表，因此空目录不会导入。
 
+若需保留显式空目录，可使用 Kit 的浏览器 `directoryHandle`（见[浏览器加载](../tools/skill.md#浏览器加载）；Node Loader 可保留可见空目录，但会跳过点开头目录（如 `.config`，见 [Node.js 加载和存储](../tools/skill.md#node-js-加载和存储)）。
+
 可准备下面的目录体验 Demo。选择或拖入 `example-skill`，等待校验成功后点击“确定”；详情文件树应出现 `SKILL.md` 和 `references/style.md`，打开两项分别查看正文和资源。
 
 ```text
@@ -154,7 +156,7 @@ https://github.com/owner/repo/tree/main/skills/demo
 https://github.com/owner/repo/blob/main/skills/demo/SKILL.md
 ```
 
-仓库根目录的 `tree/main` 和根目录入口文件的 `blob/main/SKILL.md` 不包含 Skill 子目录，会被 URL 校验拒绝。解析和下载需要访问 GitHub。GitHub Loader 只读取文件，不返回空目录；各入口的差异见下方[各导入入口的空目录支持](#各导入入口的空目录支持)。若直接使用 Kit GitHub Loader，见 [GitHub 加载](../tools/skill.md#github-加载)。
+仓库根目录的 `tree/main` 和根目录入口文件的 `blob/main/SKILL.md` 不包含 Skill 子目录，会被 URL 校验拒绝。解析和下载需要访问 GitHub。GitHub Loader 只读取文件，不返回空目录；此外，遍历 Skill 内容时会跳过名称以点开头的子目录，例如 `.config`，因此 `.config/settings.json` 等目录内资源也会被静默忽略。各入口的空目录差异见下方[各导入入口的空目录支持](#各导入入口的空目录支持)。若直接使用 Kit GitHub Loader，见 [GitHub 加载](../tools/skill.md#github-加载)。
 
 <demo
   vue="../../demos/skill-import-form/github-import.vue"
@@ -164,7 +166,28 @@ https://github.com/owner/repo/blob/main/skills/demo/SKILL.md
 
 ### 从压缩包导入
 
-`source="archive"` 时，选择或拖入 Skill 压缩包，解析成功后点击“确定”提交。可[下载 Skill 示例压缩包](/skill-import-example.zip)体验下方 Demo；支持的格式和归档目录要求见[进阶配置](#归档格式布局与限制)。
+`source="archive"` 时，选择或拖入 Skill 压缩包，解析成功后点击“确定”提交。可[下载 Skill 示例压缩包](/skill-import-example.zip)体验下方 Demo；支持的格式、入口文件和限制见[归档格式、布局与限制](#归档格式、布局与限制)。
+
+#### 归档格式、布局与限制
+
+Kit 归档 Loader 支持 `.zip`、`.tar`、`.tar.gz` 和 `.tgz`。默认入口文件为 `SKILL.md`；直接使用 Kit Loader 时可通过 `entryFile` 指定其他入口文件（例如 `ENTRY.md`），根目录或唯一顶层目录的布局规则同样适用于配置后的入口文件。
+
+默认展开内容上限为 10 MiB、有效文件数上限为 10,000；归档总条目另有 10,000 项硬上限，压缩输入上限默认为展开内容上限加 10 MiB。`max-upload-size` 限制压缩输入大小，使用默认 resolver 时也作为展开内容上限。包含 `__MACOSX` 路径段的条目和 `.DS_Store` 元数据会被过滤。
+
+归档目录可以直接在根目录包含入口文件，也可以只包一层目录：
+
+```text
+根目录入口
+├── SKILL.md
+└── references/
+    └── 说明.md
+
+单层包装目录入口
+example-skill/
+├── SKILL.md
+└── references/
+    └── 说明.md
+```
 
 <demo
   vue="../../demos/skill-import-form/archive-import.vue"
@@ -186,24 +209,7 @@ https://github.com/owner/repo/blob/main/skills/demo/SKILL.md
 
 ## 进阶解析配置
 
-### 归档格式、布局与限制
-
-Kit 归档 Loader 支持 `.zip`、`.tar`、`.tar.gz` 和 `.tgz`。`SKILL.md` 必须位于归档根目录，或唯一顶层目录内。目录结构示例：
-
-```text
-根目录入口
-├── SKILL.md
-└── references/
-    └── 说明.md
-
-单层包装目录入口
-example-skill/
-├── SKILL.md
-└── references/
-    └── 说明.md
-```
-
-默认归档展开内容上限为 10 MiB、有效文件数上限为 10,000；归档总条目另有 10,000 项硬上限，压缩输入上限默认为展开内容上限加 10 MiB。`SkillImportForm` 的 `max-upload-size` 限制压缩输入大小，使用默认 resolver 时也作为展开内容上限。
+### 归档解析器配置
 
 自定义归档 resolver 收到 `{ source: 'archive', file, maxUncompressedSize }`，应遵守传入的展开上限。Kit 的 `maxArchiveSize`、`maxUncompressedSize` 和 `maxFileCount` 配置及其他限制见 [归档加载](../tools/skill.md#归档加载)。
 
