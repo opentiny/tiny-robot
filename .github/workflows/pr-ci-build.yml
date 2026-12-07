@@ -67,6 +67,20 @@ jobs:
       - name: Type check component tests
         run: pnpm -F tiny-robot-test type-check:ct
 
+      - name: Build multi-framework adapters and demos
+        run: |
+          pnpm -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular build
+          pnpm -F demo-vue -F demo-react -F demo-angular build
+          test -f packages/demos/angular-demo/dist/demo-angular/browser/index.html
+
+      - name: Type-check and test multi-framework packages
+        run: |
+          pnpm -F @opentiny/tiny-robot-core -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular type-check
+          pnpm -F @opentiny/tiny-robot-core -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular test
+
+      - name: Verify multi-framework tarballs and Vue-free isolation
+        run: node scripts/verify-multi-framework-tarballs.mjs
+
       - name: Test npm and pnpm package installation
         run: pnpm test:package-install
 
@@ -82,6 +96,8 @@ jobs:
         with:
           name: build-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
+            packages/core/dist
+            packages/styles/dist
             packages/components/dist
             packages/chat/dist
             packages/kit/dist

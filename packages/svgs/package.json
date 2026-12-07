@@ -16,13 +16,57 @@
   "type": "module",
   "module": "dist/tiny-robot-svgs.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/tiny-robot-svgs.js"
+    },
+    "./vue": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/tiny-robot-svgs.js"
+    },
+    "./react": {
+      "import": {
+        "types": "./dist/react.d.ts",
+        "default": "./dist/react.js"
+      },
+      "require": {
+        "types": "./dist/react.d.cts",
+        "default": "./dist/react.cjs"
+      }
+    },
+    "./raw": {
+      "import": {
+        "types": "./dist/raw.d.ts",
+        "default": "./dist/raw.js"
+      },
+      "require": {
+        "types": "./dist/raw.d.cts",
+        "default": "./dist/raw.cjs"
+      }
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "vue": [
+        "dist/index.d.ts"
+      ],
+      "react": [
+        "dist/react.d.ts"
+      ],
+      "raw": [
+        "dist/raw.d.ts"
+      ]
+    }
+  },
   "files": [
     "dist"
   ],
   "sideEffects": false,
   "scripts": {
     "dev": "vite",
-    "build": "npm run convert && vue-tsc && vite build",
+    "build": "npm run convert && vue-tsc && vite build && npm run build:multi-target",
+    "build:multi-target": "tsx ./scripts/build-multi-target.ts",
     "type-check": "vue-tsc --noEmit",
     "convert": "tsx ./scripts/convert.ts -F && tsx ./scripts/append-compat-aliases.ts"
   },
@@ -51,6 +95,15 @@
     "vue-tsc": "^2.2.4"
   },
   "peerDependencies": {
-    "vue": ">=3.0.0"
+    "vue": ">=3.0.0",
+    "react": ">=18.0.0"
+  },
+  "peerDependenciesMeta": {
+    "vue": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
   }
 }

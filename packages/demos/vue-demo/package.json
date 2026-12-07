@@ -1,0 +1,21 @@
+{
+  "name": "demo-vue",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 4101 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --port 4101 --strictPort"
+  },
+  "dependencies": {
+    "@opentiny/tiny-robot": "workspace:*",
+    "@opentiny/tiny-robot-svgs": "workspace:*",
+    "vue": "^3.5.41"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.1",
+    "typescript": "^5.8.2",
+    "vite": "^6.4.3"
+  }
+}

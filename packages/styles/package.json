@@ -1,0 +1,28 @@
+{
+  "name": "@opentiny/tiny-robot-styles",
+  "version": "1.0.1",
+  "license": "MIT",
+  "description": "Shared CSS tokens and framework-agnostic component styles for TinyRobot (Vue, React, Angular).",
+  "type": "module",
+  "style": "./dist/index.css",
+  "exports": {
+    ".": "./dist/index.css",
+    "./index.css": "./dist/index.css",
+    "./tokens.css": "./dist/tokens.css",
+    "./src/*": "./src/*"
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "sideEffects": [
+    "**/*.css",
+    "**/*.less"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "less": "^4.2.2"
+  }
+}
