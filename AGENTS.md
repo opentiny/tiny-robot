@@ -10,7 +10,7 @@
 | `packages/chat` | Vue 聊天页面与 UI、聊天 Runtime、会话和 MCP 集成 |
 | `packages/kit` | 消息、模型服务、会话和存储等对话工具，包含框架无关入口和 Vue 集成 |
 | `packages/core`、`packages/styles` | 多框架共享的类型、状态与 DOM 工具，以及 CSS 主题变量和共享样式 |
-| `packages/react`、`packages/angular` | React 18+ 原生适配层和 Angular 20+ 原生适配层 |
+| `packages/react`、`packages/angular` | React 18+ 和 Angular 20+ 原生适配层，目前均为私有工作区包，通过 tarball 检查验证消费端隔离 |
 | `packages/svgs` | SVG 源文件与 Vue、React、原始描述符等构建入口 |
 | `packages/cli` | 项目搭建与 Chat 接入 CLI，模板位于 `packages/cli/templates` |
 | `docs`、`packages/playground` | VitePress 文档、组件示例与演练场 |
@@ -18,7 +18,7 @@
 
 ## 本地开发
 
-CI 使用 Node.js 22，pnpm 版本由根目录 `package.json` 的 `packageManager` 指定。在仓库根目录执行：
+PR CI 使用 Node.js 22，正式发布工作流使用 Node.js 24。pnpm 版本由根目录 `package.json` 的 `packageManager` 指定。在仓库根目录执行：
 
 ```sh
 pnpm install --no-frozen-lockfile
@@ -33,7 +33,7 @@ pnpm dev
 ## 修改约定
 
 - 多框架组件开发或迁移前，读取 [多框架组件开发技能](.agents/skills/multi-framework-component-dev/SKILL.md)，按其中的顺序编写组件规格、抽取共享逻辑和样式、回归 Vue 行为，再实现 React 与 Angular 视图。
-- 共享 Core 和 Styles 保持框架无关，React 与 Angular 的发布产物保持无 Vue 运行时依赖。迁移现有 Vue 组件时，保留公开 props、事件、插槽、组件别名、类型和辅助函数导出。
+- 共享 Core 和 Styles 保持框架无关，React 与 Angular 的打包产物保持无 Vue 运行时依赖。迁移现有 Vue 组件时，保留公开 props、事件、插槽、组件别名、类型和辅助函数导出。
 - 修改公开入口时，核对对应包的源码出口、`package.json` 中的 `exports` 和构建产物。组件文档及示例遵循[组件文档规范](docs/component-documentation-standard.md)和[文档目录说明](docs/README.md)。
 - 提交和 PR 标题遵循[贡献指南](CONTRIBUTING_zh.md)的 Conventional Commits 约定。
 
@@ -43,12 +43,16 @@ pnpm dev
 
 | 改动 | 验证命令 |
 | --- | --- |
-| Vue 组件 | `pnpm type-check`，并运行受影响的 Playwright 组件测试 |
+| Vue 组件 | `pnpm type-check`，并运行受影响的 Playwright 组件测试和端到端测试 |
+| Vanilla QuickAssist 或主题 | `pnpm -F @opentiny/tiny-robot test:vanilla-theme`，构建后执行 `pnpm test:quick-assist-package`，并运行受影响的端到端测试 |
 | Kit | `pnpm -F @opentiny/tiny-robot-kit test`、`pnpm -F @opentiny/tiny-robot-kit test:types` |
 | Chat | `pnpm -F @opentiny/tiny-robot-chat test`、`pnpm -F @opentiny/tiny-robot-chat type-check` |
 | Core、React 或 Angular | 对受影响的包运行 `type-check` 和 `test`，并按开发技能验证三端行为 |
+| CLI | `pnpm -F @opentiny/tiny-robot-cli test` |
 | 发布脚本或包入口 | `pnpm test:release-scripts`、`pnpm test:package-install`。多框架包构建后运行 `node scripts/verify-multi-framework-tarballs.mjs` |
 | 文档 | 运行 `pnpm build` 后，执行 `pnpm -F docs build` |
+
+React 单测会加载 SVG 构建产物，Angular 单测还会直接加载自身的 `dist`。运行对应单测前，用 `pnpm -r --filter '@opentiny/tiny-robot-react...' build` 或 `pnpm -r --filter '@opentiny/tiny-robot-angular...' build` 更新包及其工作区依赖的构建产物。
 
 Playwright 配置位于 `packages/test`。从该目录运行以下命令，可在末尾追加测试路径或 `--grep`。优先复用与当前 Playwright 版本匹配的浏览器缓存，可用 `PLAYWRIGHT_BROWSERS_PATH` 指向缓存目录。
 
