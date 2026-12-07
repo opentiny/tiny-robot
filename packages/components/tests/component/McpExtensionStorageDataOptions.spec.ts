@@ -1,8 +1,5 @@
-import { expect, test } from '@playwright/experimental-ct-vue'
-import {
-  createMcpExtensionStorage,
-  createMemoryMcpExtensionStorage,
-} from '../../../components/src/mcp-extension-storage'
+import { expect, test } from '../../../test/component-test'
+import { createMcpExtensionStorage, createMemoryMcpExtensionStorage } from '../../src/mcp-extension-storage'
 
 const weather = { name: '天气', type: 'streamableHttp' as const, url: 'https://example.com/mcp' }
 const identity = { source: 'remote', id: 'weather' }

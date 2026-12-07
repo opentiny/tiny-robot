@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { h } from 'vue'
-import Welcome from '../../../components/src/welcome/index.vue'
+import { Welcome } from '@opentiny/tiny-robot'
 
 const icon = h('span', { 'data-testid': 'welcome-icon', 'aria-hidden': 'true' }, 'AI')
 </script>

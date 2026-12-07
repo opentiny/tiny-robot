@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, getCurrentInstance, ref } from 'vue'
 import { useMessageContent, type BubbleContentRendererProps } from '@opentiny/tiny-robot'
-import { useChatRenderContext } from '../../../chat/src/composables/useChatRenderContext'
+import { useChatRenderContext } from '@opentiny/tiny-robot-chat'
 
 const props = defineProps<BubbleContentRendererProps>()
 const context = useChatRenderContext(props)!

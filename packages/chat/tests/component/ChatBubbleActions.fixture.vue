@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, h, ref } from 'vue'
-import ChatMessages from '../../../chat/src/ui/messages/ChatMessages.vue'
-import { resolveChatUIOptions } from '../../../chat/src/ui/resolveOptions'
-import type { ChatMessageItem } from '../../../chat/src/types'
-import { CHAT_ACTION_METADATA_KEY } from '../../../chat/src/runtime/useChatRuntimeFromConversation'
+import ChatMessages from '../../src/ui/messages/ChatMessages.vue'
+import { resolveChatUIOptions } from '../../src/ui/resolveOptions'
+import type { ChatMessageItem } from '../../src/types'
+import { CHAT_ACTION_METADATA_KEY } from '../../src/runtime/useChatRuntimeFromConversation'
 
 const messages = ref<ChatMessageItem[]>([
   {

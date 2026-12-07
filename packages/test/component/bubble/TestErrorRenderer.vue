@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, useAttrs } from 'vue'
-import type { BubbleErrorRendererProps } from '../../../components/src/bubble/index.type'
+import type { BubbleErrorRendererProps } from '@opentiny/tiny-robot'
 
 const props = defineProps<BubbleErrorRendererProps>()
 const attrs = useAttrs()

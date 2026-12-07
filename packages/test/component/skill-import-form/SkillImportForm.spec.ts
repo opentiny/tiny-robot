@@ -7,11 +7,10 @@ import SkillImportFormFixture from './SkillImportForm.fixture.vue'
 
 const validSkillDirectory = path.join(import.meta.dirname, 'fixtures/valid-skill')
 const missingEntryDirectory = path.join(import.meta.dirname, 'fixtures/missing-skill')
-const archiveFixtureDirectory = path.join(import.meta.dirname, '../../../kit/src/skills/test/fixtures/archives')
+const archiveFixtureDirectory = path.join(import.meta.dirname, 'fixtures/archives')
 const githubUrl = 'https://github.com/opentiny/tiny-robot/tree/main/skills/demo'
 const githubDownloadUrl = 'https://raw.githubusercontent.com/opentiny/tiny-robot/main/skills/demo/SKILL.md'
-const readArchiveFixture = (name: string) =>
-  readFile(new URL(`../../../kit/src/skills/test/fixtures/archives/${name}`, import.meta.url))
+const readArchiveFixture = (name: string) => readFile(path.join(archiveFixtureDirectory, name))
 
 const skillEntry = (path: string) => ({
   name: 'SKILL.md',

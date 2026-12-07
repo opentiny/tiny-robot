@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import ChatBubbleActions from '../../../chat/src/ui/messages/ChatBubbleActions.vue'
-import type { ChatBubbleActionContext, ChatBubbleActionsOptions, ChatMessageItem } from '../../../chat/src/types'
+import ChatBubbleActions from '../../src/ui/messages/ChatBubbleActions.vue'
+import type { ChatBubbleActionContext, ChatBubbleActionsOptions, ChatMessageItem } from '../../src/types'
 
 const props = defineProps<{
   message: ChatMessageItem

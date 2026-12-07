@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import McpExtensionDetail from '../../../components/src/mcp-extension-detail/index.vue'
+import { McpExtensionDetail } from '@opentiny/tiny-robot'
 
 const tools = ref([
   { id: 'understand', name: 'imgUnderstand', description: '回答用户关于代表 URL 的图片的问题。', enabled: true },

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, markRaw, ref } from 'vue'
 import { IconEditPen } from '@opentiny/tiny-robot-svgs'
-import type {
-  ExtensionCardGridActionEvent,
-  ExtensionCardGridItem,
-  ExtensionCardGridNameClickEvent,
-} from '../../../components/src/extension-manager/index.type'
-import ExtensionCardGrid from '../../../components/src/extension-manager/components/ExtensionCardGrid.vue'
+import {
+  type ExtensionCardGridActionEvent,
+  type ExtensionCardGridItem,
+  type ExtensionCardGridNameClickEvent,
+  ExtensionCardGrid,
+} from '@opentiny/tiny-robot'
 
 const editIcon = markRaw(IconEditPen)
 

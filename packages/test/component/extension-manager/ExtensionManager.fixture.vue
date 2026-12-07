@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import type {
-  ExtensionCardAction,
-  ExtensionManagerActionEvent,
-  ExtensionManagerNameClickEvent,
-  ExtensionManagerSectionToggleEvent,
-  ExtensionManagerTab,
-} from '../../../components/src/extension-manager/index.type'
-import ExtensionManager from '../../../components/src/extension-manager/index.vue'
+import {
+  type ExtensionCardAction,
+  type ExtensionManagerActionEvent,
+  type ExtensionManagerNameClickEvent,
+  type ExtensionManagerSectionToggleEvent,
+  type ExtensionManagerTab,
+  ExtensionManager,
+} from '@opentiny/tiny-robot'
 
 const alphaActions: ExtensionCardAction[] = [
   { id: 'toggle-alpha', type: 'switch', label: 'Enable Alpha', checked: true },

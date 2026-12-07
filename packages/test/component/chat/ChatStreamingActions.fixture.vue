@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import TrChatUI from '../../../chat/src/ChatUI.vue'
-import type { ChatMessageItem, ChatRequestView, ChatUIData, ChatUIOptions } from '../../../chat/src/types'
+import {
+  TrChatUI,
+  type ChatMessageItem,
+  type ChatRequestView,
+  type ChatUIData,
+  type ChatUIOptions,
+} from '@opentiny/tiny-robot-chat'
 
 const messages = ref<ChatMessageItem[]>([
   { id: 'assistant-streaming', role: 'assistant', content: 'Partial answer', streamState: 'streaming' },

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { App, Component } from 'vue'
-import ExtensionManager from '../../../components/src/extension-manager'
-import type { ExtensionManagerTab } from '../../../components/src/extension-manager/index.type'
+import { ExtensionManager, type ExtensionManagerTab } from '@opentiny/tiny-robot'
 
 const Manager = ExtensionManager
 const Card = ExtensionManager.Card

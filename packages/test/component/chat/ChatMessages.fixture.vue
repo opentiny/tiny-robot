@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { defineComponent, h, markRaw, type PropType } from 'vue'
-import type { BubbleMessage } from '../../../components/src/bubble/index.type'
-import ChatMessages from '../../../chat/src/ui/messages/ChatMessages.vue'
-import { resolveChatUIOptions } from '../../../chat/src/ui/resolveOptions'
-import type { ChatMessageItem } from '../../../chat/src/types'
+import type { BubbleMessage } from '@opentiny/tiny-robot'
+import { TrChatUI, type ChatMessageItem, type ChatUIOptions } from '@opentiny/tiny-robot-chat'
 
-const resolvedOptions = resolveChatUIOptions(undefined)
+const baseUI: ChatUIOptions = { welcome: false, prompts: false, sender: false, layout: { leftAside: false } }
 const messages: ChatMessageItem[] = [
   {
     id: 'chat-error-message',
@@ -35,14 +33,12 @@ const CustomErrorRenderer = markRaw(
 )
 
 const customRendererOptions = {
-  ...resolvedOptions.bubble,
   bubbleProvider: {
     errorRenderer: CustomErrorRenderer,
   },
 }
 
 const disabledRendererOptions = {
-  ...resolvedOptions.bubble,
   bubbleProvider: {
     errorRenderer: null,
   },
@@ -52,44 +48,18 @@ const disabledRendererOptions = {
 <template>
   <main>
     <section data-testid="default-chat-messages">
-      <ChatMessages
-        :messages="messages"
-        :scroll-target="null"
-        :options="resolvedOptions.bubble"
-        :welcome="false"
-        :prompts="false"
-        :labels="resolvedOptions.labels"
-        :is-empty="false"
-        :center-empty-state="false"
-        :center-welcome-composer="false"
-      />
+      <TrChatUI :data="{ bubble: { messages } }" :ui="baseUI" :is-empty="false" />
     </section>
 
     <section data-testid="custom-chat-messages">
-      <ChatMessages
-        :messages="messages"
-        :scroll-target="null"
-        :options="customRendererOptions"
-        :welcome="false"
-        :prompts="false"
-        :labels="resolvedOptions.labels"
-        :is-empty="false"
-        :center-empty-state="false"
-        :center-welcome-composer="false"
-      />
+      <TrChatUI :data="{ bubble: { messages } }" :ui="{ ...baseUI, bubble: customRendererOptions }" :is-empty="false" />
     </section>
 
     <section data-testid="disabled-chat-messages">
-      <ChatMessages
-        :messages="messages"
-        :scroll-target="null"
-        :options="disabledRendererOptions"
-        :welcome="false"
-        :prompts="false"
-        :labels="resolvedOptions.labels"
+      <TrChatUI
+        :data="{ bubble: { messages } }"
+        :ui="{ ...baseUI, bubble: disabledRendererOptions }"
         :is-empty="false"
-        :center-empty-state="false"
-        :center-welcome-composer="false"
       />
     </section>
   </main>

@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue'
-import type { LayoutFloatingState, LayoutProps, LayoutMode } from '../../../components/src/layout/index.type'
-import Layout from '../../../components/src/layout'
-import Sender from '../../../components/src/sender'
+import { type LayoutFloatingState, type LayoutProps, type LayoutMode, Layout, Sender } from '@opentiny/tiny-robot'
 
 const props = withDefaults(defineProps<{ type: 'mention' | 'suggestion'; mode?: LayoutMode; nested?: boolean }>(), {
   mode: 'floating',

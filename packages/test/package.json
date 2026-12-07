@@ -10,6 +10,7 @@
     "test": "pnpm run test:e2e && pnpm run test:ct",
     "test:e2e": "playwright test",
     "test:ct": "playwright test -c playwright-ct.config.ts",
+    "test:ct:dist": "playwright test -c playwright-ct-dist.config.ts",
     "test:vanilla": "pnpm run test:vanilla:package && pnpm run type-check:vanilla",
     "test:vanilla:package": "node scripts/check-quick-assist-package.mjs",
     "type-check:ct": "vue-tsc --noEmit -p tsconfig.ct.json",
@@ -23,6 +24,8 @@
   "dependencies": {
     "@opentiny/next-sdk": "0.4.11",
     "@opentiny/tiny-robot": "workspace:*",
+    "@opentiny/tiny-robot-chat": "workspace:*",
+    "@opentiny/tiny-robot-kit": "workspace:*",
     "@opentiny/tiny-robot-svgs": "workspace:*",
     "@opentiny/vue": "^3.20.0",
     "vue": "^3.3.11"

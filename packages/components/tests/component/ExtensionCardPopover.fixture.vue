@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { defineComponent, h } from 'vue'
-import ExtensionCardPopover from '../../../components/src/extension-manager/components/ExtensionCardPopover.vue'
+import ExtensionCardPopover from '../../src/extension-manager/components/ExtensionCardPopover.vue'
 
 const CustomTrigger = defineComponent({
   name: 'CustomTrigger',

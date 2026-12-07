@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, markRaw, shallowRef } from 'vue'
-import TrChatUI from '../../../chat/src/ChatUI.vue'
-import type { ChatMessageItem, ChatRequestState, ChatUIOptions } from '../../../chat/src/types'
+import { TrChatUI, type ChatMessageItem, type ChatRequestState, type ChatUIOptions } from '@opentiny/tiny-robot-chat'
 import RenderContextProbe from './RenderContextProbe.vue'
 
 const props = withDefaults(

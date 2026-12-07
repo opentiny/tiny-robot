@@ -7,10 +7,7 @@ import {
   type ModelSelectorOption,
   type ModelSelectorTriggerTextContext,
 } from '@opentiny/tiny-robot'
-import Chat from '../../../chat/src/Chat.vue'
-import { createProviderModelRuntime } from '../../../chat/src/runtime/provider/modelRuntime'
-import { resolveProviderModels } from '../../../chat/src/runtime/provider/presets'
-import type { ChatModelFeatureValueChangePayload, ChatRuntime } from '../../../chat/src/types'
+import { TrChat as Chat, useChatRuntime, type ChatModelFeatureValueChangePayload } from '@opentiny/tiny-robot-chat'
 
 const props = withDefaults(
   defineProps<{
@@ -91,7 +88,8 @@ function renderTriggerText({ model, featureValues }: ModelSelectorTriggerTextCon
   const label = mode?.type === 'select' && mode.options.find((option) => option.value === featureValues.mode)?.label
   return label && featureValues.mode !== 'off' ? `${model.label} ${label}` : model.label
 }
-const { model } = createProviderModelRuntime(resolveProviderModels([{ type: 'openai', models }]))
+const runtime = useChatRuntime({ modelProviders: [{ type: 'openai', models }] })
+const model = runtime.composer.model!
 model.renderTriggerText = renderTriggerText
 let resolvePendingUpdate: (() => void) | undefined
 if (props.pending) {
@@ -105,19 +103,6 @@ if (props.pending) {
 }
 function completePendingUpdate() {
   resolvePendingUpdate?.()
-}
-const runtime: ChatRuntime = {
-  conversations: shallowRef([]),
-  activeConversation: shallowRef(null),
-  composer: { model },
-  actions: {
-    send: async () => true,
-    clearActiveConversation() {},
-    createConversation() {},
-    switchConversation() {},
-    renameConversation() {},
-    deleteConversation() {},
-  },
 }
 </script>
 

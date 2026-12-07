@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
+import type { Page } from '@playwright/test'
 import SkillExtensionDetailFixture from './SkillExtensionDetail.fixture.vue'
-import { markdownToHtml, serializeMarkdown } from '../../../components/src/skill-extension-detail/markdown-editor'
-import { isSkillPathTaken } from '../../../components/src/skill-extension-detail/skillFileOperations'
+
+// TinyModal 3.22.1 renders its visible box without the dialog role.
+const skillDialog = (page: Page) => page.locator('.tiny-modal__box:visible')
 
 test.describe('SkillExtensionDetail', () => {
   test('renders a file browser and previews Markdown files', async ({ mount }) => {
@@ -247,7 +249,7 @@ test.describe('SkillExtensionDetail', () => {
     await detail.getByRole('textbox', { name: '源码编辑 SKILL.md' }).fill('Unsaved content')
     await detail.getByRole('button', { name: 'schema.md', exact: true }).click()
 
-    const dialog = page.getByRole('dialog')
+    const dialog = skillDialog(page)
     const rect = await dialog.evaluate((element) => {
       const bounds = element.getBoundingClientRect()
       return { left: bounds.left, right: bounds.right }
@@ -278,74 +280,6 @@ test.describe('SkillExtensionDetail', () => {
     await expect(items.nth(1)).toHaveText('第二项')
   })
 
-  test('preserves table code and list paragraph boundaries when serializing Markdown', () => {
-    const markdown = serializeMarkdown({
-      type: 'doc',
-      content: [
-        {
-          type: 'table',
-          content: [
-            {
-              type: 'tableRow',
-              content: [
-                {
-                  type: 'tableHeader',
-                  attrs: { align: null },
-                  content: [
-                    {
-                      type: 'paragraph',
-                      content: [{ type: 'text', text: 'a | b', marks: [{ type: 'code' }] }],
-                    },
-                  ],
-                },
-              ],
-            },
-            {
-              type: 'tableRow',
-              content: [
-                {
-                  type: 'tableCell',
-                  attrs: { align: null },
-                  content: [
-                    {
-                      type: 'paragraph',
-                      content: [{ type: 'text', text: 'a \\| b', marks: [{ type: 'code' }] }],
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-        },
-        {
-          type: 'bulletList',
-          content: [
-            {
-              type: 'listItem',
-              content: [
-                { type: 'paragraph', content: [{ type: 'text', text: 'first paragraph' }] },
-                { type: 'paragraph', content: [{ type: 'text', text: 'second paragraph' }] },
-              ],
-            },
-          ],
-        },
-      ],
-    })
-
-    expect(markdown).toContain('| `a \\| b` |')
-    expect(markdown).toContain('| `a \\\\| b` |')
-    expect(markdownToHtml(markdown)).toContain('<code>a | b</code>')
-    expect(markdownToHtml(markdown)).toContain('<code>a \\| b</code>')
-    expect(markdown).toContain('- first paragraph\n\n  second paragraph')
-  })
-
-  test('treats explicit directory ancestors as occupied paths', () => {
-    expect(isSkillPathTaken('drafts.md', [], ['drafts.md/empty'])).toBe(true)
-    expect(isSkillPathTaken('drafts.md/other', [], ['drafts.md/empty'])).toBe(false)
-    expect(isSkillPathTaken('Drafts.md', [], ['drafts.md/empty'], 'drafts.md')).toBe(false)
-    expect(isSkillPathTaken('archive', [], ['archive/empty'], 'drafts.md')).toBe(true)
-  })
-
   test('cancels edits without changing the displayed content', async ({ mount }) => {
     const component = await mount(SkillExtensionDetailFixture)
     const detail = component.getByTestId('editable-detail')
@@ -370,7 +304,7 @@ test.describe('SkillExtensionDetail', () => {
     await expect(detail.getByRole('button', { name: '新增文件', exact: true })).toBeVisible()
 
     await detail.getByRole('button', { name: '新增文件', exact: true }).click()
-    const duplicateEntryDialog = page.getByRole('dialog')
+    const duplicateEntryDialog = skillDialog(page)
     await duplicateEntryDialog.getByRole('textbox').fill('SKILL.md')
     await duplicateEntryDialog.getByRole('button', { name: '确定' }).click()
     await expect(duplicateEntryDialog).toContainText('该名称已存在。')
@@ -378,14 +312,14 @@ test.describe('SkillExtensionDetail', () => {
     await expect(detail.getByRole('button', { name: 'SKILL.md', exact: true })).toHaveCount(1)
 
     await detail.getByRole('button', { name: '新增文件夹' }).click()
-    const hiddenFolderDialog = page.getByRole('dialog')
+    const hiddenFolderDialog = skillDialog(page)
     await hiddenFolderDialog.getByRole('textbox').fill('.drafts')
     await hiddenFolderDialog.getByRole('button', { name: '确定' }).click()
     await expect(hiddenFolderDialog).toContainText('名称不能以点号开头。')
     await hiddenFolderDialog.getByRole('button', { name: '取消' }).click()
 
     await detail.getByRole('button', { name: '新增文件夹' }).click()
-    const duplicateFolderDialog = page.getByRole('dialog')
+    const duplicateFolderDialog = skillDialog(page)
     await duplicateFolderDialog.getByRole('textbox').fill('references')
     await duplicateFolderDialog.getByRole('button', { name: '确定' }).click()
     await expect(duplicateFolderDialog).toContainText('该名称已存在。')
@@ -393,25 +327,25 @@ test.describe('SkillExtensionDetail', () => {
 
     await detail.getByRole('button', { name: 'references 操作' }).click()
     await detail.getByRole('menuitem', { name: '新增文件', exact: true }).click()
-    const caseInsensitiveFileDialog = page.getByRole('dialog')
+    const caseInsensitiveFileDialog = skillDialog(page)
     await caseInsensitiveFileDialog.getByRole('textbox').fill('SCHEMA.MD')
     await caseInsensitiveFileDialog.getByRole('button', { name: '确定' }).click()
     await expect(caseInsensitiveFileDialog).toContainText('该名称已存在。')
     await caseInsensitiveFileDialog.getByRole('button', { name: '取消' }).click()
 
     await detail.getByRole('button', { name: '新增文件夹' }).click()
-    await page.getByRole('dialog').getByRole('textbox').fill('root-folder')
-    await page.getByRole('dialog').getByRole('button', { name: '确定' }).click()
+    await skillDialog(page).getByRole('textbox').fill('root-folder')
+    await skillDialog(page).getByRole('button', { name: '确定' }).click()
     await expect(detail.getByRole('button', { name: 'root-folder 操作' })).toBeVisible()
 
     await detail.getByRole('button', { name: '新增文件', exact: true }).click()
-    await page.getByRole('dialog').getByRole('textbox').fill('root.md')
-    await page.getByRole('dialog').getByRole('button', { name: '确定' }).click()
+    await skillDialog(page).getByRole('textbox').fill('root.md')
+    await skillDialog(page).getByRole('button', { name: '确定' }).click()
     await expect(detail.getByRole('button', { name: 'root.md 操作' })).toBeVisible()
 
     await detail.getByRole('button', { name: 'references 操作' }).click()
     await detail.getByRole('menuitem', { name: '新增文件夹', exact: true }).click()
-    const folderDialog = page.getByRole('dialog')
+    const folderDialog = skillDialog(page)
     await folderDialog.getByRole('textbox').fill('草稿')
     await folderDialog.getByRole('button', { name: '确定' }).click()
     await expect(folderDialog).toContainText('名称只能包含英文字母、数字、下划线、中划线和点号。')
@@ -421,7 +355,7 @@ test.describe('SkillExtensionDetail', () => {
 
     await detail.getByRole('button', { name: 'drafts 操作' }).click()
     await detail.getByRole('menuitem', { name: '新增文件', exact: true }).click()
-    const nameDialog = page.getByRole('dialog')
+    const nameDialog = skillDialog(page)
     await nameDialog.getByRole('textbox').fill('notes.exe')
     await nameDialog.getByRole('button', { name: '确定' }).click()
     await expect(nameDialog).toContainText('仅支持 .md、.txt、.json 文件。')
@@ -443,14 +377,14 @@ test.describe('SkillExtensionDetail', () => {
     const deleteAction = detail.getByRole('menuitem', { name: '删除文件', exact: true })
     await expect(deleteAction).toHaveClass(/danger/)
     await deleteAction.click()
-    const deleteFileDialog = page.getByRole('dialog')
+    const deleteFileDialog = skillDialog(page)
     await expect(deleteFileDialog).toContainText('确定删除文件“renamed.md”吗？')
     await deleteFileDialog.getByRole('button', { name: '取消' }).click()
     await expect(detail.getByRole('button', { name: 'renamed.md 操作' })).toBeVisible()
 
     await detail.getByRole('button', { name: 'renamed.md 操作' }).click()
     await detail.getByRole('menuitem', { name: '删除文件', exact: true }).click()
-    await page.getByRole('dialog').getByRole('button', { name: '确定' }).click()
+    await skillDialog(page).getByRole('button', { name: '确定' }).click()
     await expect(detail.getByRole('button', { name: 'renamed.md 操作' })).toHaveCount(0)
     await expect(component.getByTestId('file-action-log')).toContainText('create-folder|references/drafts||')
     await expect(component.getByTestId('file-action-log')).toContainText('create-file|references/drafts/notes.md|')
@@ -469,8 +403,8 @@ test.describe('SkillExtensionDetail', () => {
 
     await detail.getByRole('button', { name: 'archive 操作' }).click()
     await detail.getByRole('menuitem', { name: '删除文件夹', exact: true }).click()
-    await expect(page.getByRole('dialog')).toContainText('确定删除文件夹“archive”及其中的所有文件吗？')
-    await page.getByRole('dialog').getByRole('button', { name: '确定' }).click()
+    await expect(skillDialog(page)).toContainText('确定删除文件夹“archive”及其中的所有文件吗？')
+    await skillDialog(page).getByRole('button', { name: '确定' }).click()
     await expect(detail.getByRole('button', { name: 'archive 操作' })).toHaveCount(0)
     await expect(component.getByTestId('file-action-log')).toContainText('delete-folder|references/archive|')
 
@@ -491,7 +425,7 @@ test.describe('SkillExtensionDetail', () => {
 
     await detail.getByRole('button', { name: 'only.md 操作' }).click()
     await detail.getByRole('menuitem', { name: '删除文件', exact: true }).click()
-    await page.getByRole('dialog').getByRole('button', { name: '确定' }).click()
+    await skillDialog(page).getByRole('button', { name: '确定' }).click()
 
     await expect(detail.getByRole('button', { name: 'references 操作' })).toBeVisible()
     await expect(detail.getByRole('button', { name: 'only.md 操作' })).toHaveCount(0)
@@ -505,7 +439,7 @@ test.describe('SkillExtensionDetail', () => {
     await detail.getByRole('button', { name: '编辑' }).click()
     await detail.getByRole('button', { name: 'references 操作' }).click()
     await detail.getByRole('menuitem', { name: '新增文件', exact: true }).click()
-    const dialog = page.getByRole('dialog')
+    const dialog = skillDialog(page)
     await dialog.getByRole('textbox').fill('fresh.md')
     await dialog.getByRole('button', { name: '确定' }).click()
 
@@ -529,7 +463,7 @@ test.describe('SkillExtensionDetail', () => {
 
     await detail.getByRole('button', { name: 'references 操作' }).click()
     await detail.getByRole('menuitem', { name: '新增文件', exact: true }).click()
-    const dialog = page.getByRole('dialog')
+    const dialog = skillDialog(page)
     await dialog.getByRole('textbox').fill('schema.md')
     await dialog.getByRole('button', { name: '确定' }).click()
 
@@ -557,8 +491,8 @@ test.describe('SkillExtensionDetail', () => {
 
     await detail.getByRole('button', { name: 'references 操作' }).click()
     await detail.getByRole('menuitem', { name: '新增文件', exact: true }).click()
-    await page.getByRole('dialog').getByRole('textbox').fill('instant.md')
-    await page.getByRole('dialog').getByRole('button', { name: '确定' }).click()
+    await skillDialog(page).getByRole('textbox').fill('instant.md')
+    await skillDialog(page).getByRole('button', { name: '确定' }).click()
 
     await expect(detail.getByRole('button', { name: 'instant.md 操作' })).toBeVisible()
   })
@@ -568,8 +502,8 @@ test.describe('SkillExtensionDetail', () => {
     const detail = component.getByTestId('editable-detail')
 
     await detail.getByRole('button', { name: '新增文件夹' }).click()
-    await page.getByRole('dialog').getByRole('textbox').fill('empty-folder')
-    await page.getByRole('dialog').getByRole('button', { name: '确定' }).click()
+    await skillDialog(page).getByRole('textbox').fill('empty-folder')
+    await skillDialog(page).getByRole('button', { name: '确定' }).click()
     await expect(detail.getByRole('button', { name: 'empty-folder 操作' })).toBeVisible()
 
     await detail.getByRole('button', { name: 'schema.md', exact: true }).click()
@@ -587,8 +521,8 @@ test.describe('SkillExtensionDetail', () => {
 
     await detail.getByRole('button', { name: 'references 操作' }).click()
     await detail.getByRole('menuitem', { name: '新增文件夹', exact: true }).click()
-    await page.getByRole('dialog').getByRole('textbox').fill('drafts')
-    await page.getByRole('dialog').getByRole('button', { name: '确定' }).click()
+    await skillDialog(page).getByRole('textbox').fill('drafts')
+    await skillDialog(page).getByRole('button', { name: '确定' }).click()
     await expect(detail.getByRole('button', { name: 'drafts 操作' })).toBeVisible()
 
     await component.getByTestId('switch-definition').click()
@@ -605,14 +539,14 @@ test.describe('SkillExtensionDetail', () => {
     await detail.getByRole('textbox', { name: '源码编辑 SKILL.md' }).fill('Unsaved content')
     await detail.getByRole('button', { name: 'schema.md', exact: true }).click()
 
-    const switchDialog = page.getByRole('dialog')
+    const switchDialog = skillDialog(page)
     await expect(switchDialog).toContainText('执行“references/schema.md”前是否保存？')
     await expect(detail.getByRole('button', { name: 'SKILL.md' })).toHaveAttribute('aria-current', 'page')
     await expect(detail.getByRole('textbox', { name: '源码编辑 SKILL.md' })).toBeVisible()
 
     await switchDialog.getByRole('button', { name: '取消' }).click()
     await detail.getByRole('button', { name: 'schema.md', exact: true }).click()
-    await page.getByRole('dialog').getByRole('button', { name: '保存并切换' }).click()
+    await skillDialog(page).getByRole('button', { name: '保存并切换' }).click()
 
     await expect(detail.getByRole('heading', { name: 'Schema', exact: true })).toBeVisible()
     await detail.getByRole('button', { name: 'SKILL.md' }).click()
@@ -667,7 +601,7 @@ test.describe('SkillExtensionDetail', () => {
     await detail.getByRole('textbox', { name: '源码编辑 SKILL.md' }).fill('Unsaved content')
     await detail.getByRole('button', { name: 'schema.md', exact: true }).click()
 
-    await page.getByRole('dialog').getByRole('button', { name: '放弃修改' }).click()
+    await skillDialog(page).getByRole('button', { name: '放弃修改' }).click()
     await expect(detail.getByRole('heading', { name: 'Schema', exact: true })).toBeVisible()
     await detail.getByRole('button', { name: 'SKILL.md' }).click()
     await expect(detail).not.toContainText('Unsaved content')
@@ -681,7 +615,7 @@ test.describe('SkillExtensionDetail', () => {
     await detail.getByRole('tab', { name: '源码编辑' }).click()
     await detail.getByRole('textbox', { name: '源码编辑 SKILL.md' }).fill('Saved before switch')
     await detail.getByRole('button', { name: 'schema.md', exact: true }).click()
-    await page.getByRole('dialog').getByRole('button', { name: '保存并切换' }).click()
+    await skillDialog(page).getByRole('button', { name: '保存并切换' }).click()
 
     await expect(detail.getByRole('heading', { name: 'Schema', exact: true })).toBeVisible()
     await expect(detail.getByRole('button', { name: '编辑' })).toBeEnabled()

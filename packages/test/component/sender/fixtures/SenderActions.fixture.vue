@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { defineComponent, h, onBeforeUnmount, onMounted, ref } from 'vue'
-import Sender from '../../../../components/src/sender/index.vue'
-import ActionButton from '../../../../components/src/sender-actions/action-button/index.vue'
-import UploadButton from '../../../../components/src/sender-actions/upload-button/index.vue'
-import VoiceButton from '../../../../components/src/sender-actions/voice-button/index.vue'
-import type {
-  SpeechCallbacks,
-  SpeechHandler,
-} from '../../../../components/src/sender-actions/voice-button/speech.types'
-import type { DefaultActions, SenderSubmitExtra, StructuredData } from '../../../../components/src/sender/index.type'
+import {
+  Sender,
+  ActionButton,
+  UploadButton,
+  VoiceButton,
+  type VoiceButtonProps,
+  type DefaultActions,
+  type SenderSubmitExtra,
+  type StructuredData,
+} from '@opentiny/tiny-robot'
+
+type SpeechHandler = NonNullable<NonNullable<VoiceButtonProps['speechConfig']>['customHandler']>
+type SpeechCallbacks = Parameters<SpeechHandler['start']>[0]
 
 interface Props {
   clearable?: boolean

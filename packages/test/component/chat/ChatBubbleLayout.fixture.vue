@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { h, markRaw } from 'vue'
-import TrChatUI from '../../../chat/src/ChatUI.vue'
-import type { ChatMessageItem, ChatUIOptions } from '../../../chat/src/types'
+import { TrChatUI, type ChatMessageItem, type ChatUIOptions } from '@opentiny/tiny-robot-chat'
 
 const ui: ChatUIOptions = {
   layout: { leftAside: false, rightAside: false },

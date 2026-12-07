@@ -1,16 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { Node as PMNode } from '@tiptap/pm/model'
-import Sender from '../../../../components/src/sender/index.vue'
-import { Mention, Suggestion, Template } from '../../../../components/src/sender/extensions'
-import { SuggestionPluginKey } from '../../../../components/src/sender/extensions/suggestion/plugin'
-import type {
-  MentionItem,
-  SenderSuggestionItem,
-  SenderSubmitExtra,
-  StructuredData,
-  TemplateItem,
-} from '../../../../components/src/sender/index.type'
+import {
+  Sender,
+  type MentionItem,
+  type SenderSuggestionItem,
+  type SenderSubmitExtra,
+  type StructuredData,
+  type TemplateItem,
+} from '@opentiny/tiny-robot'
 
 type ExtensionKind = 'mention' | 'suggestion' | 'template'
 type TemplateScenario =
@@ -137,7 +135,7 @@ const modelValue = ref('')
 const submitCount = ref(0)
 const lastSubmit = ref('[]')
 const revision = ref(0)
-const suggestionSyncSteps = ref<Array<{ step: string; text: string; active: boolean; itemCount: number }>>([])
+const suggestionSyncSteps = ref<Array<{ step: string; text: string }>>([])
 
 function resolveTemplateItems(scenario: TemplateScenario): TemplateItem[] {
   const options = [
@@ -204,17 +202,18 @@ function resolveTemplateItems(scenario: TemplateScenario): TemplateItem[] {
   }
 }
 
-const mentionExtension = Mention.configure({
+const mentionExtension = Sender.Mention.configure({
   items: mentionItems,
   char: props.mentionChar,
   allowSpaces: props.allowSpaces,
 })
 
-const suggestionExtension = Suggestion.configure({
+const suggestionExtension = Sender.Suggestion.configure({
   items: suggestionItems,
   filterFn:
     props.suggestionMode === 'filter'
-      ? (items, query) => items.filter((item) => item.content.toLowerCase().startsWith(query.toLowerCase()))
+      ? (items: SenderSuggestionItem[], query: string) =>
+          items.filter((item) => item.content.toLowerCase().startsWith(query.toLowerCase()))
       : undefined,
   activeSuggestionKeys: props.suggestionMode === 'space' ? [' '] : ['Enter'],
   popupWidth: props.popupWidth,
@@ -222,7 +221,7 @@ const suggestionExtension = Suggestion.configure({
   onSelect: props.suggestionMode === 'no-fill' ? () => false : undefined,
 })
 
-const templateExtension = Template.configure({ items: templateItems, appendTo })
+const templateExtension = Sender.Template.configure({ items: templateItems, appendTo })
 
 const extensions = computed(() => {
   if (props.kind === 'mention') return [mentionExtension]
@@ -378,14 +377,11 @@ const updateSuggestionItems = () => {
 
 const recordSuggestionSyncStep = (step: string) => {
   const editor = getEditor()
-  const suggestionState = editor ? SuggestionPluginKey.getState(editor.state) : undefined
   suggestionSyncSteps.value = [
     ...suggestionSyncSteps.value,
     {
       step,
       text: editor?.state.doc.textContent ?? '',
-      active: suggestionState?.active ?? false,
-      itemCount: suggestionState?.filteredSuggestions.length ?? 0,
     },
   ]
 }

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import Bubble from '../../../components/src/bubble/Bubble.vue'
-import type { BubbleMessage } from '../../../components/src/bubble/index.type'
+import { Bubble, type BubbleMessage } from '@opentiny/tiny-robot'
 
 const props = defineProps<{ names: string[] }>()
 

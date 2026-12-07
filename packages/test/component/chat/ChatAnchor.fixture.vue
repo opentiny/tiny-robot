@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, h } from 'vue'
-import TrChat from '../../../chat/src/Chat.vue'
-import type { ChatMessageItem, ChatRuntime, ChatUIOptions } from '../../../chat/src/types'
+import { TrChat, type ChatMessageItem, type ChatRuntime, type ChatUIOptions } from '@opentiny/tiny-robot-chat'
 
 const props = withDefaults(
   defineProps<{

@@ -1,11 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { IconEditPen } from '@opentiny/tiny-robot-svgs'
-import type {
-  ExtensionCardAction,
-  ExtensionCardActionEvent,
-} from '../../../components/src/extension-manager/index.type'
-import ExtensionCard from '../../../components/src/extension-manager/components/ExtensionCard.vue'
+import { type ExtensionCardAction, type ExtensionCardActionEvent, ExtensionCard } from '@opentiny/tiny-robot'
 
 const actions: ExtensionCardAction[] = [
   { id: 'enabled', type: 'switch', label: '启用扩展', checked: true },

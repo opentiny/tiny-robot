@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/experimental-ct-vue'
-import { parseMcpExtensionConfig } from '../../../components/src/mcp-extension-storage/config'
-import { normalizeMcpExtensionInput } from '../../../components/src/mcp-extension-storage/normalize'
+import { expect, test } from '../../../test/component-test'
+import { parseMcpExtensionConfig } from '../../src/mcp-extension-storage/config'
+import { normalizeMcpExtensionInput } from '../../src/mcp-extension-storage/normalize'
 
 test.describe('MCP extension storage normalization', () => {
   test('normalizes form input into the canonical MCP configuration', () => {

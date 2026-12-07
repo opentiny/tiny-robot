@@ -53,6 +53,23 @@ npx playwright install --with-deps --only-shell chromium
 pnpm test
 ```
 
+### 通过公开入口运行组件测试
+
+在仓库根目录执行：
+
+```bash
+pnpm build:components
+pnpm -F tiny-robot-test test:ct
+pnpm -F tiny-robot-test test:ct:dist
+pnpm -F tiny-robot-test type-check:ct
+```
+
+- `test:ct` 将公开包名映射到 Vue 组件、Chat 和 Kit 的源码入口，同时运行所属包 `tests/component/` 下的内部测试。图标库使用构建产物。
+- `test:ct:dist` 运行同一批公开行为用例，由 Vite 通过 workspace 包声明加载构建 JavaScript 和 CSS。
+- `type-check:ct` 使用生成的公开类型声明校验组件测试。
+
+新增公开行为用例及挂载页放在 `packages/test/component/`。通过包名导入组件、工具和类型，挂载页使用公开组件 API。直接验证内部实现的用例放在所属包的 `tests/component/`。
+
 ### 运行带界面的测试
 ```bash
 pnpm test:ui

@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import type { ChatUIData, ChatUIOptions } from '../../../chat/src/types'
-import ChatUI from '../../../chat/src/ChatUI.vue'
+import { type ChatUIData, type ChatUIOptions, TrChatUI as ChatUI } from '@opentiny/tiny-robot-chat'
 
 const data: ChatUIData = { mcp: {} }
 const ui: ChatUIOptions = {

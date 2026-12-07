@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import ChatMessages from '../../../chat/src/ui/messages/ChatMessages.vue'
-import { resolveChatUIOptions } from '../../../chat/src/ui/resolveOptions'
-import type { ChatBubbleActionsOptions, ChatMessageItem } from '../../../chat/src/types'
+import {
+  TrChatUI,
+  type ChatBubbleActionsOptions,
+  type ChatMessageItem,
+  type ChatUIOptions,
+} from '@opentiny/tiny-robot-chat'
 
 const props = defineProps<{
   message: ChatMessageItem
@@ -11,23 +14,26 @@ const props = defineProps<{
   throwFormat?: boolean
   historical?: boolean
 }>()
-const options = computed(() =>
-  resolveChatUIOptions({
-    bubble: {
-      actions: props.actions && {
-        ...props.actions,
-        ...((props.customFormat || props.throwFormat) && {
-          timestamp: {
-            format: (timestamp, { message }) => {
-              if (props.throwFormat) throw new Error('formatter failed')
-              return `${message.id}: ${timestamp}`
-            },
+const options = computed<ChatUIOptions>(() => ({
+  header: false,
+  welcome: false,
+  prompts: false,
+  sender: false,
+  layout: { leftAside: false },
+  bubble: {
+    actions: props.actions && {
+      ...props.actions,
+      ...((props.customFormat || props.throwFormat) && {
+        timestamp: {
+          format: (timestamp, { message }) => {
+            if (props.throwFormat) throw new Error('formatter failed')
+            return `${message.id}: ${timestamp}`
           },
-        }),
-      },
+        },
+      }),
     },
-  }),
-)
+  },
+}))
 const messages = computed<ChatMessageItem[]>(() => [
   props.message,
   ...(props.historical ? [{ id: 'next-user', role: 'user', content: 'Next question' }] : []),
@@ -36,20 +42,10 @@ const messages = computed<ChatMessageItem[]>(() => [
 
 <template>
   <div style="padding: 32px">
-    <ChatMessages
-      :messages="messages"
-      :scroll-target="null"
-      :options="options.bubble"
-      :welcome="false"
-      :prompts="false"
-      :labels="options.labels"
-      :is-empty="false"
-      :center-empty-state="false"
-      :center-welcome-composer="false"
-    >
+    <TrChatUI :data="{ bubble: { messages } }" :ui="options" :is-empty="false">
       <template #bubble-action="{ item }">
         <button type="button" :data-action="item.id">{{ item.id }}</button>
       </template>
-    </ChatMessages>
+    </TrChatUI>
   </div>
 </template>

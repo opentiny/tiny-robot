@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import McpExtensionForm from '../../../components/src/mcp-extension-form/index.vue'
-import type {
-  McpExtensionFormMode,
-  McpExtensionFormSubmitMeta,
-  McpExtensionFormValue,
-} from '../../../components/src/mcp-extension-form/index.type'
+import {
+  McpExtensionForm,
+  type McpExtensionFormMode,
+  type McpExtensionFormSubmitMeta,
+  type McpExtensionFormValue,
+} from '@opentiny/tiny-robot'
 
 const props = withDefaults(
   defineProps<{

@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import ChatUI from '../../../chat/src/ChatUI.vue'
-import type { ChatLayoutOptions } from '../../../chat/src/types'
+import { TrChatUI as ChatUI, type ChatLayoutOptions } from '@opentiny/tiny-robot-chat'
 import type {
   ExtensionManagerActionEvent,
   ExtensionManagerNameClickEvent,
   ExtensionManagerTab,
   ExtensionManagerTabChangeEvent,
-} from '../../../components/src'
+} from '@opentiny/tiny-robot'
 
 const props = withDefaults(
   defineProps<{
