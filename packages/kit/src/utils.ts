@@ -77,7 +77,7 @@ export async function handleSSEStream(response: Response, handler: StreamHandler
         let data: string | undefined
         for (const eventLine of line.split('\n')) {
           const candidate = getSSEData(eventLine)
-          if (candidate !== undefined && candidate !== '') {
+          if (candidate !== undefined && candidate.trim() !== '') {
             data = candidate
             break
           }
@@ -104,7 +104,7 @@ export async function handleSSEStream(response: Response, handler: StreamHandler
       }
     }
 
-    if (buffer.trim() === 'data: [DONE]' || signal?.aborted) {
+    if (getSSEData(buffer.trim())?.trim() === '[DONE]' || signal?.aborted) {
       if (signal?.aborted) {
         finishReason = 'aborted'
       }

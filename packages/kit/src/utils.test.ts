@@ -70,4 +70,31 @@ describe('SSE data line parsing', () => {
     expect(handler.onData).toHaveBeenCalledExactlyOnceWith(firstChunk)
     expect(handler.onDone).toHaveBeenCalled()
   })
+
+  it('skips whitespace-only data lines before the JSON payload', async () => {
+    const body = `data:\t\ndata: ${JSON.stringify(firstChunk)}\n\ndata:[DONE]\n\n`
+    const handler = {
+      onData: vi.fn(),
+      onError: vi.fn(),
+      onDone: vi.fn(),
+    }
+
+    await handleSSEStream(sseResponse(body), handler)
+
+    expect(handler.onData).toHaveBeenCalledExactlyOnceWith(firstChunk)
+  })
+
+  it('handles an unspaced [DONE] marker at EOF without a final blank line', async () => {
+    const body = `data: ${JSON.stringify(finalChunk)}\n\ndata:[DONE]`
+    const handler = {
+      onData: vi.fn(),
+      onError: vi.fn(),
+      onDone: vi.fn(),
+    }
+
+    await handleSSEStream(sseResponse(body), handler)
+
+    expect(handler.onData).toHaveBeenCalledExactlyOnceWith(finalChunk)
+    expect(handler.onDone).toHaveBeenCalledExactlyOnceWith(undefined)
+  })
 })
