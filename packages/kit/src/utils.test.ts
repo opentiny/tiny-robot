@@ -95,6 +95,6 @@ describe('SSE data line parsing', () => {
     await handleSSEStream(sseResponse(body), handler)
 
     expect(handler.onData).toHaveBeenCalledExactlyOnceWith(finalChunk)
-    expect(handler.onDone).toHaveBeenCalledExactlyOnceWith(undefined)
+    expect(handler.onDone).toHaveBeenCalledExactlyOnceWith('stop')
   })
 })

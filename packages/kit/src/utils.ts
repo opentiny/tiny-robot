@@ -105,9 +105,7 @@ export async function handleSSEStream(response: Response, handler: StreamHandler
     }
 
     if (getSSEData(buffer.trim())?.trim() === '[DONE]' || signal?.aborted) {
-      if (signal?.aborted) {
-        finishReason = 'aborted'
-      }
+      finishReason = signal?.aborted ? 'aborted' : latestFinishReason
       handler.onDone(finishReason)
     }
   } catch (error) {
