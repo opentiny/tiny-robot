@@ -12,24 +12,27 @@ description: >-
 
 Follow this workflow whenever migrating an existing Vue component or building a new TinyRobot component targeting **Vue 3**, **React 18+**, and **Angular 20+**.
 
+For detailed layered testing rules, templates, anti-patterns, and PR verification checklists, follow `references/testing-standard.md` in this skill directory (`.agents/skills/multi-framework-component-dev/references/testing-standard.md`).
+
 ## Package Architecture & Boundaries
 
-| Package | Path | Responsibility | Framework Deps |
-| :-- | :-- | :-- | :-- |
-| `@opentiny/tiny-robot-core` | `packages/core` | Component specs, framework-agnostic types, state machines, pure transforms, DOM controllers (`src/dom/*`) | None |
-| `@opentiny/tiny-robot-styles` | `packages/styles` | Single-source CSS tokens (`src/tokens/*`) and component Less/BEM styles (`src/components/*.less`) | None |
-| `@opentiny/tiny-robot-svgs` | `packages/svgs` | Multi-target SVG icons built from `src/assets/*.svg` into `.`/`./vue`, `./react`, and `./raw` | Optional peers (`vue`, `react`) |
-| `@opentiny/tiny-robot` | `packages/components` | Vue 3 baseline components (100% backward-compatible public API) | `vue` |
-| `@opentiny/tiny-robot-react` | `packages/react` | React 18+ thin native adapter components and shared hooks (`src/hooks/*`) | `react`, `react-dom` (ZERO `vue`) |
-| `@opentiny/tiny-robot-angular` | `packages/angular` | Angular 20+ Standalone + Signals (Zoneless-ready) APF components and `TrSvgIconDirective` | `@angular/*` (ZERO `vue`/`react`/`zone.js`) |
-| Demo consumer apps | `packages/demos/{vue,react,angular}-demo` | Independent consumer apps for cross-framework Playwright E2E | Per-framework |
-| Cross-framework E2E | `packages/test/multi-framework` | One shared Playwright E2E spec executed against all 3 consumer apps | Playwright |
+| Package                        | Path                                      | Responsibility                                                                                            | Framework Deps                              |
+| :----------------------------- | :---------------------------------------- | :-------------------------------------------------------------------------------------------------------- | :------------------------------------------ |
+| `@opentiny/tiny-robot-core`    | `packages/core`                           | Component specs, framework-agnostic types, state machines, pure transforms, DOM controllers (`src/dom/*`) | None                                        |
+| `@opentiny/tiny-robot-styles`  | `packages/styles`                         | Single-source CSS tokens (`src/tokens/*`) and component Less/BEM styles (`src/components/*.less`)         | None                                        |
+| `@opentiny/tiny-robot-svgs`    | `packages/svgs`                           | Multi-target SVG icons built from `src/assets/*.svg` into `.`/`./vue`, `./react`, and `./raw`             | Optional peers (`vue`, `react`)             |
+| `@opentiny/tiny-robot`         | `packages/components`                     | Vue 3 baseline components (100% backward-compatible public API)                                           | `vue`                                       |
+| `@opentiny/tiny-robot-react`   | `packages/react`                          | React 18+ thin native adapter components and shared hooks (`src/hooks/*`)                                 | `react`, `react-dom` (ZERO `vue`)           |
+| `@opentiny/tiny-robot-angular` | `packages/angular`                        | Angular 20+ Standalone + Signals (Zoneless-ready) APF components and `TrSvgIconDirective`                 | `@angular/*` (ZERO `vue`/`react`/`zone.js`) |
+| Demo consumer apps             | `packages/demos/{vue,react,angular}-demo` | Independent consumer apps for cross-framework Playwright E2E                                              | Per-framework                               |
+| Cross-framework E2E            | `packages/test/multi-framework`           | One shared Playwright E2E spec executed against all 3 consumer apps                                       | Playwright                                  |
 
 ## Mandatory 7-Step Workflow
 
 ### 1. Write the Spec First (`packages/core/src/<component>/SPEC.md`)
 
 Define before writing implementation code:
+
 - Framework-agnostic data models and option/config types (`types.ts`)
 - Explicit DOM structure and ARIA contract (roles, attributes, focus & keyboard navigation)
 - Keyboard & IME (`isComposing`) behavior
@@ -45,12 +48,12 @@ Define before writing implementation code:
   - Explicit domain commands only (no generic `setState` escape hatches)
   - Controlled/uncontrolled state semantics with rejected-update fidelity
 - Export the module from `packages/core/src/index.ts`, register `./<component>` in `packages/core/package.json` (`exports` + `tsup` entry in `build`/`dev` scripts).
-- Add Vitest unit tests in `packages/core/tests/` verifying snapshot stability, historical immutability, duplicate subscribe/unsubscribe, controlled/uncontrolled rejection, and IME guards.
+- Add Vitest unit tests in `packages/core/tests/` using `assertCoreStoreInvariants` (`packages/core/tests/helpers/storeContract.ts`) verifying snapshot stability, historical immutability, duplicate subscribe/unsubscribe, controlled/uncontrolled rejection, and IME guards, meeting the ≥ 85% coverage gate (`pnpm -F @opentiny/tiny-robot-core test:coverage`).
 
 ### 3. Extract Single-Source Styles (`packages/styles/src/`)
 
 - Move component `--tr-<component>-*` variables to `packages/styles/src/tokens/<component>-vars.less` and BEM rules to `packages/styles/src/components/<component>.less` (auto-discovered and compiled by `packages/styles/scripts/build.mjs` into `dist/<component>.css` and merged into `dist/index.css`).
-- Register `"./<component>.css": "./dist/<component>.css"` in `packages/styles/package.json` `exports`.
+- Register `"./<component>.css": "./dist/<component>.css"` in `packages/styles/package.json` `exports` and run `pnpm -F @opentiny/tiny-robot-styles test` to verify token parity, scoping, and Angular host compatibility.
 - Audit selectors for Angular custom host element compatibility:
   - Apply `display: contents` on Angular host elements where needed
   - Avoid fragile `>` direct-child combinators across custom component boundaries
@@ -65,9 +68,10 @@ Define before writing implementation code:
 
 ### 5. Refactor Vue Baseline First (`packages/components/src/<component>/`)
 
+- Before refactoring a zero-tested or shallowly-tested Vue component, freeze its behavioral baseline and public type regression tests (`index.type.test.ts`) against the existing Vue implementation using public package entrypoints (never add relative imports into `packages/*/src/`).
 - Refactor the Vue 3 component to consume `@opentiny/tiny-robot-core` and `@opentiny/tiny-robot-styles`.
 - Preserve **100% backward compatibility** for public props, slot names, emitted events, TypeScript type exports, and helper exports.
-- Run existing Playwright CT specs in `packages/test` to verify zero behavioral regression before building React/Angular views.
+- Run existing Playwright CT/E2E specs in `packages/test` without weakening existing behavioral assertions to verify zero regression before building React/Angular views.
 
 ### 6. Build Thin Native Views for React & Angular
 
@@ -85,12 +89,14 @@ Define before writing implementation code:
   - Provide typed `ng-template` directives with static `ngTemplateContextGuard` methods for every contextual slot.
   - Export public symbols from `packages/angular/src/public-api.ts`.
   - Build with `ng-packagr` APF pipeline (`pnpm -F @opentiny/tiny-robot-angular build`, which runs `scripts/finalize-apf.mjs`) and verify under `strictTemplates: true` and `typeCheckHostBindings: true`.
+  - Add Zoneless tests in `packages/angular/tests/` against the built APF bundle verifying `provideZonelessChangeDetection()`, per-instance state isolation (two instances side-by-side), and SVG sanitization where applicable.
 
 ### 7. Verify Cross-Framework Parity & Tarball Isolation
 
-- Add the component's interactive scenarios to all 3 independent consumer apps (`packages/demos/{vue,react,angular}-demo`).
-- Add ONE shared Playwright E2E spec in `packages/test/multi-framework/<component>.e2e.spec.ts` asserting identical DOM/ARIA, keyboard/IME, controlled/uncontrolled, theming, and custom renderer behavior across Vue 3, React 18, and Angular 20.
-- Update `scripts/verify-multi-framework-tarballs.mjs` if new package exports or consumer smoke assertions should be covered, and verify that Core, React, and SVGs (`./react` / `./raw`) load and type-check in both ESM and CJS while the Angular APF tarball (ESM-only) compiles under `ngc --strictTemplates` — all with **zero `vue` runtime dependency**.
+- Follow the L1–L5 test pyramid and PR checklist in `references/testing-standard.md`.
+- Add the component's interactive scenarios to all 3 independent consumer apps (`packages/demos/{vue,react,angular}-demo`) using the shared harness contract (`?component=<name>&theme=light|dark`, `data-framework`, `data-scenario`, `data-tr-color-mode`, and `data-testid` hooks) while consuming built workspace packages only.
+- Add ONE shared Playwright E2E spec in `packages/test/multi-framework/<component>.e2e.spec.ts` importing `{ expect, test }` and helpers from `./helpers/harness` (`openScenario`, `toggleTheme`, `pressKeyDuringImeComposition`, `expectUnmountedCleanly`, plus automatic `pageErrorGuard` teardown checks) with zero framework-conditional branches and semantic locators (`getByRole` / `aria-*` / contract `data-testid`, avoiding private `.tr-*` classes) asserting identical DOM/ARIA, keyboard/IME, controlled/uncontrolled rejection, theming, custom renderer, and unmount cleanup behavior across Vue 3, React 18, and Angular 20.
+- Update `scripts/verify-multi-framework-tarballs.mjs` whenever adding package exports or component subpaths, and verify that Core, React, and SVGs (`./react` / `./raw`) load and type-check in both ESM and CJS, pass No-DOM SSR & React `renderToString` smoke, maintain Vue/React/Raw SVG icon parity, and that the Angular APF tarball (ESM-only) compiles under `ngc --strictTemplates` — all with **zero `vue` runtime dependency**.
 
 ## Hard Constraints
 
@@ -109,15 +115,11 @@ Run the full verification sequence before opening or updating a PR:
 pnpm build
 pnpm -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular -F demo-vue -F demo-react -F demo-angular build
 
-# 2. Type-check & unit tests for multi-framework packages
+# 2. Type-check & full multi-framework verification (guards + styles + core coverage + react/angular unit + tarball/SSR isolation + cross-framework E2E)
 pnpm -F @opentiny/tiny-robot-core -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular type-check
-pnpm -F @opentiny/tiny-robot-core -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular test
+pnpm test:multi-framework
 
-# 3. Release script & tarball install checks
+# 3. Release script & traditional tarball install checks
 pnpm test:release-scripts
 pnpm test:package-install
-node scripts/verify-multi-framework-tarballs.mjs
-
-# 4. Unified cross-framework Playwright E2E (Vue 3 / React 18 / Angular 20)
-pnpm -F tiny-robot-test test:multi-framework
 ```

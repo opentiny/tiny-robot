@@ -98,6 +98,31 @@ try {
   assert(fs.existsSync(path.join(unpacked.svgs, 'dist/raw.d.ts')), 'svgs dist/raw.d.ts missing')
   assert(fs.existsSync(path.join(unpacked.svgs, 'dist/raw.d.cts')), 'svgs dist/raw.d.cts missing')
 
+  // 3b. SVGs multi-target Icon* export parity across Vue (.), React (./react), and Raw (./raw)
+  const extractDtsIcons = (dts) => {
+    const names = new Set()
+    for (const m of dts.matchAll(/\bas\s+(Icon[A-Za-z0-9_]+)\s*\}/g)) names.add(m[1])
+    for (const m of dts.matchAll(/export\s+declare\s+const\s+(Icon[A-Za-z0-9_]+)\s*:/g)) names.add(m[1])
+    return names
+  }
+  const vueIcons = extractDtsIcons(fs.readFileSync(path.join(unpacked.svgs, 'dist/index.d.ts'), 'utf8'))
+  const reactIcons = extractDtsIcons(fs.readFileSync(path.join(unpacked.svgs, 'dist/react.d.ts'), 'utf8'))
+  const rawIcons = extractDtsIcons(fs.readFileSync(path.join(unpacked.svgs, 'dist/raw.d.ts'), 'utf8'))
+  assert(vueIcons.size > 0, 'svgs Vue declaration must export icons')
+  const missingInReact = [...vueIcons].filter((name) => !reactIcons.has(name))
+  const missingInRaw = [...vueIcons].filter((name) => !rawIcons.has(name))
+  const extraInReact = [...reactIcons].filter((name) => !vueIcons.has(name))
+  const extraInRaw = [...rawIcons].filter((name) => !vueIcons.has(name))
+  assert(
+    missingInReact.length === 0 && extraInReact.length === 0,
+    `svgs ./react export mismatch (missing: ${missingInReact.join(',')}; extra: ${extraInReact.join(',')})`,
+  )
+  assert(
+    missingInRaw.length === 0 && extraInRaw.length === 0,
+    `svgs ./raw export mismatch (missing: ${missingInRaw.join(',')}; extra: ${extraInRaw.join(',')})`,
+  )
+  console.log(`[verify-tarballs] SVGs multi-target export parity (${vueIcons.size} icons across Vue/React/Raw) PASSED!`)
+
   // 4. React checks
   const reactPkg = readPkg('react')
   assert(!reactPkg.dependencies?.vue && !reactPkg.peerDependencies?.vue, 'react package must not depend on vue')
@@ -265,19 +290,26 @@ export const check = [resolveOverlayTarget, createFloatingController, useIsomorp
       '--input-type=module',
       '-e',
       [
+        "if (typeof globalThis.window !== 'undefined' || typeof globalThis.document !== 'undefined') throw new Error('Expected no-DOM Node SSR environment');",
+        "const React = (await import('react')).default;",
+        "const { renderToString } = await import('react-dom/server');",
         "const corePkg = await import('@opentiny/tiny-robot-core');",
+        "const coreDom = await import('@opentiny/tiny-robot-core/dom');",
         "const reactPkg = await import('@opentiny/tiny-robot-react');",
         "const svgsReact = await import('@opentiny/tiny-robot-svgs/react');",
         "const svgsRaw = await import('@opentiny/tiny-robot-svgs/raw');",
         "if (typeof corePkg.resolveOverlayTarget !== 'function') throw new Error('ESM resolveOverlayTarget missing');",
+        "if (coreDom.resolveOverlayTarget(null) !== null) throw new Error('SSR resolveOverlayTarget(null) must return null without DOM');",
         "if (typeof reactPkg.useIsomorphicLayoutEffect !== 'function') throw new Error('ESM useIsomorphicLayoutEffect missing');",
         "if (!svgsReact.IconDeepseek) throw new Error('ESM IconDeepseek missing');",
         "if (svgsRaw.IconDeepseek[Symbol.for('@opentiny/tiny-robot-svgs/raw-icon')] !== true) throw new Error('ESM raw SVG brand missing');",
+        "const html = renderToString(React.createElement(svgsReact.IconDeepseek, { 'aria-label': 'Deepseek' }));",
+        "if (!html.includes('<svg') || !html.includes('aria-label=\"Deepseek\"')) throw new Error('React SSR renderToString failed: ' + html);",
       ].join(' '),
     ],
     reactAppDir,
   )
-  console.log('[verify-tarballs] Isolated React + Core + SVGs CJS require() & ESM import() smoke PASSED!')
+  console.log('[verify-tarballs] Isolated React + Core + SVGs CJS/ESM + No-DOM SSR renderToString smoke PASSED!')
 
   // 6b. Isolated Angular consumer (NO vue anywhere in its node_modules!)
   const ngAppDir = path.join(tmpDir, 'consumer-angular-no-vue')
