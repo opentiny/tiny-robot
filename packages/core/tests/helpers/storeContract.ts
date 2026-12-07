@@ -106,11 +106,13 @@ export function assertCoreStoreInvariants<
   // 3. Duplicate subscribe dedupe, unsubscribe-inside-listener, and real unsubscribe check
   const subStore = spec.createUncontrolled()
   const callOrder: string[] = []
+  let selfRemovingCalls = 0
   let survivingCalls = 0
   const selfHandle: { unsub?: () => void } = {}
 
   const selfRemovingListener = () => {
     callOrder.push('self-removing')
+    selfRemovingCalls += 1
     selfHandle.unsub?.()
   }
   const survivingListener = () => {
@@ -124,7 +126,14 @@ export function assertCoreStoreInvariants<
 
   spec.triggerChange(subStore)
   expect(callOrder).toContain('self-removing')
+  expect(selfRemovingCalls, 'Self-removing listener must run once on first change').toBe(1)
   expect(survivingCalls, 'Duplicate subscribe of the same listener must notify once').toBe(1)
+
+  if (spec.triggerSecondChange) {
+    spec.triggerSecondChange(subStore)
+    expect(selfRemovingCalls, 'Self-unsubscribed listener must not be notified on subsequent changes').toBe(1)
+    expect(survivingCalls, 'Surviving listener must continue receiving subsequent notifications').toBe(2)
+  }
 
   unsubSurviving1()
   unsubSurviving2()

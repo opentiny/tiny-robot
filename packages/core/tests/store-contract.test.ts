@@ -175,6 +175,46 @@ describe('assertCoreStoreInvariants helper', () => {
     }).toThrow(/Unsubscribed listener/)
   })
 
+  it('fails when a store ignores unsubscribe requests made during notification', () => {
+    expect(() => {
+      assertCoreStoreInvariants<ToggleSnapshot, ToggleStore, ToggleConfig>({
+        createUncontrolled: () => {
+          let open = false
+          let snap: ToggleSnapshot = Object.freeze({ open: false, history: Object.freeze([false]) })
+          let notifying = false
+          const listeners = new Set<() => void>()
+          const setOpen = (next: boolean) => {
+            if (next === open) return
+            open = next
+            snap = Object.freeze({ open, history: Object.freeze([...snap.history, open]) })
+            notifying = true
+            try {
+              for (const fn of Array.from(listeners)) fn()
+            } finally {
+              notifying = false
+            }
+          }
+          return {
+            getSnapshot: () => snap,
+            subscribe: (fn) => {
+              listeners.add(fn)
+              return () => {
+                // Bug: silently drops unsubscribe while notifying
+                if (!notifying) listeners.delete(fn)
+              }
+            },
+            open: () => setOpen(true),
+            close: () => setOpen(false),
+          }
+        },
+        triggerNoop: (store) => store.close(),
+        triggerChange: (store) => store.open(),
+        triggerSecondChange: (store) => store.close(),
+        readValue: (snapshot) => snapshot.open,
+      })
+    }).toThrow(/Self-unsubscribed listener/)
+  })
+
   it('fails when a controlled store mutates internal state on a rejected update', () => {
     expect(() => {
       assertCoreStoreInvariants<ToggleSnapshot, ToggleStore, ToggleConfig>({

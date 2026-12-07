@@ -369,7 +369,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { JSDOM } from 'jsdom'
 import '@angular/compiler'
-import { Component, provideZonelessChangeDetection } from '@angular/core'
+import { Component, getPlatform, provideZonelessChangeDetection } from '@angular/core'
 import { bootstrapApplication } from '@angular/platform-browser'
 import { TrExampleComponent } from '../dist/fesm2022/opentiny-tiny-robot-angular.mjs'
 
@@ -411,6 +411,7 @@ test('isolates state per instance under provideZonelessChangeDetection', async (
     assert.equal(btnB.getAttribute('aria-expanded'), 'false')
   } finally {
     appRef?.destroy()
+    getPlatform()?.destroy()
     dom.window.close()
   }
 })

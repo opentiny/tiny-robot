@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const defaultRootDir = resolve(__dirname, '..')
 
-const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs', '.vue'])
+const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs', '.vue', '.css', '.less'])
 
 function walkFiles(dir, result = []) {
   if (!existsSync(dir)) return result
@@ -24,38 +24,121 @@ function walkFiles(dir, result = []) {
   return result
 }
 
-function stripComments(source) {
-  return source
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/(^|[^:\\])\/\/[^\n]*/g, '$1')
+/**
+ * Strips JS/TS line (`//`) and block (`/* ... *\/`) comments while preserving
+ * string and template literals so comment-like characters inside strings
+ * (e.g. `'/*'` or `'https://...'`) never swallow executable code.
+ */
+export function stripJsComments(source) {
+  let out = ''
+  let i = 0
+  const len = source.length
+  let quote = ''
+
+  while (i < len) {
+    const ch = source[i]
+    const next = i + 1 < len ? source[i + 1] : ''
+
+    if (quote) {
+      out += ch
+      if (ch === '\\' && i + 1 < len) {
+        out += next
+        i += 2
+        continue
+      }
+      if (ch === quote) {
+        quote = ''
+      }
+      i += 1
+      continue
+    }
+
+    if (ch === '/' && next === '/') {
+      i += 2
+      while (i < len && source[i] !== '\n') i += 1
+      continue
+    }
+
+    if (ch === '/' && next === '*') {
+      i += 2
+      while (i + 1 < len && !(source[i] === '*' && source[i + 1] === '/')) {
+        if (source[i] === '\n') out += '\n'
+        i += 1
+      }
+      i = Math.min(len, i + 2)
+      continue
+    }
+
+    if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch
+    }
+    out += ch
+    i += 1
+  }
+
+  return out
 }
 
-export function extractImportSpecifiers(source, relPath = '') {
-  const cleaned = stripComments(source)
+function stripCssComments(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//g, '')
+}
+
+function extractJsImportSpecifiers(jsSource) {
+  const cleaned = stripJsComments(jsSource)
   const specifiers = []
   const patterns = [
     // Side-effect imports: import 'pkg'
     /(?:^|[;\n])\s*import\s+['"]([^'"]+)['"]/gm,
     // Named / default / namespace imports & re-exports: import ... from 'pkg' / export ... from 'pkg'
     /(?:^|[;\n])\s*(?:import|export)\s+(?:type\s+)?[^;'"]*?\bfrom\s+['"]([^'"]+)['"]/gm,
-    // Dynamic import() and CommonJS require()
-    /\b(?:import|require)\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
+    // Dynamic import() and CommonJS require(), including no-substitution template literals
+    /\b(?:import|require)\s*\(\s*(['"`])([^'"`$]+)\1\s*\)/g,
   ]
   for (const pattern of patterns) {
     for (const match of cleaned.matchAll(pattern)) {
-      specifiers.push(match[1])
+      specifiers.push(match[2] ?? match[1])
     }
   }
-
-  // Vue SFC external <script src="..."> / <style src="..."> blocks
-  if (relPath.endsWith('.vue')) {
-    for (const match of cleaned.matchAll(/<(?:script|style)\b[^>]*\bsrc\s*=\s*['"]([^'"]+)['"]/gi)) {
-      specifiers.push(match[1])
-    }
-  }
-
   return specifiers
+}
+
+function extractCssImportSpecifiers(cssSource) {
+  const cleaned = stripCssComments(cssSource)
+  const specifiers = []
+  for (const match of cleaned.matchAll(/@import\s+(?:url\(\s*)?['"]([^'"]+)['"]\s*\)?/gi)) {
+    specifiers.push(match[1])
+  }
+  return specifiers
+}
+
+export function extractImportSpecifiers(source, relPath = '') {
+  if (relPath.endsWith('.css') || relPath.endsWith('.less')) {
+    return extractCssImportSpecifiers(source)
+  }
+
+  if (relPath.endsWith('.vue')) {
+    const withoutHtmlComments = source.replace(/<!--[\s\S]*?-->/g, '')
+    const specifiers = []
+
+    // External <script src="..."> / <style src="...">
+    for (const match of withoutHtmlComments.matchAll(/<(?:script|style)\b[^>]*\bsrc\s*=\s*['"]([^'"]+)['"]/gi)) {
+      specifiers.push(match[1])
+    }
+
+    // Inline <script ...>...</script> contents (including imports immediately after `>`)
+    for (const match of withoutHtmlComments.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
+      specifiers.push(...extractJsImportSpecifiers(match[1]))
+    }
+
+    // Inline <style ...>...</style> CSS @import rules
+    for (const match of withoutHtmlComments.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) {
+      specifiers.push(...extractCssImportSpecifiers(match[1]))
+    }
+
+    return specifiers
+  }
+
+  return extractJsImportSpecifiers(source)
 }
 
 function isForbiddenPackage(specifier, forbiddenPkgs) {
@@ -68,26 +151,27 @@ function isForbiddenPackage(specifier, forbiddenPkgs) {
 export function checkMultiFrameworkSpecContent(content, fileLabel) {
   const violations = []
   const allowFrameworkDiff = /\/\/\s*@allow-framework-diff\([^)]+\)/.test(content)
+  const executableCode = stripJsComments(content)
 
-  if (/\b(?:test|describe|it)\.only\s*\(/.test(content)) {
+  if (/\b(?:test|describe|it)\.only\s*\(/.test(executableCode)) {
     violations.push(`${fileLabel}: must not contain .only() in multi-framework contract specs`)
   }
 
-  if (/\bwaitForTimeout\s*\(/.test(content)) {
+  if (/\bwaitForTimeout\s*\(/.test(executableCode)) {
     violations.push(`${fileLabel}: avoid fixed waitForTimeout(); use Playwright web-first assertions instead`)
   }
 
-  if (/['"`][^'"`]*(?:\.tr-[a-z0-9_-]+|data-v-|_ngcontent|_nghost)/i.test(content)) {
+  if (/['"`][^'"`]*(?:\.tr-[a-z0-9_-]+|data-v-|_ngcontent|_nghost)/i.test(executableCode)) {
     violations.push(
       `${fileLabel}: avoid private .tr-* class selectors or framework-private attributes; prefer getByRole / aria-* / contract data-testid`,
     )
   }
 
   const hasFrameworkBranching =
-    /\btestInfo\.project\b/.test(content) ||
-    /\bproject\.name\b/.test(content) ||
-    /\bproject\s*:\s*\{[^}]*\bname\b/.test(content) ||
-    /getAttribute\(\s*['"]data-framework['"]\s*\)/.test(content)
+    /\btestInfo\.project\b/.test(executableCode) ||
+    /\bproject\.name\b/.test(executableCode) ||
+    /\bproject\s*:\s*\{[^}]*\bname\b/.test(executableCode) ||
+    /getAttribute\(\s*['"]data-framework['"]\s*\)/.test(executableCode)
   if (hasFrameworkBranching && !allowFrameworkDiff) {
     violations.push(
       `${fileLabel}: multi-framework contract spec must not branch by framework (add // @allow-framework-diff(issue#...) only for approved tracked diffs)`,
@@ -96,9 +180,10 @@ export function checkMultiFrameworkSpecContent(content, fileLabel) {
 
   // Require all multi-framework specs to use the shared harness `test` fixture so every
   // test case automatically asserts zero uncaught `pageerror` on teardown.
-  const importsRawPlaywrightTest = /import\s+\{[^}]*\btest\b[^}]*\}\s+from\s+['"]@playwright\/test['"]/.test(content)
+  const importsRawPlaywrightTest =
+    /import\s+(?:\{[^}]*\btest\b[^}]*\}|\*\s+as\s+\w+)\s+from\s+['"]@playwright\/test['"]/.test(executableCode)
   const usesHarnessTestFixture =
-    /import\s+\{[^}]*\btest\b[^}]*\}\s+from\s+['"]\.\/helpers\/harness(?:\.js|\.ts)?['"]/.test(content)
+    /import\s+\{[^}]*\btest\b[^}]*\}\s+from\s+['"]\.\/helpers\/harness(?:\.js|\.ts)?['"]/.test(executableCode)
 
   if (importsRawPlaywrightTest || !usesHarnessTestFixture) {
     violations.push(

@@ -2,9 +2,14 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { checkImportBoundaries, checkMultiFrameworkSpecContent } from './check-multi-framework-testing-guards.mjs'
 
-test('checkImportBoundaries rejects framework leakage, side-effect imports, Vue SFC src blocks, and relative src imports', () => {
+test('checkImportBoundaries rejects framework leakage, side-effect/template imports, string-delimiter tricks, Vue SFC blocks, and stylesheet @imports', () => {
   assert.ok(checkImportBoundaries("import { ref } from 'vue'", 'packages/core/src/a.ts').length > 0)
   assert.ok(checkImportBoundaries("import 'vue'\nimport { ok } from './ok'", 'packages/core/src/a.ts').length > 0)
+  assert.ok(checkImportBoundaries('const mod = await import(`vue`)', 'packages/core/src/a.ts').length > 0)
+  assert.ok(
+    checkImportBoundaries("const marker = '/*'\nimport { ref } from 'vue'\nconst end = '*/'", 'packages/core/src/a.ts')
+      .length > 0,
+  )
   assert.ok(checkImportBoundaries("import { ref } from 'vue'", 'packages/react/src/a.tsx').length > 0)
   assert.ok(checkImportBoundaries("import 'zone.js'\nimport { x } from './x'", 'packages/angular/src/a.ts').length > 0)
   assert.ok(
@@ -12,6 +17,10 @@ test('checkImportBoundaries rejects framework leakage, side-effect imports, Vue 
       "import '../../../styles/src/tokens/root.css'\nimport { App } from './App'",
       'packages/demos/react-demo/src/main.tsx',
     ).length > 0,
+  )
+  assert.ok(
+    checkImportBoundaries("@import '../../../styles/src/tokens/root.css';", 'packages/demos/vue-demo/src/demo.css')
+      .length > 0,
   )
   assert.ok(
     checkImportBoundaries(
@@ -27,7 +36,13 @@ test('checkImportBoundaries rejects framework leakage, side-effect imports, Vue 
   )
   assert.ok(
     checkImportBoundaries(
-      "import { X } from '../../../components/src/welcome/index.vue'",
+      '<script setup>import { X } from "../../../components/src/welcome/index.vue"</script>',
+      'packages/demos/vue-demo/src/App.vue',
+    ).length > 0,
+  )
+  assert.ok(
+    checkImportBoundaries(
+      '<style>@import "../../../styles/src/tokens/root.css";</style>',
       'packages/demos/vue-demo/src/App.vue',
     ).length > 0,
   )
@@ -41,8 +56,10 @@ test('checkImportBoundaries rejects framework leakage, side-effect imports, Vue 
   )
 })
 
-test('checkMultiFrameworkSpecContent requires harness test fixture and rejects contract violations', () => {
-  const compliantWithFixture = `
+test('checkMultiFrameworkSpecContent ignores comments, requires harness test fixture, and rejects contract violations', () => {
+  const compliantWithComments = `
+    // Note: avoid waitForTimeout() and .tr-button selectors in contract specs
+    /* Do not use test.only() or testInfo.project.name */
     import { expect, test } from './helpers/harness'
 
     test('works identically', async ({ page }) => {
@@ -50,8 +67,23 @@ test('checkMultiFrameworkSpecContent requires harness test fixture and rejects c
     })
   `
   assert.deepEqual(
-    checkMultiFrameworkSpecContent(compliantWithFixture, 'packages/test/multi-framework/ok.e2e.spec.ts'),
+    checkMultiFrameworkSpecContent(compliantWithComments, 'packages/test/multi-framework/ok.e2e.spec.ts'),
     [],
+  )
+
+  const namespaceImport = `
+    import * as pw from '@playwright/test'
+    import { expect, test } from './helpers/harness'
+
+    test('imports raw playwright namespace', async ({ page }) => {
+      void pw
+      await expect(page.getByRole('button', { name: 'Submit' })).toBeVisible()
+    })
+  `
+  assert.ok(
+    checkMultiFrameworkSpecContent(namespaceImport, 'packages/test/multi-framework/ns.e2e.spec.ts').some((v) =>
+      v.includes('./helpers/harness'),
+    ),
   )
 
   const partialManualGuard = `

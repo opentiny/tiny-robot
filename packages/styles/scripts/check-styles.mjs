@@ -76,7 +76,26 @@ export function extractTopLevelRules(rawCss) {
     if (i >= len) break
 
     const start = i
-    while (i < len && css[i] !== '{' && css[i] !== ';') i += 1
+    let headerQuote = ''
+    while (i < len) {
+      const ch = css[i]
+      if (headerQuote) {
+        if (ch === '\\' && i + 1 < len) {
+          i += 2
+          continue
+        }
+        if (ch === headerQuote) headerQuote = ''
+        i += 1
+        continue
+      }
+      if (ch === '"' || ch === "'") {
+        headerQuote = ch
+        i += 1
+        continue
+      }
+      if (ch === '{' || ch === ';') break
+      i += 1
+    }
     if (i >= len) break
 
     const header = css.slice(start, i).trim()
@@ -86,11 +105,27 @@ export function extractTopLevelRules(rawCss) {
     }
 
     let depth = 1
+    let bodyQuote = ''
     const bodyStart = i + 1
     i += 1
     while (i < len && depth > 0) {
-      if (css[i] === '{') depth += 1
-      else if (css[i] === '}') depth -= 1
+      const ch = css[i]
+      if (bodyQuote) {
+        if (ch === '\\' && i + 1 < len) {
+          i += 2
+          continue
+        }
+        if (ch === bodyQuote) bodyQuote = ''
+        i += 1
+        continue
+      }
+      if (ch === '"' || ch === "'") {
+        bodyQuote = ch
+      } else if (ch === '{') {
+        depth += 1
+      } else if (ch === '}') {
+        depth -= 1
+      }
       i += 1
     }
     const body = css.slice(bodyStart, i - 1)
@@ -146,6 +181,62 @@ function hasComponentScopeMarker(selectorWithoutFnArgs) {
   )
 }
 
+/**
+ * Splits a selector by top-level sibling combinators (`+` / `~`) while preserving
+ * everything inside `(...)`, `[...]`, or quotes. A sibling combinator targets an
+ * element outside the preceding compound selector's subtree, so the segment after
+ * the last sibling combinator must still carry a component scope marker unless
+ * the entire sibling expression is nested inside a scoped ancestor.
+ */
+function splitTopLevelBySiblingCombinator(selector) {
+  const segments = []
+  let current = ''
+  let parenDepth = 0
+  let bracketDepth = 0
+  let quote = ''
+
+  for (let i = 0; i < selector.length; i += 1) {
+    const ch = selector[i]
+    if (quote) {
+      current += ch
+      if (ch === '\\' && i + 1 < selector.length) {
+        i += 1
+        current += selector[i]
+      } else if (ch === quote) {
+        quote = ''
+      }
+      continue
+    }
+
+    if (ch === '"' || ch === "'") {
+      quote = ch
+      current += ch
+    } else if (ch === '(') {
+      parenDepth += 1
+      current += ch
+    } else if (ch === ')') {
+      parenDepth = Math.max(0, parenDepth - 1)
+      current += ch
+    } else if (ch === '[') {
+      bracketDepth += 1
+      current += ch
+    } else if (ch === ']') {
+      bracketDepth = Math.max(0, bracketDepth - 1)
+      current += ch
+    } else if ((ch === '+' || ch === '~') && parenDepth === 0 && bracketDepth === 0) {
+      const trimmed = current.trim()
+      if (trimmed) segments.push(trimmed)
+      current = ''
+    } else {
+      current += ch
+    }
+  }
+
+  const tail = current.trim()
+  if (tail) segments.push(tail)
+  return segments
+}
+
 function isScopedSelector(selector) {
   const trimmed = selector.trim()
   if (!trimmed) return true
@@ -157,6 +248,24 @@ function isScopedSelector(selector) {
   // must still have a real component scope in the remainder.
   const withoutLeadingTheme = trimmed.replace(/^(?::root)?\[data-tr-color-mode=['"][^'"]+['"]\]\s*/i, '').trim()
   if (!withoutLeadingTheme) return true
+
+  // If the selector contains top-level sibling combinators (`+` / `~`), the final
+  // sibling target (e.g. `button` in `.tr-list + button`) is NOT a descendant of the
+  // left-hand component unless the left-hand side already has an outer scoped ancestor
+  // (e.g. `.tr-parent .tr-a + button` is still inside `.tr-parent`). Check that either
+  // the last sibling segment is itself scoped, or a preceding segment has a descendant/child
+  // ancestor scope before the sibling pair.
+  const siblingSegments = splitTopLevelBySiblingCombinator(withoutLeadingTheme)
+  if (siblingSegments.length > 1) {
+    const lastSegment = siblingSegments[siblingSegments.length - 1]
+    const firstSegment = siblingSegments[0]
+    const ancestorPrefix = firstSegment.replace(/\s+[^\s>+~]+$|>\s*[^\s>+~]+$/, '')
+    const hasScopedOuterAncestor =
+      ancestorPrefix !== firstSegment && hasComponentScopeMarker(stripFunctionalArgs(ancestorPrefix))
+    if (!hasScopedOuterAncestor && !isScopedSelector(lastSegment)) {
+      return false
+    }
+  }
 
   // If the outer selector (outside functional pseudo-class arguments) carries a component
   // root scope (e.g. `.tr-list :is(input, button:disabled)` or `tr-welcome`), every match is scoped.

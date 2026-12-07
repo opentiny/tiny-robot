@@ -44,22 +44,27 @@ test('validateTokensCss rejects :root pollution, empty color modes, and local-on
   assert.ok(localViolations.some((v) => v.includes('--tr-color-bg')))
 })
 
-test('validateBuiltStylesCss allows scoped selectors and tr-* custom hosts while rejecting theme-prefixed and :is() global leaks', () => {
+test('validateBuiltStylesCss allows scoped selectors and tr-* custom hosts while rejecting theme-prefixed, sibling, brace-string, and :is() global leaks', () => {
   const validScoped = `
     tr-welcome { display: contents; }
     .tr-list :is(input, button:disabled) { opacity: 0.5; }
     :is(.tr-list, .tr-item) { box-sizing: border-box; }
     [data-tr-color-mode="dark"] .tr-list button { color: inherit; }
+    .tr-list button { cursor: pointer; }
+    .tr-list + .tr-item { margin-top: 8px; }
     .tr-welcome .tr-welcome-inner { display: flex; }
   `
   assert.deepEqual(validateBuiltStylesCss(validScoped, 'dist/list.css'), [])
 
   const invalid = `
+    .tr-icon::before { content: "}"; }
     body { margin: 0; }
     section { padding: 8px; }
     body>button { border: 0; }
     [data-tr-color-mode="dark"] button { color: red; }
     :is(.tr-list, button) { color: red; }
+    .tr-list + button { color: red; }
+    .tr-list ~ p { color: red; }
     tr-welcome > .tr-welcome-inner { display: flex; }
   `
   const violations = validateBuiltStylesCss(invalid, 'dist/welcome.css')
@@ -68,6 +73,8 @@ test('validateBuiltStylesCss allows scoped selectors and tr-* custom hosts while
   assert.ok(violations.some((v) => v.includes('unscoped global selector "body>button"')))
   assert.ok(violations.some((v) => v.includes('[data-tr-color-mode="dark"] button')))
   assert.ok(violations.some((v) => v.includes(':is(.tr-list, button)')))
+  assert.ok(violations.some((v) => v.includes('.tr-list + button')))
+  assert.ok(violations.some((v) => v.includes('.tr-list ~ p')))
   assert.ok(violations.some((v) => v.includes('Angular custom host selector')))
-  assert.equal(violations.length, 6)
+  assert.equal(violations.length, 8)
 })
