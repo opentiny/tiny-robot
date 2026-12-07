@@ -42,6 +42,13 @@ npm install @opentiny/tiny-robot @opentiny/tiny-robot-kit
 
 最小接入可以先直接准备一个内联 `SkillDefinition`，理解 `instructions`、`resources` 与详情组件之间的关系；这个示例不需要 GitHub 网络。
 
+这里的 `SkillDefinition` 是应用传给组件的数据：`instructions` 对应 `SKILL.md` YAML 头部之后的正文，`resources` 对应文件树中的附加文件。文本资源通过 `path`、`kind`、`resourceId` 和 `text` 描述。实际 Vue 应用还需在入口文件中引入组件样式：
+
+```ts
+// src/main.ts
+import '@opentiny/tiny-robot/dist/style.css'
+```
+
 <demo
   vue="../../demos/skill-import-form/basic.vue"
   title="最小 Skill 定义"
@@ -72,7 +79,13 @@ npm install @opentiny/tiny-robot @opentiny/tiny-robot-kit
 
 点击“编辑”后，Markdown 默认进入可视化编辑，也可以切换到源码模式；其他文本文件进入文本编辑框。点击“保存”或完成文件树操作时，组件通过 `save` 发出新的 `SkillDefinition`。应用负责持久化并将保存后的定义传回组件；如果持久化失败，应用应显示错误并保留可恢复的状态。
 
-示例默认选中 `SKILL.md`。修改正文并保存，再用文件树新建一个空目录，最后点击“从 Storage 重新读取”，确认正文和空目录都能恢复。示例使用 Memory Storage，刷新整页会重置；真实应用应替换为自己的持久化实现。Demo 也展示了如何处理保存和读取失败，以及如何监听 `file-action`。
+示例默认选中 `SKILL.md`，按下面步骤验证保存和恢复：
+
+1. 点击正文右侧“编辑”，修改内容并点击“保存”；等待“已保存到当前示例 Storage”的提示。
+2. 在文件树中选择一个目录，打开操作菜单并选择“新增文件夹”；输入名称并点击“确定”。确认新建文件夹时组件会发出 `save`，Demo 会自动保存更新后的定义，不需要再点正文编辑器里的“保存”。
+3. 等待保存成功提示，再点击“从 Storage 重新读取”；确认修改后的正文和新建目录仍在。
+
+示例使用 Memory Storage，刷新整页会重置；真实应用应替换为自己的持久化实现。Demo 也展示了如何处理保存和读取失败，以及如何监听 `file-action`。
 
 <demo
   vue="../../demos/skill-extension-detail/editing.vue"
@@ -90,7 +103,7 @@ npm install @opentiny/tiny-robot @opentiny/tiny-robot-kit
 
 `source="local"` 接受包含根目录 `SKILL.md` 的文件夹。可以选择或拖入文件夹；解析成功后点击“确定”才触发 `submit`。默认文件总大小上限为 10 MB，可通过 `max-upload-size` 调整。
 
-本地表单的选择和拖放都只提供文件列表，因此不会携带空目录。若必须保留空目录，浏览器应用可使用 Kit 的 `directoryHandle` 加载入口；Node 应用可使用文件系统 Loader，但该 Loader 会跳过点开头目录（如 `.config`），并默认忽略 `node_modules`（可通过 `ignoredDirectories` 调整），所以不能通过它保留这些被跳过的空目录。`directories` 的保存和恢复方式见 [SkillDefinition 目录说明](../tools/skill.md#skilldefinition)，浏览器入口见[浏览器加载](../tools/skill.md#浏览器加载)。
+本地表单的选择和拖放都只提供文件列表，因此空目录不会导入。
 
 可准备下面的目录体验 Demo。选择或拖入 `example-skill`，等待校验成功后点击“确定”；详情文件树应出现 `SKILL.md` 和 `references/style.md`，打开两项分别查看正文和资源。
 
@@ -128,6 +141,8 @@ description: 用于试用 Skill 导入。
   description="选择或拖入 Skill 文件夹，确认后在详情文件树中查看正文和资源。"
 />
 
+浏览器 `directoryHandle`、GitHub、归档和 Node Loader 的目录保留规则见下方[各导入入口的空目录支持](#各导入入口的空目录支持)；Kit 加载入口及 Node Loader 的限制也可查阅[浏览器加载](../tools/skill.md#浏览器加载)和[Node.js 加载和存储](../tools/skill.md#node-js-加载和存储)。
+
 ### 从 GitHub 导入
 
 `source="github"` 要求 URL 指向包含 `SKILL.md` 的 Skill 子目录，接受 GitHub `tree` 目录地址或直接指向该目录下 `SKILL.md` 的 `blob` 文件地址。例如：
@@ -137,7 +152,7 @@ https://github.com/owner/repo/tree/main/skills/demo
 https://github.com/owner/repo/blob/main/skills/demo/SKILL.md
 ```
 
-仓库根目录的 `tree/main` 和根目录入口文件的 `blob/main/SKILL.md` 不包含 Skill 子目录，会被 URL 校验拒绝。解析和下载需要访问 GitHub。GitHub Loader 只读取文件，不返回空目录；需要保留空目录时，可改用浏览器 `directoryHandle`，或使用 Node 文件系统 Loader 并注意它会跳过点开头目录（如 `.config`），也默认忽略 `node_modules`（可通过 `ignoredDirectories` 调整）；还可以在应用保存前补充 `directories`。详情见 [SkillDefinition 目录说明](../tools/skill.md#skilldefinition)。
+仓库根目录的 `tree/main` 和根目录入口文件的 `blob/main/SKILL.md` 不包含 Skill 子目录，会被 URL 校验拒绝。解析和下载需要访问 GitHub。GitHub Loader 只读取文件，不返回空目录；各入口的差异见下方[各导入入口的空目录支持](#各导入入口的空目录支持)。
 
 <demo
   vue="../../demos/skill-import-form/github-import.vue"
@@ -147,11 +162,31 @@ https://github.com/owner/repo/blob/main/skills/demo/SKILL.md
 
 ### 从压缩包导入
 
-`source="archive"` 接受 `.zip`、`.tar`、`.tar.gz` 和 `.tgz`。归档根目录直接包含 `SKILL.md`，或唯一顶层目录直接包含它；选择或拖入归档，解析成功后点击“确定”提交。归档中明确写入且没有子文件的目录项会转为 `directories`，可用于恢复空目录；若目录下已有资源文件，该目录由资源路径表示，Kit 会省略冗余的 `directories` 条目。包含 `__MACOSX` 路径段的条目和 `.DS_Store` 元数据会被过滤，即使归档显式列出了这些目录也不会导入。Kit 的归档 API 和资源限制详见[Skill 工具文档](../tools/skill.md#归档加载)。
+`source="archive"` 时，选择或拖入 Skill 压缩包，解析成功后点击“确定”提交。可[下载 Skill 示例压缩包](/skill-import-example.zip)体验下方 Demo；支持的格式和归档目录要求见[进阶配置](#归档格式布局与限制)。
 
-默认解析器会执行 Kit 的展开大小限制；自定义 `resolve-skill` 收到 `{ source: 'archive', file, maxUncompressedSize }`，应遵守传入的限制。`max-upload-size` 同时限制压缩文件大小和本地文件夹文件总大小；使用 Kit 默认解析器时，也作为解压内容大小限制。应用收到定义后仍需自行保存。
+<demo
+  vue="../../demos/skill-import-form/archive-import.vue"
+  title="导入 Skill 压缩包"
+  description="选择或拖入归档，解析成功后点击确定查看 Skill 定义。"
+/>
 
-可[下载 Skill 示例压缩包](/skill-import-example.zip)体验 Demo。示例包使用单层包装目录；也可以把入口文件和资源放在归档根目录。
+### 各导入入口的空目录支持
+
+| 入口                             | 空目录行为                                                                                                                                     |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SkillImportForm source="local"` | 选择和拖放都只提供文件列表，不能保留空目录。                                                                                                   |
+| 浏览器 Kit `directoryHandle`     | 可以枚举目录并保留目录结构，适合需要空目录的场景。                                                                                             |
+| GitHub Loader                    | 只读取文件，不返回空目录。                                                                                                                     |
+| 归档 Loader                      | 归档中显式列出且没有子文件的目录会保留；有资源文件的目录由资源路径表示。包含 `__MACOSX` 路径段的条目和 `.DS_Store` 元数据会被过滤。            |
+| Node 文件系统 Loader             | 可以保留可见的空目录；会跳过点开头目录（如 `.config`），并默认忽略 `node_modules`。`ignoredDirectories` 可调整忽略目录，但不会取消点目录过滤。 |
+
+`directories` 保存和恢复规则见 [SkillDefinition 目录说明](../tools/skill.md#skilldefinition)；浏览器目录句柄的加载示例见[浏览器加载](../tools/skill.md#浏览器加载)。Node Loader 的忽略规则也适用于通过它导入的 Skill。
+
+## 进阶解析配置
+
+### 归档格式、布局与限制
+
+Kit 归档 Loader 支持 `.zip`、`.tar`、`.tar.gz` 和 `.tgz`。`SKILL.md` 必须位于归档根目录，或唯一顶层目录内。目录结构示例：
 
 ```text
 根目录入口
@@ -166,13 +201,9 @@ example-skill/
     └── 说明.md
 ```
 
-<demo
-  vue="../../demos/skill-import-form/archive-import.vue"
-  title="导入 Skill 压缩包"
-  description="选择或拖入归档，解析成功后点击确定查看 Skill 定义。"
-/>
+默认归档展开内容上限为 10 MiB、有效文件数上限为 10,000；归档总条目另有 10,000 项硬上限，压缩输入上限默认为展开内容上限加 10 MiB。`SkillImportForm` 的 `max-upload-size` 限制压缩输入大小，使用默认 resolver 时也作为展开内容上限。
 
-## 进阶解析配置
+自定义归档 resolver 收到 `{ source: 'archive', file, maxUncompressedSize }`，应遵守传入的展开上限。Kit 的 `maxArchiveSize`、`maxUncompressedSize` 和 `maxFileCount` 配置及其他限制见 [归档加载](../tools/skill.md#归档加载)。
 
 ### GitHub ref 解析与重试
 
@@ -180,7 +211,22 @@ example-skill/
 
 ### 自定义解析器与超时
 
-自定义 `resolve-skill` 接收规范化后的 `SkillImportFormInput`，失败时表单显示错误。本地文件夹和压缩包在选择文件后开始解析；解析成功后表单保留定义，等待用户点击“确定”才发出 `submit`。GitHub 地址在用户点击“导入”后开始解析，成功后直接发出 `submit`。自定义 GitHub 解析器需要自行确定 `ref` 和目录边界，也可以调用 Kit 的加载能力。
+自定义 `resolve-skill` 接收规范化后的 `SkillImportFormInput`，其中 GitHub 输入包含原始 `url` 和解析出的 `repo`，不包含 `ref` 或 `path`。失败时表单显示错误。本地文件夹和压缩包在选择文件后开始解析；解析成功后表单保留定义，等待用户点击“确定”才发出 `submit`。GitHub 地址在用户点击“导入”后开始解析，成功后直接发出 `submit`。
+
+如果自定义 GitHub resolver 调用 Kit 的 `loadSkill`，需要先从 URL 中确定仓库实际的 `ref` 和 Skill 目录 `path`。例如 `tree/main/skills/demo` 中，`ref` 是 `main`，`path` 是 `skills/demo`；若分支名包含 `/`，不能固定按某一段切分，应像默认 resolver 一样匹配仓库真实 refs。Kit 接收的参数形状如下：
+
+```ts
+import { loadSkill } from '@opentiny/tiny-robot-kit'
+
+const skill = await loadSkill({
+  source: 'github',
+  repo: 'owner/repo',
+  ref: 'main',
+  path: 'skills/demo',
+})
+```
+
+本地 resolver 收到 `{ source: 'local', files }`。各输入的完整类型见下方 API。
 
 下面的 Demo 使用可手动完成的本地 Promise 展示解析中、成功、失败和重试，不依赖网络。失败后可以再次点击导入；外部“重置示例”会清空结果。
 
@@ -314,9 +360,11 @@ interface SkillVisualEditorSlotProps {
 在已启用编辑的详情组件中，可用 `visual-editor` 插槽替换内置可视化编辑器。插槽需要把编辑器内容写回 `updateContent`；`filePath` 用于判断当前编辑的是哪个文件：
 
 ```vue
-<template #visual-editor="{ content, filePath, updateContent }">
-  <MyMarkdownEditor :file-path="filePath" :model-value="content" @update:model-value="updateContent" />
-</template>
+<tr-skill-extension-detail mode="edit" :definition="definition" @save="handleSave">
+  <template #visual-editor="{ content, filePath, updateContent }">
+    <MyMarkdownEditor :file-path="filePath" :model-value="content" @update:model-value="updateContent" />
+  </template>
+</tr-skill-extension-detail>
 ```
 
 文件树操作事件的载荷示例：
