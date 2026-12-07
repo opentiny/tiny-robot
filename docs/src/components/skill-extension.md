@@ -80,7 +80,7 @@ npm install @opentiny/tiny-robot @opentiny/tiny-robot-kit
   description="编辑正文、创建空目录，保存到 Memory Storage 后重新读取。"
 />
 
-`file-action` 用于获知文件树发生了什么，适合审计、刷新外部 UI 或响应业务逻辑；它不替代 `save`。需要统一保存编辑内容和文件树变更时，在 `save` 中处理即可。`SkillDefinition.directories` 保存没有文件的目录。
+`file-action` 用于获知文件树发生了什么，适合审计、刷新外部 UI 或响应业务逻辑；它不替代 `save`。需要统一保存编辑内容和文件树变更时，在 `save` 中处理即可。`SkillDefinition.directories` 用于显式保留目录路径，常用于空目录。
 
 如果当前文件有未保存修改，切换文件或执行文件树操作会先询问如何处理。桌面宽度下可以选择“取消”“放弃修改”或“保存并切换”；视口宽度不超过 450px 时，底部显示“放弃修改”和“保存并切换”。窄屏右上角 × 会取消当前操作并保留草稿，390px 下有对应测试。
 
@@ -90,7 +90,7 @@ npm install @opentiny/tiny-robot @opentiny/tiny-robot-kit
 
 `source="local"` 接受包含根目录 `SKILL.md` 的文件夹。可以选择或拖入文件夹；解析成功后点击“确定”才触发 `submit`。默认文件总大小上限为 10 MB，可通过 `max-upload-size` 调整。
 
-本地表单的选择和拖放都只提供文件列表，因此不会携带空目录。若必须保留空目录，浏览器应用可使用 Kit 的 `directoryHandle` 加载入口；Node 应用可使用文件系统 Loader。`directories` 的保存和恢复方式见 [SkillDefinition 空目录说明](../tools/skill.md#skilldefinition)，浏览器入口见[浏览器加载](../tools/skill.md#浏览器加载)。
+本地表单的选择和拖放都只提供文件列表，因此不会携带空目录。若必须保留空目录，浏览器应用可使用 Kit 的 `directoryHandle` 加载入口；Node 应用可使用文件系统 Loader。`directories` 的保存和恢复方式见 [SkillDefinition 目录说明](../tools/skill.md#skilldefinition)，浏览器入口见[浏览器加载](../tools/skill.md#浏览器加载)。
 
 可准备下面的目录体验 Demo。选择或拖入 `example-skill`，等待校验成功后点击“确定”；详情文件树应出现 `SKILL.md` 和 `references/style.md`，打开两项分别查看正文和资源。
 
@@ -130,7 +130,7 @@ description: 用于试用 Skill 导入。
 
 ### 从 GitHub 导入
 
-`source="github"` 接受 Skill 目录的 GitHub `tree` 地址，或直接指向 `SKILL.md` 的 `blob` 地址。解析和下载需要访问 GitHub。GitHub Loader 只读取文件，不返回空目录；需要保留空目录时，改用 `directoryHandle` 或 Node 文件系统 Loader，或在应用保存前补充 `directories`。详情见 [SkillDefinition 空目录说明](../tools/skill.md#skilldefinition)。
+`source="github"` 接受 Skill 目录的 GitHub `tree` 地址，或直接指向 `SKILL.md` 的 `blob` 地址。解析和下载需要访问 GitHub。GitHub Loader 只读取文件，不返回空目录；需要保留空目录时，改用 `directoryHandle` 或 Node 文件系统 Loader，或在应用保存前补充 `directories`。详情见 [SkillDefinition 目录说明](../tools/skill.md#skilldefinition)。
 
 <demo
   vue="../../demos/skill-import-form/github-import.vue"
@@ -140,7 +140,7 @@ description: 用于试用 Skill 导入。
 
 ### 从压缩包导入
 
-`source="archive"` 接受 `.zip`、`.tar`、`.tar.gz` 和 `.tgz`。归档根目录直接包含 `SKILL.md`，或唯一顶层目录直接包含它；选择或拖入归档，解析成功后点击“确定”提交。归档中明确写入的目录项会转为 `directories`，可用于恢复空目录。Kit 的归档 API 和资源限制详见[Skill 工具文档](../tools/skill.md#归档加载)。
+`source="archive"` 接受 `.zip`、`.tar`、`.tar.gz` 和 `.tgz`。归档根目录直接包含 `SKILL.md`，或唯一顶层目录直接包含它；选择或拖入归档，解析成功后点击“确定”提交。归档中明确写入且没有子文件的目录项会转为 `directories`，可用于恢复空目录；若目录下已有资源文件，该目录由资源路径表示，Kit 会省略冗余的 `directories` 条目。Kit 的归档 API 和资源限制详见[Skill 工具文档](../tools/skill.md#归档加载)。
 
 默认解析器会执行 Kit 的展开大小限制；自定义 `resolve-skill` 收到 `{ source: 'archive', file, maxUncompressedSize }`，应遵守传入的限制。`max-upload-size` 同时限制压缩文件大小和本地文件夹文件总大小；使用 Kit 默认解析器时，也作为解压内容大小限制。应用收到定义后仍需自行保存。
 
@@ -173,7 +173,7 @@ example-skill/
 
 ### 自定义解析器与超时
 
-点击导入后，自定义 `resolve-skill` 接收规范化后的 `SkillImportFormInput`；成功后表单发出 `submit`，失败时显示错误。自定义 GitHub 解析器需要自行确定 `ref` 和目录边界，也可以调用 Kit 的加载能力。
+自定义 `resolve-skill` 接收规范化后的 `SkillImportFormInput`，失败时表单显示错误。本地文件夹和压缩包在选择文件后开始解析；解析成功后表单保留定义，等待用户点击“确定”才发出 `submit`。GitHub 地址在用户点击“导入”后开始解析，成功后直接发出 `submit`。自定义 GitHub 解析器需要自行确定 `ref` 和目录边界，也可以调用 Kit 的加载能力。
 
 下面的 Demo 使用可手动完成的本地 Promise 展示解析中、成功、失败和重试，不依赖网络。失败后可以再次点击导入；外部“重置示例”会清空结果。
 
@@ -341,7 +341,7 @@ const action: SkillFileAction = {
 | `save`        | 编辑内容或文件树操作产生新定义时；应用应保存定义并更新传入的 `definition`。                                                             | `(definition: SkillDefinition) => void` |
 | `file-action` | 用户执行新增、删除或重命名文件/文件夹后触发；组件同时通过 `save` 提供更新后的定义。该事件用于获知操作，持久化仍由应用在 `save` 中完成。 | `(action: SkillFileAction) => void`     |
 
-文件树中的文件夹支持新增文件夹、新增文件、删除和重命名；文件支持删除和重命名。名称只能包含英文字母、数字、下划线、中划线和点号；新增文本文件及文本文件重命名仅支持 `.md`、`.txt`、`.json` 后缀。删除操作会显示危险色菜单项，根目录 `SKILL.md` 不提供这些操作。文件树操作会立即反映在组件中，并通过 `save` 事件提供更新后的定义，同时通过 `file-action` 事件通知业务。`directories` 用于保留没有文件的空目录，删除目录中的最后一个文件不会自动删除该目录。
+文件树中的文件夹支持新增文件夹、新增文件、删除和重命名；文件支持删除和重命名。名称只能包含英文字母、数字、下划线、中划线和点号；新增文本文件及文本文件重命名仅支持 `.md`、`.txt`、`.json` 后缀。删除操作会显示危险色菜单项，根目录 `SKILL.md` 不提供这些操作。文件树操作会立即反映在组件中，并通过 `save` 事件提供更新后的定义，同时通过 `file-action` 事件通知业务。删除目录中的最后一个文件不会自动删除该目录；`directories` 可显式保留这一目录项。
 
 `updated-at` 只展示传入文本，不自行格式化日期。选择资源文件时，组件会读取定义提供的内容；Markdown 文本按格式化内容显示，其他文本显示为纯文本，图片可预览，其他二进制文件提供下载。图片预览要求二进制内容有效且 `mimeType` 以 `image/` 开头；二进制资源缺少图片 MIME 类型时不会强制预览，而是提供下载。
 

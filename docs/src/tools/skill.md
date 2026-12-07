@@ -531,7 +531,7 @@ Storage 保存 Skill 定义与资源，不保存会话。按轮流程可保存�
 2. 用 `SkillExtensionDetail` 浏览或编辑定义；
 3. 在 `save` 事件中调用 `storage.add(nextDefinition)`；
 4. 需要重新打开页面或刷新数据时，用 `storage.get(name)` 读取定义并传回详情组件；
-5. `directories` 会随定义一起保存，用于恢复没有文件的空目录。
+5. `directories` 会随定义一起保存；支持该目录名的 Storage 可通过重新 `get` 恢复空目录。Node Fs Storage 对点开头目录的限制见下文。
 
 应用应处理 `storage.add`、`storage.get` 和导入失败，并向用户显示错误；组件不会替应用重试或决定失败后的页面状态。
 
@@ -556,10 +556,10 @@ interface SkillDefinition {
 | `description`  | UI 展示、搜索和 auto 候选摘要                 |
 | `instructions` | 当前 skill 提供给模型的核心指令               |
 | `resources`    | 可由运行时资源工具列出和读取的附加文件        |
-| `directories`  | 需要保留的相对目录路径，即使目录暂时为空      |
+| `directories`  | 需要显式保留的相对目录路径，常用于空目录      |
 | `metadata`     | 应用或 Loader 保留的扩展信息                  |
 
-`directories` 只记录需要保留的空目录，不替代 `resources` 的文件路径。浏览器 `directoryHandle` 和 Node 文件系统 Loader 能枚举目录项，并把空目录写入这个字段；文件列表导入和 GitHub Loader 没有空目录信息，不会凭空推断。归档只有在明确包含目录项时才能保留空目录。旧定义没有该字段时按没有显式空目录处理。编辑组件通过 `save` 返回更新后的 `directories`，应用写入 Storage 后，重新 `get` 才能恢复空目录状态。
+`directories` 保存需要显式保留的相对目录路径，常用于空目录，并且不替代 `resources` 中的文件路径。文件所在目录可从资源路径推导；Kit Loader 和 Fs Storage 读取定义时会省略已由资源路径表示的冗余目录项。浏览器 `directoryHandle` 和 Node 文件系统 Loader 能枚举目录项；文件列表导入和 GitHub Loader 没有空目录信息，不会凭空推断。归档只有显式包含目录项时才能识别目录；目录中已有资源文件时，由资源路径表示该目录。编辑组件通过 `save` 返回更新后的 `directories`，Storage 能否往返保留还取决于其读取规则；Node Fs Storage 对点开头目录有额外限制，见 [Node.js 加载和存储](#node-js-加载和存储)。
 
 ### 浏览器加载
 
@@ -624,7 +624,7 @@ const skill = await loadSkill({
 })
 ```
 
-归档另有固定的 10,000 条目上限，目录和被忽略的元数据也计入条目数，调大 `maxFileCount` 无法突破此上限。归档中明确写入的目录项会保留在 `SkillDefinition.directories`，因此可以恢复空目录。
+归档另有固定的 10,000 条目上限，目录和被忽略的元数据也计入条目数，调大 `maxFileCount` 无法突破此上限。归档中显式写入且没有子文件的目录会保留在 `SkillDefinition.directories`；已有资源文件的目录由资源路径表示，不会重复列入该字段。
 
 <details>
 <summary>TAR.GZ / TGZ 容器超限处理</summary>
@@ -760,7 +760,9 @@ const summaries = await storage.list()
 
 Fs storage 保持原生 skill 目录结构，因此已有的 skills 目录可以直接作为 storage root。
 
-Node 的 `source: 'fs'` Loader 会遍历目录并把空目录记录到 `SkillDefinition.directories`；调用 `storage.add()` 后可通过 `storage.get(name)` 恢复。字段语义和组件编辑后的保存流程见 [SkillDefinition.directories](#skilldefinition)。
+Node 的 `source: 'fs'` Loader 会遍历目录并把可见的空目录记录到 `SkillDefinition.directories`。它会跳过所有点开头目录；`ignoredDirectories` 默认还会跳过 `node_modules`，传入该选项可配置忽略目录。
+
+Fs Storage 的 `add()` 会写入 `directories`，但 `get()` 遍历资源时会跳过点开头条目。因此，通过浏览器 `directoryHandle` 保存的空 `.config` 目录不会出现在 Fs Storage 的读取结果中；若随后用该结果再次保存，这个目录会丢失。需要往返保留此类目录时，请选择不会过滤它们的 Storage，或在应用层单独管理。字段语义和组件编辑后的保存流程见 [SkillDefinition 目录说明](#skilldefinition)。
 
 Node.js 也可以读取命名后的归档 `File`；`File` 名称扩展名用于识别格式：
 
