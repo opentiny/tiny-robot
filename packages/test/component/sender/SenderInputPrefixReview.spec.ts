@@ -1,7 +1,24 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
 import SenderInputPrefixReviewFixture from './fixtures/SenderInputPrefixReview.fixture.vue'
+import SenderInputPrefixPersistenceFixture from './fixtures/SenderInputPrefixPersistence.fixture.vue'
 
 test.describe('Sender input-prefix review regressions', () => {
+  test('preserves an uncontrolled prefix input and its focus when layout content changes', async ({ mount, page }) => {
+    const component = await mount(SenderInputPrefixPersistenceFixture)
+    const prefixInput = component.getByTestId('uncontrolled-prefix-input')
+
+    await prefixInput.focus()
+    await prefixInput.fill('initial filter')
+
+    await expect(component.locator('.tr-sender')).toHaveClass(/tr-sender--multiple/)
+    await expect(component.getByTestId('prefix-button')).toBeVisible()
+    await expect(prefixInput).toHaveValue('initial filter')
+    await expect(prefixInput).toBeFocused()
+    await page.keyboard.type('more')
+    await expect(prefixInput).toHaveValue('initial filtermore')
+    await expect(component.getByTestId('draft-value')).toHaveText('Draft message')
+  })
+
   test('does not restore prefix focus after the consumer moves focus outside Sender', async ({ mount, page }) => {
     const component = await mount(SenderInputPrefixReviewFixture)
     const prefixInput = component.getByTestId('prefix-input')

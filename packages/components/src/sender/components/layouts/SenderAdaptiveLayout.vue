@@ -5,9 +5,10 @@ import type { SenderSlotScope } from '../../types/slots'
 import type { Editor } from '@tiptap/vue-3'
 import EditorContent from '../editor-content/index.vue'
 import SenderHeader from './SenderHeader.vue'
+import Footer from '../footer/index.vue'
 import { DefaultActionButtons, WordCounter } from '../../../sender-actions/index'
 
-const { editor, hasContent, loading, showWordLimit, maxLength } = useSenderContext()
+const { editor, mode, hasContent, loading, showWordLimit, maxLength } = useSenderContext()
 const slotScope = useSlotScope()
 
 defineSlots<{
@@ -16,11 +17,13 @@ defineSlots<{
   'input-prefix'?: () => unknown
   content?: (props: { editor: Editor | undefined }) => unknown
   'actions-inline'?: (scope: SenderSlotScope) => unknown
+  footer?: (scope: SenderSlotScope) => unknown
+  'footer-right'?: (scope: SenderSlotScope) => unknown
 }>()
 </script>
 
 <template>
-  <div class="tr-sender-single-layout">
+  <div :class="['tr-sender-adaptive-layout', `is-${mode}`]">
     <!-- Header 插槽 -->
     <SenderHeader>
       <slot name="header" />
@@ -48,7 +51,7 @@ defineSlots<{
       </div>
 
       <!-- 单行模式操作按钮 -->
-      <div :class="['tr-sender-actions-inline', { 'has-content': hasContent || loading }]">
+      <div v-if="mode === 'single'" :class="['tr-sender-actions-inline', { 'has-content': hasContent || loading }]">
         <WordCounter v-if="showWordLimit && maxLength" />
         <DefaultActionButtons>
           <template v-if="$slots['actions-inline']" #prepend>
@@ -57,11 +60,21 @@ defineSlots<{
         </DefaultActionButtons>
       </div>
     </div>
+
+    <Footer>
+      <template #footer>
+        <slot name="footer" v-bind="slotScope" />
+      </template>
+      <template #footer-right="slotProps">
+        <slot name="actions-inline" v-bind="slotProps" />
+        <slot name="footer-right" v-bind="slotProps" />
+      </template>
+    </Footer>
   </div>
 </template>
 
 <style lang="less" scoped>
-.tr-sender-single-layout {
+.tr-sender-adaptive-layout {
   .tr-sender-header {
     position: relative;
     padding: var(--tr-sender-header-padding);
@@ -116,6 +129,28 @@ defineSlots<{
     align-items: center;
     flex-shrink: 0;
     padding-right: var(--tr-sender-actions-padding-right);
+  }
+
+  &.is-multiple {
+    .tr-sender-container {
+      display: block;
+    }
+
+    .tr-sender-main {
+      align-items: flex-start;
+      padding: var(--tr-sender-multi-main-padding);
+    }
+
+    .tr-sender-content {
+      align-items: flex-start;
+      padding-left: 0;
+
+      :deep(.ProseMirror) {
+        white-space: pre-wrap;
+        word-break: break-all;
+        min-height: var(--tr-sender-line-height, 26px);
+      }
+    }
   }
 }
 </style>

@@ -10,9 +10,6 @@ import { Selection } from '@tiptap/pm/state'
 import type { Editor } from '@tiptap/vue-3'
 import type { SenderProps, UseModeSwitchReturn, InputMode } from '../index.type'
 
-const INPUT_PREFIX_FOCUSABLE_SELECTOR =
-  'input, textarea, select, button, a[href], [tabindex]:not([tabindex="-1"]), [contenteditable="true"]'
-
 const isTextSelectionControl = (element: Element | null): element is HTMLInputElement | HTMLTextAreaElement => {
   return (
     element instanceof HTMLTextAreaElement ||
@@ -90,21 +87,20 @@ export function useModeSwitch(
 
     const activeElement = getActiveElement()
     const inputPrefix = editorRef.value?.querySelector('.tr-sender-input-prefix')
-    const prefixFocusableElements = inputPrefix?.querySelectorAll<HTMLElement>(INPUT_PREFIX_FOCUSABLE_SELECTOR)
-    const prefixFocusIndex =
-      activeElement && inputPrefix?.contains(activeElement)
-        ? Array.from(prefixFocusableElements ?? []).indexOf(activeElement as HTMLElement)
-        : -1
+    const prefixFocusedElement =
+      activeElement && inputPrefix?.contains(activeElement) && activeElement instanceof HTMLElement
+        ? activeElement
+        : null
     const prefixSelection =
-      prefixFocusIndex >= 0 && isTextSelectionControl(activeElement)
+      prefixFocusedElement && isTextSelectionControl(prefixFocusedElement)
         ? {
-            start: activeElement.selectionStart,
-            end: activeElement.selectionEnd,
-            direction: activeElement.selectionDirection,
+            start: prefixFocusedElement.selectionStart,
+            end: prefixFocusedElement.selectionEnd,
+            direction: prefixFocusedElement.selectionDirection,
           }
         : undefined
     const restoreEditorFocus =
-      prefixFocusIndex < 0 &&
+      !prefixFocusedElement &&
       Boolean(editor.value?.isFocused || (activeElement && editor.value?.view.dom.contains(activeElement)))
     const selectionBeforeModeSwitch = editor.value?.state.selection
 
@@ -154,7 +150,7 @@ export function useModeSwitch(
           })
         }
       }
-      if (prefixFocusIndex >= 0) {
+      if (prefixFocusedElement?.isConnected) {
         const currentActiveElement = getActiveElement()
         const focusWasNotMovedOutside =
           !currentActiveElement ||
@@ -162,12 +158,9 @@ export function useModeSwitch(
           Boolean(editorRef.value?.contains(currentActiveElement))
 
         if (focusWasNotMovedOutside) {
-          const nextPrefix = editorRef.value?.querySelector('.tr-sender-input-prefix')
-          const nextFocusableElements = nextPrefix?.querySelectorAll<HTMLElement>(INPUT_PREFIX_FOCUSABLE_SELECTOR)
-          const nextFocusedElement = nextFocusableElements?.[prefixFocusIndex]
-          nextFocusedElement?.focus()
-          if (prefixSelection && nextFocusedElement && isTextSelectionControl(nextFocusedElement)) {
-            nextFocusedElement.setSelectionRange(
+          prefixFocusedElement.focus()
+          if (prefixSelection && isTextSelectionControl(prefixFocusedElement)) {
+            prefixFocusedElement.setSelectionRange(
               prefixSelection.start,
               prefixSelection.end,
               prefixSelection.direction ?? undefined,
