@@ -31,6 +31,8 @@ For detailed layered testing rules, templates, anti-patterns, and PR verificatio
 
 ### 1. Write the Spec First (`packages/core/src/<component>/SPEC.md`)
 
+Follow `engineering/specs/README.md` and scaffold from `engineering/specs/_component-spec-template.md` before writing implementation code. If the change introduces a hard-to-reverse architectural trade-off or non-obvious constraint, also record a decision in `engineering/decisions/` following `engineering/decisions/README.md`.
+
 Define before writing implementation code:
 
 - Framework-agnostic data models and option/config types (`types.ts`)
@@ -95,7 +97,7 @@ Define before writing implementation code:
 
 - Follow the L1–L5 test pyramid and PR checklist in `references/testing-standard.md`.
 - Add the component's interactive scenarios to all 3 independent consumer apps (`packages/demos/{vue,react,angular}-demo`) using the shared harness contract (`?component=<name>&theme=light|dark`, `data-framework`, `data-scenario`, `data-tr-color-mode`, and `data-testid` hooks) while consuming built workspace packages only.
-- Add ONE shared Playwright E2E spec in `packages/test/multi-framework/<component>.e2e.spec.ts` importing `{ expect, test }` and helpers from `./helpers/harness` (`openScenario`, `toggleTheme`, `pressKeyDuringImeComposition`, `expectUnmountedCleanly`, plus automatic `pageErrorGuard` teardown checks) with zero framework-conditional branches and semantic locators (`getByRole` / `aria-*` / contract `data-testid`, avoiding private `.tr-*` classes) asserting identical DOM/ARIA, keyboard/IME, controlled/uncontrolled rejection, theming, custom renderer, and unmount cleanup behavior across Vue 3, React 18, and Angular 20.
+- Add ONE shared Playwright E2E spec in `packages/test/multi-framework/<component>.e2e.spec.ts` importing `{ expect, test }` and helpers from `./helpers/harness` (`openScenario`, `toggleTheme`, `pressKeyDuringImeComposition`, `expectUnmountedCleanly`, plus automatic `pageErrorGuard` teardown checks) with no framework-conditional branches by default (any maintainer-approved temporary exception must follow `references/testing-standard.md` and be annotated with `// @allow-framework-diff(issue#...)`) and semantic locators (`getByRole` / `aria-*` / contract `data-testid`, avoiding private `.tr-*` classes) asserting identical DOM/ARIA, keyboard/IME, controlled/uncontrolled rejection, theming, custom renderer, and unmount cleanup behavior across Vue 3, React 18, and Angular 20.
 - Update `scripts/verify-multi-framework-tarballs.mjs` whenever adding package exports or component subpaths, and verify that Core, React, and SVGs (`./react` / `./raw`) load and type-check in both ESM and CJS, pass No-DOM SSR & React `renderToString` smoke, maintain Vue/React/Raw SVG icon parity, and that the Angular APF tarball (ESM-only) compiles under `ngc --strictTemplates` — all with **zero `vue` runtime dependency**.
 
 ## Hard Constraints
