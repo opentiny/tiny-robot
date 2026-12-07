@@ -29,6 +29,12 @@
     "test:release-scripts": "node --test scripts/prepare-publish-packages.test.js scripts/prepare-publish-readmes.test.js scripts/set-publish-version.test.js scripts/test-package-install.test.js scripts/verify-publish-versions.test.js",
     "test:package-install": "node scripts/test-package-install.js",
     "test:vanilla": "pnpm -F tiny-robot-test test:vanilla",
+    "test:quick-assist-package": "node packages/test/scripts/check-quick-assist-package.mjs",
+    "test:multi-framework:guards": "node --test scripts/check-multi-framework-testing-guards.test.mjs && node scripts/check-multi-framework-testing-guards.mjs",
+    "test:multi-framework:unit": "pnpm -F @opentiny/tiny-robot-styles test && pnpm -F @opentiny/tiny-robot-core test:coverage && pnpm -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular test",
+    "test:multi-framework:tarballs": "node scripts/verify-multi-framework-tarballs.mjs",
+    "test:multi-framework:e2e": "pnpm -F tiny-robot-test test:multi-framework",
+    "test:multi-framework": "pnpm test:multi-framework:guards && pnpm test:multi-framework:unit && pnpm test:multi-framework:tarballs && pnpm test:multi-framework:e2e",
     "lint": "eslint . --fix",
     "prepare": "husky install"
   },

@@ -14,7 +14,7 @@
   "scripts": {
     "build": "ng-packagr -p ng-package.json -c tsconfig.lib.json && node scripts/finalize-apf.mjs",
     "type-check": "tsc -p tsconfig.lib.json --noEmit",
-    "test": "node --test tests/svg-icon-security.test.mjs"
+    "test": "node --test \"tests/**/*.test.mjs\""
   },
   "peerDependencies": {
     "@angular/common": ">=20.0.0",

@@ -1,26 +1,31 @@
-import { expect, test } from '@playwright/test'
+import { expect, expectColorMode, openScenario, test, toggleTheme } from './helpers/harness'
 
 test.describe('Multi-Framework Infrastructure Smoke (Vue 3 / React 18 / Angular 20)', () => {
   test('renders framework shell, shared theme tokens, and multi-target SVG icons', async ({ page }) => {
-    const pageErrors: string[] = []
-    page.on('pageerror', (err) => pageErrors.push(err.message))
+    await openScenario(page)
 
-    await page.goto('/')
-    expect(pageErrors, `Unexpected uncaught page errors: ${pageErrors.join(' | ')}`).toEqual([])
-
-    await expect(page.getByTestId('framework-badge')).toBeVisible()
+    await expect(page.locator('main.demo-page')).toHaveAttribute('data-scenario', 'infrastructure')
+    const badge = page.getByTestId('framework-badge')
+    await expect(badge).toBeVisible()
     await expect(page.getByTestId('svg-icon')).toBeVisible()
     await expect(page.getByTestId('svg-icon').locator('path')).not.toHaveCount(0)
 
-    const root = page.locator('main.demo-page')
-    const html = page.locator('html')
-    await expect(root).toHaveAttribute('data-tr-color-mode', 'light')
-    await expect(html).toHaveAttribute('data-tr-color-mode', 'light')
-    await expect(page.getByTestId('theme-status')).toHaveText('light')
+    await expectColorMode(page, 'light')
+    const lightBadgeBg = await badge.evaluate((el) => getComputedStyle(el).backgroundColor)
+    expect(lightBadgeBg).not.toBe('rgba(0, 0, 0, 0)')
 
-    await page.getByTestId('toggle-theme').click()
-    await expect(root).toHaveAttribute('data-tr-color-mode', 'dark')
-    await expect(html).toHaveAttribute('data-tr-color-mode', 'dark')
-    await expect(page.getByTestId('theme-status')).toHaveText('dark')
+    await toggleTheme(page, 'dark')
+    const darkBadgeBg = await badge.evaluate((el) => getComputedStyle(el).backgroundColor)
+    expect(darkBadgeBg).not.toBe('rgba(0, 0, 0, 0)')
+    expect(darkBadgeBg).not.toBe(lightBadgeBg)
+
+    await toggleTheme(page, 'light')
+    await expect.poll(() => badge.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(lightBadgeBg)
+  })
+
+  test('supports initial dark theme query parameter and unknown scenario fallback', async ({ page }) => {
+    await openScenario(page, 'non-existent-component', { theme: 'dark' })
+    await expect(page.locator('main.demo-page')).toHaveAttribute('data-scenario', 'non-existent-component')
+    await expect(page.getByTestId('unknown-scenario')).toContainText('non-existent-component')
   })
 })

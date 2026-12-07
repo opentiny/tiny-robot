@@ -73,10 +73,13 @@ jobs:
           pnpm -F demo-vue -F demo-react -F demo-angular build
           test -f packages/demos/angular-demo/dist/demo-angular/browser/index.html
 
+      - name: Check multi-framework testing guardrails
+        run: pnpm test:multi-framework:guards
+
       - name: Type-check and test multi-framework packages
         run: |
           pnpm -F @opentiny/tiny-robot-core -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular type-check
-          pnpm -F @opentiny/tiny-robot-core -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular test
+          pnpm test:multi-framework:unit
 
       - name: Verify multi-framework tarballs and Vue-free isolation
         run: node scripts/verify-multi-framework-tarballs.mjs
@@ -102,6 +105,11 @@ jobs:
             packages/chat/dist
             packages/kit/dist
             packages/svgs/dist
+            packages/react/dist
+            packages/angular/dist
+            packages/demos/vue-demo/dist
+            packages/demos/react-demo/dist
+            packages/demos/angular-demo/dist
             docs/dist
             pr_number.txt
           retention-days: 1
