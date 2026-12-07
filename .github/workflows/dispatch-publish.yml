@@ -97,6 +97,8 @@ jobs:
         with:
           name: dispatch-package-dist
           path: |
+            packages/core/dist
+            packages/styles/dist
             packages/components/dist
             packages/chat/dist
             packages/kit/dist
