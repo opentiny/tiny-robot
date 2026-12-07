@@ -1,4 +1,4 @@
-import { Directive, ElementRef, Input, OnChanges, Renderer2, inject } from '@angular/core'
+import { Directive, ElementRef, Renderer2, effect, inject, input } from '@angular/core'
 import type { RawSvgIconDescriptor } from '@opentiny/tiny-robot-svgs/raw'
 
 export const RAW_SVG_ICON_BRAND = Symbol.for('@opentiny/tiny-robot-svgs/raw-icon')
@@ -176,16 +176,21 @@ export function isRawSvgIconDescriptor(value: unknown): value is RawSvgIconDescr
  */
 @Directive({
   selector: 'svg[trSvgIcon]',
-  standalone: true,
 })
-export class TrSvgIconDirective implements OnChanges {
-  @Input({ required: true }) trSvgIcon!: RawSvgIconDescriptor
+export class TrSvgIconDirective {
+  readonly trSvgIcon = input.required<RawSvgIconDescriptor>()
 
   private readonly el = inject(ElementRef<SVGSVGElement>)
   private readonly renderer = inject(Renderer2)
   private appliedAttrs: string[] = []
 
-  ngOnChanges(): void {
+  constructor() {
+    effect(() => {
+      this.renderIcon(this.trSvgIcon())
+    })
+  }
+
+  private renderIcon(descriptor: RawSvgIconDescriptor): void {
     const svgEl = this.el.nativeElement
     for (const attr of this.appliedAttrs) {
       this.renderer.removeAttribute(svgEl, attr)
@@ -193,7 +198,6 @@ export class TrSvgIconDirective implements OnChanges {
     this.appliedAttrs = []
     svgEl.replaceChildren()
 
-    const descriptor = this.trSvgIcon
     if (!isRawSvgIconDescriptor(descriptor)) {
       return
     }

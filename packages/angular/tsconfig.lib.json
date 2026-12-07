@@ -17,7 +17,8 @@
     "compilationMode": "partial",
     "strictTemplates": true,
     "strictInjectionParameters": true,
-    "strictInputAccessModifiers": true
+    "strictInputAccessModifiers": true,
+    "typeCheckHostBindings": true
   },
   "include": ["src/**/*.ts"]
 }

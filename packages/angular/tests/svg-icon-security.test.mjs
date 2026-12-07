@@ -2,8 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { JSDOM } from 'jsdom'
 import '@angular/compiler'
-import 'zone.js'
-import { Component, provideZoneChangeDetection } from '@angular/core'
+import { Component, provideZonelessChangeDetection } from '@angular/core'
 import { bootstrapApplication } from '@angular/platform-browser'
 import { IconDeepseek, IconLogo } from '@opentiny/tiny-robot-svgs/raw'
 import { TrSvgIconDirective, isRawSvgIconDescriptor } from '../dist/fesm2022/opentiny-tiny-robot-angular.mjs'
@@ -51,7 +50,6 @@ test('F004: sanitizes SVG descriptors, preserves titles/namespaces/safe raster i
 
   Component({
     selector: 'app-sec',
-    standalone: true,
     imports: [TrSvgIconDirective],
     template: `
       <svg data-testid="untrusted" [trSvgIcon]="untrusted"></svg>
@@ -64,8 +62,9 @@ test('F004: sanitizes SVG descriptors, preserves titles/namespaces/safe raster i
   let appRef
   try {
     appRef = await bootstrapApplication(SecComponent, {
-      providers: [provideZoneChangeDetection()],
+      providers: [provideZonelessChangeDetection()],
     })
+    await appRef.whenStable()
 
     const untrustedEl = dom.window.document.querySelector('[data-testid="untrusted"]')
     assert.equal(untrustedEl.innerHTML, '')

@@ -3,14 +3,10 @@
   "private": true,
   "version": "1.0.1",
   "license": "MIT",
-  "description": "Angular 17+ Standalone + Signals thin native components for TinyRobot built on @opentiny/tiny-robot-core and @opentiny/tiny-robot-styles.",
+  "description": "Angular 20+ Standalone + Signals (Zoneless-ready) thin native components for TinyRobot built on @opentiny/tiny-robot-core and @opentiny/tiny-robot-styles.",
   "type": "module",
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/fesm2022/opentiny-tiny-robot-angular.mjs"
-    }
-  },
+  "module": "./dist/fesm2022/opentiny-tiny-robot-angular.mjs",
+  "types": "./dist/index.d.ts",
   "files": [
     "dist"
   ],
@@ -21,8 +17,8 @@
     "test": "node --test tests/svg-icon-security.test.mjs"
   },
   "peerDependencies": {
-    "@angular/common": ">=17.0.0 <21.0.0",
-    "@angular/core": ">=17.0.0 <21.0.0"
+    "@angular/common": ">=20.0.0",
+    "@angular/core": ">=20.0.0"
   },
   "dependencies": {
     "@opentiny/tiny-robot-core": "workspace:*",
@@ -30,16 +26,15 @@
     "@opentiny/tiny-robot-svgs": "workspace:*"
   },
   "devDependencies": {
-    "@angular/common": "^19.2.0",
-    "@angular/compiler": "^19.2.0",
-    "@angular/compiler-cli": "^19.2.0",
-    "@angular/core": "^19.2.0",
-    "@angular/platform-browser": "^19.2.0",
+    "@angular/common": "^20.0.0",
+    "@angular/compiler": "^20.0.0",
+    "@angular/compiler-cli": "^20.0.0",
+    "@angular/core": "^20.0.0",
+    "@angular/platform-browser": "^20.0.0",
     "jsdom": "^26.0.0",
-    "ng-packagr": "^19.2.0",
+    "ng-packagr": "^20.0.0",
     "rxjs": "^7.8.1",
     "tslib": "^2.8.1",
-    "typescript": "~5.8.2",
-    "zone.js": "~0.15.0"
+    "typescript": "~5.8.2"
   }
 }

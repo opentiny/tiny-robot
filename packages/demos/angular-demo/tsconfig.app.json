@@ -12,7 +12,8 @@
   "angularCompilerOptions": {
     "strictTemplates": true,
     "strictInjectionParameters": true,
-    "strictInputAccessModifiers": true
+    "strictInputAccessModifiers": true,
+    "typeCheckHostBindings": true
   },
   "files": ["src/main.ts"],
   "include": ["src/**/*.ts"]

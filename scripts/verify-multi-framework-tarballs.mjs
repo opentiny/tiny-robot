@@ -115,12 +115,20 @@ try {
   const ngPkg = readPkg('angular')
   assert(!ngPkg.dependencies?.vue && !ngPkg.peerDependencies?.vue, 'angular package must not depend on vue')
   assert(!ngPkg.dependencies?.react && !ngPkg.peerDependencies?.react, 'angular package must not depend on react')
-  assert(ngPkg.peerDependencies?.['@angular/core'], 'angular core peer missing')
+  assert(ngPkg.peerDependencies?.['@angular/core'] === '>=20.0.0', 'angular core peer must target >=20.0.0')
+  assert(
+    !ngPkg.dependencies?.['zone.js'] && !ngPkg.peerDependencies?.['zone.js'],
+    'angular package must not depend on zone.js',
+  )
   assert(
     fs.existsSync(path.join(unpacked.angular, 'fesm2022/opentiny-tiny-robot-angular.mjs')),
     'angular APF fesm2022 bundle missing',
   )
-  assert(fs.existsSync(path.join(unpacked.angular, 'index.d.ts')), 'angular APF index.d.ts missing')
+  const ngTypesRel = ngPkg.exports?.['.']?.types ?? ngPkg.types ?? ngPkg.typings
+  assert(
+    typeof ngTypesRel === 'string' && fs.existsSync(path.join(unpacked.angular, ngTypesRel)),
+    `angular APF types entry missing (${String(ngTypesRel)})`,
+  )
   const ngBundle = fs.readFileSync(path.join(unpacked.angular, 'fesm2022/opentiny-tiny-robot-angular.mjs'), 'utf8')
   assert(!/from\s+['"]vue['"]/.test(ngBundle), 'angular bundle must not import vue')
   assert(!/from\s+['"]react['"]/.test(ngBundle), 'angular bundle must not import react')
@@ -303,6 +311,7 @@ export const check = [resolveOverlayTarget, createFloatingController, useIsomorp
         },
         angularCompilerOptions: {
           strictTemplates: true,
+          typeCheckHostBindings: true,
         },
         include: ['app.ts'],
       },
@@ -318,7 +327,6 @@ import { IconDeepseek } from '@opentiny/tiny-robot-svgs/raw'
 
 @Component({
   selector: 'app-smoke',
-  standalone: true,
   imports: [TrSvgIconDirective],
   template: \`<svg [trSvgIcon]="icon"></svg>\`,
 })

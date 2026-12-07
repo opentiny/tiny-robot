@@ -2,7 +2,7 @@
 name: multi-framework-component-dev
 description: >-
   Guides multi-framework component development and Vue-to-multi-stack refactoring in TinyRobot
-  for Vue 3, React 18+, and Angular 17–20. Use when migrating an existing Vue component to
+  for Vue 3, React 18+, and Angular 20+. Use when migrating an existing Vue component to
   multi-framework architecture, adding a new component across packages/core, packages/styles,
   packages/components, packages/react, and packages/angular, or verifying cross-framework E2E
   parity and Vue-free tarball isolation.
@@ -10,7 +10,7 @@ description: >-
 
 # TinyRobot Multi-Framework Component Development
 
-Follow this workflow whenever migrating an existing Vue component or building a new TinyRobot component targeting **Vue 3**, **React 18+**, and **Angular 17–20**.
+Follow this workflow whenever migrating an existing Vue component or building a new TinyRobot component targeting **Vue 3**, **React 18+**, and **Angular 20+**.
 
 ## Package Architecture & Boundaries
 
@@ -21,7 +21,7 @@ Follow this workflow whenever migrating an existing Vue component or building a 
 | `@opentiny/tiny-robot-svgs` | `packages/svgs` | Multi-target SVG icons built from `src/assets/*.svg` into `.`/`./vue`, `./react`, and `./raw` | Optional peers (`vue`, `react`) |
 | `@opentiny/tiny-robot` | `packages/components` | Vue 3 baseline components (100% backward-compatible public API) | `vue` |
 | `@opentiny/tiny-robot-react` | `packages/react` | React 18+ thin native adapter components and shared hooks (`src/hooks/*`) | `react`, `react-dom` (ZERO `vue`) |
-| `@opentiny/tiny-robot-angular` | `packages/angular` | Angular 17–20 Standalone + Signals APF components and `TrSvgIconDirective` | `@angular/*` (ZERO `vue`/`react`) |
+| `@opentiny/tiny-robot-angular` | `packages/angular` | Angular 20+ Standalone + Signals (Zoneless-ready) APF components and `TrSvgIconDirective` | `@angular/*` (ZERO `vue`/`react`/`zone.js`) |
 | Demo consumer apps | `packages/demos/{vue,react,angular}-demo` | Independent consumer apps for cross-framework Playwright E2E | Per-framework |
 | Cross-framework E2E | `packages/test/multi-framework` | One shared Playwright E2E spec executed against all 3 consumer apps | Playwright |
 
@@ -80,15 +80,16 @@ Define before writing implementation code:
   - Add Vitest + `@testing-library/react` tests in `packages/react/tests/` verified under `<React.StrictMode>`.
 
 - **Angular (`packages/angular/src/<component>/`)**:
-  - Build Standalone Components (`ChangeDetectionStrategy.OnPush`) using Signals and a **per-instance** store (never root/singleton component state).
+  - Build standalone components (default in Angular 20+; omit redundant `standalone: true`) with `ChangeDetectionStrategy.OnPush`, Signal APIs (`input()`, `output()`, `model()`, `computed()`, `linkedSignal()`, `effect()`), built-in control flow (`@if` / `@for` / `@switch`, avoiding `CommonModule`), and a **per-instance** store (never root/singleton component state).
+  - Keep components **Zoneless-ready** (zero `zone.js` dependency or dirty-check assumptions; verify under `provideZonelessChangeDetection()`).
   - Provide typed `ng-template` directives with static `ngTemplateContextGuard` methods for every contextual slot.
   - Export public symbols from `packages/angular/src/public-api.ts`.
-  - Build with `ng-packagr` APF pipeline (`pnpm -F @opentiny/tiny-robot-angular build`, which runs `scripts/finalize-apf.mjs`) and verify under `strictTemplates: true`.
+  - Build with `ng-packagr` APF pipeline (`pnpm -F @opentiny/tiny-robot-angular build`, which runs `scripts/finalize-apf.mjs`) and verify under `strictTemplates: true` and `typeCheckHostBindings: true`.
 
 ### 7. Verify Cross-Framework Parity & Tarball Isolation
 
 - Add the component's interactive scenarios to all 3 independent consumer apps (`packages/demos/{vue,react,angular}-demo`).
-- Add ONE shared Playwright E2E spec in `packages/test/multi-framework/<component>.e2e.spec.ts` asserting identical DOM/ARIA, keyboard/IME, controlled/uncontrolled, theming, and custom renderer behavior across Vue 3, React 18, and Angular 19.
+- Add ONE shared Playwright E2E spec in `packages/test/multi-framework/<component>.e2e.spec.ts` asserting identical DOM/ARIA, keyboard/IME, controlled/uncontrolled, theming, and custom renderer behavior across Vue 3, React 18, and Angular 20.
 - Update `scripts/verify-multi-framework-tarballs.mjs` if new package exports or consumer smoke assertions should be covered, and verify that Core, React, and SVGs (`./react` / `./raw`) load and type-check in both ESM and CJS while the Angular APF tarball (ESM-only) compiles under `ngc --strictTemplates` — all with **zero `vue` runtime dependency**.
 
 ## Hard Constraints
@@ -117,6 +118,6 @@ pnpm test:release-scripts
 pnpm test:package-install
 node scripts/verify-multi-framework-tarballs.mjs
 
-# 4. Unified cross-framework Playwright E2E (Vue 3 / React 18 / Angular 19)
+# 4. Unified cross-framework Playwright E2E (Vue 3 / React 18 / Angular 20)
 pnpm -F tiny-robot-test test:multi-framework
 ```

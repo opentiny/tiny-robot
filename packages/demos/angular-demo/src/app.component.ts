@@ -5,14 +5,13 @@ import { IconDeepseek } from '@opentiny/tiny-robot-svgs/raw'
 
 @Component({
   selector: 'app-root',
-  standalone: true,
   imports: [TrSvgIconDirective],
   template: `
     <main class="demo-page" data-framework="angular" [attr.data-tr-color-mode]="colorMode()">
       <header class="demo-header">
         <h1>
           TinyRobot Multi-Framework Demo
-          <span class="demo-badge" data-testid="framework-badge">Angular 19</span>
+          <span class="demo-badge" data-testid="framework-badge">Angular 20</span>
         </h1>
         <button type="button" data-testid="toggle-theme" (click)="toggleTheme()">Theme: {{ colorMode() }}</button>
       </header>

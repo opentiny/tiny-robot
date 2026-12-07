@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test.describe('Multi-Framework Infrastructure Smoke (Vue 3 / React 18 / Angular 19)', () => {
+test.describe('Multi-Framework Infrastructure Smoke (Vue 3 / React 18 / Angular 20)', () => {
   test('renders framework shell, shared theme tokens, and multi-target SVG icons', async ({ page }) => {
     const pageErrors: string[] = []
     page.on('pageerror', (err) => pageErrors.push(err.message))
