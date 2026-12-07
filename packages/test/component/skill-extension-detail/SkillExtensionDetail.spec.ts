@@ -94,6 +94,25 @@ test.describe('SkillExtensionDetail', () => {
     await expect(sourceEditor).toHaveValue(draft)
   })
 
+  test('shows a fallback when the visual editor fails to load', async ({ mount, page }) => {
+    await page.route('**/*', (route) =>
+      route.request().url().includes('SkillMarkdownEditor') ? route.abort() : route.continue(),
+    )
+    const component = await mount(SkillExtensionDetailFixture)
+    const detail = component.getByTestId('editable-detail')
+
+    await detail.getByRole('button', { name: '编辑' }).click()
+    await expect(detail.getByRole('alert')).toContainText('可视化编辑器加载失败')
+
+    await detail.getByRole('tab', { name: '源码编辑' }).click()
+    const sourceEditor = detail.getByRole('textbox', { name: '源码编辑 SKILL.md' })
+    await expect(sourceEditor).toHaveValue(/^# 使用说明\n\n/)
+    await sourceEditor.fill('# Saved from source mode')
+    await detail.getByRole('button', { name: '保存' }).click()
+
+    await expect(detail.getByRole('heading', { name: 'Saved from source mode' })).toBeVisible()
+  })
+
   test('edits Markdown in visual mode and shares its draft with source mode', async ({ mount }) => {
     const component = await mount(SkillExtensionDetailFixture)
     const detail = component.getByTestId('editable-detail')

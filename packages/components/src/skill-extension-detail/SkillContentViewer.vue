@@ -1,10 +1,20 @@
 <script setup lang="ts">
 import { TinyButton } from '@opentiny/vue'
 import { IconFile } from '@opentiny/tiny-robot-svgs'
-import { defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { defineAsyncComponent, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { SkillResourceDescriptor } from '../skill-import-form/index.type'
 
-const SkillMarkdownEditor = defineAsyncComponent(() => import('./SkillMarkdownEditor.vue'))
+const SkillMarkdownEditor = defineAsyncComponent({
+  loader: () => import('./SkillMarkdownEditor.vue'),
+  errorComponent: defineComponent({
+    setup: () => () =>
+      h(
+        'p',
+        { class: 'skill-extension-detail__async-error', role: 'alert' },
+        '可视化编辑器加载失败，请切换到“源码编辑”继续编辑。',
+      ),
+  }),
+})
 
 const props = defineProps<{
   selectedResource?: SkillResourceDescriptor
@@ -421,6 +431,13 @@ const updateDraftContent = (event: Event) => {
 .skill-extension-detail__visual-editor {
   min-height: 0;
   flex: 1;
+
+  :deep(.skill-extension-detail__async-error) {
+    margin: 0;
+    color: var(--tr-color-error);
+    font-size: 13px;
+    line-height: 1.6;
+  }
 }
 
 .skill-extension-detail__editor {
