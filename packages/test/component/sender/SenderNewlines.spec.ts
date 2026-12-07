@@ -28,8 +28,8 @@ test('uses one newline per Enter in model, getContent, submit, and copied text',
       { once: true },
     )
   })
-  await editor.press('Control+A')
-  await editor.press('Control+C')
+  await editor.press('ControlOrMeta+A')
+  await editor.press('ControlOrMeta+C')
   const copiedText = await page.evaluate(() => (window as typeof window & { copiedText?: string }).copiedText)
   expect(copiedText).toBe('a\n\n\nb')
 })

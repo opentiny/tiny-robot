@@ -75,8 +75,12 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
     content: props.modelValue != null ? createDocumentFromText(props.modelValue) : (props.defaultValue ?? ''),
     extensions: buildExtensions(),
     autofocus: props.autofocus ? 'end' : false,
+    coreExtensionOptions: {
+      clipboardTextSerializer: {
+        blockSeparator: '\n',
+      },
+    },
     editorProps: {
-      clipboardTextSerializer: (slice) => slice.content.textBetween(0, slice.content.size, '\n'),
       attributes: {
         class: 'tr-sender-editor',
         enterkeyhint: props.enterkeyhint,
