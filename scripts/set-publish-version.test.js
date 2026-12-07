@@ -32,7 +32,7 @@ test('updates all public packages and preserves unrelated JSON content', () => {
   const root = createFixture({ bomPath: 'packages/chat/package.json' })
   try {
     const result = setPublishVersion({ rootDir: root, version: '1.0.0-rc.3' })
-    assert.deepEqual(result, { version: '1.0.0-rc.3', distTag: 'rc', updated: 5 })
+    assert.deepEqual(result, { version: '1.0.0-rc.3', distTag: 'rc', updated: PUBLISH_PACKAGES.length })
     for (const [name, relativePath] of PUBLISH_PACKAGES) {
       const raw = fs.readFileSync(path.join(root, relativePath), 'utf8')
       const packageJson = JSON.parse(raw.replace(/^\ufeff/, ''))
@@ -73,7 +73,7 @@ test('rejects unusable npm dist-tags without changing files', () => {
 test('repairs an invalid current version when the target version is valid', () => {
   const root = createFixture({ version: 'invalid-version' })
   try {
-    assert.equal(setPublishVersion({ rootDir: root, version: '0.5.2-alpha.1' }).updated, 5)
+    assert.equal(setPublishVersion({ rootDir: root, version: '0.5.2-alpha.1' }).updated, PUBLISH_PACKAGES.length)
     for (const [, relativePath] of PUBLISH_PACKAGES) {
       const packageJson = JSON.parse(fs.readFileSync(path.join(root, relativePath), 'utf8'))
       assert.equal(packageJson.version, '0.5.2-alpha.1')
