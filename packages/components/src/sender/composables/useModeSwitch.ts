@@ -10,6 +10,16 @@ import { Selection } from '@tiptap/pm/state'
 import type { Editor } from '@tiptap/vue-3'
 import type { SenderProps, UseModeSwitchReturn, InputMode } from '../index.type'
 
+const INPUT_PREFIX_FOCUSABLE_SELECTOR =
+  'input, textarea, select, button, a[href], [tabindex]:not([tabindex="-1"]), [contenteditable="true"]'
+
+const isTextSelectionControl = (element: Element | null): element is HTMLInputElement | HTMLTextAreaElement => {
+  return (
+    element instanceof HTMLTextAreaElement ||
+    (element instanceof HTMLInputElement && ['text', 'search', 'url', 'tel', 'password'].includes(element.type))
+  )
+}
+
 export function useModeSwitch(
   props: SenderProps,
   editor: Ref<Editor | undefined>,
@@ -79,9 +89,23 @@ export function useModeSwitch(
     }
 
     const activeElement = getActiveElement()
-    const restoreEditorFocus = Boolean(
-      editor.value?.isFocused || (activeElement && editorRef.value?.contains(activeElement)),
-    )
+    const inputPrefix = editorRef.value?.querySelector('.tr-sender-input-prefix')
+    const prefixFocusableElements = inputPrefix?.querySelectorAll<HTMLElement>(INPUT_PREFIX_FOCUSABLE_SELECTOR)
+    const prefixFocusIndex =
+      activeElement && inputPrefix?.contains(activeElement)
+        ? Array.from(prefixFocusableElements ?? []).indexOf(activeElement as HTMLElement)
+        : -1
+    const prefixSelection =
+      prefixFocusIndex >= 0 && isTextSelectionControl(activeElement)
+        ? {
+            start: activeElement.selectionStart,
+            end: activeElement.selectionEnd,
+            direction: activeElement.selectionDirection,
+          }
+        : undefined
+    const restoreEditorFocus =
+      prefixFocusIndex < 0 &&
+      Boolean(editor.value?.isFocused || (activeElement && editor.value?.view.dom.contains(activeElement)))
     const selectionBeforeModeSwitch = editor.value?.state.selection
 
     isAutoSwitching.value = true
@@ -128,6 +152,19 @@ export function useModeSwitch(
             currentEditor.view.focus()
             currentEditor.commands.scrollIntoView()
           })
+        }
+      }
+      if (prefixFocusIndex >= 0) {
+        const nextPrefix = editorRef.value?.querySelector('.tr-sender-input-prefix')
+        const nextFocusableElements = nextPrefix?.querySelectorAll<HTMLElement>(INPUT_PREFIX_FOCUSABLE_SELECTOR)
+        const nextFocusedElement = nextFocusableElements?.[prefixFocusIndex]
+        nextFocusedElement?.focus()
+        if (prefixSelection && nextFocusedElement && isTextSelectionControl(nextFocusedElement)) {
+          nextFocusedElement.setSelectionRange(
+            prefixSelection.start,
+            prefixSelection.end,
+            prefixSelection.direction ?? undefined,
+          )
         }
       }
       isAutoSwitching.value = false

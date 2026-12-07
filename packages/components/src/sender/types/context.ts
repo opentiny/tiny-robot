@@ -22,11 +22,6 @@ export interface SenderContext {
    */
   editorRef: Ref<HTMLElement | null>
 
-  /**
-   * 重新检查编辑器内容是否溢出
-   */
-  checkOverflow: () => void
-
   // ===== 状态相关 =====
 
   /**

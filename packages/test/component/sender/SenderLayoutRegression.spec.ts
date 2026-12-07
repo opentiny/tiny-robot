@@ -42,11 +42,23 @@ test.describe('Sender upstream layout regressions', () => {
     await expect(helper.getSender()).toHaveClass(/tr-sender--single/)
 
     await helper.typeContent('单行内容')
-    const singleLineIndent = await helper
-      .getEditor()
-      .locator('p')
-      .evaluate((paragraph) => getComputedStyle(paragraph).textIndent)
-    expect(parseFloat(singleLineIndent)).toBeGreaterThan(0)
+    await expect
+      .poll(async () => {
+        const metrics = await page.evaluate(() => {
+          const paragraph = document.querySelector('.tr-sender-editor-content p')
+          const prefix = document.querySelector('.tr-sender-input-prefix')
+          const scroll = document.querySelector('.tr-sender-editor-scroll')
+          if (!paragraph || !prefix || !scroll) return null
+
+          return {
+            indent: parseFloat(getComputedStyle(paragraph).textIndent),
+            prefixWidth: prefix.getBoundingClientRect().width,
+            gap: parseFloat(getComputedStyle(scroll).getPropertyValue('--tr-sender-gap')),
+          }
+        })
+        return metrics !== null && Math.abs(metrics.indent - metrics.prefixWidth - metrics.gap) < 1
+      })
+      .toBe(true)
 
     await inputPrefix.locator(helper.selectors.inputPrefixBtn).click()
     await helper.expectResult('input-prefix 被点击')

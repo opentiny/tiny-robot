@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { inject, nextTick, ref, watch } from 'vue'
 import { EditorContent as TiptapEditorContent } from '@tiptap/vue-3'
 import { useMutationObserver, useResizeObserver } from '@vueuse/core'
 import { useSenderContext } from '../../context'
+import { SENDER_INTERNAL_CONTEXT_KEY } from '../../context/internal'
 
 // editorRef 在模板中通过 ref="editorRef" 使用
-const { editor, editorRef, mode, checkOverflow } = useSenderContext()
+const { editor, editorRef, mode } = useSenderContext()
+const internalContext = inject(SENDER_INTERNAL_CONTEXT_KEY)
+if (!internalContext) throw new Error('EditorContent must be used within Sender')
+const { checkOverflow } = internalContext
 const editorScrollRef = ref<HTMLElement | null>(null)
 const inputPrefixRef = ref<HTMLElement | null>(null)
 const placeholder = ref('')
@@ -19,6 +23,7 @@ useResizeObserver(inputPrefixRef, ([entry]) => {
   if (!entry) return
 
   editorScrollRef.value?.style.setProperty('--tr-sender-input-prefix-width', `${entry.contentRect.width}px`)
+  editorScrollRef.value?.style.setProperty('--tr-sender-input-prefix-height', `${entry.contentRect.height}px`)
   checkOverflow()
 })
 
@@ -126,6 +131,10 @@ watch([editor, mode], () => nextTick(syncPlaceholder), { immediate: true })
   min-height: var(--tr-sender-line-height, 26px);
   line-height: var(--tr-sender-line-height, 26px);
   white-space: nowrap;
+}
+
+.tr-sender-editor-scroll.has-input-prefix:not(.is-multiple) {
+  min-height: max(var(--tr-sender-line-height, 26px), var(--tr-sender-input-prefix-height, 0px));
 }
 
 .tr-sender-placeholder {
