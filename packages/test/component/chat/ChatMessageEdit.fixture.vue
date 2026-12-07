@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue'
-import TrChat from '../../../chat/src/Chat.vue'
-import TrChatUI from '../../../chat/src/ChatUI.vue'
-import type {
-  ChatBubbleMessageActionPayload,
-  ChatMessageItem,
-  ChatRuntime,
-  ChatRuntimeActionErrorPayload,
-  ChatUIData,
-  ChatUIOptions,
-} from '../../../chat/src/types'
+import {
+  TrChat,
+  TrChatUI,
+  type ChatBubbleMessageActionPayload,
+  type ChatMessageItem,
+  type ChatRuntime,
+  type ChatRuntimeActionErrorPayload,
+  type ChatUIData,
+  type ChatUIOptions,
+} from '@opentiny/tiny-robot-chat'
 
 const props = defineProps<{ controlled?: boolean; conversationId?: string; rejectEdit?: boolean }>()
 const messages: ChatMessageItem[] = [

@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { markRaw, ref } from 'vue'
-import BubbleList from '../../../components/src/bubble/BubbleList.vue'
-import BubbleProvider from '../../../components/src/bubble/BubbleProvider.vue'
-import { BubbleRenderers } from '../../../components/src/bubble/renderers/allRenderers'
-import type {
-  BubbleContentRendererMatch,
-  BubbleEvent,
-  BubbleMessage,
-  BubbleMessageGroup,
-} from '../../../components/src/bubble/index.type'
+import {
+  BubbleList,
+  BubbleProvider,
+  BubbleRenderers,
+  type BubbleContentRendererMatch,
+  type BubbleEvent,
+  type BubbleMessage,
+  type BubbleMessageGroup,
+} from '@opentiny/tiny-robot'
 import TestContentRenderer from './TestContentRenderer.vue'
 
 const dividerMessages: BubbleMessage[] = [

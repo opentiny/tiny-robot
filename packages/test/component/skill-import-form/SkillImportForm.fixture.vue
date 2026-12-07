@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import SkillImportForm from '../../../components/src/skill-import-form'
-import type {
-  SkillImportFormInput,
-  SkillImportFormSource,
-  SkillDefinition,
-  SkillResolver,
-} from '../../../components/src/skill-import-form/index.type'
+import {
+  SkillImportForm,
+  type SkillImportFormInput,
+  type SkillImportFormSource,
+  type SkillDefinition,
+  type SkillResolver,
+} from '@opentiny/tiny-robot'
 
 type ResolverMode = 'success' | 'error' | 'network-error' | 'pending' | 'race'
 

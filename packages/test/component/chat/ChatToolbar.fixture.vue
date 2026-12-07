@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue'
-import TrChatUI from '../../../chat/src/ChatUI.vue'
-import type { ChatSenderToolbarItem, ChatUIData, ChatUIOptions } from '../../../chat/src/types'
+import { TrChatUI, type ChatSenderToolbarItem, type ChatUIData, type ChatUIOptions } from '@opentiny/tiny-robot-chat'
 
 const props = defineProps<{ empty?: boolean; itemDisabled?: boolean; senderDisabled?: boolean }>()
 const active = shallowRef(false)

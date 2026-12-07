@@ -1,12 +1,12 @@
 import { isVNode } from 'vue'
 import { Schema } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
-import { expect, test } from '@playwright/experimental-ct-vue'
-import { findTextRange } from '../../../components/src/sender/extensions/utils/position'
-import { syncAutoComplete } from '../../../components/src/sender/extensions/suggestion/utils/filter'
-import { processHighlights } from '../../../components/src/sender/extensions/suggestion/utils/highlight'
-import { countGraphemes } from '../../../components/src/sender/utils/countGraphemes'
-import { normalizeTooltipContent } from '../../../components/src/sender-actions/utils/tooltip'
+import { expect, test } from '../../../test/component-test'
+import { findTextRange } from '../../src/sender/extensions/utils/position'
+import { syncAutoComplete } from '../../src/sender/extensions/suggestion/utils/filter'
+import { processHighlights } from '../../src/sender/extensions/suggestion/utils/highlight'
+import { countGraphemes } from '../../src/sender/utils/countGraphemes'
+import { normalizeTooltipContent } from '../../src/sender-actions/utils/tooltip'
 
 const schema = new Schema({
   nodes: {

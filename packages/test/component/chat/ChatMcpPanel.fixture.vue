@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import ChatMcpPanel from '../../../chat/src/ui/layout/ChatMcpPanel.vue'
-import { createDefaultChatLabels } from '../../../chat/src/ui/defaults'
-import type { ChatMcpView } from '../../../chat/src/types'
-import type { ExtensionManagerTab } from '../../../components/src'
+import { ref } from 'vue'
+import { CHAT_MCP_RIGHT_ASIDE_PANEL_ID, TrChatUI, type ChatMcpView } from '@opentiny/tiny-robot-chat'
+import type { ExtensionManagerTab } from '@opentiny/tiny-robot'
 
 const props = withDefaults(defineProps<{ extensionLabel?: string; withMcp?: boolean; withSkills?: boolean }>(), {
   extensionLabel: '扩展',
@@ -21,21 +19,25 @@ const mcp: ChatMcpView = {
   },
 }
 const event = ref('')
-const labels = computed(() => ({ ...createDefaultChatLabels(), extensions: props.extensionLabel }))
 const extensionTabs: ExtensionManagerTab[] = [{ id: 'skills', label: 'Skills', items: [] }]
 </script>
 
 <template>
-  <div style="width: 320px; height: 700px">
-    <ChatMcpPanel
-      :mcp="props.withMcp ? mcp : undefined"
-      :labels="labels"
-      :extension-tabs="props.withSkills ? extensionTabs : undefined"
-      @create-server="event = JSON.stringify({ kind: 'create', ...$event })"
-      @update-tool-enabled="event = JSON.stringify({ kind: 'tool', ...$event })"
-      @add-server="event = JSON.stringify({ kind: 'add', ...$event })"
-      @remove-server="event = JSON.stringify({ kind: 'remove', ...$event })"
-      @update-server-enabled="event = JSON.stringify({ kind: 'server', ...$event })"
+  <div style="width: 960px; height: 700px">
+    <TrChatUI
+      :data="{ mcp: props.withMcp ? mcp : undefined }"
+      :ui="{
+        labels: { extensions: props.extensionLabel },
+        layout: { leftAside: false },
+        extensions: props.withSkills ? { tabs: extensionTabs } : undefined,
+      }"
+      :default-right-aside-open="true"
+      :active-right-aside-panel-id="CHAT_MCP_RIGHT_ASIDE_PANEL_ID"
+      @mcp-create-server="event = JSON.stringify({ kind: 'create', ...$event })"
+      @mcp-tool-enabled-change="event = JSON.stringify({ kind: 'tool', ...$event })"
+      @mcp-add-server="event = JSON.stringify({ kind: 'add', ...$event })"
+      @mcp-remove-server="event = JSON.stringify({ kind: 'remove', ...$event })"
+      @mcp-server-enabled-change="event = JSON.stringify({ kind: 'server', ...$event })"
     />
     <output data-testid="event">{{ event }}</output>
   </div>

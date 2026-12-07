@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, markRaw, ref } from 'vue'
-import ChatMessages from '../../../chat/src/ui/messages/ChatMessages.vue'
-import { resolveChatUIOptions } from '../../../chat/src/ui/resolveOptions'
-import RenderContextProbe from './RenderContextProbe.vue'
+import ChatMessages from '../../src/ui/messages/ChatMessages.vue'
+import { resolveChatUIOptions } from '../../src/ui/resolveOptions'
+import RenderContextProbe from '../../../test/component/chat/RenderContextProbe.vue'
 
 const firstRoot = ref<HTMLElement | null>(null)
 const secondRoot = ref<HTMLElement | null>(null)

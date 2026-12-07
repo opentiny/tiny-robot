@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useTheme } from '../../../components/src/theme-provider/useTheme'
+import { useTheme } from '@opentiny/tiny-robot'
 
 defineProps<{ prefix: string }>()
 

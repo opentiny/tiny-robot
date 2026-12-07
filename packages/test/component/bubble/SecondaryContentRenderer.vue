@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { BubbleContentRendererProps } from '../../../components/src/bubble/index.type'
+import type { BubbleContentRendererProps } from '@opentiny/tiny-robot'
 
 defineProps<BubbleContentRendererProps>()
 </script>

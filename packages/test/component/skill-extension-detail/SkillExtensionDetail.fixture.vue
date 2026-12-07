@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import SkillExtensionDetail from '../../../components/src/skill-extension-detail/index.vue'
-import type { SkillDefinition } from '../../../components/src/skill-import-form/index.type'
-import type { SkillFileAction } from '../../../components/src/skill-extension-detail/index.type'
+import { SkillExtensionDetail, type SkillDefinition, type SkillFileAction } from '@opentiny/tiny-robot'
 
 const definition = {
   name: 'tiny-genui-skill',

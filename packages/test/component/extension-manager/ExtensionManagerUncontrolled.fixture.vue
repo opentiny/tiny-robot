@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import type { ExtensionManagerTab } from '../../../components/src/extension-manager/index.type'
-import ExtensionManager from '../../../components/src/extension-manager/index.vue'
+import { type ExtensionManagerTab, ExtensionManager } from '@opentiny/tiny-robot'
 
 const tabs = ref<ExtensionManagerTab[]>([
   {

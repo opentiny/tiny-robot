@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, provide, shallowRef } from 'vue'
-import ChatBubbleActions from '../../../chat/src/ui/messages/ChatBubbleActions.vue'
-import { CHAT_RENDER_ENVIRONMENT } from '../../../chat/src/composables/useChatRenderContext'
-import type { ChatBubbleActionContext } from '../../../chat/src/types'
+import ChatBubbleActions from '../../src/ui/messages/ChatBubbleActions.vue'
+import { CHAT_RENDER_ENVIRONMENT } from '../../src/composables/useChatRenderContext'
+import type { ChatBubbleActionContext } from '../../src/types'
 
 const scrollHost = shallowRef<HTMLElement | null>(null)
 const message = {

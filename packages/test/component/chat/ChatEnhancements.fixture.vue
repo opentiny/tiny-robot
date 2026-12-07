@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue'
 import { TrSender } from '@opentiny/tiny-robot'
-import TrChat from '../../../chat/src/Chat.vue'
-import TrChatUI from '../../../chat/src/ChatUI.vue'
-import type { ChatInputActions, ChatRuntime, ChatUIOptions, SenderDragPayload } from '../../../chat/src/types'
+import {
+  TrChat,
+  TrChatUI,
+  type ChatInputActions,
+  type ChatRuntime,
+  type ChatUIOptions,
+  type SenderDragPayload,
+} from '@opentiny/tiny-robot-chat'
 
 const props = withDefaults(
   defineProps<{

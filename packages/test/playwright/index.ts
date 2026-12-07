@@ -1,2 +1,2 @@
-import '../../components/src/styles/root.css'
-import '../../components/src/styles/components/index.css'
+import '@opentiny/tiny-robot/dist/style.css'
+import '@opentiny/tiny-robot-chat/dist/style.css'

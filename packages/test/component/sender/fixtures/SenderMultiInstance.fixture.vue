@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import Sender from '../../../../components/src/sender/index.vue'
-import Attachments from '../../../../components/src/attachments/index.vue'
-import { Template } from '../../../../components/src/sender/extensions'
-import type { Attachment } from '../../../../components/src/attachments/index.type'
-import type { SenderSubmitExtra, StructuredData, TemplateItem } from '../../../../components/src/sender/index.type'
+import {
+  Sender,
+  Attachments,
+  type Attachment,
+  type SenderSubmitExtra,
+  type StructuredData,
+  type TemplateItem,
+} from '@opentiny/tiny-robot'
 
 interface Props {
   scenario: 'content' | 'events' | 'select' | 'extension' | 'clear' | 'external' | 'unmount'
@@ -41,8 +44,8 @@ const attachmentsA = ref<Attachment[]>([
 const attachmentsB = ref<Attachment[]>([
   { id: 'b-file', name: 'b.txt', url: 'https://example.com/b.txt', status: 'success' },
 ])
-const templateA = Template.configure({ items: twoSelectItems })
-const templateB = Template.configure({ items: oneSelectItems })
+const templateA = Sender.Template.configure({ items: twoSelectItems })
+const templateB = Sender.Template.configure({ items: oneSelectItems })
 
 type SubmitArgs = [string, StructuredData?, SenderSubmitExtra?]
 

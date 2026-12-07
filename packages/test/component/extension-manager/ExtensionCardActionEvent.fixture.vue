@@ -1,10 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type {
-  ExtensionCardAction,
-  ExtensionCardActionEvent,
-} from '../../../components/src/extension-manager/index.type'
-import ExtensionCard from '../../../components/src/extension-manager/components/ExtensionCard.vue'
+import { type ExtensionCardAction, type ExtensionCardActionEvent, ExtensionCard } from '@opentiny/tiny-robot'
 
 const actions = ref<ExtensionCardAction[]>([
   { id: 'toggle-extension', type: 'switch', label: '扩展开关', checked: true },

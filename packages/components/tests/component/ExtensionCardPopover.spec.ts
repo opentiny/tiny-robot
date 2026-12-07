@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/experimental-ct-vue'
+import { expect, test } from '../../../test/component-test'
 import ExtensionCardPopoverFixture from './ExtensionCardPopover.fixture.vue'
 
 test.describe('ExtensionCardPopover CT', () => {

@@ -48,14 +48,14 @@ test('forwards install, enable, and remove requests for the selected server', as
   const component = await mount(ChatMcpPanelFixture)
 
   await component.locator('[data-card-id="available"]').getByRole('button', { name: '安装' }).click()
-  await expect(component.getByTestId('event')).toHaveText('{"kind":"add","id":"available"}')
+  await expect(component.getByTestId('event')).toHaveText('{"kind":"add","serverId":"available"}')
 
   await component.locator('[data-card-id="installed"]').getByRole('switch').click()
-  await expect(component.getByTestId('event')).toHaveText('{"kind":"server","id":"installed","enabled":false}')
+  await expect(component.getByTestId('event')).toHaveText('{"kind":"server","serverId":"installed","enabled":false}')
 
   await component.locator('[data-card-id="installed"]').getByRole('button', { name: '更多操作' }).click()
   const removeButton = component.getByRole('button', { name: '卸载' })
   await expect(removeButton).toHaveText('卸载')
   await removeButton.click()
-  await expect(component.getByTestId('event')).toHaveText('{"kind":"remove","id":"installed"}')
+  await expect(component.getByTestId('event')).toHaveText('{"kind":"remove","serverId":"installed"}')
 })

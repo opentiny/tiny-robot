@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import Anchor from '../../../components/src/anchor/index.vue'
-import type { AnchorPlacement } from '../../../components/src/anchor/index.type'
+import { Anchor, type AnchorPlacement } from '@opentiny/tiny-robot'
 
 const props = withDefaults(
   defineProps<{

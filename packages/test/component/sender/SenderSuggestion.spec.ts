@@ -221,12 +221,13 @@ test.describe('Sender Suggestion extension', () => {
     await expect(editor).toHaveText('P')
     await expect(component.getByTestId('suggestion-sync-steps')).toHaveText(
       JSON.stringify([
-        { step: 'close', text: 'Java', active: false, itemCount: 0 },
-        { step: 'clear', text: '', active: false, itemCount: 0 },
-        { step: 'input', text: 'P', active: true, itemCount: 6 },
+        { step: 'close', text: 'Java' },
+        { step: 'clear', text: '' },
+        { step: 'input', text: 'P' },
       ]),
     )
     await expect(list(page)).toBeVisible()
+    await expect(items(page)).toHaveCount(6)
   })
 })
 

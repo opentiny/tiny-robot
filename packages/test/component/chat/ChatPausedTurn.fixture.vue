@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue'
-import TrChat from '../../../chat/src/Chat.vue'
-import TrChatUI from '../../../chat/src/ChatUI.vue'
-import type { ChatRequestState, ChatRuntime } from '../../../chat/src/types'
+import { TrChat, TrChatUI, type ChatRequestState, type ChatRuntime } from '@opentiny/tiny-robot-chat'
 
 const props = defineProps<{
   mode: 'single' | 'multiple'

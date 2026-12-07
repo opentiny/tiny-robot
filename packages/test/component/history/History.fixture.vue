@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import History from '../../../components/src/history/index.vue'
-import type { HistoryItem, HistoryMenuItem } from '../../../components/src/history/index.type'
+import { History, type HistoryItem, type HistoryMenuItem } from '@opentiny/tiny-robot'
 
 type FixtureItem = HistoryItem & { kind: string }
 type MappedConversationItem = HistoryItem & { revision: number }

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import ThemeProvider from '../../../components/src/theme-provider/index.vue'
-import type { ThemeStorage } from '../../../components/src/theme-provider/index.type'
+import { ThemeProvider, type ThemeStorage } from '@opentiny/tiny-robot'
 import ThemeConsumer from './ThemeConsumer.vue'
 
 const theme = ref('ocean')

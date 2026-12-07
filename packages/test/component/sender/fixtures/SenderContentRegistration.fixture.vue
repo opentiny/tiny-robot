@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { defineComponent, h, onBeforeUnmount, ref, watch, type PropType } from 'vue'
-import Sender from '../../../../components/src/sender/index.vue'
-import Attachments from '../../../../components/src/attachments/index.vue'
-import { useSenderContentRegistration } from '../../../../components/src/shared/composables'
-import type { Attachment } from '../../../../components/src/attachments/index.type'
-import type { SenderSubmitExtra, StructuredData } from '../../../../components/src/sender/index.type'
+import {
+  Sender,
+  Attachments,
+  useSenderContentRegistration,
+  type Attachment,
+  type SenderSubmitExtra,
+  type StructuredData,
+} from '@opentiny/tiny-robot'
 
 type PayloadMode = 'empty-string' | 'string' | 'array-empty' | 'array' | 'object-empty' | 'object' | 'zero' | 'number'
 

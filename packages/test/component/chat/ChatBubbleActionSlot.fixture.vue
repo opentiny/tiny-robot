@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue'
-import TrChat from '../../../chat/src/Chat.vue'
-import TrChatUI from '../../../chat/src/ChatUI.vue'
-import type { ChatBubbleActionSlotProps, ChatRuntime, ChatUIData, ChatUIOptions } from '../../../chat/src/types'
+import {
+  TrChat,
+  TrChatUI,
+  type ChatBubbleActionSlotProps,
+  type ChatRuntime,
+  type ChatUIData,
+  type ChatUIOptions,
+} from '@opentiny/tiny-robot-chat'
 
 const props = defineProps<{ standalone?: boolean; disabled?: boolean; historical?: boolean }>()
 const open = shallowRef(false)

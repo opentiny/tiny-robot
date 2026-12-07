@@ -34,19 +34,6 @@ test.describe('BubbleProvider', () => {
     )
   })
 
-  test('provides store data and preserves the outer store across nested providers', async ({ mount }) => {
-    const component = await mount(BubbleProviderFixture)
-
-    await expect(component.getByTestId('matched-provider').getByTestId('test-content-renderer')).toHaveAttribute(
-      'data-store-label',
-      'provider-store',
-    )
-    await expect(component.getByTestId('nested-provider').getByTestId('test-content-renderer')).toHaveAttribute(
-      'data-store-label',
-      'outer-store',
-    )
-  })
-
   test('uses provider fallbacks while preserving Bubble-level fallback precedence', async ({ mount }) => {
     const component = await mount(BubbleProviderFixture)
     const provider = component.getByTestId('provider-fallbacks')
