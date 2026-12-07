@@ -559,7 +559,7 @@ interface SkillDefinition {
 | `directories`  | 需要保留的相对目录路径，即使目录暂时为空      |
 | `metadata`     | 应用或 Loader 保留的扩展信息                  |
 
-`directories` 只记录需要保留的空目录，不替代 `resources` 的文件路径。浏览器目录导入、GitHub/Node Loader 和各类 Storage 会在能够识别目录项时保留它；旧定义没有该字段时按没有显式空目录处理。编辑组件通过 `save` 返回更新后的 `directories`，应用写入 Storage 后，重新 `get` 才能恢复空目录状态。
+`directories` 只记录需要保留的空目录，不替代 `resources` 的文件路径。浏览器 `directoryHandle` 和 Node 文件系统 Loader 能枚举目录项，并把空目录写入这个字段；文件列表导入和 GitHub Loader 没有空目录信息，不会凭空推断。归档只有在明确包含目录项时才能保留空目录。旧定义没有该字段时按没有显式空目录处理。编辑组件通过 `save` 返回更新后的 `directories`，应用写入 Storage 后，重新 `get` 才能恢复空目录状态。
 
 ### 浏览器加载
 
@@ -579,6 +579,8 @@ async function importFromInput(input: HTMLInputElement) {
   })
 }
 ```
+
+`<input type="file" webkitdirectory>` 和 `SkillImportForm source="local"` 都只提供文件列表；选择或拖入本地目录时，空目录不会出现在结果中。需要保留空目录时，应使用下面的 `directoryHandle` 入口，或在应用保存前明确补充 `directories`。定义保存和恢复见上面的 [SkillDefinition.directories](#skilldefinition) 说明。
 
 支持 File System Access API 的浏览器也可以使用目录句柄。
 
@@ -622,7 +624,7 @@ const skill = await loadSkill({
 })
 ```
 
-归档另有固定的 10,000 条目上限，目录和被忽略的元数据也计入条目数，调大 `maxFileCount` 无法突破此上限。
+归档另有固定的 10,000 条目上限，目录和被忽略的元数据也计入条目数，调大 `maxFileCount` 无法突破此上限。归档中明确写入的目录项会保留在 `SkillDefinition.directories`，因此可以恢复空目录。
 
 <details>
 <summary>TAR.GZ / TGZ 容器超限处理</summary>
@@ -646,6 +648,8 @@ const skill = await loadSkill({
   path: 'skills/weather',
 })
 ```
+
+GitHub Loader 当前只读取文件，返回的 `directories` 为空；GitHub 仓库中的空目录无法通过这个入口恢复。需要保留空目录时，请使用支持目录句柄的浏览器加载、Node 文件系统 Loader，或在应用层补充 `directories` 后再保存。
 
 ### 取消加载
 
@@ -755,6 +759,8 @@ const summaries = await storage.list()
 ```
 
 Fs storage 保持原生 skill 目录结构，因此已有的 skills 目录可以直接作为 storage root。
+
+Node 的 `source: 'fs'` Loader 会遍历目录并把空目录记录到 `SkillDefinition.directories`；调用 `storage.add()` 后可通过 `storage.get(name)` 恢复。字段语义和组件编辑后的保存流程见 [SkillDefinition.directories](#skilldefinition)。
 
 Node.js 也可以读取命名后的归档 `File`；`File` 名称扩展名用于识别格式：
 

@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { createMemorySkillStorage } from '@opentiny/tiny-robot-kit'
 import { TrSkillExtensionDetail } from '@opentiny/tiny-robot'
-import type { SkillDefinition } from '@opentiny/tiny-robot'
+import type { SkillDefinition, SkillFileAction } from '@opentiny/tiny-robot'
 
 const definition = ref<SkillDefinition>({
   name: 'release-notes',
@@ -18,21 +18,35 @@ const definition = ref<SkillDefinition>({
       text: '# 写作规范\n\n使用简洁、清晰的语言。',
     },
   ],
-  directories: ['references/drafts'],
 })
 
 const saveMessage = ref('')
+const fileActionMessage = ref('')
 const storage = createMemorySkillStorage()
 
 const handleSave = async (nextDefinition: SkillDefinition) => {
-  definition.value = await storage.add(nextDefinition)
-  saveMessage.value = '已保存到当前示例状态。'
+  try {
+    definition.value = await storage.add(nextDefinition)
+    saveMessage.value = '已保存到当前示例 Storage。'
+  } catch {
+    saveMessage.value = '保存失败，请稍后重试。'
+  }
+}
+
+const handleFileAction = (action: SkillFileAction) => {
+  fileActionMessage.value = action.nextPath
+    ? `${action.type}: ${action.path} -> ${action.nextPath}`
+    : `${action.type}: ${action.path}`
 }
 
 const reload = async () => {
-  const restored = await storage.get(definition.value.name)
-  if (restored) definition.value = restored
-  saveMessage.value = '已从 Storage 重新读取当前 Skill。'
+  try {
+    const restored = await storage.get(definition.value.name)
+    if (restored) definition.value = restored
+    saveMessage.value = '已从 Storage 重新读取当前 Skill。'
+  } catch {
+    saveMessage.value = '读取失败，请稍后重试。'
+  }
 }
 
 void storage.add(definition.value)
@@ -41,11 +55,15 @@ void storage.add(definition.value)
 <template>
   <div class="skill-editing-demo">
     <p class="skill-editing-demo__hint">
-      默认会选中入口文件。可以切换左侧文件、编辑文本内容或管理文件树；保存后会写入示例 Storage。
+      默认会选中入口文件。修改正文并保存，再用文件树新建一个空目录；保存后点击“从 Storage
+      重新读取”，确认正文和空目录都能恢复。
     </p>
     <button type="button" class="skill-editing-demo__reload" @click="reload">从 Storage 重新读取</button>
-    <TrSkillExtensionDetail mode="edit" :definition="definition" @save="handleSave" />
+    <TrSkillExtensionDetail mode="edit" :definition="definition" @save="handleSave" @file-action="handleFileAction" />
     <p v-if="saveMessage" class="skill-editing-demo__status" role="status">{{ saveMessage }}</p>
+    <p v-if="fileActionMessage" class="skill-editing-demo__status" role="status">
+      最近文件树操作：{{ fileActionMessage }}
+    </p>
   </div>
 </template>
 
