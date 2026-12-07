@@ -18,7 +18,7 @@ outline: [1, 3]
 
 导入表单管理输入、校验、解析中的加载状态和错误反馈；默认解析器由 kit 提供。**解析不等于持久化**：应用收到 Skill 定义后，仍需自行保存并更新扩展列表。详情组件负责读取定义提供的文本、二进制或懒加载资源，维护编辑状态并通过 `save` 输出新定义；长期持久化、弹窗标题、关闭和焦点管理由应用负责。
 
-Loader、Storage 和运行时 `skillPlugin` 的职责见 [Skill 技能接入](../tools/skill.md)；本页只说明 Vue 导入与详情组件。完成第一个示例后，可继续阅读 [导入和保存 Skill](../tools/skill.md#导入和保存-skill)，或查看[扩展管理最佳实践](../best-practices/extension-manager-integration.md)了解如何接入应用自己的列表和持久化。
+本页聚焦 Vue 导入与详情组件。若要把组件接入自己的扩展列表，可查看[扩展管理最佳实践](../best-practices/extension-manager-integration.md)。
 
 ## 快速开始：先看一个 Skill 定义
 
@@ -95,6 +95,8 @@ import '@opentiny/tiny-robot/dist/style.css'
 
 `file-action` 用于获知文件树发生了什么，适合审计、刷新外部 UI 或响应业务逻辑；它不替代 `save`。需要统一保存编辑内容和文件树变更时，在 `save` 中处理即可。`SkillDefinition.directories` 用于显式保留目录路径，常用于空目录。
 
+Loader 和 Storage 的完整闭环见 [导入和保存 Skill](../tools/skill.md#导入和保存-skill)。需要将 Skill 接入模型请求时，可继续阅读 [Vue skillPlugin（按轮）](../tools/skill.md#vue-skillplugin)或[按轮接入指南](../tools/skill.md#skill-turn)。
+
 如果当前文件有未保存修改，切换文件或执行文件树操作会先询问如何处理。桌面宽度下可以选择“取消”“放弃修改”或“保存并切换”；视口宽度不超过 450px 时，底部显示“放弃修改”和“保存并切换”。窄屏右上角 × 会取消当前操作并保留草稿，390px 下有对应测试。
 
 ## 导入 Skill
@@ -141,7 +143,7 @@ description: 用于试用 Skill 导入。
   description="选择或拖入 Skill 文件夹，确认后在详情文件树中查看正文和资源。"
 />
 
-浏览器 `directoryHandle`、GitHub、归档和 Node Loader 的目录保留规则见下方[各导入入口的空目录支持](#各导入入口的空目录支持)；Kit 加载入口及 Node Loader 的限制也可查阅[浏览器加载](../tools/skill.md#浏览器加载)和[Node.js 加载和存储](../tools/skill.md#node-js-加载和存储)。
+浏览器 `directoryHandle`、GitHub、归档和 Node Loader 的目录保留规则见下方[各导入入口的空目录支持](#各导入入口的空目录支持)；Kit 的浏览器目录加载和 Node 文件系统 Loader 用法见[浏览器加载](../tools/skill.md#浏览器加载)及[Node.js 加载和存储](../tools/skill.md#node-js-加载和存储)。
 
 ### 从 GitHub 导入
 
@@ -152,7 +154,7 @@ https://github.com/owner/repo/tree/main/skills/demo
 https://github.com/owner/repo/blob/main/skills/demo/SKILL.md
 ```
 
-仓库根目录的 `tree/main` 和根目录入口文件的 `blob/main/SKILL.md` 不包含 Skill 子目录，会被 URL 校验拒绝。解析和下载需要访问 GitHub。GitHub Loader 只读取文件，不返回空目录；各入口的差异见下方[各导入入口的空目录支持](#各导入入口的空目录支持)。
+仓库根目录的 `tree/main` 和根目录入口文件的 `blob/main/SKILL.md` 不包含 Skill 子目录，会被 URL 校验拒绝。解析和下载需要访问 GitHub。GitHub Loader 只读取文件，不返回空目录；各入口的差异见下方[各导入入口的空目录支持](#各导入入口的空目录支持)。若直接使用 Kit GitHub Loader，见 [GitHub 加载](../tools/skill.md#github-加载)。
 
 <demo
   vue="../../demos/skill-import-form/github-import.vue"
