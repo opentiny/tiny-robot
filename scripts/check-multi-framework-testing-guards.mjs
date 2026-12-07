@@ -105,8 +105,10 @@ function extractJsImportSpecifiers(jsSource) {
 function extractCssImportSpecifiers(cssSource) {
   const cleaned = stripCssComments(cssSource)
   const specifiers = []
-  for (const match of cleaned.matchAll(/@import\s+(?:url\(\s*)?['"]([^'"]+)['"]\s*\)?/gi)) {
-    specifiers.push(match[1])
+  for (const match of cleaned.matchAll(
+    /@import\s+(?:url\(\s*(?:['"]([^'"]+)['"]|([^)\s'"]+))\s*\)|['"]([^'"]+)['"])/gi,
+  )) {
+    specifiers.push(match[1] ?? match[2] ?? match[3])
   }
   return specifiers
 }

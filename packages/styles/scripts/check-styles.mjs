@@ -237,6 +237,51 @@ function splitTopLevelBySiblingCombinator(selector) {
   return segments
 }
 
+/**
+ * Returns the portion of a selector segment before its last top-level descendant/child
+ * combinator (` ` or `>` outside `(...)`, `[...]`, and quotes), or `''` if the segment
+ * is a single compound selector (e.g. `.tr-list[data-label="hello world"]`).
+ */
+function extractOuterAncestorPrefix(segment) {
+  let parenDepth = 0
+  let bracketDepth = 0
+  let quote = ''
+  let lastCombinatorIdx = -1
+
+  for (let i = 0; i < segment.length; i += 1) {
+    const ch = segment[i]
+    if (quote) {
+      if (ch === '\\' && i + 1 < segment.length) {
+        i += 1
+      } else if (ch === quote) {
+        quote = ''
+      }
+      continue
+    }
+
+    if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (ch === '(') {
+      parenDepth += 1
+    } else if (ch === ')') {
+      parenDepth = Math.max(0, parenDepth - 1)
+    } else if (ch === '[') {
+      bracketDepth += 1
+    } else if (ch === ']') {
+      bracketDepth = Math.max(0, bracketDepth - 1)
+    } else if (parenDepth === 0 && bracketDepth === 0 && (ch === '>' || /\s/.test(ch))) {
+      // Only treat whitespace/> as a combinator when followed by a non-whitespace token
+      let j = i + 1
+      while (j < segment.length && /\s/.test(segment[j])) j += 1
+      if (j < segment.length && segment[j] !== '>') {
+        lastCombinatorIdx = i
+      }
+    }
+  }
+
+  return lastCombinatorIdx === -1 ? '' : segment.slice(0, lastCombinatorIdx).trim()
+}
+
 function isScopedSelector(selector) {
   const trimmed = selector.trim()
   if (!trimmed) return true
@@ -258,10 +303,9 @@ function isScopedSelector(selector) {
   const siblingSegments = splitTopLevelBySiblingCombinator(withoutLeadingTheme)
   if (siblingSegments.length > 1) {
     const lastSegment = siblingSegments[siblingSegments.length - 1]
-    const firstSegment = siblingSegments[0]
-    const ancestorPrefix = firstSegment.replace(/\s+[^\s>+~]+$|>\s*[^\s>+~]+$/, '')
+    const ancestorPrefix = extractOuterAncestorPrefix(siblingSegments[0])
     const hasScopedOuterAncestor =
-      ancestorPrefix !== firstSegment && hasComponentScopeMarker(stripFunctionalArgs(ancestorPrefix))
+      Boolean(ancestorPrefix) && hasComponentScopeMarker(stripFunctionalArgs(ancestorPrefix))
     if (!hasScopedOuterAncestor && !isScopedSelector(lastSegment)) {
       return false
     }

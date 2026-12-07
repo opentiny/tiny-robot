@@ -23,6 +23,10 @@ test('checkImportBoundaries rejects framework leakage, side-effect/template impo
       .length > 0,
   )
   assert.ok(
+    checkImportBoundaries('@import url(../../../styles/src/tokens/root.css);', 'packages/demos/vue-demo/src/demo.css')
+      .length > 0,
+  )
+  assert.ok(
     checkImportBoundaries(
       '<style src="../../../styles/src/tokens/root.css"></style>',
       'packages/demos/vue-demo/src/App.vue',

@@ -64,6 +64,7 @@ test('validateBuiltStylesCss allows scoped selectors and tr-* custom hosts while
     [data-tr-color-mode="dark"] button { color: red; }
     :is(.tr-list, button) { color: red; }
     .tr-list + button { color: red; }
+    .tr-list[data-label="hello world"] + button { color: red; }
     .tr-list ~ p { color: red; }
     tr-welcome > .tr-welcome-inner { display: flex; }
   `
@@ -74,7 +75,14 @@ test('validateBuiltStylesCss allows scoped selectors and tr-* custom hosts while
   assert.ok(violations.some((v) => v.includes('[data-tr-color-mode="dark"] button')))
   assert.ok(violations.some((v) => v.includes(':is(.tr-list, button)')))
   assert.ok(violations.some((v) => v.includes('.tr-list + button')))
+  assert.ok(violations.some((v) => v.includes('.tr-list[data-label="hello world"] + button')))
   assert.ok(violations.some((v) => v.includes('.tr-list ~ p')))
   assert.ok(violations.some((v) => v.includes('Angular custom host selector')))
-  assert.equal(violations.length, 8)
+  assert.equal(violations.length, 9)
+
+  // Quoted opening brace vs. normal control string must both report the trailing global `body` selector
+  const withQuotedOpenBrace = `.tr-list::before { content: "{"; } body { margin: 0; }`
+  const withControlString = `.tr-list::before { content: "x"; } body { margin: 0; }`
+  assert.ok(validateBuiltStylesCss(withQuotedOpenBrace, 'dist/open-brace.css').some((v) => v.includes('"body"')))
+  assert.ok(validateBuiltStylesCss(withControlString, 'dist/control.css').some((v) => v.includes('"body"')))
 })
