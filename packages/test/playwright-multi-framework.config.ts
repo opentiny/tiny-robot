@@ -4,9 +4,11 @@ export default defineConfig({
   testDir: './multi-framework',
   testMatch: '**/*.spec.ts',
   fullyParallel: true,
-  retries: 0,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
   workers: 3,
-  reporter: [['list']],
+  outputDir: 'multi-framework/test-results',
+  reporter: [['list'], ['html', { open: 'never', outputFolder: 'multi-framework/playwright-report' }]],
   use: {
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',

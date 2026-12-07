@@ -20,7 +20,9 @@
     "**/*.less"
   ],
   "scripts": {
-    "build": "node scripts/build.mjs"
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/check-styles.mjs",
+    "test": "node --test scripts/check-styles.test.mjs && node scripts/check-styles.mjs"
   },
   "devDependencies": {
     "less": "^4.2.2"

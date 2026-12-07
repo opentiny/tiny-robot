@@ -1,14 +1,12 @@
-# Tiny Robot E2E 测试
+# Tiny Robot 自动化测试
 
-这是 Tiny Robot 组件库的端到端（E2E）测试项目，使用 Playwright 进行自动化测试。
+这是 Tiny Robot 组件库的 Playwright 自动化测试包，包含以下三类浏览器测试：
 
-## 功能特性
+- **E2E 集成测试**（`pnpm test:e2e`，配置：`playwright.config.ts`）：覆盖 Vue 测试应用、Vanilla QuickAssist 与 Vanilla Theme。
+- **Vue 组件测试（CT）**（`pnpm test:ct`，配置：`playwright-ct.config.ts`）：基于 `@playwright/experimental-ct-vue` 验证 `@opentiny/tiny-robot` 组件行为。
+- **跨框架共享行为契约测试**（`pnpm test:multi-framework`，配置：`playwright-multi-framework.config.ts`）：用 `multi-framework/**/*.spec.ts` 中**同一份**黑盒 Playwright 契约同时验证 `demo-vue`（`:4101`）、`demo-react`（`:4102`）与 `demo-angular`（`:4103`）的行为等价性。
 
-- ✅ 基于 Playwright 的 E2E 测试
-- ✅ 只使用 Chromium 内核进行测试
-- ✅ 包含完整的 Container 组件测试用例
-- ✅ 支持 CI/CD 集成
-- ✅ 提供测试报告和调试功能
+> 跨框架分层测试规范、薄宿主契约、模板与评审清单请参阅 [TinyRobot 跨框架组件测试规范](../../.agents/skills/multi-framework-component-dev/references/testing-standard.md)。
 
 ## 快速开始
 
@@ -49,26 +47,44 @@ npx playwright install --with-deps --only-shell chromium
 ```
 
 ### 运行测试
+
 ```bash
+# 运行 Vue E2E + CT 测试
 pnpm test
+
+# 分别运行 E2E / CT / 跨框架共享契约测试
+pnpm test:e2e
+pnpm test:ct
+pnpm test:multi-framework
 ```
 
+> 运行 `pnpm test:multi-framework` 前，需先在仓库根目录构建主包、多框架适配包与三个消费 Demo：
+>
+> ```bash
+> pnpm build
+> pnpm -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular -F demo-vue -F demo-react -F demo-angular build
+> ```
+
 ### 运行带界面的测试
+
 ```bash
 pnpm test:ui
 ```
 
 ### 运行可见浏览器模式
+
 ```bash
 pnpm test:headed
 ```
 
 ### 运行调试模式
+
 ```bash
 pnpm test:debug
 ```
 
 ### 查看测试报告
+
 ```bash
 pnpm test:report
 ```
@@ -78,6 +94,7 @@ pnpm test:report
 ### 本地调试
 
 1. **使用调试模式**：
+
    ```bash
    pnpm test:debug
    ```
@@ -104,12 +121,14 @@ pnpm test:report
 #### 简单3步法
 
 **第一步：创建测试文件**
+
 ```bash
 # 在 src/your-component/ 目录下创建测试文件
 touch src/your-component/yourComponent.spec.ts
 ```
 
 **第二步：编写基本测试**
+
 ```typescript
 // src/your-component/yourComponent.spec.ts
 import { test, expect } from '@playwright/test'
@@ -130,6 +149,7 @@ test.describe('组件名称测试', () => {
 ```
 
 **第三步：运行测试**
+
 ```bash
 # 运行单个测试文件
 pnpm playwright test src/your-component/yourComponent.spec.ts
@@ -147,11 +167,12 @@ pnpm test
 
 ## 最佳实践
 
-1. **使用语义化的测试标识符**：优先使用 `data-testid` 属性
-2. **等待异步操作**：使用 `await expect()` 等待元素状态变化
-3. **独立的测试用例**：每个测试应该独立，不依赖其他测试的状态
-4. **清晰的测试描述**：使用中文描述测试用例的目的
-5. **合理的测试粒度**：既要覆盖主要功能，又要避免过度测试
+1. **优先语义定位与契约标识**：优先使用 `getByRole()` / `aria-*` / 显式约定的 `data-testid`，避免依赖私有 `.tr-*` 样式类名或框架私有属性
+2. **消费公开包入口**：禁止在测试中通过相对路径直连 `packages/*/src/` 内部实现文件
+3. **跨框架契约零分支**：`multi-framework/*.spec.ts` 中不得按框架编写条件分支规避行为差异，且每个用例均需监听并断言 `pageerror` 为空
+4. **等待异步操作**：使用 `await expect()` 等 Playwright 自动重试断言，禁止硬编码 `waitForTimeout`
+5. **独立的测试用例**：每个测试保持独立，不依赖其他测试的状态
+6. **清晰的测试描述与合理粒度**：纯状态机与算法逻辑下沉至 `@opentiny/tiny-robot-core` 的 Vitest 单测，浏览器测试聚焦真实交互与 DOM/ARIA 契约
 
 ## 故障排除
 

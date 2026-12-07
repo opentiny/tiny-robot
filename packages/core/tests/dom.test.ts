@@ -1,5 +1,30 @@
-import { describe, expect, it } from 'vitest'
-import { eventTargetsElement, getFloatingOverlayHost, observeLayoutMode, resolveOverlayTarget } from '../src/dom'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  createFloatingController,
+  eventTargetsElement,
+  getFloatingOverlayHost,
+  observeLayoutMode,
+  resolveOverlayTarget,
+} from '../src/dom'
+
+const floatingUiMocks = vi.hoisted(() => ({
+  autoUpdate: vi.fn(),
+  computePosition: vi.fn(),
+  sizeApply: null as null | ((args: unknown) => void),
+}))
+
+vi.mock('@floating-ui/dom', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@floating-ui/dom')>()
+  return {
+    ...actual,
+    autoUpdate: (...args: unknown[]) => floatingUiMocks.autoUpdate(...args),
+    computePosition: (...args: unknown[]) => floatingUiMocks.computePosition(...args),
+    size: (opts?: { apply?: (args: unknown) => void }) => {
+      floatingUiMocks.sizeApply = opts?.apply ?? null
+      return { name: 'size', fn: async () => ({}) }
+    },
+  }
+})
 
 describe('core dom utilities', () => {
   it('eventTargetsElement detects targets via composedPath', () => {
@@ -105,5 +130,139 @@ describe('core dom utilities', () => {
     } finally {
       globalThis.MutationObserver = originalMO
     }
+  })
+
+  it('observeLayoutMode returns a safe noop when MutationObserver is unavailable', () => {
+    const originalMO = globalThis.MutationObserver
+    // @ts-expect-error testing no-MutationObserver environment
+    globalThis.MutationObserver = undefined
+    try {
+      const cleanup = observeLayoutMode({ parentElement: null } as unknown as Element, () => undefined)
+      expect(cleanup()).toBeUndefined()
+    } finally {
+      globalThis.MutationObserver = originalMO
+    }
+  })
+
+  it('eventTargetsElement falls back to Node containment and resolveOverlayTarget handles invalid selectors', () => {
+    class FakeNode {}
+    const insideTarget = new FakeNode()
+    const outsideTarget = new FakeNode()
+    const element = {
+      ownerDocument: { defaultView: { Node: FakeNode } },
+      contains: (node: unknown) => node === insideTarget,
+    } as unknown as HTMLElement
+
+    expect(eventTargetsElement({ target: insideTarget } as unknown as Event, element)).toBe(true)
+    expect(eventTargetsElement({ target: outsideTarget } as unknown as Event, element)).toBe(false)
+
+    class FakeHTMLElement {
+      hasAttribute() {
+        return false
+      }
+    }
+    const body = {
+      querySelector: (selector: string) => {
+        if (selector === '::invalid') throw new SyntaxError('invalid')
+        return null
+      },
+    } as unknown as HTMLElement
+    const ref = {
+      ownerDocument: { body, defaultView: { HTMLElement: FakeHTMLElement } },
+      getRootNode: () => ({}),
+      closest: () => null,
+    } as unknown as Element
+
+    expect(resolveOverlayTarget(ref, { requestedTarget: 'body', fallback: 'body' })).toBe(body)
+    expect(resolveOverlayTarget(ref, { requestedTarget: '#missing' })).toBe(body)
+    expect(resolveOverlayTarget(ref, { requestedTarget: '::invalid' })).toBe(body)
+  })
+
+  it('createFloatingController positions floating elements, handles outside pointerdown, and cleans up', async () => {
+    const listeners = new Map<string, Set<(event: PointerEvent) => void>>()
+    const ownerDocument = {
+      defaultView: { devicePixelRatio: 2 },
+      addEventListener: (type: string, fn: (event: PointerEvent) => void) => {
+        if (!listeners.has(type)) listeners.set(type, new Set())
+        listeners.get(type)!.add(fn)
+      },
+      removeEventListener: (type: string, fn: (event: PointerEvent) => void) => {
+        listeners.get(type)?.delete(fn)
+      },
+    }
+
+    const cssProps = new Map<string, string>()
+    const floatingStyle: Record<string, unknown> = {
+      setProperty: (key: string, value: string) => cssProps.set(key, value),
+    }
+
+    const reference = { ownerDocument, contains: () => false } as unknown as HTMLElement
+    const floating = { ownerDocument, contains: () => false, style: floatingStyle } as unknown as HTMLElement
+
+    let triggerAutoUpdate: (() => void) | undefined
+    const autoUpdateCleanup = vi.fn()
+    floatingUiMocks.autoUpdate.mockImplementation((_ref, _flt, update) => {
+      triggerAutoUpdate = update as () => void
+      update()
+      return autoUpdateCleanup
+    })
+
+    floatingUiMocks.computePosition.mockImplementation(async () => {
+      floatingUiMocks.sizeApply?.({
+        availableHeight: 240.9,
+        availableWidth: 320.4,
+        elements: { reference, floating },
+        rects: {
+          reference: { x: 0, y: 0, width: 120.4, height: 32 },
+          floating: { x: 0, y: 0, width: 100, height: 80 },
+        },
+      })
+      return { x: 10.3, y: 20.6 }
+    })
+
+    const onPositionedChange = vi.fn()
+    const onOutsidePointerDown = vi.fn()
+
+    const cleanup = createFloatingController({
+      reference,
+      floating,
+      placement: 'bottom-start',
+      offsetValue: 6,
+      onPositionedChange,
+      onOutsidePointerDown,
+    })
+
+    await vi.waitFor(() => {
+      expect(onPositionedChange).toHaveBeenCalledWith(true)
+    })
+    expect(floatingStyle.position).toBe('fixed')
+    expect(floatingStyle.left).toBe('10.5px')
+    expect(floatingStyle.top).toBe('20.5px')
+    expect(cssProps.has('--tr-floating-available-height')).toBe(true)
+    expect(cssProps.has('--tr-floating-available-width')).toBe(true)
+
+    // Pointerdown inside reference or floating is ignored; outside invokes callback
+    const pointerHandlers = Array.from(listeners.get('pointerdown') ?? [])
+    expect(pointerHandlers).toHaveLength(1)
+    pointerHandlers[0]({ composedPath: () => [reference], target: null } as unknown as PointerEvent)
+    pointerHandlers[0]({ composedPath: () => [floating], target: null } as unknown as PointerEvent)
+    expect(onOutsidePointerDown).not.toHaveBeenCalled()
+
+    const outsideEvent = { composedPath: () => [], target: null } as unknown as PointerEvent
+    pointerHandlers[0](outsideEvent)
+    expect(onOutsidePointerDown).toHaveBeenCalledWith(outsideEvent)
+
+    // Error branch sets positioned = false
+    floatingUiMocks.computePosition.mockRejectedValueOnce(new Error('boom'))
+    triggerAutoUpdate?.()
+    await vi.waitFor(() => {
+      expect(onPositionedChange).toHaveBeenLastCalledWith(false)
+    })
+
+    // Cleanup releases listeners, autoUpdate, and is idempotent
+    cleanup()
+    cleanup()
+    expect(autoUpdateCleanup).toHaveBeenCalledTimes(1)
+    expect(listeners.get('pointerdown')?.size).toBe(0)
   })
 })

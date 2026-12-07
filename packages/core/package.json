@@ -37,12 +37,14 @@
     "build": "tsup src/index.ts src/dom/index.ts --format esm,cjs --dts --clean",
     "dev": "tsup src/index.ts src/dom/index.ts --format esm,cjs --dts --watch",
     "type-check": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@floating-ui/dom": "^1.6.0"
   },
   "devDependencies": {
+    "@vitest/coverage-v8": "^4.1.12",
     "tsup": "^8.0.1",
     "typescript": "^5.8.2",
     "vitest": "^4.1.4"
