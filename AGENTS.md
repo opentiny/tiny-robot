@@ -54,7 +54,9 @@ pnpm dev
 
 React 单测会加载 SVG 构建产物，Angular 单测还会直接加载自身的 `dist`。运行对应单测前，用 `pnpm -r --filter '@opentiny/tiny-robot-react...' build` 或 `pnpm -r --filter '@opentiny/tiny-robot-angular...' build` 更新包及其工作区依赖的构建产物。
 
-Playwright 配置位于 `packages/test`。从该目录运行以下命令，可在末尾追加测试路径或 `--grep`。优先复用与当前 Playwright 版本匹配的浏览器缓存，可用 `PLAYWRIGHT_BROWSERS_PATH` 指向缓存目录。
+Playwright 配置位于 `packages/test`。优先通过 `PLAYWRIGHT_BROWSERS_PATH` 复用与当前 Playwright 版本匹配的 Chromium 缓存。没有匹配缓存时，先在 `packages/test` 运行 `pnpm exec playwright install chromium`。系统依赖的安装方式见[测试说明](packages/test/README.md)。
+
+从 `packages/test` 运行以下命令，可在末尾追加测试路径或 `--grep`。
 
 ```sh
 pnpm exec playwright test
