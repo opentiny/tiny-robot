@@ -3,7 +3,7 @@ import { Repl } from '@vue/repl'
 import Monaco from '@vue/repl/monaco-editor'
 import { nextTick, onMounted, ref, watch, watchEffect } from 'vue'
 import Header from './Header.vue'
-import { generateImportMap, generateStore, getDefaultFiles, getVersions } from './utils'
+import { generateImportMap, generateStore, getDefaultFiles, getVersions, migrateSharedStateFiles } from './utils'
 
 const tinyRobotVersion = ref('latest')
 
@@ -48,6 +48,25 @@ function triggerFullRecompile() {
   store.setFiles(store.getFiles(), store.mainFile)
 }
 
+function migrateSharedState() {
+  const importMapFile = store.files['import-map.json']
+  const indexCssFile = store.files['src/index.css']
+  const migrated = migrateSharedStateFiles({
+    importMapCode: importMapFile?.code,
+    cssCode: indexCssFile?.code,
+  })
+
+  if (importMapFile?.code !== migrated.importMapCode && migrated.importMapCode) {
+    importMapFile.code = migrated.importMapCode
+    store.setImportMap(JSON.parse(migrated.importMapCode))
+  }
+
+  if (indexCssFile && indexCssFile.code !== migrated.cssCode && migrated.cssCode !== undefined) {
+    indexCssFile.code = migrated.cssCode
+    triggerFullRecompile()
+  }
+}
+
 // Listen for messages from the host app (useful when embedded in an iframe).
 const ALLOWED_ORIGINS = ['https://playground.opentiny.design'] as const
 
@@ -82,6 +101,7 @@ function getParentOrigin(): string | null {
 if (location.hash) {
   try {
     store.deserialize(location.hash)
+    migrateSharedState()
     syncTinyRobotVersionFromImportMap()
   } catch {
     // ignore
@@ -104,13 +124,31 @@ watchEffect(() => {
 })
 
 // Watch for TinyRobot version changes and update import map
-watch(tinyRobotVersion, async (newVersion) => {
+watch(tinyRobotVersion, async (newVersion, previousVersion) => {
   await nextTick() // 等待 DOM 更新完成
 
+  const currentImportMapFile = store.files['import-map.json']
+  let currentImports: Record<string, string> = {}
+  if (currentImportMapFile?.code) {
+    try {
+      currentImports = JSON.parse(currentImportMapFile.code).imports || {}
+    } catch {
+      // ignore
+    }
+  }
+  const previousImportMap = generateImportMap({
+    tinyRobotVersion: previousVersion,
+    builtinImportMap: builtinImportMap.value,
+  })
   const importMap = generateImportMap({
     tinyRobotVersion: newVersion,
     builtinImportMap: builtinImportMap.value,
   })
+  for (const [name, url] of Object.entries(currentImports)) {
+    if (previousImportMap.imports?.[name] !== url) {
+      importMap.imports![name] = url
+    }
+  }
   store.setImportMap(importMap)
 
   // 修改 src/index.css 中的 tinyRobotVersion

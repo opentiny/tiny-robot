@@ -2,7 +2,7 @@
 /** Markdown 所见即所得编辑器：入参与出参均为 Markdown 文本。 */
 import type { Editor } from '@tiptap/core'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
-import { reactive, watch } from 'vue'
+import { onMounted, reactive, watch } from 'vue'
 import { skillMarkdownExtensions, markdownToHtml, serializeMarkdown } from './markdown-editor'
 
 const props = defineProps<{ modelValue: string }>()
@@ -44,7 +44,6 @@ let lastEmitted = props.modelValue
 const editor = useEditor({
   content: markdownToHtml(props.modelValue),
   extensions: skillMarkdownExtensions,
-  autofocus: 'start',
   editorProps: { attributes: { spellcheck: 'false', 'aria-label': 'Markdown 正文编辑器' } },
   onUpdate: ({ editor: instance }) => {
     lastEmitted = serializeMarkdown(instance.getJSON())
@@ -52,6 +51,10 @@ const editor = useEditor({
   },
   onCreate: ({ editor: instance }: { editor: Editor }) => syncActive(instance),
   onTransaction: ({ editor: instance }: { editor: Editor }) => syncActive(instance),
+})
+
+onMounted(() => {
+  if (document.activeElement === document.body) editor.value?.commands.focus('start')
 })
 
 watch(

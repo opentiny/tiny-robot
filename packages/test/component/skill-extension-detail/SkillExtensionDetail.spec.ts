@@ -140,6 +140,41 @@ test.describe('SkillExtensionDetail', () => {
     await expect(detail).toContainText('Edited visually')
   })
 
+  test('does not steal focus from the new-file dialog while the visual editor loads', async ({ mount, page }) => {
+    let notifyEditorRequest = () => {}
+    const editorRequestStarted = new Promise<void>((resolve) => {
+      notifyEditorRequest = resolve
+    })
+    let releaseEditorRequest = () => {}
+    const editorRequestGate = new Promise<void>((resolve) => {
+      releaseEditorRequest = resolve
+    })
+    await page.route('**/*', async (route) => {
+      if (route.request().url().includes('SkillMarkdownEditor')) {
+        notifyEditorRequest()
+        await editorRequestGate
+      }
+      await route.continue()
+    })
+
+    const component = await mount(SkillExtensionDetailFixture)
+    const detail = component.getByTestId('editable-detail')
+    await detail.getByRole('button', { name: '编辑' }).click()
+    await editorRequestStarted
+
+    await detail.getByRole('button', { name: 'references 操作' }).click()
+    await detail.getByRole('menuitem', { name: '新增文件', exact: true }).click()
+    const nameInput = page.getByRole('dialog').getByRole('textbox')
+    await nameInput.fill('draft')
+
+    releaseEditorRequest()
+    await expect(detail.locator('.tiptap[contenteditable="true"]')).toBeVisible()
+    await page.keyboard.type('.md')
+
+    await expect(nameInput).toHaveValue('draft.md')
+    await expect(detail.locator('.tiptap[contenteditable="true"]')).not.toContainText('.md')
+  })
+
   test('keeps edit actions visible and naturally wraps them when needed', async ({ mount, page }) => {
     await page.setViewportSize({ width: 360, height: 800 })
     const component = await mount(SkillExtensionDetailFixture)
