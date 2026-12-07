@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test'
+import { expect, test as base, type Locator, type Page } from '@playwright/test'
 
 export type ColorMode = 'light' | 'dark'
 
@@ -28,6 +28,24 @@ export function attachPageErrorGuard(page: Page): PageErrorGuard {
     },
   }
 }
+
+/**
+ * Shared Playwright test fixture for multi-framework behavioral contract specs.
+ * Automatically captures uncaught `pageerror` events and fails the test on teardown
+ * if any runtime error occurred, even when a spec forgets manual mid-test checks.
+ */
+export const test = base.extend<{ pageErrorGuard: PageErrorGuard }>({
+  pageErrorGuard: [
+    async ({ page }, use) => {
+      const guard = attachPageErrorGuard(page)
+      await use(guard)
+      guard.assertNoPageErrors()
+    },
+    { auto: true },
+  ],
+})
+
+export { expect }
 
 /**
  * Navigates to a component scenario in the active framework harness

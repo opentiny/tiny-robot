@@ -164,7 +164,7 @@ L3 是多技术栈重构的核心安全网：用**一份框架无关的黑盒 Pl
    - 支持 URL 查询参数 `/?component=<component>&theme=light|dark`（默认 `/` 渲染 `infrastructure` 冒烟场景；未注册场景展示 `[data-testid="unknown-scenario"]`）；
    - 公共页头固定提供主题切换按钮 `data-testid="toggle-theme"` 与主题状态回显 `data-testid="theme-status"`。
 4. **统一组件场景路由与定位契约**：
-   - 共享 Playwright 用例 MUST 优先复用 `packages/test/multi-framework/helpers/harness.ts` 提供的 `attachPageErrorGuard`、`openScenario`、`expectColorMode`、`toggleTheme`、`pressKeyDuringImeComposition` 与 `expectUnmountedCleanly`；
+   - 共享 Playwright 用例 MUST 优先从 `packages/test/multi-framework/helpers/harness.ts` 导入 `{ expect, test }`（内置 `auto: true` 的 `pageErrorGuard` fixture，每个用例结束自动断言零 `pageerror`）并复用 `openScenario`、`expectColorMode`、`toggleTheme`、`pressKeyDuringImeComposition` 与 `expectUnmountedCleanly`；
    - 宿主辅助观测/控制节点使用统一命名规范 `data-testid="<component>-<scenario>-<element>"`（例如 `welcome-basic-root`、`model-selector-controlled-value`、`model-selector-reject-toggle`、`model-selector-unmount-btn`）。
 
 #### 4.3.2 共享 Spec 编写规范
@@ -419,13 +419,13 @@ test('isolates state per instance under provideZonelessChangeDetection', async (
 ### 6.4 跨框架共享行为契约模板（`packages/test/multi-framework/<component>.e2e.spec.ts`）
 
 ```ts
-import { expect, test } from '@playwright/test'
-import { attachPageErrorGuard, expectUnmountedCleanly, openScenario, toggleTheme } from './helpers/harness'
+import { expect, expectUnmountedCleanly, openScenario, test, toggleTheme } from './helpers/harness'
 
 test.describe('Example Cross-Framework Contract (Vue 3 / React 18 / Angular 20)', () => {
-  test('matches ARIA, controlled rejection, keyboard, theme, and unmount semantics', async ({ page }) => {
-    const errors = attachPageErrorGuard(page)
-
+  test('matches ARIA, controlled rejection, keyboard, theme, and unmount semantics', async ({
+    page,
+    pageErrorGuard,
+  }) => {
     await openScenario(page, 'example')
 
     // 1. 语义定位与默认 ARIA 契约
@@ -448,8 +448,8 @@ test.describe('Example Cross-Framework Contract (Vue 3 / React 18 / Angular 20)'
     // 4. 主题切换同步
     await toggleTheme(page, 'dark')
 
-    // 5. 卸载清理无异常
-    await expectUnmountedCleanly(page, 'example-unmount-btn', trigger, errors)
+    // 5. 卸载清理无异常（结束时 pageErrorGuard fixture 也会自动断言零 pageerror）
+    await expectUnmountedCleanly(page, 'example-unmount-btn', trigger, pageErrorGuard)
   })
 })
 ```

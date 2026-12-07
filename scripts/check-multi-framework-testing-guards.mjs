@@ -24,17 +24,37 @@ function walkFiles(dir, result = []) {
   return result
 }
 
-function extractImportSpecifiers(source) {
+function stripComments(source) {
+  return source
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:\\])\/\/[^\n]*/g, '$1')
+}
+
+export function extractImportSpecifiers(source, relPath = '') {
+  const cleaned = stripComments(source)
   const specifiers = []
   const patterns = [
-    /(?:^|[^\w$])(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]/gm,
+    // Side-effect imports: import 'pkg'
+    /(?:^|[;\n])\s*import\s+['"]([^'"]+)['"]/gm,
+    // Named / default / namespace imports & re-exports: import ... from 'pkg' / export ... from 'pkg'
+    /(?:^|[;\n])\s*(?:import|export)\s+(?:type\s+)?[^;'"]*?\bfrom\s+['"]([^'"]+)['"]/gm,
+    // Dynamic import() and CommonJS require()
     /\b(?:import|require)\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
   ]
   for (const pattern of patterns) {
-    for (const match of source.matchAll(pattern)) {
+    for (const match of cleaned.matchAll(pattern)) {
       specifiers.push(match[1])
     }
   }
+
+  // Vue SFC external <script src="..."> / <style src="..."> blocks
+  if (relPath.endsWith('.vue')) {
+    for (const match of cleaned.matchAll(/<(?:script|style)\b[^>]*\bsrc\s*=\s*['"]([^'"]+)['"]/gi)) {
+      specifiers.push(match[1])
+    }
+  }
+
   return specifiers
 }
 
@@ -47,6 +67,7 @@ function isForbiddenPackage(specifier, forbiddenPkgs) {
  */
 export function checkMultiFrameworkSpecContent(content, fileLabel) {
   const violations = []
+  const allowFrameworkDiff = /\/\/\s*@allow-framework-diff\([^)]+\)/.test(content)
 
   if (/\b(?:test|describe|it)\.only\s*\(/.test(content)) {
     violations.push(`${fileLabel}: must not contain .only() in multi-framework contract specs`)
@@ -63,19 +84,25 @@ export function checkMultiFrameworkSpecContent(content, fileLabel) {
   }
 
   const hasFrameworkBranching =
-    /\btestInfo\.project\.name\b/.test(content) ||
+    /\btestInfo\.project\b/.test(content) ||
     /\bproject\.name\b/.test(content) ||
-    /getAttribute\(['"]data-framework['"]\)/.test(content)
-  if (hasFrameworkBranching && !/\/\/\s*@allow-framework-diff\([^)]+\)/.test(content)) {
+    /\bproject\s*:\s*\{[^}]*\bname\b/.test(content) ||
+    /getAttribute\(\s*['"]data-framework['"]\s*\)/.test(content)
+  if (hasFrameworkBranching && !allowFrameworkDiff) {
     violations.push(
       `${fileLabel}: multi-framework contract spec must not branch by framework (add // @allow-framework-diff(issue#...) only for approved tracked diffs)`,
     )
   }
 
-  const hasPageErrorGuard = /\battachPageErrorGuard\s*\(/.test(content) || /\.on\(\s*['"]pageerror['"]/.test(content)
-  if (!hasPageErrorGuard) {
+  // Require all multi-framework specs to use the shared harness `test` fixture so every
+  // test case automatically asserts zero uncaught `pageerror` on teardown.
+  const importsRawPlaywrightTest = /import\s+\{[^}]*\btest\b[^}]*\}\s+from\s+['"]@playwright\/test['"]/.test(content)
+  const usesHarnessTestFixture =
+    /import\s+\{[^}]*\btest\b[^}]*\}\s+from\s+['"]\.\/helpers\/harness(?:\.js|\.ts)?['"]/.test(content)
+
+  if (importsRawPlaywrightTest || !usesHarnessTestFixture) {
     violations.push(
-      `${fileLabel}: must guard against uncaught runtime errors via attachPageErrorGuard(page) or page.on('pageerror', ...)`,
+      `${fileLabel}: must import \`test\` from './helpers/harness' (not '@playwright/test') so every test case runs the automatic pageerror fixture`,
     )
   }
 
@@ -88,7 +115,7 @@ export function checkMultiFrameworkSpecContent(content, fileLabel) {
 export function checkImportBoundaries(content, relPath) {
   const normalized = relPath.replaceAll('\\', '/')
   const violations = []
-  const specifiers = extractImportSpecifiers(content)
+  const specifiers = extractImportSpecifiers(content, normalized)
 
   if (normalized.startsWith('packages/core/')) {
     for (const spec of specifiers) {

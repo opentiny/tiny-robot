@@ -5,11 +5,61 @@ import { fileURLToPath } from 'node:url'
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const pkgDir = resolve(__dirname, '..')
 
-const FORBIDDEN_GLOBAL_SELECTOR_RE =
-  /^(?:\*|html|body|a|p|div|span|ul|ol|li|button|input|textarea|select|h[1-6]|img|svg)(?:$|\s|,|:|\.|\[)/i
-
 function stripComments(css) {
   return css.replace(/\/\*[\s\S]*?\*\//g, '')
+}
+
+/**
+ * Splits a CSS selector list by top-level commas only, preserving commas inside
+ * functional pseudo-classes like `:is(input, button:disabled)` or attribute selectors.
+ */
+export function splitSelectorList(header) {
+  const selectors = []
+  let current = ''
+  let parenDepth = 0
+  let bracketDepth = 0
+  let quote = ''
+
+  for (let i = 0; i < header.length; i += 1) {
+    const ch = header[i]
+    if (quote) {
+      current += ch
+      if (ch === '\\' && i + 1 < header.length) {
+        i += 1
+        current += header[i]
+      } else if (ch === quote) {
+        quote = ''
+      }
+      continue
+    }
+
+    if (ch === '"' || ch === "'") {
+      quote = ch
+      current += ch
+    } else if (ch === '(') {
+      parenDepth += 1
+      current += ch
+    } else if (ch === ')') {
+      parenDepth = Math.max(0, parenDepth - 1)
+      current += ch
+    } else if (ch === '[') {
+      bracketDepth += 1
+      current += ch
+    } else if (ch === ']') {
+      bracketDepth = Math.max(0, bracketDepth - 1)
+      current += ch
+    } else if (ch === ',' && parenDepth === 0 && bracketDepth === 0) {
+      const trimmed = current.trim()
+      if (trimmed) selectors.push(trimmed)
+      current = ''
+    } else {
+      current += ch
+    }
+  }
+
+  const tail = current.trim()
+  if (tail) selectors.push(tail)
+  return selectors
 }
 
 /**
@@ -35,7 +85,6 @@ export function extractTopLevelRules(rawCss) {
       continue
     }
 
-    // Matching balanced braces for rule body
     let depth = 1
     const bodyStart = i + 1
     i += 1
@@ -51,20 +100,79 @@ export function extractTopLevelRules(rawCss) {
   return rules
 }
 
-function isAllowedSelector(selector) {
+function isGlobalThemeModeSelector(selector, mode) {
+  const trimmed = selector.trim()
+  if (mode) {
+    return new RegExp(`^(?::root)?\\[data-tr-color-mode=['"]${mode}['"]\\]$`, 'i').test(trimmed)
+  }
+  return /^(?::root)?\[data-tr-color-mode=['"](?:light|dark)['"]\]$/i.test(trimmed)
+}
+
+function isRootTokenSelector(selector) {
+  return /^:root(?:\[data-tr-[^\]]+\])*$/i.test(selector.trim())
+}
+
+/**
+ * Replaces top-level `(...)` groups with placeholders so outer scope checks
+ * do not mistakenly treat `:is(.tr-list, button)` as globally scoped.
+ */
+function stripFunctionalArgs(selector) {
+  let out = ''
+  let depth = 0
+  for (let i = 0; i < selector.length; i += 1) {
+    const ch = selector[i]
+    if (ch === '(') {
+      depth += 1
+    } else if (ch === ')') {
+      depth = Math.max(0, depth - 1)
+    } else if (depth === 0) {
+      out += ch
+    }
+  }
+  return out
+}
+
+function hasComponentScopeMarker(selectorWithoutFnArgs) {
+  return (
+    selectorWithoutFnArgs.includes('.tr-') ||
+    selectorWithoutFnArgs.includes("[class^='tr-']") ||
+    selectorWithoutFnArgs.includes('[class^="tr-"]') ||
+    selectorWithoutFnArgs.includes("[class*='tr-']") ||
+    selectorWithoutFnArgs.includes('[class*="tr-"]') ||
+    selectorWithoutFnArgs.includes('[data-tr-layout-mode') ||
+    selectorWithoutFnArgs.includes('[data-tr-floating-overlay-host') ||
+    selectorWithoutFnArgs.startsWith(':host') ||
+    /(?:^|[\s>+~])tr-[a-z0-9-]+(?=$|[:.[\s>+~])/i.test(selectorWithoutFnArgs)
+  )
+}
+
+function isScopedSelector(selector) {
   const trimmed = selector.trim()
   if (!trimmed) return true
-  if (trimmed === ':root') return true
-  if (trimmed.startsWith(':host')) return true
-  if (
-    trimmed.includes('.tr-') ||
-    trimmed.includes('[data-tr-') ||
-    trimmed.includes("[class^='tr-']") ||
-    trimmed.includes('[class^="tr-"]')
-  ) {
+
+  // Standalone `[data-tr-color-mode='light'|'dark']` token blocks are allowed
+  if (isGlobalThemeModeSelector(trimmed)) return true
+
+  // Strip a leading global theme attribute prefix so `[data-tr-color-mode="dark"] button`
+  // must still have a real component scope in the remainder.
+  const withoutLeadingTheme = trimmed.replace(/^(?::root)?\[data-tr-color-mode=['"][^'"]+['"]\]\s*/i, '').trim()
+  if (!withoutLeadingTheme) return true
+
+  // If the outer selector (outside functional pseudo-class arguments) carries a component
+  // root scope (e.g. `.tr-list :is(input, button:disabled)` or `tr-welcome`), every match is scoped.
+  if (hasComponentScopeMarker(stripFunctionalArgs(withoutLeadingTheme))) {
     return true
   }
-  return !FORBIDDEN_GLOBAL_SELECTOR_RE.test(trimmed)
+
+  // Otherwise, if the selector is a top-level `:is(...)` / `:where(...)` wrapper, every
+  // branch inside it must itself be component-scoped.
+  const fnMatch = /^:(?:is|where)\(([\s\S]+)\)$/.exec(withoutLeadingTheme)
+  if (fnMatch) {
+    const branches = splitSelectorList(fnMatch[1])
+    return branches.length > 0 && branches.every((branch) => isScopedSelector(branch))
+  }
+
+  return false
 }
 
 function collectRuleViolations(rules, fileLabel, violations) {
@@ -78,31 +186,30 @@ function collectRuleViolations(rules, fileLabel, violations) {
       continue
     }
 
-    const selectors = header
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
+    const selectors = splitSelectorList(header)
 
     for (const selector of selectors) {
-      if (selector === ':root') {
+      if (isRootTokenSelector(selector) || isGlobalThemeModeSelector(selector)) {
+        const allowColorScheme = selector.includes('data-tr-color-mode')
         const declarations = body
           .split(';')
           .map((d) => d.trim())
           .filter(Boolean)
         for (const decl of declarations) {
           const prop = decl.split(':')[0]?.trim()
-          if (prop && !prop.startsWith('--tr-')) {
-            violations.push(`${fileLabel}: :root must only declare --tr-* custom properties, found "${prop}"`)
-          }
+          if (!prop) continue
+          if (prop.startsWith('--tr-')) continue
+          if (allowColorScheme && prop === 'color-scheme') continue
+          violations.push(`${fileLabel}: ${selector} must only declare --tr-* custom properties, found "${prop}"`)
         }
         continue
       }
 
-      if (!isAllowedSelector(selector)) {
+      if (!isScopedSelector(selector)) {
         violations.push(`${fileLabel}: unscoped global selector "${selector}" risks polluting host apps`)
       }
 
-      if (/(?:^|\s)tr-[a-z0-9-]+\s*>|>\s*tr-[a-z0-9-]+/i.test(selector)) {
+      if (/(?:^|[\s>+~])tr-[a-z0-9-]+\s*>|>\s*tr-[a-z0-9-]+/i.test(selector)) {
         violations.push(
           `${fileLabel}: direct-child combinator across Angular custom host selector "${selector}" is fragile; avoid ">" across tr-* host boundaries`,
         )
@@ -123,14 +230,15 @@ export function validateTokensCss(tokensCss, fileLabel = 'dist/tokens.css') {
   let hasDarkBlock = false
 
   for (const { header, body } of rules) {
-    if (header === ':root') hasRootBlock = true
-    if (header.includes("data-tr-color-mode='light'") || header.includes('data-tr-color-mode="light"')) {
+    const selectors = splitSelectorList(header)
+    if (selectors.some((s) => s === ':root')) hasRootBlock = true
+    if (selectors.some((s) => isGlobalThemeModeSelector(s, 'light'))) {
       hasLightBlock = true
       for (const match of body.matchAll(/(--tr-color-[a-z0-9-]+)\s*:/gi)) {
         lightColorTokens.add(match[1])
       }
     }
-    if (header.includes("data-tr-color-mode='dark'") || header.includes('data-tr-color-mode="dark"')) {
+    if (selectors.some((s) => isGlobalThemeModeSelector(s, 'dark'))) {
       hasDarkBlock = true
       for (const match of body.matchAll(/(--tr-color-[a-z0-9-]+)\s*:/gi)) {
         darkColorTokens.add(match[1])
@@ -141,6 +249,12 @@ export function validateTokensCss(tokensCss, fileLabel = 'dist/tokens.css') {
   if (!hasRootBlock) violations.push(`${fileLabel}: missing :root token block`)
   if (!hasLightBlock) violations.push(`${fileLabel}: missing [data-tr-color-mode='light'] block`)
   if (!hasDarkBlock) violations.push(`${fileLabel}: missing [data-tr-color-mode='dark'] block`)
+  if (hasLightBlock && lightColorTokens.size === 0) {
+    violations.push(`${fileLabel}: light mode block declares zero --tr-color-* tokens`)
+  }
+  if (hasDarkBlock && darkColorTokens.size === 0) {
+    violations.push(`${fileLabel}: dark mode block declares zero --tr-color-* tokens`)
+  }
 
   for (const token of lightColorTokens) {
     if (!darkColorTokens.has(token)) {

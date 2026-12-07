@@ -19,6 +19,8 @@ export interface StoreContractSpec<
   triggerNoop: (store: TStore) => void
   /** Trigger a domain command that transitions state from initial to next. */
   triggerChange: (store: TStore) => void
+  /** Optional second transition command (e.g. toggling back) to verify unsubscribe silences further updates. */
+  triggerSecondChange?: (store: TStore) => void
   /** Read the primary observable value from a snapshot to assert transitions and immutability. */
   readValue: (snapshot: TSnapshot) => unknown
   /** Optional config equality check for syncConfig({ silentConfigOnly: true }). */
@@ -35,13 +37,17 @@ export interface StoreContractSpec<
   }
 }
 
+function cloneValue<T>(value: T): T {
+  return structuredClone(value)
+}
+
 /**
  * Shared contract verifier for TinyRobot headless stores (`create<Component>Store`).
  * Enforces:
  * 1. `Object.is` snapshot stability on no-op actions and identical silent config syncs
- * 2. Historical snapshot immutability (frozen and unaffected by subsequent transitions)
- * 3. Subscription safety (duplicate subscribe, duplicate unsubscribe, unsubscribe inside listener)
- * 4. Controlled rejected-update fidelity (callback fires while derived snapshot stays locked)
+ * 2. Historical snapshot immutability (frozen and deep value unaffected by subsequent transitions)
+ * 3. Subscription safety (deduped duplicate subscribe, active unsubscribe, duplicate unsubscribe, unsubscribe inside listener)
+ * 4. Controlled rejected-update fidelity (callback fires while getSnapshot, getInternalSnapshot, and deriveSnapshot remain locked)
  */
 export function assertCoreStoreInvariants<
   TSnapshot extends object,
@@ -52,7 +58,7 @@ export function assertCoreStoreInvariants<
   const store = spec.createUncontrolled()
   const initialSnapshot = store.getSnapshot()
   const initialInternal = store.getInternalSnapshot?.()
-  const initialValue = spec.readValue(initialSnapshot)
+  const initialValueCopy = cloneValue(spec.readValue(initialSnapshot))
 
   let notifications = 0
   const unsub = store.subscribe(() => {
@@ -78,24 +84,29 @@ export function assertCoreStoreInvariants<
     expect(notifications, 'Silent config sync must not notify subscribers').toBe(0)
   }
 
-  // 2. State transition + historical snapshot immutability
+  // 2. State transition + historical snapshot immutability (including nested arrays/objects)
   spec.triggerChange(store)
   const nextSnapshot = store.getSnapshot()
   expect(Object.is(nextSnapshot, initialSnapshot), 'State change must emit a new snapshot reference').toBe(false)
-  expect(spec.readValue(nextSnapshot), 'State change must update observable value').not.toEqual(initialValue)
-  expect(spec.readValue(initialSnapshot), 'Historical snapshot must not be mutated after transition').toEqual(
-    initialValue,
+  expect(spec.readValue(nextSnapshot), 'State change must update observable value').not.toEqual(initialValueCopy)
+  expect(spec.readValue(initialSnapshot), 'Historical snapshot must not be mutated in place after transition').toEqual(
+    initialValueCopy,
   )
   expect(Object.isFrozen(initialSnapshot), 'Historical snapshot must be frozen').toBe(true)
   expect(notifications, 'State change must notify subscriber exactly once').toBe(1)
 
-  // Duplicate unsubscribe must be a safe no-op
+  // Duplicate unsubscribe must be a safe no-op and silence further transitions
   unsub()
   unsub()
+  if (spec.triggerSecondChange) {
+    spec.triggerSecondChange(store)
+    expect(notifications, 'Unsubscribed listener must not be notified on subsequent state changes').toBe(1)
+  }
 
-  // 3. Duplicate subscribe & unsubscribe-inside-listener safety
+  // 3. Duplicate subscribe dedupe, unsubscribe-inside-listener, and real unsubscribe check
   const subStore = spec.createUncontrolled()
   const callOrder: string[] = []
+  let survivingCalls = 0
   const selfHandle: { unsub?: () => void } = {}
 
   const selfRemovingListener = () => {
@@ -104,6 +115,7 @@ export function assertCoreStoreInvariants<
   }
   const survivingListener = () => {
     callOrder.push('surviving')
+    survivingCalls += 1
   }
 
   selfHandle.unsub = subStore.subscribe(selfRemovingListener)
@@ -112,12 +124,22 @@ export function assertCoreStoreInvariants<
 
   spec.triggerChange(subStore)
   expect(callOrder).toContain('self-removing')
-  expect(callOrder).toContain('surviving')
+  expect(survivingCalls, 'Duplicate subscribe of the same listener must notify once').toBe(1)
 
   unsubSurviving1()
   unsubSurviving2()
 
-  // 4. Controlled rejected-update fidelity
+  // Verify unsubscribe actually stops notifications on a fresh store as well
+  const unsubCheckStore = spec.createUncontrolled()
+  let afterUnsubCalls = 0
+  const unsubImmediate = unsubCheckStore.subscribe(() => {
+    afterUnsubCalls += 1
+  })
+  unsubImmediate()
+  spec.triggerChange(unsubCheckStore)
+  expect(afterUnsubCalls, 'Unsubscribed listener must not receive subsequent notifications').toBe(0)
+
+  // 4. Controlled rejected-update fidelity across actual, internal, and derived snapshots
   if (spec.controlled) {
     const {
       store: controlledStore,
@@ -125,18 +147,39 @@ export function assertCoreStoreInvariants<
       expectedLockedValue,
       getCallbackCount,
     } = spec.controlled.createControlled()
+    const beforeSnapshot = controlledStore.getSnapshot()
+    const beforeInternal = controlledStore.getInternalSnapshot?.()
+    const beforeInternalCopy = beforeInternal !== undefined ? cloneValue(beforeInternal) : undefined
     const beforeCount = getCallbackCount()
 
     spec.controlled.triggerAttemptedChange(controlledStore)
     expect(getCallbackCount(), 'Controlled change attempt must invoke change callback').toBeGreaterThan(beforeCount)
 
-    const effectiveSnapshot = controlledStore.deriveSnapshot
-      ? controlledStore.deriveSnapshot(lockedConfig)
-      : controlledStore.getSnapshot()
-
     expect(
-      spec.readValue(effectiveSnapshot),
-      'Rejected controlled update must keep derived snapshot locked to parent value',
+      spec.readValue(controlledStore.getSnapshot()),
+      'Rejected controlled update must keep getSnapshot() locked to parent value',
     ).toEqual(expectedLockedValue)
+    expect(
+      Object.is(controlledStore.getSnapshot(), beforeSnapshot),
+      'Rejected controlled update must preserve getSnapshot() reference stability',
+    ).toBe(true)
+
+    if (controlledStore.getInternalSnapshot) {
+      expect(
+        Object.is(controlledStore.getInternalSnapshot(), beforeInternal),
+        'Rejected controlled update must not replace internal snapshot state',
+      ).toBe(true)
+      expect(
+        controlledStore.getInternalSnapshot(),
+        'Rejected controlled update must not mutate internal snapshot in place',
+      ).toEqual(beforeInternalCopy)
+    }
+
+    if (controlledStore.deriveSnapshot) {
+      expect(
+        spec.readValue(controlledStore.deriveSnapshot(lockedConfig)),
+        'Rejected controlled update must keep deriveSnapshot() locked to parent value',
+      ).toEqual(expectedLockedValue)
+    }
   }
 }
