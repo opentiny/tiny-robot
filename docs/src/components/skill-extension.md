@@ -90,7 +90,7 @@ npm install @opentiny/tiny-robot @opentiny/tiny-robot-kit
 
 `source="local"` 接受包含根目录 `SKILL.md` 的文件夹。可以选择或拖入文件夹；解析成功后点击“确定”才触发 `submit`。默认文件总大小上限为 10 MB，可通过 `max-upload-size` 调整。
 
-本地表单的选择和拖放都只提供文件列表，因此不会携带空目录。若必须保留空目录，浏览器应用可使用 Kit 的 `directoryHandle` 加载入口；Node 应用可使用文件系统 Loader。`directories` 的保存和恢复方式见 [SkillDefinition 目录说明](../tools/skill.md#skilldefinition)，浏览器入口见[浏览器加载](../tools/skill.md#浏览器加载)。
+本地表单的选择和拖放都只提供文件列表，因此不会携带空目录。若必须保留空目录，浏览器应用可使用 Kit 的 `directoryHandle` 加载入口；Node 应用可使用文件系统 Loader，但该 Loader 会跳过点开头目录（如 `.config`），并默认忽略 `node_modules`（可通过 `ignoredDirectories` 调整），所以不能通过它保留这些被跳过的空目录。`directories` 的保存和恢复方式见 [SkillDefinition 目录说明](../tools/skill.md#skilldefinition)，浏览器入口见[浏览器加载](../tools/skill.md#浏览器加载)。
 
 可准备下面的目录体验 Demo。选择或拖入 `example-skill`，等待校验成功后点击“确定”；详情文件树应出现 `SKILL.md` 和 `references/style.md`，打开两项分别查看正文和资源。
 
@@ -130,7 +130,7 @@ description: 用于试用 Skill 导入。
 
 ### 从 GitHub 导入
 
-`source="github"` 接受 Skill 目录的 GitHub `tree` 地址，或直接指向 `SKILL.md` 的 `blob` 地址。解析和下载需要访问 GitHub。GitHub Loader 只读取文件，不返回空目录；需要保留空目录时，改用 `directoryHandle` 或 Node 文件系统 Loader，或在应用保存前补充 `directories`。详情见 [SkillDefinition 目录说明](../tools/skill.md#skilldefinition)。
+`source="github"` 接受 Skill 目录的 GitHub `tree` 地址，或直接指向 `SKILL.md` 的 `blob` 地址。解析和下载需要访问 GitHub。GitHub Loader 只读取文件，不返回空目录；需要保留空目录时，可改用浏览器 `directoryHandle`，或使用 Node 文件系统 Loader 并注意它会跳过点开头目录（如 `.config`），也默认忽略 `node_modules`（可通过 `ignoredDirectories` 调整）；还可以在应用保存前补充 `directories`。详情见 [SkillDefinition 目录说明](../tools/skill.md#skilldefinition)。
 
 <demo
   vue="../../demos/skill-import-form/github-import.vue"
@@ -140,7 +140,7 @@ description: 用于试用 Skill 导入。
 
 ### 从压缩包导入
 
-`source="archive"` 接受 `.zip`、`.tar`、`.tar.gz` 和 `.tgz`。归档根目录直接包含 `SKILL.md`，或唯一顶层目录直接包含它；选择或拖入归档，解析成功后点击“确定”提交。归档中明确写入且没有子文件的目录项会转为 `directories`，可用于恢复空目录；若目录下已有资源文件，该目录由资源路径表示，Kit 会省略冗余的 `directories` 条目。Kit 的归档 API 和资源限制详见[Skill 工具文档](../tools/skill.md#归档加载)。
+`source="archive"` 接受 `.zip`、`.tar`、`.tar.gz` 和 `.tgz`。归档根目录直接包含 `SKILL.md`，或唯一顶层目录直接包含它；选择或拖入归档，解析成功后点击“确定”提交。归档中明确写入且没有子文件的目录项会转为 `directories`，可用于恢复空目录；若目录下已有资源文件，该目录由资源路径表示，Kit 会省略冗余的 `directories` 条目。包含 `__MACOSX` 路径段的条目和 `.DS_Store` 元数据会被过滤，即使归档显式列出了这些目录也不会导入。Kit 的归档 API 和资源限制详见[Skill 工具文档](../tools/skill.md#归档加载)。
 
 默认解析器会执行 Kit 的展开大小限制；自定义 `resolve-skill` 收到 `{ source: 'archive', file, maxUncompressedSize }`，应遵守传入的限制。`max-upload-size` 同时限制压缩文件大小和本地文件夹文件总大小；使用 Kit 默认解析器时，也作为解压内容大小限制。应用收到定义后仍需自行保存。
 
