@@ -97,7 +97,7 @@ export async function handleSSEStream(response: Response, handler: StreamHandler
           // 解析SSE消息
           const parsedData = JSON.parse(data) as ChatCompletionStreamResponse
           handler.onData(parsedData)
-          latestFinishReason = parsedData.choices?.[0]?.finish_reason || undefined
+          latestFinishReason = parsedData.choices?.[0]?.finish_reason || latestFinishReason
         } catch (error) {
           console.error('Error parsing SSE message:', error)
         }
@@ -243,7 +243,7 @@ export async function* sseStreamToGenerator<T = any>(
 
         // Only process data lines
         const data = getSSEData(line)
-        if (data !== undefined) {
+        if (data !== undefined && data.trim() !== '') {
           if (data === '[DONE]') {
             return
           }

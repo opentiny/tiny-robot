@@ -97,4 +97,44 @@ describe('SSE data line parsing', () => {
     expect(handler.onData).toHaveBeenCalledExactlyOnceWith(finalChunk)
     expect(handler.onDone).toHaveBeenCalledExactlyOnceWith('stop')
   })
+
+  it('ignores empty and whitespace-only payloads in the stream generator', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const body = `data:\n\ndata:\t\n\ndata:${JSON.stringify(firstChunk)}\n\n`
+    const chunks = []
+
+    for await (const chunk of sseStreamToGenerator<ChatCompletionStreamResponse>(sseResponse(body))) {
+      chunks.push(chunk)
+    }
+
+    expect(chunks).toEqual([firstChunk])
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
+  it('preserves the finish reason when a later completion chunk has no choices', async () => {
+    const body = `data: ${JSON.stringify(finalChunk)}\n\ndata:{"choices":[]}\n\ndata:[DONE]\n\n`
+    const handler = {
+      onData: vi.fn(),
+      onError: vi.fn(),
+      onDone: vi.fn(),
+    }
+
+    await handleSSEStream(sseResponse(body), handler)
+
+    expect(handler.onDone).toHaveBeenCalledExactlyOnceWith('stop')
+  })
+
+  it('preserves the finish reason when a later empty chunk precedes EOF [DONE]', async () => {
+    const body = `data: ${JSON.stringify(finalChunk)}\n\ndata:{"choices":[]}\n\ndata:[DONE]`
+    const handler = {
+      onData: vi.fn(),
+      onError: vi.fn(),
+      onDone: vi.fn(),
+    }
+
+    await handleSSEStream(sseResponse(body), handler)
+
+    expect(handler.onDone).toHaveBeenCalledExactlyOnceWith('stop')
+  })
 })
