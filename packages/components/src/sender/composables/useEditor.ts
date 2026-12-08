@@ -15,6 +15,7 @@ import type { SenderEmits, UseEditorReturn } from '../index.type'
 import type { SenderPropsWithDefaults } from '../index.vue'
 import { countGraphemes } from '../utils/countGraphemes'
 import { ImeGuard } from '../extensions/ime'
+import { getTextFromParagraphs } from '../extensions/utils/paragraphs'
 
 /**
  * 编辑器 Hook
@@ -109,7 +110,7 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
 
               hasPendingModelValue.value = false
               const externalValue = props.modelValue ?? ''
-              if (normalizeLineEndings(externalValue) !== currentEditor.getText({ blockSeparator: '\n' })) {
+              if (normalizeLineEndings(externalValue) !== getTextFromParagraphs(currentEditor)) {
                 currentEditor.commands.setContent(createDocumentFromText(externalValue), { emitUpdate: false })
               }
             }, 0)
@@ -140,7 +141,7 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
       },
     },
     onUpdate: (props) => {
-      const text = props.editor.getText({ blockSeparator: '\n' })
+      const text = getTextFromParagraphs(props.editor)
       emit('update:modelValue', text)
       emit('input', text)
     },
@@ -161,7 +162,7 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
         return
       }
 
-      if (editor.value && normalizeLineEndings(newValue ?? '') !== editor.value.getText({ blockSeparator: '\n' })) {
+      if (editor.value && normalizeLineEndings(newValue ?? '') !== getTextFromParagraphs(editor.value)) {
         editor.value.commands.setContent(createDocumentFromText(newValue ?? ''), { emitUpdate: false })
       }
     },

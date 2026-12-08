@@ -11,6 +11,8 @@ const props = defineProps<{
 const sender = ref<InstanceType<typeof Sender> | null>(null)
 const submitted = ref('')
 const submittedText = ref('')
+const modelText = ref('')
+const savedText = ref('')
 
 const nestedBlock = Sender.mention([]).extend({
   name: 'testBlockquote',
@@ -19,6 +21,7 @@ const nestedBlock = Sender.mention([]).extend({
   inline: false,
   atom: false,
   renderText: props.serializeNestedBlock ? ({ node }) => node.textContent : null,
+  addNodeView: null,
   parseHTML() {
     return [{ tag: 'blockquote' }]
   },
@@ -79,6 +82,7 @@ function setSerializedLeafContent() {
   <div>
     <Sender
       ref="sender"
+      v-model="modelText"
       mode="multiple"
       :extensions="extensions"
       :max-length="props.maxLength"
@@ -91,6 +95,9 @@ function setSerializedLeafContent() {
     />
     <output data-testid="submitted-text">{{ submittedText }}</output>
     <output data-testid="submitted-data">{{ submitted }}</output>
+    <output data-testid="model-text">{{ modelText }}</output>
+    <output data-testid="saved-text">{{ savedText }}</output>
+    <button data-testid="read" type="button" @click="savedText = sender?.getContent() ?? ''">Read</button>
     <button data-testid="set-nested-content" type="button" @click="setNestedContent">Set nested content</button>
     <button data-testid="set-nested-quote-only" type="button" @click="setNestedQuoteOnly">Set nested quote only</button>
     <button data-testid="set-nested-empty-paragraph" type="button" @click="setNestedEmptyParagraph">

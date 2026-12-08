@@ -124,6 +124,51 @@ test('normalizes CRLF model updates without moving the caret to the document end
   await expect(component.getByTestId('model')).toHaveJSProperty('textContent', 'XYfirst\r\nsecond')
 })
 
+for (const mention of [false, true]) {
+  test(`preserves user U+200B in plain text with mention ${mention}`, async ({ mount }) => {
+    const value = 'ภาษา\u200Bไทย'
+    const component = await mount(SenderNewlinesFixture, { props: { modelValue: value, mention } })
+
+    await component.getByTestId('read').click()
+    await expect(component.getByTestId('model')).toHaveJSProperty('textContent', value)
+    await component.getByTestId('submit').click()
+    await expect(component.getByTestId('submitted')).toHaveJSProperty('textContent', value)
+  })
+
+  test(`counts user U+200B against maxLength with mention ${mention}`, async ({ mount }) => {
+    const component = await mount(SenderNewlinesFixture, {
+      props: { modelValue: 'ภาษา\u200Bไทย', maxLength: 7, mention },
+    })
+
+    await expect(component.locator('.tiptap')).toHaveJSProperty('textContent', 'ภาษา\u200Bไทย')
+    await component.getByTestId('submit').click()
+    await expect(component.getByTestId('submitted')).toHaveJSProperty('textContent', '')
+  })
+}
+
+for (const [action, expected] of [
+  ['set-nested-quote-only', 'quoted'],
+  ['set-nested-empty-paragraph', '\nquoted'],
+]) {
+  test(`preserves nested draft text through getContent and modelValue for ${action}`, async ({ mount }) => {
+    const component = await mount(SenderNestedStructuredDataFixture, { props: { kind: 'plain' } })
+
+    await component.getByTestId(action).click()
+    await component.getByTestId('submit').click()
+    await expect(component.getByTestId('submitted-text')).toHaveJSProperty('textContent', expected)
+    await component.getByTestId('read').click()
+    await expect(component.getByTestId('saved-text')).toHaveJSProperty('textContent', expected)
+    await expect(component.getByTestId('model-text')).toHaveJSProperty('textContent', expected)
+    await expect(component.locator('blockquote')).toHaveCount(1)
+
+    const saved = (await component.getByTestId('saved-text').textContent()) ?? ''
+    await component.unmount()
+    const restored = await mount(SenderNewlinesFixture, { props: { modelValue: saved } })
+    await restored.getByTestId('submit').click()
+    await expect(restored.getByTestId('submitted')).toHaveJSProperty('textContent', expected)
+  })
+}
+
 for (const maxLength of [6, 5]) {
   test(`uses the counted nested paragraph text in default submission with maxLength ${maxLength}`, async ({
     mount,

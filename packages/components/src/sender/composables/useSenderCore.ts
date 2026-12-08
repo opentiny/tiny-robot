@@ -23,6 +23,7 @@ import {
   getMentions,
 } from '../extensions'
 import { getCombinedStructuredData } from '../extensions/template/utils'
+import { getTextFromParagraphs } from '../extensions/utils/paragraphs'
 import { EXTENSION_NAMES } from '../extensions/constants'
 import { isImeKeyEvent } from '../extensions/ime'
 import { SENDER_CONTEXT_KEY, type SenderContext } from '../types/context'
@@ -149,8 +150,8 @@ export function useSenderCore(props: SenderPropsWithDefaults, emit: SenderEmits)
     }
 
     // 如果没有扩展，使用默认的纯文本
-    if (!textContent) {
-      textContent = getTextWithTemplates(editor.value)
+    if (!hasTemplateExtension && !hasMentionExtension) {
+      textContent = getTextFromParagraphs(editor.value)
     }
 
     const submitExternalPayloads = externalPayloads.value.slice()
@@ -285,7 +286,7 @@ export function useSenderCore(props: SenderPropsWithDefaults, emit: SenderEmits)
   }
 
   const getContent = () => {
-    return editor.value?.getText({ blockSeparator: '\n' }) || ''
+    return editor.value ? getTextFromParagraphs(editor.value) : ''
   }
 
   // ========================================

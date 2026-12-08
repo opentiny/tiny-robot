@@ -26,7 +26,10 @@ export function getTextWithTemplates(editor: Editor, includeMentions = false): s
     textSerializers: includeMentions ? {} : { mention: () => '' },
   })
 
-  return text.replace(/\u200B/g, '')
+  const hasTemplateNodes =
+    editor.schema.nodes[NODE_TYPE_NAMES.TEMPLATE_BLOCK] || editor.schema.nodes[NODE_TYPE_NAMES.TEMPLATE_SELECT]
+
+  return hasTemplateNodes ? text.replace(/\u200B/g, '') : text
 }
 
 export function getTextFromStructuredData(items: StructuredDataItem[], mentionChar = '@'): string {
