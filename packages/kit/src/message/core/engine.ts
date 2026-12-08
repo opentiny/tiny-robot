@@ -4,6 +4,7 @@ import {
   BasePluginContext,
   ChatMessage,
   ChatResponseChoice,
+  ChatResponseChunk,
   CreateMessageEngineOptions,
   InternalMessageState,
   MessageEngine,
@@ -29,12 +30,9 @@ import {
 import { runRequestBodyFinalizers } from './requestFinalizers'
 import { projectRequestWhenDisabled, type RequestProjectionPlugin } from './requestProjection'
 import { isChatTokenUsage } from '../usage'
-import { createCompletionTracePlugin } from '../../trace/completionTracePlugin'
-import {
-  hasMeaningfulCompletionChoice,
-  selectCompletionChoice,
-  type CompletionChoiceCandidate,
-} from '../../trace/completionTraceAdapter'
+import { completionTraceResponse, createCompletionTracePlugin } from '../../trace/completionTracePlugin'
+import type { CompletionMessageLike } from '../../trace/completionTraceTypes'
+import { createCompletionChoiceBuffer } from '../../trace/completionTraceAdapter'
 
 type ChatCompletionChoice = ChatResponseChoice
 
@@ -99,6 +97,9 @@ export const createMessageEngine = (
   const defaultPlugins: MessageEnginePlugin[] = [thinkingPlugin(), lengthPlugin()]
   const tracePlugin = trace ? createCompletionTracePlugin(trace) : undefined
   const plugins = deduplicatePlugins(defaultPlugins.concat(pluginsFromOptions, tracePlugin ? [tracePlugin] : []))
+  const tracePlugins = plugins.filter(
+    (plugin): plugin is ReturnType<typeof createCompletionTracePlugin> => completionTraceResponse in plugin,
+  )
   const runtimeMessages = initialMessages.map((message) => createMessage(message))
 
   const initialState: InternalMessageState = {
@@ -588,9 +589,17 @@ export const createMessageEngine = (
     abortSignal: AbortSignal,
     options: { setAssistantMessage?: (message: ChatMessage, completedAt?: number) => void } = {},
   ) {
-    throwIfDisposed()
+    const throwIfStopped = (): void => {
+      throwIfDisposed()
+      if (abortSignal.aborted) {
+        throw new AbortError('Message request has been aborted.')
+      }
+    }
+
+    throwIfStopped()
     // executeRequest 可能递归调用，需要再设置 requesting 状态
     setRequestState('processing', 'requesting')
+    throwIfStopped()
 
     const requestBody: MessageRequestBody = { messages: copyMessageData(getState().messages) }
 
@@ -606,7 +615,7 @@ export const createMessageEngine = (
       } else {
         await plugin.onBeforeRequest?.({ ...baseContext, requestBody })
       }
-      throwIfDisposed()
+      throwIfStopped()
     }
     runRequestBodyFinalizers(requestBody)
 
@@ -616,11 +625,11 @@ export const createMessageEngine = (
     const preparedContext = getBaseContext(abortSignal)
     for (const plugin of plugins.filter((plugin) => !isPluginDisabled(plugin, preparedContext))) {
       await plugin.onRequestPrepared?.({ ...preparedContext, requestBody })
-      throwIfDisposed()
+      throwIfStopped()
     }
 
     let assistantMessage = { role: 'assistant', content: '', loading: true } as ChatMessage
-    throwIfDisposed()
+    throwIfStopped()
     ;[assistantMessage] = appendMessages(assistantMessage)
     options.setAssistantMessage?.(assistantMessage)
     if (disposed) {
@@ -628,25 +637,25 @@ export const createMessageEngine = (
         assistantMessage.loading = undefined
       })
       activeAssistantMessage = null
-      throwIfDisposed()
+      throwIfStopped()
     }
+    throwIfStopped()
 
     const result = responseProvider(requestBody, abortSignal)
     const chunks = normalizeToAsyncGenerator(result)
 
-    let lastChoice: ChatCompletionChoice | undefined = undefined
     // Keep one choice for the request so later chunks cannot switch the displayed response.
-    let selectedChoiceIndex: number | undefined
+    const choices = createCompletionChoiceBuffer<ChatCompletionChoice, ChatResponseChunk>(undefined, copyMessageData)
 
     for await (const chunk of chunks) {
-      throwIfDisposed()
+      throwIfStopped()
       setRequestState('processing', 'completing')
       if (disposed) {
         mutate('messages', () => {
           assistantMessage.loading = undefined
         })
         activeAssistantMessage = null
-        throwIfDisposed()
+        throwIfStopped()
       }
 
       mutate('messages', (_, skipNotify) => {
@@ -656,22 +665,22 @@ export const createMessageEngine = (
           skipNotify()
         }
       })
-      if (disposed) {
-        throwIfDisposed()
-      }
+      throwIfStopped()
 
-      const choices = chunk.choices || []
-      const candidateChoice = selectCompletionChoice(
-        choices as unknown as readonly CompletionChoiceCandidate[],
-        selectedChoiceIndex,
-      )
-      const candidateIsMeaningful = hasMeaningfulCompletionChoice(candidateChoice)
-      const choice =
-        selectedChoiceIndex === undefined && !candidateIsMeaningful
-          ? undefined
-          : (candidateChoice as ChatCompletionChoice | undefined)
-      if (choice && selectedChoiceIndex === undefined) {
-        selectedChoiceIndex = choice.index ?? 0
+      const selectedChoices = choices.push(chunk)
+      const choice = selectedChoices.at(-1)?.choice
+      const choiceIndex = choices.getChoiceIndex()
+      if (choiceIndex !== undefined && tracePlugins.length > 0) {
+        const currentContext = getBaseContext(abortSignal)
+        for (const plugin of tracePlugins) {
+          if (!isPluginDisabled(plugin, currentContext)) {
+            plugin[completionTraceResponse](
+              runtime.turnId,
+              assistantMessage as unknown as CompletionMessageLike,
+              choiceIndex,
+            )
+          }
+        }
       }
 
       const usage = chunk.usage
@@ -692,64 +701,68 @@ export const createMessageEngine = (
           assistantMessage.metadata.updatedAt = Math.floor(Date.now() / 1000)
         })
       }
-      if (choice) lastChoice = choice
-
-      const runDefault = () => {
-        if (!choice) return
-        mutate('messages', () => {
-          // Ensure metadata exists
-          if (!assistantMessage.metadata) {
-            assistantMessage.metadata = {}
-          }
-
-          const { created, usage: _usage, ...rest } = chunk
-          assistantMessage.metadata.createdAt = created
-          assistantMessage.metadata.updatedAt = Math.floor(Date.now() / 1000)
-          Object.assign(assistantMessage.metadata, rest)
-
-          // 在某些非标准 api 中，choice.message 和 choice.delta 属性可能同时存在，
-          // 但其中一个属性为 null 或者空对象，这时需要优先使用另一个属性的数据
-          const data =
-            ('delta' in choice && objectDataIsValid(choice.delta) && choice.delta) ||
-            ('message' in choice && objectDataIsValid(choice.message) && choice.message) ||
-            null
-
-          if (data?.role) {
-            assistantMessage.role = data.role
-          }
-
-          if (data) {
-            const { role: _role, ...restData } = data
-            combineDeltaData(assistantMessage, restData)
-          }
-        })
-      }
-
       const updateCurrentMessage = (recipe: (message: ChatMessage) => void) => {
+        throwIfStopped()
         mutate('messages', () => {
           recipe(assistantMessage)
         })
       }
 
-      if (choice && onCompletionChunk) {
-        const currentContext = getBaseContext(abortSignal)
-        onCompletionChunk(
-          {
-            ...currentContext,
-            chunk,
-            choice,
-            currentMessage: assistantMessage,
-            updateCurrentMessage,
-          },
-          runDefault,
-        )
-      } else {
-        runDefault()
+      for (const { choice: selectedChoice, chunk: selectedChunk } of selectedChoices) {
+        throwIfStopped()
+        const runDefault = () => {
+          throwIfStopped()
+          mutate('messages', () => {
+            // Ensure metadata exists
+            if (!assistantMessage.metadata) {
+              assistantMessage.metadata = {}
+            }
+
+            const { created, usage: _usage, ...rest } = selectedChunk
+            assistantMessage.metadata.createdAt = created
+            assistantMessage.metadata.updatedAt = Math.floor(Date.now() / 1000)
+            Object.assign(assistantMessage.metadata, rest)
+
+            // 在某些非标准 api 中，choice.message 和 choice.delta 属性可能同时存在，
+            // 但其中一个属性为 null 或者空对象，这时需要优先使用另一个属性的数据
+            const data =
+              ('delta' in selectedChoice && objectDataIsValid(selectedChoice.delta) && selectedChoice.delta) ||
+              ('message' in selectedChoice && objectDataIsValid(selectedChoice.message) && selectedChoice.message) ||
+              null
+
+            if (data?.role) {
+              assistantMessage.role = data.role
+            }
+
+            if (data) {
+              const { role: _role, ...restData } = data
+              combineDeltaData(assistantMessage, restData)
+            }
+          })
+        }
+
+        if (onCompletionChunk) {
+          const currentContext = getBaseContext(abortSignal)
+          onCompletionChunk(
+            {
+              ...currentContext,
+              chunk: selectedChunk,
+              choice: selectedChoice,
+              currentMessage: assistantMessage,
+              updateCurrentMessage,
+            },
+            runDefault,
+          )
+        } else {
+          runDefault()
+        }
+        throwIfStopped()
       }
 
-      throwIfDisposed()
+      throwIfStopped()
       const currentContext = getBaseContext(abortSignal)
       for (const plugin of plugins.filter((plugin) => !isPluginDisabled(plugin, currentContext))) {
+        throwIfStopped()
         plugin.onCompletionChunk?.({
           ...currentContext,
           abortSignal,
@@ -758,12 +771,13 @@ export const createMessageEngine = (
           currentMessage: assistantMessage,
           updateCurrentMessage,
         })
+        throwIfStopped()
       }
     }
 
-    throwIfDisposed()
+    throwIfStopped()
     options.setAssistantMessage?.(assistantMessage, Math.floor(Date.now() / 1000))
-    await postRequest(assistantMessage, responseProvider, abortSignal, lastChoice, options)
+    await postRequest(assistantMessage, responseProvider, abortSignal, choices.getLastChoice(), options)
   }
 
   async function postRequest(

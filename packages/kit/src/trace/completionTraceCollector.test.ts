@@ -187,6 +187,48 @@ describe('createCompletionTraceCollector', () => {
     expect(collector.getItems().some((item) => item.message === 'final')).toBe(true)
   })
 
+  it('cancels with an immutable committed response snapshot without duplicating prior text', () => {
+    let timestamp = 1_000
+    const collector = createCompletionTraceCollector({ now: () => timestamp })
+    collector.start({ requestId: 'snapshot' })
+    timestamp = 1_100
+    collector.pushChunk({ model: 'trace-model', choices: [{ index: 0, delta: { content: 'visible ' } }] })
+    const completion = { choices: [{ index: 0, message: { role: 'assistant', content: 'visible answer' } }] }
+    timestamp = 1_300
+    collector.cancel('stopped', 'snapshot', completion)
+    completion.choices[0].message.content = 'mutated'
+
+    expect(collector.getItems().filter((item) => item.label === 'assistant')).toEqual([
+      expect.objectContaining({ message: 'visible answer', details: expect.objectContaining({ status: 'cancelled' }) }),
+    ])
+    expect(collector.getItems()[0]).toMatchObject({
+      endTime: 1_300,
+      details: { model: 'trace-model', timing: { ttftMs: 100 } },
+    })
+  })
+
+  it('keeps an explicitly selected choice when the cancellation snapshot belongs to another choice', () => {
+    const collector = createCompletionTraceCollector({ choiceIndex: 2 })
+    collector.start()
+    collector.pushChunk({ choices: [{ index: 2, delta: { content: 'selected choice' } }] })
+    collector.cancel('stopped', undefined, { choices: [{ index: 0, message: { content: 'engine choice' } }] })
+
+    expect(collector.getItems().find((item) => item.label === 'assistant')).toMatchObject({
+      message: 'selected choice',
+    })
+    expect(collector.getItems()[0].details?.status).toBe('cancelled')
+  })
+
+  it('leaves a completed request intact when a later cancellation supplies a snapshot', () => {
+    const collector = createCompletionTraceCollector()
+    collector.start()
+    collector.complete({ choices: [{ index: 0, message: { role: 'assistant', content: 'done' } }] })
+    collector.cancel('late', undefined, { choices: [{ index: 0, message: { content: 'replacement' } }] })
+
+    expect(collector.getItems().find((item) => item.label === 'assistant')).toMatchObject({ message: 'done' })
+    expect(collector.getItems()[0].details?.status).toBe('success')
+  })
+
   it('does not treat role-only or empty chunks as the first token', () => {
     let timestamp = 6_000
     const collector = createCompletionTraceCollector({ now: () => timestamp })
@@ -200,6 +242,26 @@ describe('createCompletionTraceCollector', () => {
 
     expect(collector.getItems()[0]).toMatchObject({
       details: { timing: { ttftMs: 100 } },
+    })
+  })
+
+  it('buffers tool IDs without counting them as first-token output', () => {
+    let timestamp = 1_000
+    const collector = createCompletionTraceCollector({ now: () => timestamp })
+    collector.start()
+    timestamp = 1_100
+    collector.pushChunk({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_lookup' }] } }] })
+    expect(collector.getItems().some((item) => item.type === 'tool_call')).toBe(false)
+    timestamp = 1_300
+    collector.pushChunk({
+      choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { name: 'lookup' } }] } }],
+    })
+    collector.complete()
+
+    expect(collector.getItems()[0]).toMatchObject({ details: { timing: { ttftMs: 300 } } })
+    expect(collector.getItems().find((item) => item.type === 'tool_call')).toMatchObject({
+      meta: { toolCallId: 'call_lookup' },
+      details: { tool: { name: 'lookup' } },
     })
   })
 

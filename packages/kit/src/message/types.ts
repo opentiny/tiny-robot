@@ -300,9 +300,10 @@ export interface CreateMessageEngineOptions {
   /** Optional collector for automatic completion and tool lifecycle tracing. */
   trace?: CompletionTraceCollector
   /**
-   * 全局的数据块处理钩子，在接收到每个响应数据块时触发。
+   * 全局的数据块处理钩子，按选定 choice 的分片顺序触发。
+   * 选定前暂存的分片会先重放；每次调用的 choice 和 chunk 均对应同一原始分片。
    * 注意：此钩子与插件中的 onCompletionChunk 有区别。
-   * 如果传入了此参数，默认的 chunk 处理逻辑不会自动执行，需要手动调用 runDefault 来执行默认处理逻辑。
+   * 如果传入了此参数，需要手动调用 runDefault 来合并本次分片。
    */
   onCompletionChunk?: (context: CompletionChunkContext, runDefault: () => void) => void
   plugins?: MessageEnginePlugin[]

@@ -43,11 +43,12 @@ export interface TraceDetails {
 }
 
 /**
- * Data shape consumed by `@opentiny/tiny-robot/vanilla`'s `createTrace`.
+ * A trace data contract for subscriptions, persistence and application rendering.
  *
  * The kit intentionally owns a structural copy of this contract instead of
  * importing the UI package. This keeps the dependency direction one-way while
- * allowing the returned items to be passed directly to the trace component.
+ * allowing UI integrations to consume the returned items without coupling the kit
+ * to a particular component entry point or release.
  */
 export interface TraceItem {
   readonly id: string
@@ -178,6 +179,7 @@ export interface CompletionTraceCollector {
   readonly recordToolResult: (event: CompletionTraceToolEvent) => void
   readonly complete: (completion?: CompletionLike, requestId?: string) => void
   readonly fail: (error: unknown, requestId?: string) => void
-  readonly cancel: (reason?: unknown, requestId?: string) => void
+  /** Cancels a running request, optionally retaining its last committed response snapshot. */
+  readonly cancel: (reason?: unknown, requestId?: string, completion?: CompletionLike) => void
   readonly reset: () => void
 }

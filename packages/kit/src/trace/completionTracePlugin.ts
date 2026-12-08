@@ -1,5 +1,6 @@
 import type { MessageEnginePlugin } from '../message/types'
 import type { ToolCallTraceObserver } from '../message/plugins'
+import { hasMeaningfulCompletionChoice } from './completionTraceAdapter'
 import type {
   CompletionLike,
   CompletionMessageLike,
@@ -15,6 +16,14 @@ interface TurnTraceState {
   pendingTools: Map<string, TracedToolCall>
   completedToolIds: Set<string>
   cancelled: boolean
+  response?: { message: CompletionMessageLike; choiceIndex: number }
+}
+
+/** Internal engine handoff, available before chunk observers or cancellation hooks run. */
+export const completionTraceResponse = Symbol('completion-trace-response')
+
+interface CompletionTracePlugin extends MessageEnginePlugin {
+  [completionTraceResponse]: (turnId: string | null, message: CompletionMessageLike, choiceIndex: number) => void
 }
 
 interface TracedToolCall {
@@ -78,7 +87,7 @@ function isTerminalToolStatus(status: string | undefined): boolean {
   return status === 'success' || status === 'failed' || status === 'cancelled' || status === 'denied'
 }
 
-export function createCompletionTracePlugin(collector: CompletionTraceCollector): MessageEnginePlugin {
+export function createCompletionTracePlugin(collector: CompletionTraceCollector): CompletionTracePlugin {
   const turns = new Map<string, TurnTraceState>()
   const observerCleanups: Array<() => void> = []
 
@@ -243,11 +252,33 @@ export function createCompletionTracePlugin(collector: CompletionTraceCollector)
     state.cancelled = true
     const error = new Error(reason)
     flushUnfinishedTools(state, messages, 'cancelled', error)
-    collector.cancel({ reason }, state.requestId)
+    let completion: CompletionLike | undefined
+    if (state.response) {
+      const { metadata, state: _state, loading: _loading, ...message } = state.response.message
+      const fields = metadata && typeof metadata === 'object' ? (metadata as Record<string, unknown>) : {}
+      completion = {
+        ...(typeof fields.id === 'string' ? { id: fields.id } : {}),
+        ...(typeof fields.model === 'string' ? { model: fields.model } : {}),
+        ...(typeof fields.createdAt === 'number' ? { created: fields.createdAt } : {}),
+        ...(fields.usage && typeof fields.usage === 'object' ? { usage: fields.usage as Record<string, unknown> } : {}),
+        choices: [
+          {
+            index: state.response.choiceIndex,
+            ...(hasMeaningfulCompletionChoice({ message }) ? { message } : {}),
+          },
+        ],
+      }
+    }
+    collector.cancel({ reason }, state.requestId, completion)
   }
 
-  const plugin: MessageEnginePlugin = {
+  const plugin: CompletionTracePlugin = {
     name: 'completion-trace',
+
+    [completionTraceResponse](turnId, message, choiceIndex) {
+      const state = getTurn(turnId)
+      if (state) state.response = { message, choiceIndex }
+    },
 
     onInit({ plugins }) {
       attachObservers(plugins)
@@ -262,6 +293,7 @@ export function createCompletionTracePlugin(collector: CompletionTraceCollector)
       if (!state) state = beginTurn(turnId, currentTurn as readonly CompletionMessageLike[])
       state.currentTurn = currentTurn as readonly CompletionMessageLike[]
 
+      state.response = undefined
       state.requestCount += 1
       state.requestId = requestId(turnId, state.requestCount)
       const input = {

@@ -2,8 +2,76 @@ import { describe, expect, it } from 'vitest'
 import {
   completionToTraceItems,
   createCompletionTraceAdapter,
+  createCompletionTraceAccumulator,
   hasMeaningfulCompletionChoice,
+  resolveCompletionChoiceIndex,
 } from './completionTraceAdapter'
+import type { CompletionLike } from './completionTraceTypes'
+
+describe('createCompletionTraceAccumulator', () => {
+  it('replays structural fragments only for the choice that first produces output', () => {
+    const accumulator = createCompletionTraceAccumulator()
+    accumulator.push({
+      choices: [
+        { index: 0, delta: { tool_calls: [{ index: 0, id: 'discarded', type: 'function' }] } },
+        { index: 2, delta: { tool_calls: [{ index: 0, id: 'call_lookup', type: 'function' }] } },
+      ],
+    })
+    expect(accumulator.getChoiceIndex()).toBeUndefined()
+    expect(accumulator.getCompletion()?.choices?.[0]?.message).toBeUndefined()
+
+    accumulator.push({
+      choices: [{ index: 2, delta: { tool_calls: [{ index: 0, function: { name: 'lookup', arguments: '{}' } }] } }],
+    })
+    accumulator.push({ choices: [{ index: 0, delta: { content: 'other answer' }, finish_reason: 'stop' }] })
+
+    expect(accumulator.getCompletion()?.choices).toEqual([
+      expect.objectContaining({
+        index: 2,
+        message: {
+          tool_calls: [
+            { index: 0, id: 'call_lookup', type: 'function', function: { name: 'lookup', arguments: '{}' } },
+          ],
+        },
+      }),
+    ])
+  })
+
+  it.each([
+    { laterIndex: 0, expectedIndex: 0, expectedReason: 'stop' },
+    { laterIndex: 1, expectedIndex: 2, expectedReason: 'length' },
+  ])(
+    'retains empty fallback choice $expectedIndex and its finish reason',
+    ({ laterIndex, expectedIndex, expectedReason }) => {
+      const chunks: CompletionLike[] = [
+        { choices: [{ index: 2, delta: {}, finish_reason: 'length' }] },
+        { choices: [{ index: laterIndex, delta: {}, finish_reason: 'stop' }] },
+        { choices: [{ index: 2, delta: {}, finish_reason: null }] },
+        { choices: [], usage: { completion_tokens: 0 } },
+      ]
+      const accumulator = createCompletionTraceAccumulator()
+      for (const chunk of chunks) accumulator.push(chunk)
+
+      expect(accumulator.getChoiceIndex()).toBeUndefined()
+      expect(accumulator.getCompletion()?.choices).toEqual([
+        expect.objectContaining({ index: expectedIndex, finish_reason: expectedReason }),
+      ])
+      expect(resolveCompletionChoiceIndex(chunks)).toBe(expectedIndex)
+    },
+  )
+
+  it('retains structural IDs when an explicit choice is configured', () => {
+    const accumulator = createCompletionTraceAccumulator(2)
+    accumulator.push({ choices: [{ index: 0, delta: { content: 'other answer' } }] })
+    accumulator.push({ choices: [{ index: 2, delta: { tool_calls: [{ index: 0, id: 'call_lookup' }] } }] })
+    accumulator.push({ choices: [{ index: 2, delta: { tool_calls: [{ index: 0, function: { name: 'lookup' } }] } }] })
+
+    expect(accumulator.getCompletion()?.choices?.[0]).toMatchObject({
+      index: 2,
+      message: { tool_calls: [{ id: 'call_lookup', function: { name: 'lookup' } }] },
+    })
+  })
+})
 
 describe('completionToTraceItems', () => {
   it('ignores role-only and structural tool-call fragments when detecting choice output', () => {

@@ -350,10 +350,19 @@ export function createCompletionTraceCollector(
       notify([request])
     },
 
-    cancel(reason, requestId): void {
+    cancel(reason, requestId, completion): void {
       const request = findRequest(requestId)
       if (!request || request.status !== 'running') return
-      request.completedAt = now()
+      const completedAt = now()
+      const choice = completion && selectCompletionChoice(completion.choices ?? [], adapterOptions.choiceIndex)
+      if (completion && choice) {
+        // A committed message is a full snapshot, so replace rather than append it.
+        request.completion = snapshot({ ...(request.accumulator.getCompletion() ?? {}), ...completion })
+        if (request.firstTokenAt === undefined && hasMeaningfulChunk(request.completion, choice.index ?? 0)) {
+          request.firstTokenAt = completedAt
+        }
+      }
+      request.completedAt = completedAt
       request.status = 'cancelled'
       request.error = reason
       notify([request])

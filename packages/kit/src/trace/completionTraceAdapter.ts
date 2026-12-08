@@ -150,6 +150,7 @@ export type CompletionChoiceCandidate = {
   readonly index?: number
   readonly delta?: unknown
   readonly message?: unknown
+  readonly finish_reason?: string | null
 }
 
 export function hasMeaningfulCompletionChoice(choice: CompletionChoiceCandidate | undefined): boolean {
@@ -180,6 +181,65 @@ export function selectCompletionChoice<T extends CompletionChoiceCandidate>(
   if (primary && hasMeaningfulCompletionChoice(primary)) return primary
   const meaningful = choices.find(hasMeaningfulCompletionChoice)
   return meaningful ?? primary ?? choices[0]
+}
+
+/** Retain provisional fragments without selecting a response until it produces output. */
+export function createCompletionChoiceBuffer<
+  T extends CompletionChoiceCandidate,
+  Chunk extends { readonly choices?: readonly T[] } = { readonly choices?: readonly T[] },
+>(
+  requestedIndex?: number,
+  snapshot: (chunk: Chunk) => Chunk = (chunk) => chunk,
+): {
+  push: (chunk: Chunk) => readonly { choice: T; chunk: Chunk }[]
+  getChoiceIndex: () => number | undefined
+  getLastChoice: () => T | undefined
+} {
+  let choiceIndex = requestedIndex
+  const pending = new Map<number, { choice: T; chunk: Chunk }[]>()
+  const lastChoices = new Map<number, T>()
+
+  const remember = (choice: T): void => {
+    const index = choice.index ?? 0
+    const previous = lastChoices.get(index)
+    lastChoices.set(
+      index,
+      previous?.finish_reason != null && choice.finish_reason == null
+        ? { ...choice, finish_reason: previous.finish_reason }
+        : choice,
+    )
+  }
+
+  return {
+    push: (chunk) => {
+      const candidate = selectCompletionChoice(chunk.choices ?? [], choiceIndex)
+      if (choiceIndex === undefined) {
+        if (!candidate || !hasMeaningfulCompletionChoice(candidate)) {
+          const saved = snapshot(chunk)
+          for (const choice of saved.choices ?? []) {
+            const index = choice.index ?? 0
+            const buffered = pending.get(index) ?? []
+            buffered.push({ choice, chunk: saved })
+            pending.set(index, buffered)
+            remember(choice)
+          }
+          return []
+        }
+        choiceIndex = candidate.index ?? 0
+        const buffered = pending.get(choiceIndex) ?? []
+        pending.clear()
+        lastChoices.clear()
+        remember(candidate)
+        return [...buffered, { choice: candidate, chunk }]
+      }
+      if (!candidate) return []
+      remember(candidate)
+      return [{ choice: candidate, chunk }]
+    },
+    getChoiceIndex: () => choiceIndex,
+    getLastChoice: () =>
+      choiceIndex === undefined ? selectCompletionChoice([...lastChoices.values()]) : lastChoices.get(choiceIndex),
+  }
 }
 
 function mergeToolArguments(existing: unknown, incoming: unknown): unknown {
@@ -348,15 +408,13 @@ function completionList(input: CompletionTraceInput): CompletionLike[] {
 /** Resolve the engine's default choice once, then keep aggregating only that choice. */
 export function resolveCompletionChoiceIndex(completions: readonly CompletionLike[], requestedIndex?: number): number {
   if (requestedIndex !== undefined) return requestedIndex
-  let fallbackIndex: number | undefined
+  const choices = createCompletionChoiceBuffer<CompletionChoiceLike>()
   for (const completion of completions) {
-    const choices = completion.choices ?? []
-    const choice = selectCompletionChoice(choices)
-    if (!choice) continue
-    fallbackIndex ??= choice.index ?? 0
-    if (hasMeaningfulCompletionChoice(choice)) return choice.index ?? 0
+    choices.push(completion)
+    const index = choices.getChoiceIndex()
+    if (index !== undefined) return index
   }
-  return fallbackIndex ?? 0
+  return choices.getLastChoice()?.index ?? 0
 }
 
 function mergeToolCalls(
@@ -423,28 +481,10 @@ function createCompletionAccumulator(requestedChoiceIndex?: number): CompletionA
   const message: Record<string, unknown> = {}
   let toolCalls: CompletionToolCallLike[] = []
   const fallbackIndexByPosition = new Map<number, number>()
-  let choiceIndex = requestedChoiceIndex
-  let fallbackChoiceIndex: number | undefined
+  const choices = createCompletionChoiceBuffer<CompletionChoiceLike>(requestedChoiceIndex)
   let hasChunks = false
 
-  const push = (completion: CompletionLike): void => {
-    hasChunks = true
-    if (result.id === undefined && completion.id !== undefined) result.id = completion.id
-    if (result.created === undefined && completion.created !== undefined) result.created = completion.created
-    if (result.model === undefined && completion.model !== undefined) result.model = completion.model
-    if (completion.usage) result.usage = { ...(result.usage ?? {}), ...completion.usage }
-
-    if (choiceIndex === undefined) {
-      const candidate = selectCompletionChoice(completion.choices ?? [])
-      if (!candidate) return
-      fallbackChoiceIndex ??= candidate.index ?? 0
-      if (!hasMeaningfulCompletionChoice(candidate)) return
-      choiceIndex = candidate.index ?? 0
-    }
-
-    const choice = selectCompletionChoice(completion.choices ?? [], choiceIndex)
-    if (!choice) return
-    if (choice.finish_reason !== undefined) result.finishReason = choice.finish_reason
+  const mergeChoice = (choice: CompletionChoiceLike): void => {
     const part = mergeChoicePart(choice, fallbackIndexByPosition)
     if (!part) return
     for (const [key, value] of Object.entries(part)) {
@@ -459,7 +499,18 @@ function createCompletionAccumulator(requestedChoiceIndex?: number): CompletionA
     toolCalls = mergeToolCalls(toolCalls, part.tool_calls, fallbackIndexByPosition)
   }
 
+  const push = (completion: CompletionLike): void => {
+    hasChunks = true
+    if (result.id === undefined && completion.id !== undefined) result.id = completion.id
+    if (result.created === undefined && completion.created !== undefined) result.created = completion.created
+    if (result.model === undefined && completion.model !== undefined) result.model = completion.model
+    if (completion.usage) result.usage = { ...(result.usage ?? {}), ...completion.usage }
+
+    for (const { choice } of choices.push(completion)) mergeChoice(choice)
+  }
+
   const getAggregate = (): AggregatedCompletion => {
+    result.finishReason = choices.getLastChoice()?.finish_reason
     if (toolCalls.length) message.tool_calls = toolCalls
     if (Object.keys(message).length) result.message = message as CompletionMessageLike
     return result
@@ -467,8 +518,11 @@ function createCompletionAccumulator(requestedChoiceIndex?: number): CompletionA
 
   return {
     push,
-    getChoiceIndex: () => choiceIndex,
-    getFallbackChoiceIndex: () => fallbackChoiceIndex,
+    getChoiceIndex: choices.getChoiceIndex,
+    getFallbackChoiceIndex: () => {
+      const choice = choices.getLastChoice()
+      return choice ? (choice.index ?? 0) : undefined
+    },
     getAggregate,
     hasChunks: () => hasChunks,
   }

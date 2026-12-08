@@ -766,7 +766,7 @@ describe('createMessageEngine', () => {
     expect(engine.getState().messages.at(-1)?.metadata?.completedAt).toBeUndefined()
   })
 
-  it('should handle abort correctly during message processing with delayed chunks', async () => {
+  it('ignores delayed chunks delivered after cancellation', async () => {
     const engine = createTestMessageEngine({
       plugins: silentDefaultPlugins,
       responseProvider: mockResponseProvider(['first chunk', ' second chunk'], 100),
@@ -783,7 +783,7 @@ describe('createMessageEngine', () => {
     const { messages, requestState } = engine.getState()
     expect(requestState).toBe('aborted')
     expect(messages).toHaveLength(2)
-    expect(messages[1]).toMatchObject({ role: 'assistant', content: 'first chunk', loading: undefined })
+    expect(messages[1]).toMatchObject({ role: 'assistant', content: '', loading: undefined })
     expect(messages[1].metadata?.completedAt).toBeUndefined()
   })
 
