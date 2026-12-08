@@ -28,7 +28,7 @@ TinyRobot 需要从 Vue 3 单技术栈扩展到同时支持 Vue 3、React 18+ �
 
 ## Consequences
 
-- 正面：核心状态逻辑与视觉样式均只有单一事实来源，各框架适配层保持薄且易于审计。
+- 正面：对已完成迁移及新增的多框架组件，核心状态逻辑与视觉样式均只有单一事实来源，各框架适配层保持薄且易于审计（未迁移的存量 Vue 组件仍暂用 `packages/components` 内的本地样式，随组件迁移逐步切换至 `@opentiny/tiny-robot-styles`）。
 - 代价 / 约束：新增或迁移组件必须先编写组件 Spec 并下沉逻辑与样式；`packages/styles` 的选择器必须兼顾 Angular 自定义宿主元素（避免脆弱的跨组件 `>` 选择器，按需使用 `display: contents`）。
 
 ## References

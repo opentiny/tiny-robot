@@ -19,7 +19,7 @@ TinyRobot 原有的 `@opentiny/tiny-robot-svgs` 根入口默认输出 Vue 图标
 1. `@opentiny/tiny-robot-core`、`@opentiny/tiny-robot-styles`、`@opentiny/tiny-robot-react` 与 `@opentiny/tiny-robot-angular` 均不得直接或传递依赖 `vue`。
 2. `@opentiny/tiny-robot-svgs` 保留 `.` 与 `./vue` 入口以兼容既有 Vue 消费者，同时从同一批 `src/assets/*.svg` 源文件构建 `./react` 与框架无关的 `./raw`（均提供 ESM/CJS 及 `.d.ts`/`.d.cts`），并将 `vue`、`react` 声明为 optional `peerDependencies`。
 3. Angular 端渲染图标时，必须通过 `TrSvgIconDirective` 消费带品牌标记（branded）的 `@opentiny/tiny-robot-svgs/raw` 描述符，禁止绕过安全净化直接注入不受信任的 SVG HTML。
-4. 通过 `scripts/verify-multi-framework-tarballs.mjs` 在真实 `pnpm pack` tarball 级别持续校验零 Vue 依赖隔离、ESM/CJS 导出与 Vue / React / Raw 类型声明中 `Icon*` 导出名称集合的一致性。
+4. 通过 `scripts/verify-multi-framework-tarballs.mjs` 在真实 `pnpm pack` tarball 级别持续校验直接依赖字段、打包产物导入、无 `vue` 隔离消费端冒烟、ESM/CJS 导出与 Vue / React / Raw 类型声明中 `Icon*` 导出名称集合的一致性；引入新外部依赖时，其完整传递依赖闭合仍需通过依赖评审与锁文件核对。
 
 ## Alternatives
 

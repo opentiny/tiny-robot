@@ -34,7 +34,7 @@ Headless Core 是框架无关的外部状态源。在 React 18+ 并发渲染与 
 
 ## Consequences
 
-- 正面：React 与 Angular 适配层分别符合各自现代版本的最佳实践，避免并发撕裂、Zoneless 不更新与多实例串态等隐蔽缺陷。
+- 正面：为后续新增及迁移的 React 与 Angular 组件确立现代版本最佳实践约束，落地后可避免并发撕裂、Zoneless 不更新与多实例串态等隐蔽缺陷。
 - 代价 / 约束：Core Store 必须同时配合提供 `getInternalSnapshot`、`deriveSnapshot` 与静默 `syncConfig` 能力；Angular 单测需在构建 APF `dist` 后执行。
 
 ## References
