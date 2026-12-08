@@ -236,18 +236,24 @@ test.describe('SkillExtensionDetail', () => {
         const requestFrame = window.requestAnimationFrame.bind(window)
         const cancelFrame = window.cancelAnimationFrame.bind(window)
         const callbacks = new Map<number, FrameRequestCallback>()
+        const focusFrames = new Set<number>()
         // Hold focus frames only so layout and dialog animations can continue.
         window.requestAnimationFrame = (callback) => {
+          if (!new Error().stack?.includes('SkillMarkdownEditor')) return requestFrame(callback)
+
           const id = requestFrame(() => {})
           callbacks.set(id, callback)
+          focusFrames.add(id)
           return id
         }
         window.cancelAnimationFrame = (id) => {
           callbacks.delete(id)
+          focusFrames.delete(id)
           cancelFrame(id)
         }
         return {
           callbacks,
+          focusFrames,
           restoreScheduling: () => {
             window.requestAnimationFrame = requestFrame
           },
@@ -269,7 +275,7 @@ test.describe('SkillExtensionDetail', () => {
       await visualTab.focus()
       await visualTab.press('Enter')
       await expect(visualEditor).toBeVisible()
-      await expect.poll(() => pendingFocus.evaluate(({ callbacks }) => callbacks.size)).toBeGreaterThan(0)
+      await expect.poll(() => pendingFocus.evaluate(({ focusFrames }) => focusFrames.size)).toBeGreaterThan(0)
       await pendingFocus.evaluate(({ restoreScheduling }) => restoreScheduling())
 
       if (scenario === 'dialog') {
@@ -297,7 +303,7 @@ test.describe('SkillExtensionDetail', () => {
       } else {
         await detail.getByRole('tab', { name: '源码编辑' }).click()
         await expect(visualEditor).toHaveCount(0)
-        await expect.poll(() => pendingFocus.evaluate(({ callbacks }) => callbacks.size)).toBe(0)
+        await expect.poll(() => pendingFocus.evaluate(({ focusFrames }) => focusFrames.size)).toBe(0)
         await pendingFocus.evaluate(({ release }) => release())
         await expect(detail.getByRole('textbox', { name: '源码编辑 SKILL.md' })).toBeVisible()
       }
