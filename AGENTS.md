@@ -4,17 +4,18 @@
 
 ## 从哪里开始
 
-| 路径 | 职责 |
-| --- | --- |
-| `packages/components` | `@opentiny/tiny-robot`，Vue 3 组件库，也包含 Vanilla QuickAssist 的实现与构建入口 |
-| `packages/chat` | Vue 聊天页面与 UI、聊天 Runtime、会话和 MCP 集成 |
-| `packages/kit` | 消息、模型服务、会话和存储等对话工具，包含框架无关入口和 Vue 集成 |
-| `packages/core`、`packages/styles` | 多框架共享的类型、状态与 DOM 工具，以及 CSS 主题变量和共享样式 |
+| 路径                                 | 职责                                                                                       |
+| ------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `packages/components`                | `@opentiny/tiny-robot`，Vue 3 组件库，也包含 Vanilla QuickAssist 的实现与构建入口          |
+| `packages/chat`                      | Vue 聊天页面与 UI、聊天 Runtime、会话和 MCP 集成                                           |
+| `packages/kit`                       | 消息、模型服务、会话和存储等对话工具，包含框架无关入口和 Vue 集成                          |
+| `packages/core`、`packages/styles`   | 多框架共享的类型、状态与 DOM 工具，以及 CSS 主题变量和共享样式                             |
 | `packages/react`、`packages/angular` | React 18+ 和 Angular 20+ 原生适配层，目前均为私有工作区包，通过 tarball 检查验证消费端隔离 |
-| `packages/svgs` | SVG 源文件与 Vue、React、原始描述符等构建入口 |
-| `packages/cli` | 项目搭建与 Chat 接入 CLI，模板位于 `packages/cli/templates` |
-| `docs`、`packages/playground` | VitePress 文档、组件示例与演练场 |
-| `packages/demos`、`packages/test` | Vue、React、Angular 消费端示例，以及 Playwright 组件测试和端到端测试 |
+| `packages/svgs`                      | SVG 源文件与 Vue、React、原始描述符等构建入口                                              |
+| `packages/cli`                       | 项目搭建与 Chat 接入 CLI，模板位于 `packages/cli/templates`                                |
+| `docs`、`packages/playground`        | 面向外部用户的 VitePress 文档、组件示例与演练场                                            |
+| `engineering`                        | 内部工程知识库：关键架构与工程决策（`decisions/`）、跨包规格与统一 Spec 模板（`specs/`）   |
+| `packages/demos`、`packages/test`    | Vue、React、Angular 消费端示例，以及 Playwright 组件测试和端到端测试                       |
 
 ## 本地开发
 
@@ -37,20 +38,27 @@ pnpm dev
 - 修改公开入口时，核对对应包的源码出口、`package.json` 中的 `exports` 和构建产物。组件文档及示例遵循[组件文档规范](docs/component-documentation-standard.md)和[文档目录说明](docs/README.md)。
 - 提交和 PR 标题遵循[贡献指南](CONTRIBUTING_zh.md)的 Conventional Commits 约定。
 
+## 知识与决策治理
+
+- 内部工程知识的入口见 [engineering/README.md](engineering/README.md)，与面向外部用户的 `docs/` 严格分离。
+- **决策记录**：位于 [engineering/decisions/](engineering/decisions/README.md)。满足准入条件（高迁移成本/难以逆转、关键方案权衡、反直觉约束或破坏性契约变更）时，按模板新增记录并同步更新索引；旧决策变更时标记 `Superseded` 并保留原始理由。
+- **权威规格**：组件规格就近维护在 `packages/core/src/<component>/SPEC.md`（模板见 [组件 Spec 模板](engineering/specs/_component-spec-template.md)），跨包系统级规格按需放在 [engineering/specs/](engineering/specs/README.md)。公开行为、DOM/ARIA 契约或系统不变量变化时必须同步更新对应 Spec 与测试。
+- **执行纪律**：改动前先读取相关 Spec 和 `Accepted` 决策；合并前评估长期知识影响（见 PR 模板中的 `Knowledge Impact`）。不得静默修改已确认的 Spec 来迁就实现，也不得为了过检而凑无价值的空文档。
+
 ## 按改动范围验证
 
 以下命令从仓库根目录运行。
 
-| 改动 | 验证命令 |
-| --- | --- |
-| Vue 组件 | `pnpm type-check`，并运行受影响的 Playwright 组件测试和端到端测试 |
-| Vanilla QuickAssist 或主题 | `pnpm -F @opentiny/tiny-robot test:vanilla-theme`，构建后执行 `pnpm test:quick-assist-package`，并运行受影响的端到端测试 |
-| Kit | `pnpm -F @opentiny/tiny-robot-kit test`、`pnpm -F @opentiny/tiny-robot-kit test:types` |
-| Chat | `pnpm -F @opentiny/tiny-robot-chat test`、`pnpm -F @opentiny/tiny-robot-chat type-check` |
-| Core、React 或 Angular | 对受影响的包运行 `type-check` 和 `test`，并按开发技能验证三端行为 |
-| CLI | `pnpm -F @opentiny/tiny-robot-cli test` |
-| 发布脚本或包入口 | `pnpm test:release-scripts`、`pnpm test:package-install`。多框架包构建后运行 `node scripts/verify-multi-framework-tarballs.mjs` |
-| 文档 | 运行 `pnpm build` 后，执行 `pnpm -F docs build` |
+| 改动                       | 验证命令                                                                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Vue 组件                   | `pnpm type-check`，并运行受影响的 Playwright 组件测试和端到端测试                                                               |
+| Vanilla QuickAssist 或主题 | `pnpm -F @opentiny/tiny-robot test:vanilla-theme`，构建后执行 `pnpm test:quick-assist-package`，并运行受影响的端到端测试        |
+| Kit                        | `pnpm -F @opentiny/tiny-robot-kit test`、`pnpm -F @opentiny/tiny-robot-kit test:types`                                          |
+| Chat                       | `pnpm -F @opentiny/tiny-robot-chat test`、`pnpm -F @opentiny/tiny-robot-chat type-check`                                        |
+| Core、React 或 Angular     | 对受影响的包运行 `type-check` 和 `test`，并按开发技能验证三端行为                                                               |
+| CLI                        | `pnpm -F @opentiny/tiny-robot-cli test`                                                                                         |
+| 发布脚本或包入口           | `pnpm test:release-scripts`、`pnpm test:package-install`。多框架包构建后运行 `node scripts/verify-multi-framework-tarballs.mjs` |
+| 文档                       | 运行 `pnpm build` 后，执行 `pnpm -F docs build`                                                                                 |
 
 React 单测会加载 SVG 构建产物，Angular 单测还会直接加载自身的 `dist`。运行对应单测前，用 `pnpm -r --filter '@opentiny/tiny-robot-react...' build` 或 `pnpm -r --filter '@opentiny/tiny-robot-angular...' build` 更新包及其工作区依赖的构建产物。
 
@@ -64,4 +72,4 @@ pnpm exec playwright test -c playwright-ct.config.ts
 pnpm exec playwright test -c playwright-multi-framework.config.ts
 ```
 
-最后一条命令执行 `packages/test/multi-framework` 下的共享用例，运行前按开发技能构建 Vue、React、Angular 的依赖和示例。当前常规 PR 的 E2E 工作流运行前两套测试。涉及多框架行为时，单独运行共享用例并在 PR 中记录结果。
+最后一条命令执行 `packages/test/multi-framework` 下的共享用例，运行前按开发技能构建 Vue、React、Angular 的依赖和示例。当前 PR 的 E2E 工作流（`.github/workflows/pr-ci-e2e-test.yml`）会在同一 job 中依次运行全部三套测试（含跨框架 E2E）；本地涉及多框架行为改动时，也应按上述步骤构建后单独运行共享用例验证。

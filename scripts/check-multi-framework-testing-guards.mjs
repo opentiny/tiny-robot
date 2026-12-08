@@ -147,12 +147,126 @@ function isForbiddenPackage(specifier, forbiddenPkgs) {
   return forbiddenPkgs.some((pkg) => specifier === pkg || specifier.startsWith(`${pkg}/`))
 }
 
+const ALLOW_FRAMEWORK_DIFF_COMMENT = /^\s*@allow-framework-diff\(\s*[^)\s][^)]*\)/
+
+const FRAMEWORK_BRANCH_PATTERNS = [
+  /\btestInfo\.project\b/g,
+  /\bproject\.name\b/g,
+  /\bproject\s*:\s*\{[^}]*\bname\b/g,
+  /getAttribute\(\s*['"]data-framework['"]\s*\)/g,
+]
+
+function extractAllowFrameworkDiffLines(source) {
+  const lines = new Set()
+  let i = 0
+  let line = 0
+  const len = source.length
+  let quote = ''
+
+  while (i < len) {
+    const ch = source[i]
+    const next = i + 1 < len ? source[i + 1] : ''
+
+    if (quote) {
+      if (ch === '\\' && i + 1 < len) {
+        if (next === '\n') line += 1
+        i += 2
+        continue
+      }
+      if (ch === '\n') line += 1
+      if (ch === quote) quote = ''
+      i += 1
+      continue
+    }
+
+    if (ch === '/' && next === '/') {
+      const start = i + 2
+      i = start
+      while (i < len && source[i] !== '\n') i += 1
+      if (ALLOW_FRAMEWORK_DIFF_COMMENT.test(source.slice(start, i))) {
+        lines.add(line)
+      }
+      continue
+    }
+
+    if (ch === '/' && next === '*') {
+      i += 2
+      while (i + 1 < len && !(source[i] === '*' && source[i + 1] === '/')) {
+        if (source[i] === '\n') line += 1
+        i += 1
+      }
+      i = Math.min(len, i + 2)
+      continue
+    }
+
+    if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch
+    } else if (ch === '\n') {
+      line += 1
+    }
+    i += 1
+  }
+
+  return lines
+}
+
+function indexToLine(source, index) {
+  let line = 0
+  for (let i = 0; i < index; i += 1) {
+    if (source[i] === '\n') line += 1
+  }
+  return line
+}
+
+function hasScopedFrameworkDiffAnnotation(rawLines, execLines, annotationLines, startLine, endLine) {
+  for (let line = startLine; line <= endLine; line += 1) {
+    if (annotationLines.has(line)) return true
+  }
+  for (let line = startLine - 1; line >= 0; line -= 1) {
+    if (rawLines[line].trim() === '' || execLines[line].trim() !== '') {
+      break
+    }
+    if (annotationLines.has(line)) return true
+  }
+  return false
+}
+
+function findFrameworkBranchSpans(executableCode) {
+  const rawSpans = []
+  for (const pattern of FRAMEWORK_BRANCH_PATTERNS) {
+    for (const match of executableCode.matchAll(pattern)) {
+      rawSpans.push({
+        start: match.index,
+        end: match.index + match[0].length,
+      })
+    }
+  }
+  rawSpans.sort((a, b) => a.start - b.start || a.end - b.end)
+
+  // Merge overlapping spans (e.g. `testInfo.project` + `project.name` inside `testInfo.project.name`)
+  // so one branch expression counts as one span while distinct same-line branches remain separate.
+  const merged = []
+  for (const span of rawSpans) {
+    const prev = merged[merged.length - 1]
+    if (prev && span.start <= prev.end) {
+      prev.end = Math.max(prev.end, span.end)
+    } else {
+      merged.push({ ...span })
+    }
+  }
+
+  return merged.map((span) => ({
+    ...span,
+    startLine: indexToLine(executableCode, span.start),
+    endLine: indexToLine(executableCode, Math.max(span.start, span.end - 1)),
+  }))
+}
+
 /**
  * Checks a single multi-framework Playwright spec file against behavioral contract rules.
  */
 export function checkMultiFrameworkSpecContent(content, fileLabel) {
   const violations = []
-  const allowFrameworkDiff = /\/\/\s*@allow-framework-diff\([^)]+\)/.test(content)
   const executableCode = stripJsComments(content)
 
   if (/\b(?:test|describe|it)\.only\s*\(/.test(executableCode)) {
@@ -169,14 +283,49 @@ export function checkMultiFrameworkSpecContent(content, fileLabel) {
     )
   }
 
-  const hasFrameworkBranching =
-    /\btestInfo\.project\b/.test(executableCode) ||
-    /\bproject\.name\b/.test(executableCode) ||
-    /\bproject\s*:\s*\{[^}]*\bname\b/.test(executableCode) ||
-    /getAttribute\(\s*['"]data-framework['"]\s*\)/.test(executableCode)
-  if (hasFrameworkBranching && !allowFrameworkDiff) {
+  const rawLines = content.split(/\r?\n/)
+  const execLines = executableCode.split(/\r?\n/)
+  const annotationLines = extractAllowFrameworkDiffLines(content)
+  const branchSpans = findFrameworkBranchSpans(executableCode)
+  const lineSpanCounts = new Map()
+
+  for (const span of branchSpans) {
+    for (let line = span.startLine; line <= span.endLine; line += 1) {
+      lineSpanCounts.set(line, (lineSpanCounts.get(line) ?? 0) + 1)
+    }
+  }
+
+  const unannotatedBranchLines = new Set()
+  const ambiguousBranchLines = new Set()
+
+  for (const span of branchSpans) {
+    let touchesSharedLine = false
+    for (let line = span.startLine; line <= span.endLine; line += 1) {
+      if ((lineSpanCounts.get(line) ?? 0) > 1) {
+        touchesSharedLine = true
+        break
+      }
+    }
+
+    if (touchesSharedLine) {
+      ambiguousBranchLines.add(span.startLine + 1)
+      continue
+    }
+
+    if (!hasScopedFrameworkDiffAnnotation(rawLines, execLines, annotationLines, span.startLine, span.endLine)) {
+      unannotatedBranchLines.add(span.startLine + 1)
+    }
+  }
+
+  for (const lineNumber of [...ambiguousBranchLines].sort((a, b) => a - b)) {
     violations.push(
-      `${fileLabel}: multi-framework contract spec must not branch by framework (add // @allow-framework-diff(issue#...) only for approved tracked diffs)`,
+      `${fileLabel}:${lineNumber}: ambiguous same-line framework branches cannot share // @allow-framework-diff(...) (place each approved framework diff on its own annotated line)`,
+    )
+  }
+
+  for (const lineNumber of [...unannotatedBranchLines].sort((a, b) => a - b)) {
+    violations.push(
+      `${fileLabel}:${lineNumber}: multi-framework contract spec must not branch by framework (add // @allow-framework-diff(issue#...) directly on or above an approved tracked diff)`,
     )
   }
 
