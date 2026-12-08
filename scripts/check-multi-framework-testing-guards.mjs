@@ -346,11 +346,13 @@ export function checkMultiFrameworkSpecContent(content, fileLabel) {
 }
 
 /**
- * Parses registered tracking issue keys (e.g. `issue#123`) from the Markdown table in
+ * Parses registered visual exception scopes from the Markdown table in
  * `packages/test/visual/exceptions/README.md`.
+ * Returns a Map from tracking issue key (e.g. `issue#123`) to an array of
+ * `{ scenario, component, scenarioName, framework }` scope records.
  */
 export function parseRegisteredVisualExceptions(markdown) {
-  const registered = new Set()
+  const registered = new Map()
   for (const line of markdown.split(/\r?\n/)) {
     const trimmed = line.trim()
     if (!trimmed.startsWith('|') || /^\|[\s-|]+$/.test(trimmed)) continue
@@ -359,11 +361,166 @@ export function parseRegisteredVisualExceptions(markdown) {
       .split('|')
       .map((cell) => cell.trim())
     // Table columns: Component / Scenario | Framework | Tracking Issue | Reason | Reviewer | Mitigation
-    const issueCell = cells[2]
+    const rawScenario = (cells[0] ?? '').replace(/^`|`$/g, '').trim()
+    const rawFramework = (cells[1] ?? '').replace(/^`|`$/g, '').trim().toLowerCase()
+    const issueCell = (cells[2] ?? '').replace(/^`|`$/g, '').trim()
     if (!issueCell || issueCell === 'Tracking Issue' || issueCell === '—' || issueCell === '-') continue
-    registered.add(issueCell)
+    const slashIdx = rawScenario.indexOf('/')
+    const component = (slashIdx === -1 ? rawScenario : rawScenario.slice(0, slashIdx)).trim().toLowerCase()
+    const scenarioName = slashIdx === -1 ? null : rawScenario.slice(slashIdx + 1).trim().toLowerCase() || null
+    const entries = registered.get(issueCell) ?? []
+    entries.push({
+      scenario: rawScenario.toLowerCase(),
+      component,
+      scenarioName,
+      framework: rawFramework || 'all',
+    })
+    registered.set(issueCell, entries)
   }
   return registered
+}
+
+const ALLOW_VISUAL_EXCEPTION_COMMENT = /^\s*@allow-visual-exception\(\s*([^)\s][^)]*)\)/
+
+function extractAllowVisualExceptionLines(source) {
+  const byLine = new Map()
+  let i = 0
+  let line = 0
+  const len = source.length
+  let quote = ''
+
+  while (i < len) {
+    const ch = source[i]
+    const next = i + 1 < len ? source[i + 1] : ''
+
+    if (quote) {
+      if (ch === '\\' && i + 1 < len) {
+        if (next === '\n') line += 1
+        i += 2
+        continue
+      }
+      if (ch === '\n') line += 1
+      if (ch === quote) quote = ''
+      i += 1
+      continue
+    }
+
+    if (ch === '/' && next === '/') {
+      const start = i + 2
+      i = start
+      while (i < len && source[i] !== '\n') i += 1
+      const match = ALLOW_VISUAL_EXCEPTION_COMMENT.exec(source.slice(start, i))
+      if (match) {
+        const list = byLine.get(line) ?? []
+        list.push(match[1].trim())
+        byLine.set(line, list)
+      }
+      continue
+    }
+
+    if (ch === '/' && next === '*') {
+      i += 2
+      while (i + 1 < len && !(source[i] === '*' && source[i + 1] === '/')) {
+        if (source[i] === '\n') line += 1
+        i += 1
+      }
+      i = Math.min(len, i + 2)
+      continue
+    }
+
+    if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch
+    } else if (ch === '\n') {
+      line += 1
+    }
+    i += 1
+  }
+
+  return byLine
+}
+
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function hasTokenMatch(haystack, token) {
+  if (!token) return false
+  return new RegExp(`(?:^|[^a-z0-9-])${escapeRegExp(token)}(?:$|[^a-z0-9-])`, 'i').test(haystack)
+}
+
+function findScopedVisualExceptionRefs(rawLines, execLines, annotationMap, overrideLine) {
+  // 1. Inline annotation on the override line itself
+  if (annotationMap.has(overrideLine)) {
+    return annotationMap.get(overrideLine)
+  }
+
+  // 2. Immediately preceding comment lines above the override line
+  for (let line = overrideLine - 1; line >= 0; line -= 1) {
+    if (rawLines[line].trim() === '' || execLines[line].trim() !== '') break
+    if (annotationMap.has(line)) return annotationMap.get(line)
+  }
+
+  // 3. If the override sits inside a multi-line `toHaveScreenshot(...)` options object,
+  //    allow an annotation immediately above the enclosing `expect(` / `toHaveScreenshot(` call.
+  for (let callLine = overrideLine - 1; callLine >= Math.max(0, overrideLine - 15); callLine -= 1) {
+    const execText = execLines[callLine]
+    if (/\b(?:test|it|describe)\s*\(/.test(execText)) break
+    if (/\btoHaveScreenshot\s*\(/.test(execText)) {
+      if (annotationMap.has(callLine)) return annotationMap.get(callLine)
+      for (let line = callLine - 1; line >= 0; line -= 1) {
+        if (rawLines[line].trim() === '' || execLines[line].trim() !== '') break
+        if (annotationMap.has(line)) return annotationMap.get(line)
+      }
+      break
+    }
+  }
+
+  return []
+}
+
+function extractEnclosingAssertionContext(execLines, overrideLine, fileLabel) {
+  let startLine = Math.max(0, overrideLine - 25)
+  for (let line = overrideLine; line >= 0; line -= 1) {
+    if (/\b(?:test|it)\s*\(/.test(execLines[line])) {
+      startLine = line
+      break
+    }
+  }
+  const endLine = Math.min(execLines.length - 1, overrideLine + 5)
+  return `${fileLabel}\n${execLines.slice(startLine, endLine + 1).join('\n')}`.toLowerCase()
+}
+
+function matchesRegisteredVisualScope(scope, contextText) {
+  // Scenario scope check
+  if (scope.scenario && scope.scenario !== '*' && scope.scenario !== 'all') {
+    const fullMatch = contextText.includes(scope.scenario)
+    const partsMatch =
+      hasTokenMatch(contextText, scope.component) &&
+      (!scope.scenarioName || hasTokenMatch(contextText, scope.scenarioName))
+    if (!fullMatch && !partsMatch) {
+      return false
+    }
+  }
+
+  // Framework scope check
+  if (scope.framework && !['all', '*', '—', '-'].includes(scope.framework)) {
+    const allowedFrameworks = scope.framework
+      .split(/[,/\s]+/)
+      .map((f) => f.trim())
+      .filter(Boolean)
+    const knownFrameworks = ['vue', 'react', 'angular']
+    const referencedFrameworks = knownFrameworks.filter((fw) =>
+      new RegExp(`['"\`]${fw}['"\`]`).test(contextText),
+    )
+    if (referencedFrameworks.length === 0) {
+      return false
+    }
+    if (!referencedFrameworks.every((fw) => allowedFrameworks.includes(fw))) {
+      return false
+    }
+  }
+
+  return true
 }
 
 /**
@@ -371,7 +528,6 @@ export function parseRegisteredVisualExceptions(markdown) {
  */
 export function checkVisualSpecContent(content, fileLabel, registeredExceptions = null) {
   const violations = []
-  const exceptionMatches = [...content.matchAll(/\/\/\s*@allow-visual-exception\(([^)]+)\)/g)].map((m) => m[1].trim())
   const executableCode = stripJsComments(content)
 
   if (/\b(?:test|describe|it)\.only\s*\(/.test(executableCode)) {
@@ -390,18 +546,43 @@ export function checkVisualSpecContent(content, fileLabel, registeredExceptions 
     )
   }
 
-  const overridesTolerance =
-    /\b(?:maxDiffPixels|maxDiffPixelRatio|threshold)\s*:/.test(executableCode) || /\bmask\s*:/.test(executableCode)
-  if (overridesTolerance) {
-    if (exceptionMatches.length === 0) {
+  const rawLines = content.split(/\r?\n/)
+  const execLines = executableCode.split(/\r?\n/)
+  const annotationMap = extractAllowVisualExceptionLines(content)
+
+  const overridePattern = /\b(?:maxDiffPixels|maxDiffPixelRatio|threshold|mask)\s*:/
+  for (let lineIdx = 0; lineIdx < execLines.length; lineIdx += 1) {
+    if (!overridePattern.test(execLines[lineIdx])) continue
+
+    const lineNumber = lineIdx + 1
+    const exceptionRefs = findScopedVisualExceptionRefs(rawLines, execLines, annotationMap, lineIdx)
+    if (exceptionRefs.length === 0) {
       violations.push(
-        `${fileLabel}: must not weaken visual thresholds or add masks without // @allow-visual-exception(issue#...) registered in packages/test/visual/exceptions/README.md`,
+        `${fileLabel}:${lineNumber}: must not weaken visual thresholds or add masks without // @allow-visual-exception(issue#...) directly on/above the override and registered in packages/test/visual/exceptions/README.md`,
       )
-    } else if (registeredExceptions) {
-      for (const issueRef of exceptionMatches) {
-        if (!registeredExceptions.has(issueRef)) {
+      continue
+    }
+
+    if (registeredExceptions) {
+      const contextText = extractEnclosingAssertionContext(execLines, lineIdx, fileLabel)
+      for (const issueRef of exceptionRefs) {
+        if (registeredExceptions instanceof Map) {
+          const scopes = registeredExceptions.get(issueRef)
+          if (!scopes || scopes.length === 0) {
+            violations.push(
+              `${fileLabel}:${lineNumber}: visual exception "${issueRef}" is not registered in packages/test/visual/exceptions/README.md`,
+            )
+            continue
+          }
+          if (!scopes.some((scope) => matchesRegisteredVisualScope(scope, contextText))) {
+            const registeredSummary = scopes.map((s) => `${s.scenario} (${s.framework})`).join(', ')
+            violations.push(
+              `${fileLabel}:${lineNumber}: visual exception "${issueRef}" is registered for [${registeredSummary}] and does not match this assertion's scenario/framework scope`,
+            )
+          }
+        } else if (!registeredExceptions.has(issueRef)) {
           violations.push(
-            `${fileLabel}: visual exception "${issueRef}" is not registered in packages/test/visual/exceptions/README.md`,
+            `${fileLabel}:${lineNumber}: visual exception "${issueRef}" is not registered in packages/test/visual/exceptions/README.md`,
           )
         }
       }
@@ -529,7 +710,7 @@ export function runMultiFrameworkGuards(rootDir = defaultRootDir) {
   const exceptionsReadmePath = resolve(rootDir, 'packages/test/visual/exceptions/README.md')
   const registeredVisualExceptions = existsSync(exceptionsReadmePath)
     ? parseRegisteredVisualExceptions(readFileSync(exceptionsReadmePath, 'utf8'))
-    : new Set()
+    : new Map()
 
   for (const dir of scanDirs) {
     for (const filePath of walkFiles(resolve(rootDir, dir))) {

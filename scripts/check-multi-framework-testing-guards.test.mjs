@@ -308,17 +308,19 @@ test('checkVisualSpecContent enforces visual harness usage and blocks unauthoriz
   assert.ok(violations.some((v) => v.includes('@allow-visual-exception')))
 
   const approvedException = `
-    // @allow-visual-exception(issue#999)
     import { expect, test } from '../helpers/visualHarness'
-    test('approved', async ({ page }) => {
-      await expect(page).toHaveScreenshot('x.png', { maxDiffPixels: 4 })
+    test('sender/default approved angular diff', async ({ page }, testInfo) => {
+      if (testInfo.project.name === 'angular') {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+      }
     })
   `
   const emptyRegistry = parseRegisteredVisualExceptions(
     '| Component / Scenario | Framework | Tracking Issue | Reason | Reviewer | Mitigation |\n| --- | --- | --- | --- | --- | --- |\n| *(none)* | — | — | — | — | — |',
   )
   assert.ok(
-    checkVisualSpecContent(approvedException, 'packages/test/visual/specs/approved.visual.spec.ts', emptyRegistry).some(
+    checkVisualSpecContent(approvedException, 'packages/test/visual/specs/sender.visual.spec.ts', emptyRegistry).some(
       (v) => v.includes('is not registered'),
     ),
   )
@@ -327,8 +329,62 @@ test('checkVisualSpecContent enforces visual harness usage and blocks unauthoriz
     '| Component / Scenario | Framework | Tracking Issue | Reason | Reviewer | Mitigation |\n| --- | --- | --- | --- | --- | --- |\n| `sender/default` | angular | issue#999 | font glyph diff | @maintainer | maxDiffPixels: 4 |',
   )
   assert.deepEqual(
-    checkVisualSpecContent(approvedException, 'packages/test/visual/specs/approved.visual.spec.ts', populatedRegistry),
+    checkVisualSpecContent(approvedException, 'packages/test/visual/specs/sender.visual.spec.ts', populatedRegistry),
     [],
+  )
+
+  // Unrelated scenario (bubble) citing sender/default exception must be rejected
+  const wrongScenarioException = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('bubble/basic-roles tries to reuse sender exception', async ({ page }, testInfo) => {
+      if (testInfo.project.name === 'angular') {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['bubble', 'basic-roles.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      wrongScenarioException,
+      'packages/test/visual/specs/bubble.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
+  // Wrong framework (react) citing angular-only exception must be rejected
+  const wrongFrameworkException = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default tries to reuse angular exception on react', async ({ page }, testInfo) => {
+      if (testInfo.project.name === 'react') {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      wrongFrameworkException,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
+  // Detached file-top comment or unannotated second override must be rejected
+  const detachedException = `
+    // @allow-visual-exception(issue#999)
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default detached comment', async ({ page }, testInfo) => {
+      if (testInfo.project.name === 'angular') {
+        await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      detachedException,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('@allow-visual-exception')),
   )
 
   assert.ok(

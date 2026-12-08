@@ -64,7 +64,7 @@ pnpm test:visual
 >
 > ```bash
 > pnpm test:visual:docker                  # 全量视觉比对（只读，不更新基线）
-> pnpm test:visual:docker sender          # 按组件或场景过滤
+> pnpm test:visual:docker --grep sender    # 按组件或场景过滤
 > pnpm test:visual:report                 # 查看 HTML 视觉差异报告
 > ```
 >

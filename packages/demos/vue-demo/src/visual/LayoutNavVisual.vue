@@ -38,7 +38,12 @@ onMounted(() => {
     class="visual-stage-relative"
     style="height: 520px; border: 1px solid var(--tr-border-color-default); border-radius: 12px; overflow: hidden"
   >
-    <TrContainer :show="true" :fullscreen="false" title="TinyRobot 智能助手">
+    <TrContainer
+      :show="true"
+      :fullscreen="false"
+      title="TinyRobot 智能助手"
+      style="--tr-container-width: min(480px, 100vw); box-sizing: border-box"
+    >
       <div style="padding: 16px">
         <p style="margin: 0 0 8px; font-weight: 600">容器主体区域</p>
         <p style="margin: 0; color: var(--tr-text-secondary)">

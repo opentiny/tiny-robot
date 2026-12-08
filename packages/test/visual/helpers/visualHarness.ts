@@ -134,27 +134,36 @@ export async function runVisualScenario(
   await expect(page.locator('html')).toHaveAttribute('data-tr-color-mode', theme)
   await waitForVisualStability(page)
 
+  for (const input of entry.fillInputs ?? []) {
+    const field = page.getByTestId(input.testId)
+    await expect(field).toBeVisible()
+    await field.fill(input.value)
+    await field.blur()
+  }
+  if ((entry.fillInputs?.length ?? 0) > 0) {
+    await waitForVisualStability(page)
+  }
+
+  for (const selector of entry.assertVisibleSelectors ?? []) {
+    await expect(page.locator(selector).first()).toBeVisible()
+  }
+
   for (const expectedText of entry.assertVisibleText ?? []) {
     await expect(page.getByText(expectedText).first()).toBeVisible()
+  }
+
+  for (const hiddenText of entry.assertHiddenText ?? []) {
+    await expect(page.getByText(hiddenText)).toHaveCount(0)
   }
 
   for (const [text, expectedCount] of Object.entries(entry.assertTextCounts ?? {})) {
     await expect(page.getByText(text, { exact: true })).toHaveCount(expectedCount)
   }
 
-  const vp = VISUAL_VIEWPORTS[viewport]
   for (const viewportText of entry.assertInViewportText ?? []) {
     const target = page.getByText(viewportText).first()
     await expect(target).toBeVisible()
-    if (viewport === 'desktop') {
-      await expect(target).toBeInViewport({ ratio: 1 })
-    } else {
-      await expect(target).toBeInViewport()
-      const box = await target.boundingBox()
-      expect(box, `Expected "${viewportText}" to have a rendered bounding box`).not.toBeNull()
-      expect(box!.y).toBeGreaterThanOrEqual(0)
-      expect(box!.y + box!.height).toBeLessThanOrEqual(vp.height)
-    }
+    await expect(target).toBeInViewport({ ratio: 1 })
   }
 
   for (const selector of entry.assertFullViewportSelectors ?? []) {

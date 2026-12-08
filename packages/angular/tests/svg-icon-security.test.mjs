@@ -41,9 +41,18 @@ test('F004: sanitizes SVG descriptors, preserves titles/namespaces/safe raster i
     [Symbol.for('@opentiny/tiny-robot-svgs/raw-icon')]: true,
   }
 
+  const brandedCommentInjection = {
+    name: 'CommentBreakIcon',
+    attrs: { viewBox: '0 0 16 16', style: 'fill:red/*;flex:none' },
+    innerHtml: '<path d="M0 0h16v16H0z" />',
+    markup: '',
+    [Symbol.for('@opentiny/tiny-robot-svgs/raw-icon')]: true,
+  }
+
   class SecComponent {
     untrusted = forgedPlainJson
     brandedMalicious = brandedMalicious
+    brandedCommentInjection = brandedCommentInjection
     trusted = IconDeepseek
     logo = IconLogo
     swappable = signal(IconDeepseek)
@@ -56,6 +65,7 @@ test('F004: sanitizes SVG descriptors, preserves titles/namespaces/safe raster i
     template: `
       <svg data-testid="untrusted" [trSvgIcon]="untrusted"></svg>
       <svg data-testid="sanitized" [trSvgIcon]="brandedMalicious"></svg>
+      <svg data-testid="comment-injection" [trSvgIcon]="brandedCommentInjection"></svg>
       <svg data-testid="trusted" style="width: 24px; height: 24px;" [trSvgIcon]="trusted"></svg>
       <svg data-testid="logo" [trSvgIcon]="logo"></svg>
       <svg data-testid="swappable" [style.line-height]="dynamicLineHeight()" [trSvgIcon]="swappable()"></svg>
@@ -94,7 +104,14 @@ test('F004: sanitizes SVG descriptors, preserves titles/namespaces/safe raster i
     assert.equal(gEl.getAttribute('clip-path'), null)
     assert.equal(gEl.getAttribute('style'), null)
 
-    // 3. Trusted icon preserves <title> text node and cascades descriptor style without clobbering consumer inline style
+    // 3. Comment delimiters in descriptor attrs.style are rejected and never corrupt subsequent shared rules
+    const commentInjEl = dom.window.document.querySelector('[data-testid="comment-injection"]')
+    const sharedStyleEl = dom.window.document.querySelector('style[data-tr-svg-icon-defaults]')
+    assert.ok(sharedStyleEl)
+    assert.ok(!sharedStyleEl.textContent.includes('/*'), 'Shared SVG stylesheet must not contain CSS comment delimiters')
+    assert.equal(dom.window.getComputedStyle(commentInjEl).flex, '0 0 auto')
+
+    // 4. Trusted icon preserves <title> text node and cascades descriptor style without clobbering consumer inline style
     const trustedEl = dom.window.document.querySelector('[data-testid="trusted"]')
     assert.ok(trustedEl.querySelector('path'))
     assert.equal(trustedEl.style.width, '24px')

@@ -201,7 +201,7 @@ export class TrSvgIconDirective {
       if (colonIdx === -1) continue
       const prop = declaration.slice(0, colonIdx).trim()
       const propVal = declaration.slice(colonIdx + 1).trim()
-      if (!/^[a-z-]+$/i.test(prop) || !propVal || /[{}<>]/.test(propVal)) continue
+      if (!/^[a-z-]+$/i.test(prop) || !propVal || /[{}<>]|\/\*|\*\//.test(propVal)) continue
       declarations.push(`${prop}:${propVal}`)
     }
     if (declarations.length === 0) return

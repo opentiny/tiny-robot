@@ -9,9 +9,10 @@ import {
 } from './check-styles.mjs'
 import { compositeOver, computeContrastRatio, parseCssColor } from './contrast.mjs'
 
-test('validateTokensCss passes when :root, light, and dark tokens match', () => {
+test('validateTokensCss passes when :root, light, and dark tokens match (including shared light/dark selectors)', () => {
   const css = `
     :root { --tr-spacing-sm: 8px; }
+    [data-tr-color-mode='light'], [data-tr-color-mode='dark'] { --tr-color-shared: #1476ff; }
     [data-tr-color-mode='light'] { --tr-color-bg: #fff; --tr-text-primary: #191919; color-scheme: light; }
     [data-tr-color-mode='dark'] { --tr-color-bg: #000; --tr-text-primary: #e6e6e6; color-scheme: dark; }
   `
@@ -103,6 +104,9 @@ test('validateTokensCss detects dangling references, cyclic var() references, mi
 test('contrast helpers accurately parse colors, composite alpha, and compute WCAG 2.1 ratios', () => {
   assert.deepEqual(parseCssColor('#fff'), [255, 255, 255, 1])
   assert.deepEqual(parseCssColor('#191919'), [25, 25, 25, 1])
+  assert.equal(parseCssColor('#0g0'), null)
+  assert.equal(parseCssColor('#0g0g0g'), null)
+  assert.equal(parseCssColor('#1234567z'), null)
   assert.deepEqual(parseCssColor('rgba(0, 0, 0, 0.5)'), [0, 0, 0, 0.5])
   assert.deepEqual(parseCssColor('rgb(255 255 255 / 50%)'), [255, 255, 255, 0.5])
 
@@ -242,6 +246,32 @@ test('validateBuiltStylesCss allows scoped selectors and tr-* custom hosts while
       (v) => v.includes('cyclic token reference') && v.includes('.tr-card'),
     ),
   )
+
+  // Nested conditional blocks (@media > @supports) must inherit enclosing conditional declarations
+  const nestedConditionalCycle = `
+    @media (min-width: 800px) {
+      .tr-card { --tr-card-a: var(--tr-card-b); }
+      @supports (display: grid) {
+        .tr-card { --tr-card-b: var(--tr-card-a); }
+      }
+    }
+  `
+  assert.ok(
+    validateBuiltStylesCss(nestedConditionalCycle, 'dist/card.css', { componentName: 'card' }).some(
+      (v) => v.includes('cyclic token reference') && v.includes('.tr-card'),
+    ),
+  )
+
+  // Unrelated sibling @media conditions must stay separate and not trigger false-positive cycles
+  const siblingConditionalCss = `
+    @media (max-width: 600px) {
+      .tr-card { --tr-card-a: var(--tr-card-b); }
+    }
+    @media (min-width: 800px) {
+      .tr-card { --tr-card-b: var(--tr-card-a); }
+    }
+  `
+  assert.deepEqual(validateBuiltStylesCss(siblingConditionalCss, 'dist/card.css', { componentName: 'card' }), [])
 
   // Descendant inheriting a resolved :root custom property must not trigger a false-positive cycle
   const descendantInheritedCss = `

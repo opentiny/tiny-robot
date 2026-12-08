@@ -25,23 +25,19 @@ export function parseCssColor(raw) {
 
   if (value.startsWith('#')) {
     const hex = value.slice(1)
+    if (!/^(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(hex)) return null
     if (hex.length === 3 || hex.length === 4) {
       const r = parseInt(hex[0] + hex[0], 16)
       const g = parseInt(hex[1] + hex[1], 16)
       const b = parseInt(hex[2] + hex[2], 16)
       const a = hex.length === 4 ? parseInt(hex[3] + hex[3], 16) / 255 : 1
-      if ([r, g, b, a].some(Number.isNaN)) return null
       return [r, g, b, a]
     }
-    if (hex.length === 6 || hex.length === 8) {
-      const r = parseInt(hex.slice(0, 2), 16)
-      const g = parseInt(hex.slice(2, 4), 16)
-      const b = parseInt(hex.slice(4, 6), 16)
-      const a = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1
-      if ([r, g, b, a].some(Number.isNaN)) return null
-      return [r, g, b, a]
-    }
-    return null
+    const r = parseInt(hex.slice(0, 2), 16)
+    const g = parseInt(hex.slice(2, 4), 16)
+    const b = parseInt(hex.slice(4, 6), 16)
+    const a = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1
+    return [r, g, b, a]
   }
 
   // Legacy comma syntax: rgb(r, g, b) / rgba(r, g, b, a)

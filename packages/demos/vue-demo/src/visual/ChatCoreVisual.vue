@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { h, ref } from 'vue'
+import { h, markRaw, ref } from 'vue'
 import {
   TrAttachments,
   TrBubble,
@@ -33,7 +33,8 @@ defineProps<{
 
 const senderText = ref('请帮我对比 Vue 3 与 React 18 在深色主题下的边框对比度。')
 const senderCompatText = ref('通过 SenderCompat 兼容层输入的默认示例文本。')
-const contentRenderers = { markdown: BubbleRenderers.Markdown }
+const markdownContentRenderer = markRaw(BubbleRenderers.Markdown)
+const errorBubbleRenderer = markRaw(BubbleRenderers.Error)
 
 const aiAvatar = h('img', {
   src: MOCK_AVATAR_AI,
@@ -55,14 +56,17 @@ const bubbleRoles = {
 
 <template>
   <section v-if="component === 'bubble'" class="visual-stage-box">
-    <TrBubbleProvider :content-renderers="contentRenderers">
+    <TrBubbleProvider
+      :fallback-content-renderer="scenario === 'markdown-code' ? markdownContentRenderer : undefined"
+      :error-renderer="errorBubbleRenderer"
+    >
       <TrBubbleList v-if="scenario === 'basic-roles'" :messages="MOCK_BUBBLE_BASIC" :roles="bubbleRoles" />
       <TrBubble
         v-else-if="scenario === 'markdown-code'"
         role="assistant"
         placement="start"
         :avatar="aiAvatar"
-        :content="[{ type: 'markdown', content: MOCK_BUBBLE_MARKDOWN }]"
+        :content="MOCK_BUBBLE_MARKDOWN"
       />
       <TrBubble
         v-else-if="scenario === 'tool-call'"
@@ -76,7 +80,8 @@ const bubbleRoles = {
           role="assistant"
           placement="start"
           :avatar="aiAvatar"
-          :content="[{ type: 'error', message: '模型响应超时，请稍后重试。', code: 'ERR_TIMEOUT' }]"
+          content=""
+          :state="{ error: { message: '模型响应超时，请稍后重试。', code: 'ERR_TIMEOUT' } }"
         />
       </div>
     </TrBubbleProvider>

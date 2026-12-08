@@ -590,9 +590,11 @@ export function extractTokenMaps(tokensCss) {
       if (!prop.startsWith('--tr-')) continue
       if (isLight) {
         lightTokens.set(prop, value)
-      } else if (isDark) {
+      }
+      if (isDark) {
         darkTokens.set(prop, value)
-      } else if (isRoot) {
+      }
+      if (isRoot && !isLight && !isDark) {
         rootTokens.set(prop, value)
       }
     }
@@ -700,12 +702,25 @@ export function validateBuiltStylesCss(css, fileLabel, options = {}) {
   const conditionalRootTokens = new Map() // condPath -> Map<prop, value>
   const unconditionalSelectorTokens = new Map() // selector -> Map<prop, value>
   const conditionalSelectorTokens = new Map() // condPath -> Map<selector, Map<prop, value>>
+  const condParents = new Map() // condPath -> parentCondPath ('' for top-level conditional)
 
   const mergeIntoMap = (target, decls) => {
     for (const { prop, value } of decls) {
       target.set(prop, value)
     }
   }
+
+  const getCondChain = (condPath) => {
+    const chain = []
+    let cursor = condPath
+    while (cursor) {
+      chain.push(cursor)
+      cursor = condParents.get(cursor) ?? ''
+    }
+    return chain.reverse()
+  }
+
+  const formatCondPath = (condPath) => condPath.split('\0').join(' > ')
 
   const collectScopedTokens = (ruleList, condPath = '') => {
     for (const { header, body } of ruleList) {
@@ -717,7 +732,10 @@ export function validateBuiltStylesCss(css, fileLabel, options = {}) {
       }
       if (header.startsWith('@media') || header.startsWith('@supports')) {
         const normalizedCond = header.replace(/\s+/g, ' ').trim()
-        const nextCondPath = condPath ? `${condPath} > ${normalizedCond}` : normalizedCond
+        const nextCondPath = condPath ? `${condPath}\0${normalizedCond}` : normalizedCond
+        if (!condParents.has(nextCondPath)) {
+          condParents.set(nextCondPath, condPath)
+        }
         collectScopedTokens(extractTopLevelRules(body), nextCondPath)
         continue
       }
@@ -780,22 +798,35 @@ export function validateBuiltStylesCss(css, fileLabel, options = {}) {
     violations.push(...detectTokenCycles(tokens, new Map(), selector, fileLabel))
   }
 
-  // 2. Check each conditional scope (@media/@supports) merged over its unconditional base.
+  // 2. Check each conditional scope (@media/@supports) merged over its unconditional base
+  //    and all enclosing conditional ancestors (outermost -> innermost).
   const allCondPaths = new Set([...conditionalRootTokens.keys(), ...conditionalSelectorTokens.keys()])
   for (const condPath of allCondPaths) {
-    const condRoot = conditionalRootTokens.get(condPath)
-    if (condRoot) {
+    const chain = getCondChain(condPath)
+    const displayCondPath = formatCondPath(condPath)
+
+    if (conditionalRootTokens.has(condPath)) {
       const effectiveRoot = new Map(unconditionalRootTokens)
-      for (const [k, v] of condRoot.entries()) effectiveRoot.set(k, v)
-      violations.push(...detectTokenCycles(effectiveRoot, new Map(), `${condPath} :root`, fileLabel))
+      for (const step of chain) {
+        const stepRoot = conditionalRootTokens.get(step)
+        if (!stepRoot) continue
+        for (const [k, v] of stepRoot.entries()) effectiveRoot.set(k, v)
+      }
+      violations.push(...detectTokenCycles(effectiveRoot, new Map(), `${displayCondPath} :root`, fileLabel))
     }
 
     const condSelectors = conditionalSelectorTokens.get(condPath)
     if (condSelectors) {
-      for (const [selector, condTokens] of condSelectors.entries()) {
+      for (const selector of condSelectors.keys()) {
         const mergedSelectorTokens = new Map(unconditionalSelectorTokens.get(selector) ?? [])
-        for (const [k, v] of condTokens.entries()) mergedSelectorTokens.set(k, v)
-        violations.push(...detectTokenCycles(mergedSelectorTokens, new Map(), `${condPath} ${selector}`, fileLabel))
+        for (const step of chain) {
+          const stepTokens = conditionalSelectorTokens.get(step)?.get(selector)
+          if (!stepTokens) continue
+          for (const [k, v] of stepTokens.entries()) mergedSelectorTokens.set(k, v)
+        }
+        violations.push(
+          ...detectTokenCycles(mergedSelectorTokens, new Map(), `${displayCondPath} ${selector}`, fileLabel),
+        )
       }
     }
   }

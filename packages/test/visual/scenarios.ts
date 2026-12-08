@@ -16,10 +16,22 @@ export interface VisualScenario {
    */
   readonly captureTarget?: 'root' | 'page'
   /**
+   * Optional inputs to fill (and blur) before assertions and capture (e.g. search filter scenarios).
+   */
+  readonly fillInputs?: ReadonlyArray<{ readonly testId: string; readonly value: string }>
+  /**
    * Optional text markers that must be visible inside the stage before taking a screenshot,
    * ensuring custom slots or dynamic content actually rendered.
    */
   readonly assertVisibleText?: readonly string[]
+  /**
+   * Optional text markers that must NOT be rendered in the stage before capture (e.g. filtered-out items).
+   */
+  readonly assertHiddenText?: readonly string[]
+  /**
+   * Optional CSS selectors that must be visible before capture (e.g. async Markdown code blocks or alert roles).
+   */
+  readonly assertVisibleSelectors?: readonly string[]
   /**
    * Optional exact occurrence counts for text markers (e.g. ensuring a single word counter renders).
    */
@@ -151,6 +163,8 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     themes: ['light', 'dark'],
     viewports: ['desktop'],
     frameworks: ['vue'],
+    assertVisibleText: ['视觉测试核心约束', 'toHaveScreenshot'],
+    assertVisibleSelectors: ['[data-type="markdown"] h3', '[data-type="markdown"] pre code'],
   },
   {
     group: 'chat-core',
@@ -167,6 +181,8 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     themes: ['light', 'dark'],
     viewports: ['desktop'],
     frameworks: ['vue'],
+    assertVisibleText: ['模型响应超时，请稍后重试。'],
+    assertVisibleSelectors: ['[role="alert"]'],
   },
   {
     group: 'chat-core',
@@ -400,6 +416,9 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     themes: ['light', 'dark'],
     viewports: ['desktop'],
     frameworks: ['vue'],
+    fillInputs: [{ testId: 'filter-search', value: 'Playwright' }],
+    assertVisibleText: ['Playwright Visual MCP'],
+    assertHiddenText: ['Git Workspace MCP'],
   },
   {
     group: 'extensions',

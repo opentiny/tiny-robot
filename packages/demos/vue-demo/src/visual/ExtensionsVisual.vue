@@ -101,7 +101,7 @@ const mcpCodeSnippet = JSON.stringify(
       :tabs="MOCK_EXTENSION_MANAGER_TABS"
       default-active-tab="mcp"
     />
-    <TrExtensionManager v-else title="扩展中心" :tabs="MOCK_EXTENSION_MANAGER_TABS" default-active-tab="skills" />
+    <TrExtensionManager v-else title="扩展中心" :tabs="MOCK_EXTENSION_MANAGER_TABS" default-active-tab="mcp" />
   </section>
 
   <section v-else-if="component === 'mcp-extension-form'" class="visual-stage-box">
