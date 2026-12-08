@@ -215,4 +215,35 @@ test('checkMultiFrameworkSpecContent scopes @allow-framework-diff to the annotat
   )
   assert.equal(detachedViolations.length, 1)
   assert.ok(detachedViolations[0].includes(':9:'))
+
+  const ambiguousSameLineInline = `
+    import { expect, test } from './helpers/harness'
+
+    test('two branches on one line', async ({ page }, testInfo) => {
+      if (testInfo.project.name === 'angular') void page; if (testInfo.project.name === 'react') void page; // @allow-framework-diff(issue#123)
+    })
+  `
+  const sameLineInlineViolations = checkMultiFrameworkSpecContent(
+    ambiguousSameLineInline,
+    'packages/test/multi-framework/same-line-inline.e2e.spec.ts',
+  )
+  assert.equal(sameLineInlineViolations.length, 1)
+  assert.ok(sameLineInlineViolations[0].includes(':5:'))
+  assert.ok(sameLineInlineViolations[0].includes('ambiguous same-line framework branches'))
+
+  const ambiguousSameLineAbove = `
+    import { expect, test } from './helpers/harness'
+
+    test('two branches on one line with annotation above', async ({ page }, testInfo) => {
+      // @allow-framework-diff(issue#123)
+      if (testInfo.project.name === 'angular') void page; if (testInfo.project.name === 'react') void page;
+    })
+  `
+  const sameLineAboveViolations = checkMultiFrameworkSpecContent(
+    ambiguousSameLineAbove,
+    'packages/test/multi-framework/same-line-above.e2e.spec.ts',
+  )
+  assert.equal(sameLineAboveViolations.length, 1)
+  assert.ok(sameLineAboveViolations[0].includes(':6:'))
+  assert.ok(sameLineAboveViolations[0].includes('ambiguous same-line framework branches'))
 })

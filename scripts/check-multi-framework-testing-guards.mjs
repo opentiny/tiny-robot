@@ -231,6 +231,37 @@ function hasScopedFrameworkDiffAnnotation(rawLines, execLines, annotationLines, 
   return false
 }
 
+function findFrameworkBranchSpans(executableCode) {
+  const rawSpans = []
+  for (const pattern of FRAMEWORK_BRANCH_PATTERNS) {
+    for (const match of executableCode.matchAll(pattern)) {
+      rawSpans.push({
+        start: match.index,
+        end: match.index + match[0].length,
+      })
+    }
+  }
+  rawSpans.sort((a, b) => a.start - b.start || a.end - b.end)
+
+  // Merge overlapping spans (e.g. `testInfo.project` + `project.name` inside `testInfo.project.name`)
+  // so one branch expression counts as one span while distinct same-line branches remain separate.
+  const merged = []
+  for (const span of rawSpans) {
+    const prev = merged[merged.length - 1]
+    if (prev && span.start <= prev.end) {
+      prev.end = Math.max(prev.end, span.end)
+    } else {
+      merged.push({ ...span })
+    }
+  }
+
+  return merged.map((span) => ({
+    ...span,
+    startLine: indexToLine(executableCode, span.start),
+    endLine: indexToLine(executableCode, Math.max(span.start, span.end - 1)),
+  }))
+}
+
 /**
  * Checks a single multi-framework Playwright spec file against behavioral contract rules.
  */
@@ -255,16 +286,41 @@ export function checkMultiFrameworkSpecContent(content, fileLabel) {
   const rawLines = content.split(/\r?\n/)
   const execLines = executableCode.split(/\r?\n/)
   const annotationLines = extractAllowFrameworkDiffLines(content)
-  const unannotatedBranchLines = new Set()
+  const branchSpans = findFrameworkBranchSpans(executableCode)
+  const lineSpanCounts = new Map()
 
-  for (const pattern of FRAMEWORK_BRANCH_PATTERNS) {
-    for (const match of executableCode.matchAll(pattern)) {
-      const startLine = indexToLine(executableCode, match.index)
-      const endLine = indexToLine(executableCode, match.index + match[0].length)
-      if (!hasScopedFrameworkDiffAnnotation(rawLines, execLines, annotationLines, startLine, endLine)) {
-        unannotatedBranchLines.add(startLine + 1)
+  for (const span of branchSpans) {
+    for (let line = span.startLine; line <= span.endLine; line += 1) {
+      lineSpanCounts.set(line, (lineSpanCounts.get(line) ?? 0) + 1)
+    }
+  }
+
+  const unannotatedBranchLines = new Set()
+  const ambiguousBranchLines = new Set()
+
+  for (const span of branchSpans) {
+    let touchesSharedLine = false
+    for (let line = span.startLine; line <= span.endLine; line += 1) {
+      if ((lineSpanCounts.get(line) ?? 0) > 1) {
+        touchesSharedLine = true
+        break
       }
     }
+
+    if (touchesSharedLine) {
+      ambiguousBranchLines.add(span.startLine + 1)
+      continue
+    }
+
+    if (!hasScopedFrameworkDiffAnnotation(rawLines, execLines, annotationLines, span.startLine, span.endLine)) {
+      unannotatedBranchLines.add(span.startLine + 1)
+    }
+  }
+
+  for (const lineNumber of [...ambiguousBranchLines].sort((a, b) => a - b)) {
+    violations.push(
+      `${fileLabel}:${lineNumber}: ambiguous same-line framework branches cannot share // @allow-framework-diff(...) (place each approved framework diff on its own annotated line)`,
+    )
   }
 
   for (const lineNumber of [...unannotatedBranchLines].sort((a, b) => a - b)) {
