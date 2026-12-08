@@ -369,6 +369,43 @@ test('checkVisualSpecContent enforces visual harness usage and blocks unauthoriz
     ).some((v) => v.includes('does not match this assertion')),
   )
 
+  // Multiple scenarios in one test: test title mentions sender/default, but override targets bubble/basic -> MUST reject
+  const multiScenarioSameTestOverride = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default and bubble/basic', async ({ page }, testInfo) => {
+      if (testInfo.project.name === 'angular') {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['bubble', 'basic.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      multiScenarioSameTestOverride,
+      'packages/test/visual/specs/chat-core.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
+  // Closed sibling angular block must NOT satisfy framework scope for a subsequent unguarded override
+  const closedSiblingFrameworkBlock = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default unguarded after sibling angular check', async ({ page }, testInfo) => {
+      if (testInfo.project.name === 'angular') {
+        void page
+      }
+      // @allow-visual-exception(issue#999)
+      await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      closedSiblingFrameworkBlock,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
   // Detached file-top comment or unannotated second override must be rejected
   const detachedException = `
     // @allow-visual-exception(issue#999)

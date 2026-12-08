@@ -478,44 +478,247 @@ function findScopedVisualExceptionRefs(rawLines, execLines, annotationMap, overr
   return []
 }
 
-function extractEnclosingAssertionContext(execLines, overrideLine, fileLabel) {
-  let startLine = Math.max(0, overrideLine - 25)
-  for (let line = overrideLine; line >= 0; line -= 1) {
-    if (/\b(?:test|it)\s*\(/.test(execLines[line])) {
-      startLine = line
-      break
+function splitTopLevelArgs(argSource) {
+  const args = []
+  let current = ''
+  let parenDepth = 0
+  let bracketDepth = 0
+  let braceDepth = 0
+  let quote = ''
+
+  for (let i = 0; i < argSource.length; i += 1) {
+    const ch = argSource[i]
+    if (quote) {
+      current += ch
+      if (ch === '\\' && i + 1 < argSource.length) {
+        i += 1
+        current += argSource[i]
+      } else if (ch === quote) {
+        quote = ''
+      }
+      continue
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch
+      current += ch
+    } else if (ch === '(') {
+      parenDepth += 1
+      current += ch
+    } else if (ch === ')') {
+      parenDepth = Math.max(0, parenDepth - 1)
+      current += ch
+    } else if (ch === '[') {
+      bracketDepth += 1
+      current += ch
+    } else if (ch === ']') {
+      bracketDepth = Math.max(0, bracketDepth - 1)
+      current += ch
+    } else if (ch === '{') {
+      braceDepth += 1
+      current += ch
+    } else if (ch === '}') {
+      braceDepth = Math.max(0, braceDepth - 1)
+      current += ch
+    } else if (ch === ',' && parenDepth === 0 && bracketDepth === 0 && braceDepth === 0) {
+      args.push(current.trim())
+      current = ''
+    } else {
+      current += ch
     }
   }
-  const endLine = Math.min(execLines.length - 1, overrideLine + 5)
-  return `${fileLabel}\n${execLines.slice(startLine, endLine + 1).join('\n')}`.toLowerCase()
+  if (current.trim()) args.push(current.trim())
+  return args
 }
 
-function matchesRegisteredVisualScope(scope, contextText) {
-  // Scenario scope check
-  if (scope.scenario && scope.scenario !== '*' && scope.scenario !== 'all') {
-    const fullMatch = contextText.includes(scope.scenario)
-    const partsMatch =
-      hasTokenMatch(contextText, scope.component) &&
-      (!scope.scenarioName || hasTokenMatch(contextText, scope.scenarioName))
-    if (!fullMatch && !partsMatch) {
-      return false
+function lineStartOffset(source, targetLine) {
+  let line = 0
+  for (let i = 0; i < source.length; i += 1) {
+    if (line === targetLine) return i
+    if (source[i] === '\n') line += 1
+  }
+  return source.length
+}
+
+function extractEnclosingScreenshotAssertion(executableCode, overrideOffset) {
+  const callRegex = /\btoHaveScreenshot\s*\(/g
+  let matched = null
+
+  for (const match of executableCode.matchAll(callRegex)) {
+    const callStart = match.index
+    const openParenIdx = callStart + match[0].length - 1
+    if (openParenIdx > overrideOffset) break
+
+    let depth = 1
+    let quote = ''
+    let i = openParenIdx + 1
+    while (i < executableCode.length && depth > 0) {
+      const ch = executableCode[i]
+      if (quote) {
+        if (ch === '\\' && i + 1 < executableCode.length) {
+          i += 2
+          continue
+        }
+        if (ch === quote) quote = ''
+      } else if (ch === "'" || ch === '"' || ch === '`') {
+        quote = ch
+      } else if (ch === '(') {
+        depth += 1
+      } else if (ch === ')') {
+        depth -= 1
+      }
+      i += 1
+    }
+
+    const callEnd = i
+    if (callStart <= overrideOffset && overrideOffset < callEnd) {
+      const innerArgs = executableCode.slice(openParenIdx + 1, callEnd - 1)
+      const args = splitTopLevelArgs(innerArgs)
+      matched = {
+        callStart,
+        snapshotArg: args[0] ?? '',
+        optionsArg: args.slice(1).join(', '),
+      }
     }
   }
 
-  // Framework scope check
+  return matched
+}
+
+function extractEnclosingIfConditions(executableCode, targetOffset) {
+  const blockStack = []
+  let i = 0
+  let quote = ''
+
+  while (i < targetOffset && i < executableCode.length) {
+    const ch = executableCode[i]
+    if (quote) {
+      if (ch === '\\' && i + 1 < executableCode.length) {
+        i += 2
+        continue
+      }
+      if (ch === quote) quote = ''
+      i += 1
+      continue
+    }
+
+    if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch
+      i += 1
+      continue
+    }
+
+    if (ch === '{') {
+      // Check whether this `{` immediately follows an `if (...)` header
+      let cursor = i - 1
+      while (cursor >= 0 && /\s/.test(executableCode[cursor])) cursor -= 1
+      let condition = null
+      if (cursor >= 0 && executableCode[cursor] === ')') {
+        let depth = 1
+        let j = cursor - 1
+        let revQuote = ''
+        while (j >= 0 && depth > 0) {
+          const c = executableCode[j]
+          if (revQuote) {
+            if (c === revQuote && executableCode[j - 1] !== '\\') revQuote = ''
+          } else if (c === "'" || c === '"' || c === '`') {
+            revQuote = c
+          } else if (c === ')') {
+            depth += 1
+          } else if (c === '(') {
+            depth -= 1
+          }
+          j -= 1
+        }
+        const openIdx = j + 1
+        const beforeParen = executableCode.slice(Math.max(0, openIdx - 32), openIdx)
+        if (/(?:^|[^\w$])if\s*$/.test(beforeParen)) {
+          condition = executableCode.slice(openIdx + 1, cursor)
+        }
+      }
+      blockStack.push(condition)
+      i += 1
+      continue
+    }
+
+    if (ch === '}') {
+      blockStack.pop()
+      i += 1
+      continue
+    }
+
+    i += 1
+  }
+
+  return blockStack.filter(Boolean)
+}
+
+function extractStringLiterals(expr) {
+  const literals = []
+  for (const match of expr.matchAll(/(['"`])((?:\\.|(?!\1)[^\\])*)\1/g)) {
+    literals.push(match[2])
+  }
+  return literals
+}
+
+function matchesRegisteredVisualScope(scope, assertionInfo) {
+  const { snapshotArg, optionsArg, enclosingConditions, fileLabel } = assertionInfo
+  const normalizedConditions = enclosingConditions.join('\n').toLowerCase()
+  const normalizedOptions = optionsArg.toLowerCase()
+
+  // 1. Scenario scope check — bound strictly to the affected assertion's snapshot target
+  //    (or its enclosing `if (...)` guard when the snapshot argument is dynamic).
+  if (scope.scenario && scope.scenario !== '*' && scope.scenario !== 'all') {
+    const snapshotLiterals = extractStringLiterals(snapshotArg)
+    if (snapshotLiterals.length > 0) {
+      const normalizedPath = snapshotLiterals.join('/').toLowerCase()
+      const hasSlash = normalizedPath.includes('/')
+      const fullMatch = normalizedPath.includes(scope.scenario)
+      const componentMatch = hasSlash
+        ? hasTokenMatch(normalizedPath, scope.component)
+        : hasTokenMatch(normalizedPath, scope.component) || hasTokenMatch(fileLabel.toLowerCase(), scope.component)
+      const scenarioMatch = !scope.scenarioName || hasTokenMatch(normalizedPath, scope.scenarioName)
+      if (!fullMatch && !(componentMatch && scenarioMatch)) {
+        return false
+      }
+    } else {
+      const condFullMatch = normalizedConditions.includes(scope.scenario)
+      const condPartsMatch =
+        hasTokenMatch(normalizedConditions, scope.component) &&
+        (!scope.scenarioName || hasTokenMatch(normalizedConditions, scope.scenarioName))
+      if (!condFullMatch && !condPartsMatch) {
+        return false
+      }
+    }
+  }
+
+  // 2. Framework scope check — bound strictly to enclosing `if (...)` guards or the override
+  //    options expression itself (never unrelated sibling branches or test titles).
   if (scope.framework && !['all', '*', '—', '-'].includes(scope.framework)) {
     const allowedFrameworks = scope.framework
       .split(/[,/\s]+/)
       .map((f) => f.trim())
       .filter(Boolean)
     const knownFrameworks = ['vue', 'react', 'angular']
-    const referencedFrameworks = knownFrameworks.filter((fw) =>
-      new RegExp(`['"\`]${fw}['"\`]`).test(contextText),
-    )
-    if (referencedFrameworks.length === 0) {
+    const guardText = `${normalizedConditions}\n${normalizedOptions}`
+
+    const matchedFrameworks = new Set()
+    for (const fw of knownFrameworks) {
+      const positiveEq = new RegExp(`(?:===?\\s*['"\`]${fw}['"\`]|['"\`]${fw}['"\`]\\s*===?)`).test(guardText)
+      const positiveIncludes = new RegExp(`includes\\(\\s*['"\`]${fw}['"\`]\\s*\\)`).test(guardText)
+      const positiveInArray = new RegExp(`\\[[^\\]]*['"\`]${fw}['"\`][^\\]]*\\]\\s*\\.\\s*includes\\(`).test(guardText)
+      const negatedEq = new RegExp(`(?:!==?\\s*['"\`]${fw}['"\`]|['"\`]${fw}['"\`]\\s*!==?)`).test(guardText)
+      if (negatedEq && !positiveEq) {
+        return false
+      }
+      if (positiveEq || positiveIncludes || positiveInArray) {
+        matchedFrameworks.add(fw)
+      }
+    }
+
+    if (matchedFrameworks.size === 0) {
       return false
     }
-    if (!referencedFrameworks.every((fw) => allowedFrameworks.includes(fw))) {
+    if (![...matchedFrameworks].every((fw) => allowedFrameworks.includes(fw))) {
       return false
     }
   }
@@ -564,7 +767,16 @@ export function checkVisualSpecContent(content, fileLabel, registeredExceptions 
     }
 
     if (registeredExceptions) {
-      const contextText = extractEnclosingAssertionContext(execLines, lineIdx, fileLabel)
+      const overrideCol = execLines[lineIdx].search(overridePattern)
+      const overrideOffset = lineStartOffset(executableCode, lineIdx) + Math.max(0, overrideCol)
+      const screenshotCall = extractEnclosingScreenshotAssertion(executableCode, overrideOffset)
+      const targetOffset = screenshotCall ? screenshotCall.callStart : overrideOffset
+      const assertionInfo = {
+        snapshotArg: screenshotCall?.snapshotArg ?? '',
+        optionsArg: screenshotCall?.optionsArg ?? execLines[lineIdx],
+        enclosingConditions: extractEnclosingIfConditions(executableCode, targetOffset),
+        fileLabel,
+      }
       for (const issueRef of exceptionRefs) {
         if (registeredExceptions instanceof Map) {
           const scopes = registeredExceptions.get(issueRef)
@@ -574,7 +786,7 @@ export function checkVisualSpecContent(content, fileLabel, registeredExceptions 
             )
             continue
           }
-          if (!scopes.some((scope) => matchesRegisteredVisualScope(scope, contextText))) {
+          if (!scopes.some((scope) => matchesRegisteredVisualScope(scope, assertionInfo))) {
             const registeredSummary = scopes.map((s) => `${s.scenario} (${s.framework})`).join(', ')
             violations.push(
               `${fileLabel}:${lineNumber}: visual exception "${issueRef}" is registered for [${registeredSummary}] and does not match this assertion's scenario/framework scope`,
