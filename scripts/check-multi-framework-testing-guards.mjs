@@ -762,6 +762,18 @@ function extractStrictlyRestrictedFrameworks(rawExpr) {
   const expr = stripOuterParens(rawExpr)
   if (!expr || expr.startsWith('!')) return null
 
+  // Respect JS operator precedence: `||` binds looser than `&&`, so split `||` first.
+  const orParts = splitTopLevelLogical(expr, '||')
+  if (orParts.length > 1) {
+    const union = new Set()
+    for (const part of orParts) {
+      const restricted = extractStrictlyRestrictedFrameworks(part)
+      if (!restricted) return null
+      for (const fw of restricted) union.add(fw)
+    }
+    return union.size > 0 ? union : null
+  }
+
   const andParts = splitTopLevelLogical(expr, '&&')
   if (andParts.length > 1) {
     let intersected = null
@@ -773,17 +785,6 @@ function extractStrictlyRestrictedFrameworks(rawExpr) {
         : new Set(restricted)
     }
     return intersected && intersected.size > 0 ? intersected : null
-  }
-
-  const orParts = splitTopLevelLogical(expr, '||')
-  if (orParts.length > 1) {
-    const union = new Set()
-    for (const part of orParts) {
-      const restricted = extractStrictlyRestrictedFrameworks(part)
-      if (!restricted) return null
-      for (const fw of restricted) union.add(fw)
-    }
-    return union.size > 0 ? union : null
   }
 
   const eqMatch =
@@ -806,6 +807,135 @@ function extractStrictlyRestrictedFrameworks(rawExpr) {
   return null
 }
 
+function extractOverridePropertyValue(optionsArg, propMatchIndex, matchLength) {
+  const start = propMatchIndex + matchLength
+  let parenDepth = 0
+  let bracketDepth = 0
+  let braceDepth = 0
+  let quote = ''
+
+  for (let i = start; i < optionsArg.length; i += 1) {
+    const ch = optionsArg[i]
+    if (quote) {
+      if (ch === '\\' && i + 1 < optionsArg.length) {
+        i += 1
+        continue
+      }
+      if (ch === quote) quote = ''
+      continue
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch
+    } else if (ch === '(') {
+      parenDepth += 1
+    } else if (ch === ')') {
+      if (parenDepth === 0) return optionsArg.slice(start, i).trim()
+      parenDepth -= 1
+    } else if (ch === '[') {
+      bracketDepth += 1
+    } else if (ch === ']') {
+      if (bracketDepth === 0) return optionsArg.slice(start, i).trim()
+      bracketDepth -= 1
+    } else if (ch === '{') {
+      braceDepth += 1
+    } else if (ch === '}') {
+      if (braceDepth === 0) return optionsArg.slice(start, i).trim()
+      braceDepth -= 1
+    } else if (ch === ',' && parenDepth === 0 && bracketDepth === 0 && braceDepth === 0) {
+      return optionsArg.slice(start, i).trim()
+    }
+  }
+  return optionsArg.slice(start).trim()
+}
+
+function splitTopLevelTernary(expr) {
+  const trimmed = stripOuterParens(expr)
+  let parenDepth = 0
+  let bracketDepth = 0
+  let braceDepth = 0
+  let quote = ''
+  let qIdx = -1
+  let ternaryDepth = 0
+
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i]
+    const next = i + 1 < trimmed.length ? trimmed[i + 1] : ''
+    if (quote) {
+      if (ch === '\\' && i + 1 < trimmed.length) {
+        i += 1
+        continue
+      }
+      if (ch === quote) quote = ''
+      continue
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch
+    } else if (ch === '(') {
+      parenDepth += 1
+    } else if (ch === ')') {
+      parenDepth = Math.max(0, parenDepth - 1)
+    } else if (ch === '[') {
+      bracketDepth += 1
+    } else if (ch === ']') {
+      bracketDepth = Math.max(0, bracketDepth - 1)
+    } else if (ch === '{') {
+      braceDepth += 1
+    } else if (ch === '}') {
+      braceDepth = Math.max(0, braceDepth - 1)
+    } else if (parenDepth === 0 && bracketDepth === 0 && braceDepth === 0) {
+      if (ch === '?' && next !== '.' && next !== '?') {
+        if (qIdx === -1) qIdx = i
+        ternaryDepth += 1
+      } else if (ch === ':' && ternaryDepth > 0) {
+        ternaryDepth -= 1
+        if (ternaryDepth === 0 && qIdx !== -1) {
+          return {
+            condition: trimmed.slice(0, qIdx).trim(),
+            whenTrue: trimmed.slice(qIdx + 1, i).trim(),
+            whenFalse: trimmed.slice(i + 1).trim(),
+          }
+        }
+      }
+    }
+  }
+  return null
+}
+
+function isNonWeakeningFallback(propName, branchExpr) {
+  const val = stripOuterParens(branchExpr)
+  if (val === 'undefined') return true
+  if (propName === 'maxDiffPixels' || propName === 'maxDiffPixelRatio') {
+    return val === '0'
+  }
+  if (propName === 'mask') {
+    return /^\[\s*\]$/.test(val)
+  }
+  return false
+}
+
+function extractInlineTernaryFrameworkRestriction(optionsArg) {
+  if (!optionsArg) return null
+  const propRegex = /\b(maxDiffPixels|maxDiffPixelRatio|threshold|mask)\s*:/g
+  const matches = [...optionsArg.matchAll(propRegex)]
+  if (matches.length === 0) return null
+
+  let combinedAllowed = null
+  for (const match of matches) {
+    const propName = match[1]
+    const valueExpr = extractOverridePropertyValue(optionsArg, match.index, match[0].length)
+    const ternary = splitTopLevelTernary(valueExpr)
+    if (!ternary) return null
+    const condFrameworks = extractStrictlyRestrictedFrameworks(ternary.condition)
+    if (!condFrameworks) return null
+    if (!isNonWeakeningFallback(propName, ternary.whenFalse)) return null
+    if (combinedAllowed === null) {
+      combinedAllowed = new Set(condFrameworks)
+    } else {
+      for (const fw of condFrameworks) combinedAllowed.add(fw)
+    }
+  }
+  return combinedAllowed
+}
 function normalizeSnapshotScenarioPath(rawPath) {
   return rawPath
     .replaceAll('\\', '/')
@@ -818,6 +948,7 @@ function matchesDynamicScenarioCondition(enclosingConditions, scope) {
   for (const cond of enclosingConditions) {
     const stripped = stripOuterParens(cond)
     if (!stripped || stripped.startsWith('!')) continue
+    if (splitTopLevelLogical(stripped, '||').length > 1) continue
     const andParts = splitTopLevelLogical(stripped, '&&')
     const hasExactLiteralEq = (val) =>
       andParts.some((part) => {
@@ -893,13 +1024,10 @@ function matchesRegisteredVisualScope(scope, assertionInfo) {
         : new Set(condRestricted)
     }
 
-    // Also allow inline positive ternary directly on the override value, e.g.
-    // `{ maxDiffPixels: testInfo.project.name === 'angular' ? 4 : 0 }`
+    // Also allow inline positive ternary directly on every override option, e.g.
+    // `{ maxDiffPixels: testInfo.project.name === 'angular' ? 4 : 0 }` (fallback must be non-weakening).
     if (!restricted && optionsArg) {
-      const ternaryMatch = /\b(?:maxDiffPixels|maxDiffPixelRatio|threshold|mask)\s*:\s*([^?:]+)\?/.exec(optionsArg)
-      if (ternaryMatch) {
-        restricted = extractStrictlyRestrictedFrameworks(ternaryMatch[1])
-      }
+      restricted = extractInlineTernaryFrameworkRestriction(optionsArg)
     }
 
     if (!restricted || restricted.size === 0) {

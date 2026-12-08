@@ -461,6 +461,61 @@ test('checkVisualSpecContent enforces visual harness usage and blocks unauthoriz
     [],
   )
 
+  // Operator precedence: `project.name === 'angular' && true || true` is true for ALL frameworks -> MUST reject
+  const precedenceWidenedGuard = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default widened by || true', async ({ page }, testInfo) => {
+      if (testInfo.project.name === 'angular' && true || true) {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      precedenceWidenedGuard,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
+  // Inline ternary with weakening fallback branch (`? 4 : 4`) -> MUST reject
+  const weakeningTernaryFallback = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default ternary weakens all frameworks', async ({ page }, testInfo) => {
+      // @allow-visual-exception(issue#999)
+      await expect(page).toHaveScreenshot(['sender', 'default.png'], {
+        maxDiffPixels: testInfo.project.name === 'angular' ? 4 : 4,
+      })
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      weakeningTernaryFallback,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
+  // Inline ternary with strict non-weakening fallback (`? 4 : 0`) -> MUST accept
+  const safeTernaryOverride = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default safe angular ternary', async ({ page }, testInfo) => {
+      // @allow-visual-exception(issue#999)
+      await expect(page).toHaveScreenshot(['sender', 'default.png'], {
+        maxDiffPixels: testInfo.project.name === 'angular' ? 4 : 0,
+      })
+    })
+  `
+  assert.deepEqual(
+    checkVisualSpecContent(
+      safeTernaryOverride,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ),
+    [],
+  )
+
   // Detached file-top comment or unannotated second override must be rejected
   const detachedException = `
     // @allow-visual-exception(issue#999)
