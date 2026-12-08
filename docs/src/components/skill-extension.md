@@ -18,9 +18,9 @@ outline: [1, 3]
 
 导入表单管理输入、校验、解析中的加载状态和错误反馈；默认解析器由 kit 提供。**解析不等于持久化**：应用收到 Skill 定义后，仍需自行保存并更新扩展列表。详情组件负责读取定义提供的文本、二进制或懒加载资源，维护编辑状态并通过 `save` 输出新定义；长期持久化、弹窗标题、关闭和焦点管理由应用负责。
 
-本页聚焦 Vue 导入与详情组件。若要把组件接入自己的扩展列表，可查看[扩展管理最佳实践](../best-practices/extension-manager-integration.md)。
+若要把组件接入自己的扩展列表，可查看[扩展管理最佳实践](../best-practices/extension-manager-integration.md)。
 
-## 快速开始：先看一个 Skill 定义
+## 快速开始
 
 `@opentiny/tiny-robot-kit` 是组件库的 peer dependency。使用默认解析器前应安装两个包：
 
@@ -40,28 +40,25 @@ npm install @opentiny/tiny-robot @opentiny/tiny-robot-kit
 
 :::
 
-最小接入可以先直接准备一个内联 `SkillDefinition`，理解 `instructions`、`resources` 与详情组件之间的关系；这个示例不需要 GitHub 网络。
+下面的示例在代码中直接定义一个 Skill，展示正文和文本资源。
 
-这里的 `SkillDefinition` 是应用传给组件的数据：`instructions` 对应 `SKILL.md` YAML 头部之后的正文，`resources` 对应文件树中的附加文件。文本资源通过 `path`、`kind`、`resourceId` 和 `text` 描述。实际 Vue 应用还需在入口文件中引入组件样式：
-
-```ts
-// src/main.ts
-import '@opentiny/tiny-robot/dist/style.css'
-```
+`SkillDefinition` 是详情组件接收的数据：`instructions` 对应 `SKILL.md` YAML 头部之后的正文，`resources` 对应文件树中的附加文件。文本资源通过 `path`、`kind`、`resourceId` 和 `text` 描述。
 
 <demo
   vue="../../demos/skill-import-form/basic.vue"
   title="最小 Skill 定义"
-  description="使用内联 SkillDefinition 查看 SKILL.md 和文本资源，不依赖网络。"
+  description="查看 Skill 正文和文本资源。"
 />
 
 实际应用通常把 `SkillDefinition` 放在应用状态或 Storage 中，再传给 `SkillExtensionDetail`。导入表单和详情组件通过 `submit` 事件连接，不由组件自动持久化。
 
 ## 查看 Skill 详情
 
-将内联或已取得的 `SkillDefinition` 传给 `SkillExtensionDetail`，即可查看 Skill 名称、描述、正文和资源。Markdown 文件会渲染为格式化内容，文本资源支持按需读取；图片资源可预览，其他二进制资源可下载。组件不会自动获取远程资源，内容由定义中的 `text`、`binary` 或惰性读取器提供。
+将 `SkillDefinition` 传给 `SkillExtensionDetail`，即可查看 Skill 名称、描述、正文和资源。Markdown 文件会渲染为格式化内容，文本资源支持按需读取；图片资源可预览，其他二进制资源可下载。组件不会自动获取远程资源，内容由定义中的 `text`、`binary` 或惰性读取器提供。
 
-下面的示例包含正文、文本资源和图片资源，不需要导入或访问 GitHub。图片预览要求提供有效的二进制图片内容和 `image/*` 类型的 `mimeType`。
+下面的示例包含正文、文本资源和图片资源。图片预览要求提供有效的二进制图片内容和 `image/*` 类型的 `mimeType`；缺少图片 MIME 类型时，详情组件提供下载入口。
+
+本地文件夹导入沿用浏览器提供的 `File.type`，该值可能为空。默认 GitHub 和归档导入不会设置图片资源的 `mimeType`；如需预览，应用应在将定义传给 `SkillExtensionDetail` 前，为对应图片资源补充正确的 MIME 类型，例如 `image/png`。
 
 <demo
   vue="../../demos/skill-extension-detail/basic.vue"

@@ -19,7 +19,7 @@ const definition: SkillDefinition = {
 
 <template>
   <section>
-    <p>这个示例直接传入一个内联的 <code>SkillDefinition</code>，不需要网络或导入器。</p>
+    <p>查看 Skill 正文和 <code>references/format.md</code> 文本资源。</p>
     <tr-skill-extension-detail :definition="definition" />
   </section>
 </template>
