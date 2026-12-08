@@ -406,6 +406,61 @@ test('checkVisualSpecContent enforces visual harness usage and blocks unauthoriz
     ).some((v) => v.includes('does not match this assertion')),
   )
 
+  // Negated framework condition `!(project.name === 'angular')` must be rejected
+  const negatedFrameworkGuard = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default negated angular guard', async ({ page }, testInfo) => {
+      if (!(testInfo.project.name === 'angular')) {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      negatedFrameworkGuard,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
+  // Prefix-matching scenario `sender/default-extra.png` must NOT satisfy `sender/default`
+  const prefixScenarioOverride = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default-extra must not match sender/default', async ({ page }, testInfo) => {
+      if (testInfo.project.name === 'angular') {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['sender', 'default-extra.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      prefixScenarioOverride,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
+  // Valid theme/viewport variants of `sender/default` (e.g. `default.dark.mobile.png`) still match exact scenario
+  const validVariantException = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default dark mobile variant', async ({ page }, testInfo) => {
+      if (testInfo.project.name === 'angular') {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['sender', 'default.dark.mobile.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.deepEqual(
+    checkVisualSpecContent(
+      validVariantException,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ),
+    [],
+  )
+
   // Detached file-top comment or unannotated second override must be rejected
   const detachedException = `
     // @allow-visual-exception(issue#999)

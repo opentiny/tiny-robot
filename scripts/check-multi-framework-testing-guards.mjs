@@ -660,65 +660,252 @@ function extractStringLiterals(expr) {
   return literals
 }
 
+function stripOuterParens(expr) {
+  let trimmed = expr.trim()
+  while (trimmed.startsWith('(') && trimmed.endsWith(')')) {
+    let depth = 0
+    let quote = ''
+    let wrapsEntire = true
+    for (let i = 0; i < trimmed.length; i += 1) {
+      const ch = trimmed[i]
+      if (quote) {
+        if (ch === '\\' && i + 1 < trimmed.length) {
+          i += 1
+          continue
+        }
+        if (ch === quote) quote = ''
+        continue
+      }
+      if (ch === "'" || ch === '"' || ch === '`') {
+        quote = ch
+      } else if (ch === '(') {
+        depth += 1
+      } else if (ch === ')') {
+        depth -= 1
+        if (depth === 0 && i < trimmed.length - 1) {
+          wrapsEntire = false
+          break
+        }
+      }
+    }
+    if (!wrapsEntire) break
+    trimmed = trimmed.slice(1, -1).trim()
+  }
+  return trimmed
+}
+
+function splitTopLevelLogical(expr, operator) {
+  const parts = []
+  let current = ''
+  let parenDepth = 0
+  let bracketDepth = 0
+  let braceDepth = 0
+  let quote = ''
+
+  for (let i = 0; i < expr.length; i += 1) {
+    const ch = expr[i]
+    if (quote) {
+      current += ch
+      if (ch === '\\' && i + 1 < expr.length) {
+        i += 1
+        current += expr[i]
+      } else if (ch === quote) {
+        quote = ''
+      }
+      continue
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch
+      current += ch
+    } else if (ch === '(') {
+      parenDepth += 1
+      current += ch
+    } else if (ch === ')') {
+      parenDepth = Math.max(0, parenDepth - 1)
+      current += ch
+    } else if (ch === '[') {
+      bracketDepth += 1
+      current += ch
+    } else if (ch === ']') {
+      bracketDepth = Math.max(0, bracketDepth - 1)
+      current += ch
+    } else if (ch === '{') {
+      braceDepth += 1
+      current += ch
+    } else if (ch === '}') {
+      braceDepth = Math.max(0, braceDepth - 1)
+      current += ch
+    } else if (
+      parenDepth === 0 &&
+      bracketDepth === 0 &&
+      braceDepth === 0 &&
+      expr.slice(i, i + operator.length) === operator
+    ) {
+      parts.push(current.trim())
+      current = ''
+      i += operator.length - 1
+    } else {
+      current += ch
+    }
+  }
+  if (current.trim()) parts.push(current.trim())
+  return parts
+}
+
+/**
+ * Extracts the exact set of frameworks (`vue` | `react` | `angular`) that a single
+ * positive boolean expression strictly restricts execution to, or `null` if the
+ * expression does not strictly restrict to known frameworks (e.g. negated `!(...)`,
+ * `!==`, or widened via `|| <non-framework>`).
+ */
+function extractStrictlyRestrictedFrameworks(rawExpr) {
+  const expr = stripOuterParens(rawExpr)
+  if (!expr || expr.startsWith('!')) return null
+
+  const andParts = splitTopLevelLogical(expr, '&&')
+  if (andParts.length > 1) {
+    let intersected = null
+    for (const part of andParts) {
+      const restricted = extractStrictlyRestrictedFrameworks(part)
+      if (!restricted) continue
+      intersected = intersected
+        ? new Set([...intersected].filter((fw) => restricted.has(fw)))
+        : new Set(restricted)
+    }
+    return intersected && intersected.size > 0 ? intersected : null
+  }
+
+  const orParts = splitTopLevelLogical(expr, '||')
+  if (orParts.length > 1) {
+    const union = new Set()
+    for (const part of orParts) {
+      const restricted = extractStrictlyRestrictedFrameworks(part)
+      if (!restricted) return null
+      for (const fw of restricted) union.add(fw)
+    }
+    return union.size > 0 ? union : null
+  }
+
+  const eqMatch =
+    /^(?:[a-z_$][\w$.]*\s*===?\s*['"`](vue|react|angular)['"`]|['"`](vue|react|angular)['"`]\s*===?\s*[a-z_$][\w$.]*)$/i.exec(
+      expr,
+    )
+  if (eqMatch) {
+    return new Set([(eqMatch[1] ?? eqMatch[2]).toLowerCase()])
+  }
+
+  const arrIncludesMatch =
+    /^\[\s*((?:['"`](?:vue|react|angular)['"`]\s*(?:,\s*['"`](?:vue|react|angular)['"`]\s*)*))\]\s*\.\s*includes\(\s*[a-z_$][\w$.]*\s*\)$/i.exec(
+      expr,
+    )
+  if (arrIncludesMatch) {
+    const fws = [...arrIncludesMatch[1].matchAll(/['"`](vue|react|angular)['"`]/gi)].map((m) => m[1].toLowerCase())
+    return fws.length > 0 ? new Set(fws) : null
+  }
+
+  return null
+}
+
+function normalizeSnapshotScenarioPath(rawPath) {
+  return rawPath
+    .replaceAll('\\', '/')
+    .replace(/^\.?\//, '')
+    .replace(/(?:\.(?:dark|light))?(?:\.(?:mobile|desktop))?\.png$/i, '')
+    .toLowerCase()
+}
+
+function matchesDynamicScenarioCondition(enclosingConditions, scope) {
+  for (const cond of enclosingConditions) {
+    const stripped = stripOuterParens(cond)
+    if (!stripped || stripped.startsWith('!')) continue
+    const andParts = splitTopLevelLogical(stripped, '&&')
+    const hasExactLiteralEq = (val) =>
+      andParts.some((part) => {
+        const p = stripOuterParens(part)
+        if (p.startsWith('!')) return false
+        const escaped = escapeRegExp(val)
+        return new RegExp(
+          `^(?:[a-z_$][\\w$.]*\\s*===?\\s*['"\`]${escaped}['"\`]|['"\`]${escaped}['"\`]\\s*===?\\s*[a-z_$][\\w$.]*)$`,
+          'i',
+        ).test(p)
+      })
+    if (hasExactLiteralEq(scope.scenario)) return true
+    if (hasExactLiteralEq(scope.component) && (!scope.scenarioName || hasExactLiteralEq(scope.scenarioName))) {
+      return true
+    }
+  }
+  return false
+}
+
 function matchesRegisteredVisualScope(scope, assertionInfo) {
   const { snapshotArg, optionsArg, enclosingConditions, fileLabel } = assertionInfo
-  const normalizedConditions = enclosingConditions.join('\n').toLowerCase()
-  const normalizedOptions = optionsArg.toLowerCase()
 
-  // 1. Scenario scope check — bound strictly to the affected assertion's snapshot target
-  //    (or its enclosing `if (...)` guard when the snapshot argument is dynamic).
+  // 1. Scenario scope check — exact match against the affected assertion's snapshot target
+  //    (stripping `.dark`/`.mobile`/`.png` suffixes), or exact equality inside enclosing `if`
+  //    guards when the snapshot argument is dynamic.
   if (scope.scenario && scope.scenario !== '*' && scope.scenario !== 'all') {
     const snapshotLiterals = extractStringLiterals(snapshotArg)
     if (snapshotLiterals.length > 0) {
-      const normalizedPath = snapshotLiterals.join('/').toLowerCase()
-      const hasSlash = normalizedPath.includes('/')
-      const fullMatch = normalizedPath.includes(scope.scenario)
-      const componentMatch = hasSlash
-        ? hasTokenMatch(normalizedPath, scope.component)
-        : hasTokenMatch(normalizedPath, scope.component) || hasTokenMatch(fileLabel.toLowerCase(), scope.component)
-      const scenarioMatch = !scope.scenarioName || hasTokenMatch(normalizedPath, scope.scenarioName)
-      if (!fullMatch && !(componentMatch && scenarioMatch)) {
-        return false
+      const normalizedPath = normalizeSnapshotScenarioPath(snapshotLiterals.join('/'))
+      const slashIdx = normalizedPath.indexOf('/')
+      if (slashIdx !== -1) {
+        const targetComponent = normalizedPath.slice(0, slashIdx)
+        const targetScenario = normalizedPath.slice(slashIdx + 1)
+        const expectedExact = scope.scenarioName ? `${scope.component}/${scope.scenarioName}` : scope.component
+        if (scope.scenarioName) {
+          if (normalizedPath !== expectedExact) return false
+        } else if (targetComponent !== scope.component && normalizedPath !== scope.component) {
+          return false
+        }
+        void targetScenario
+      } else {
+        // Bare filename without component directory (e.g. `'default.png'`): match scenario exactly
+        // and require the spec filename itself to match the component.
+        if (scope.scenarioName) {
+          if (normalizedPath !== scope.scenarioName) return false
+          if (!hasTokenMatch(fileLabel.toLowerCase(), scope.component)) return false
+        } else if (normalizedPath !== scope.component) {
+          return false
+        }
       }
-    } else {
-      const condFullMatch = normalizedConditions.includes(scope.scenario)
-      const condPartsMatch =
-        hasTokenMatch(normalizedConditions, scope.component) &&
-        (!scope.scenarioName || hasTokenMatch(normalizedConditions, scope.scenarioName))
-      if (!condFullMatch && !condPartsMatch) {
-        return false
-      }
+    } else if (!matchesDynamicScenarioCondition(enclosingConditions, scope)) {
+      return false
     }
   }
 
-  // 2. Framework scope check — bound strictly to enclosing `if (...)` guards or the override
-  //    options expression itself (never unrelated sibling branches or test titles).
+  // 2. Framework scope check — require an unnegated enclosing `if (...)` guard (or positive
+  //    ternary condition on the override option itself) that strictly restricts execution
+  //    to a subset of the registered allowed frameworks.
   if (scope.framework && !['all', '*', '—', '-'].includes(scope.framework)) {
-    const allowedFrameworks = scope.framework
-      .split(/[,/\s]+/)
-      .map((f) => f.trim())
-      .filter(Boolean)
-    const knownFrameworks = ['vue', 'react', 'angular']
-    const guardText = `${normalizedConditions}\n${normalizedOptions}`
+    const allowedFrameworks = new Set(
+      scope.framework
+        .split(/[,/\s]+/)
+        .map((f) => f.trim().toLowerCase())
+        .filter(Boolean),
+    )
 
-    const matchedFrameworks = new Set()
-    for (const fw of knownFrameworks) {
-      const positiveEq = new RegExp(`(?:===?\\s*['"\`]${fw}['"\`]|['"\`]${fw}['"\`]\\s*===?)`).test(guardText)
-      const positiveIncludes = new RegExp(`includes\\(\\s*['"\`]${fw}['"\`]\\s*\\)`).test(guardText)
-      const positiveInArray = new RegExp(`\\[[^\\]]*['"\`]${fw}['"\`][^\\]]*\\]\\s*\\.\\s*includes\\(`).test(guardText)
-      const negatedEq = new RegExp(`(?:!==?\\s*['"\`]${fw}['"\`]|['"\`]${fw}['"\`]\\s*!==?)`).test(guardText)
-      if (negatedEq && !positiveEq) {
-        return false
-      }
-      if (positiveEq || positiveIncludes || positiveInArray) {
-        matchedFrameworks.add(fw)
+    let restricted = null
+    for (const cond of enclosingConditions) {
+      const condRestricted = extractStrictlyRestrictedFrameworks(cond)
+      if (!condRestricted) continue
+      restricted = restricted
+        ? new Set([...restricted].filter((fw) => condRestricted.has(fw)))
+        : new Set(condRestricted)
+    }
+
+    // Also allow inline positive ternary directly on the override value, e.g.
+    // `{ maxDiffPixels: testInfo.project.name === 'angular' ? 4 : 0 }`
+    if (!restricted && optionsArg) {
+      const ternaryMatch = /\b(?:maxDiffPixels|maxDiffPixelRatio|threshold|mask)\s*:\s*([^?:]+)\?/.exec(optionsArg)
+      if (ternaryMatch) {
+        restricted = extractStrictlyRestrictedFrameworks(ternaryMatch[1])
       }
     }
 
-    if (matchedFrameworks.size === 0) {
+    if (!restricted || restricted.size === 0) {
       return false
     }
-    if (![...matchedFrameworks].every((fw) => allowedFrameworks.includes(fw))) {
+    if (![...restricted].every((fw) => allowedFrameworks.has(fw))) {
       return false
     }
   }
