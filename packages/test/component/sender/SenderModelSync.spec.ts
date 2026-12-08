@@ -112,4 +112,22 @@ test.describe('Sender model synchronization after composition', () => {
 
     await expect(component.locator('.tiptap')).toHaveText('external')
   })
+
+  test('normalizes CRLF model echoes before applying deferred composition updates', async ({ mount, page }) => {
+    const component = await mount(SenderModelSyncFixture, {
+      props: { initialValue: 'first\r\nsecond', normalizeCrLf: true },
+    })
+    const editor = component.locator('.tiptap')
+
+    await editor.focus()
+    await editor.press('ControlOrMeta+Home')
+    await editor.dispatchEvent('compositionstart')
+    await editor.pressSequentially('X')
+    await endComposition(editor)
+    await page.clock.runFor(30)
+    await editor.pressSequentially('Y')
+
+    await expect(editor).toHaveText('XYfirstsecond')
+    await expect(component.getByTestId('model-value')).toHaveJSProperty('textContent', 'XYfirst\r\nsecond')
+  })
 })

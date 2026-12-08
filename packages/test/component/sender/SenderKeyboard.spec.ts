@@ -6,7 +6,7 @@ const expectParagraphBreak = async (
   editor: import('@playwright/test').Locator,
 ) => {
   await expect(editor.locator('p')).toHaveCount(2)
-  await expect.poll(() => component.getByTestId('model-value').textContent()).toBe('first\n\n')
+  await expect.poll(() => component.getByTestId('model-value').textContent()).toBe('first\n')
 }
 
 test.describe('Sender keyboard shortcuts', () => {
@@ -89,7 +89,7 @@ test.describe('Sender keyboard shortcuts', () => {
     await expect(editor.locator('p')).toHaveCount(2)
     await expect(editor.locator('p').nth(0)).toHaveText('ab')
     await expect(editor.locator('p').nth(1)).toHaveText('cd')
-    await expect(component.getByTestId('model-value')).toHaveText('ab\n\ncd')
+    await expect(component.getByTestId('model-value')).toHaveText('ab\ncd')
     await expect(component.getByTestId('submit-count')).toHaveText('0')
   })
 

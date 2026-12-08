@@ -10,11 +10,12 @@ import Text from '@tiptap/extension-text'
 import History from '@tiptap/extension-history'
 import Placeholder from '@tiptap/extension-placeholder'
 import CharacterCount from '@tiptap/extension-character-count'
-import type { AnyExtension } from '@tiptap/core'
+import type { AnyExtension, JSONContent } from '@tiptap/core'
 import type { SenderEmits, UseEditorReturn } from '../index.type'
 import type { SenderPropsWithDefaults } from '../index.vue'
 import { countGraphemes } from '../utils/countGraphemes'
 import { ImeGuard } from '../extensions/ime'
+import { getTextFromParagraphs } from '../extensions/utils/paragraphs'
 
 /**
  * 编辑器 Hook
@@ -63,10 +64,27 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
     return extensions
   }
 
+  const normalizeLineEndings = (text: string) => text.replace(/\r\n?/g, '\n')
+
+  const createDocumentFromText = (text: string): JSONContent => ({
+    type: 'doc',
+    content: normalizeLineEndings(text)
+      .split('\n')
+      .map((line) => ({
+        type: 'paragraph',
+        ...(line ? { content: [{ type: 'text', text: line }] } : {}),
+      })),
+  })
+
   const editor = useTiptapEditor({
-    content: props.modelValue ?? props.defaultValue ?? '',
+    content: createDocumentFromText(props.modelValue ?? props.defaultValue ?? ''),
     extensions: buildExtensions(),
     autofocus: props.autofocus ? 'end' : false,
+    coreExtensionOptions: {
+      clipboardTextSerializer: {
+        blockSeparator: '\n',
+      },
+    },
     editorProps: {
       attributes: {
         class: 'tr-sender-editor',
@@ -92,8 +110,8 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
 
               hasPendingModelValue.value = false
               const externalValue = props.modelValue ?? ''
-              if (externalValue !== currentEditor.getText()) {
-                currentEditor.commands.setContent(externalValue, { emitUpdate: false })
+              if (normalizeLineEndings(externalValue) !== getTextFromParagraphs(currentEditor)) {
+                currentEditor.commands.setContent(createDocumentFromText(externalValue), { emitUpdate: false })
               }
             }, 0)
           }
@@ -123,7 +141,7 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
       },
     },
     onUpdate: (props) => {
-      const text = props.editor.getText()
+      const text = getTextFromParagraphs(props.editor)
       emit('update:modelValue', text)
       emit('input', text)
     },
@@ -144,8 +162,8 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
         return
       }
 
-      if (editor.value && newValue !== editor.value.getText()) {
-        editor.value.commands.setContent(newValue ?? '', { emitUpdate: false })
+      if (editor.value && normalizeLineEndings(newValue ?? '') !== getTextFromParagraphs(editor.value)) {
+        editor.value.commands.setContent(createDocumentFromText(newValue ?? ''), { emitUpdate: false })
       }
     },
   )

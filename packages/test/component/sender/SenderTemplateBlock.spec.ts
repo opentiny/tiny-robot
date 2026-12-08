@@ -151,4 +151,38 @@ test.describe('Sender TemplateBlock', () => {
     )
     await expect(component.getByTestId('last-submit')).not.toContainText('\\u200b')
   })
+
+  test('ignores boundary zero-width placeholders for length and submitted text', async ({ mount }) => {
+    const component = await mount(SenderExtensionsFixture, {
+      props: { kind: 'template', templateScenario: 'only-block', maxLength: 1 },
+    })
+
+    await expect(component.locator('.tr-sender-word-counter')).toHaveText('1/1')
+    await component.getByTestId('sender-root').locator('.tr-sender-submit-button').click()
+    await expect(component.getByTestId('last-submit')).toHaveJSProperty(
+      'textContent',
+      '["a",[{"type":"block","content":"a"}]]',
+    )
+  })
+
+  test('copies only the selected text inside a TemplateBlock', async ({ mount, page }) => {
+    const component = await mount(SenderExtensionsFixture, { props: { kind: 'template', templateScenario: 'simple' } })
+    const editor = component.getByTestId('sender-root').locator('.ProseMirror')
+
+    await component.getByTestId('select-block-partial').click()
+    await page.evaluate(() => {
+      window.addEventListener(
+        'copy',
+        (event) => {
+          ;(window as typeof window & { copiedText?: string }).copiedText =
+            event.clipboardData?.getData('text/plain') ?? ''
+        },
+        { once: true },
+      )
+    })
+    await editor.press('ControlOrMeta+C')
+
+    const copiedText = await page.evaluate(() => (window as typeof window & { copiedText?: string }).copiedText)
+    expect(copiedText).toBe('张')
+  })
 })

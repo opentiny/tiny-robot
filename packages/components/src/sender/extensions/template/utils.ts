@@ -6,6 +6,7 @@ import type { Editor } from '@tiptap/core'
 import type { TemplateItem } from '../../index.type'
 import type { StructuredDataItem } from '../../types/base'
 import { NODE_TYPE_NAMES, USER_API_TYPES } from '../constants'
+import { forEachParagraph, getTextFromParagraphs } from '../utils/paragraphs'
 
 /**
  * 零宽字符常量
@@ -19,10 +20,16 @@ export const ZERO_WIDTH_CHAR = '\u200B'
  *
  * 例如：请帮我分析 [模板内容1] 和 [模板内容2]
  */
-export function getTextWithTemplates(editor: Editor): string {
-  return getTemplateStructuredData(editor)
-    .map((item) => item.content)
-    .join('')
+export function getTextWithTemplates(editor: Editor, includeMentions = false): string {
+  const text = getTextFromParagraphs(editor, {
+    blockSeparator: '\n',
+    textSerializers: includeMentions ? {} : { mention: () => '' },
+  })
+
+  const hasTemplateNodes =
+    editor.schema.nodes[NODE_TYPE_NAMES.TEMPLATE_BLOCK] || editor.schema.nodes[NODE_TYPE_NAMES.TEMPLATE_SELECT]
+
+  return hasTemplateNodes ? text.replace(/\u200B/g, '') : text
 }
 
 export function getTextFromStructuredData(items: StructuredDataItem[], mentionChar = '@'): string {
@@ -47,10 +54,23 @@ export function getCombinedStructuredData(editor: Editor): StructuredDataItem[] 
 function collectStructuredData(editor: Editor, includeMentions: boolean): StructuredDataItem[] {
   const items: StructuredDataItem[] = []
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  editor.state.doc.descendants((node: any, _pos: number, parent: any) => {
+  let hasParagraph = false
+  forEachParagraph(editor.state.doc, (paragraph) => {
+    if (hasParagraph) {
+      const lastItem = items[items.length - 1]
+      if (lastItem && lastItem.type === USER_API_TYPES.TEXT) {
+        lastItem.content += '\n'
+      } else {
+        items.push({
+          type: USER_API_TYPES.TEXT,
+          content: '\n',
+        })
+      }
+    }
+    hasParagraph = true
+
     // 只处理段落的直接子节点，避免重复收集模板块内部的文本
-    if (parent && parent.type.name === NODE_TYPE_NAMES.PARAGRAPH) {
+    paragraph.forEach((node) => {
       if (node.type.name === NODE_TYPE_NAMES.TEMPLATE_BLOCK) {
         const content = (node.textContent || '').replace(new RegExp(ZERO_WIDTH_CHAR, 'g'), '')
         items.push({
@@ -87,7 +107,7 @@ function collectStructuredData(editor: Editor, includeMentions: boolean): Struct
           }
         }
       }
-    }
+    })
   })
 
   return items

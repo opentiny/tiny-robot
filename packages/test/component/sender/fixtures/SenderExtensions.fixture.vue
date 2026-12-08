@@ -22,6 +22,7 @@ type TemplateScenario =
   | 'empty-adjacent'
   | 'nonempty-empty'
   | 'multiple'
+  | 'only-block'
   | 'two-selects'
 
 interface Props {
@@ -44,6 +45,7 @@ interface Props {
   highlightMode?: 'auto' | 'array' | 'function'
   showAutoComplete?: boolean
   popupWidth?: number | string
+  maxLength?: number
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -185,6 +187,8 @@ function resolveTemplateItems(scenario: TemplateScenario): TemplateItem[] {
         { type: 'block', content: '年龄' },
         { type: 'block', content: '城市' },
       ]
+    case 'only-block':
+      return [{ type: 'block', content: 'a' }]
     case 'two-selects':
       return [
         { type: 'text', content: '模型 ' },
@@ -652,6 +656,8 @@ onBeforeUnmount(() => {
         data-testid="sender-root"
         v-model="modelValue"
         :extensions="extensions"
+        :max-length="props.maxLength"
+        :show-word-limit="props.maxLength !== undefined"
         @update:model-value="handleUpdate"
         @submit="handleSubmit"
       />
