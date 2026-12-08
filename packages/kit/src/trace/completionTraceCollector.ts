@@ -1,4 +1,4 @@
-import { completionToTraceItems, resolveCompletionChoiceIndex } from './completionTraceAdapter'
+import { completionToTraceItems, createCompletionTraceAccumulator } from './completionTraceAdapter'
 import type {
   CompletionLike,
   CompletionTraceAdapterOptions,
@@ -13,7 +13,7 @@ import type {
 
 interface RequestRecord {
   input: CompletionTraceStartInput
-  chunks: CompletionLike[]
+  accumulator: ReturnType<typeof createCompletionTraceAccumulator>
   completion?: CompletionLike
   firstTokenAt?: number
   completedAt?: number
@@ -103,6 +103,7 @@ function eventItem(
   event: CompletionTraceToolEvent,
   now: () => number,
   requestKey: string,
+  type: string,
 ): TraceItem {
   const start = toMilliseconds(event.startedAt, now())
   const end = ensureEnd(start, toMilliseconds(event.completedAt, start))
@@ -110,7 +111,7 @@ function eventItem(
 
   return {
     id: `trace-tool-${kind}:${requestKey}:${event.id}`,
-    type: kind === 'call' ? 'tool_call' : 'tool_call_output',
+    type,
     label: 'tool',
     message: event.name,
     startTime: start,
@@ -128,7 +129,12 @@ function eventItem(
       ...(event.error === undefined ? {} : { error: event.error }),
       timing: { totalMs: end - start },
     },
-    meta: { ...event.meta, toolCallId: event.id, traceRequestId: requestKey },
+    meta: {
+      ...event.meta,
+      toolCallId: event.id,
+      traceRequestId: requestKey,
+      traceKind: kind === 'call' ? 'toolCall' : 'toolResult',
+    },
   }
 }
 
@@ -159,50 +165,76 @@ export function createCompletionTraceCollector(
   const adapterOptions: CompletionTraceAdapterOptions = options
   const listeners = new Set<(items: readonly TraceItem[]) => void>()
   const requests: RequestRecord[] = []
+  const requestItemsCache = new Map<RequestRecord, readonly TraceItem[]>()
   let currentRequest: RequestRecord | undefined
   let toolItems: TraceItem[] = []
   let cachedItems: readonly TraceItem[] = []
+  let itemsDirty = false
+
+  const buildRequestItems = (request: RequestRecord, requestIndex: number): readonly TraceItem[] => {
+    const completion = request.completion ?? request.accumulator.getCompletion()
+    const traceInput: CompletionTraceInput = {
+      ...request.input,
+      ...(completion === undefined ? {} : { completion }),
+      ...(request.firstTokenAt === undefined ? {} : { firstTokenAt: request.firstTokenAt }),
+      ...(request.completedAt === undefined ? {} : { completedAt: request.completedAt }),
+      status: request.status,
+      ...(request.error === undefined ? {} : { error: request.error }),
+    }
+    const requestKey = request.input.requestId ?? `request-${requestIndex + 1}`
+    const requestItems = completionToTraceItems(traceInput, {
+      ...adapterOptions,
+      idPrefix: `${adapterOptions.idPrefix ?? 'completion-trace'}:${requestKey}`,
+    }).filter((item) => {
+      const traceKind = item.meta?.traceKind
+      if (traceKind !== 'toolCall' && traceKind !== 'toolResult') return true
+      const toolCallId = item.meta?.toolCallId
+      const traceSource = item.meta?.traceSource
+      return (
+        typeof toolCallId !== 'string' ||
+        !toolItems.some(
+          (tool) =>
+            tool.meta?.toolCallId === toolCallId &&
+            (traceSource === 'message'
+              ? traceTurnKey(String(tool.meta?.traceRequestId ?? '')) === traceTurnKey(requestKey)
+              : tool.meta?.traceRequestId === requestKey),
+        )
+      )
+    })
+    return requestItems.map((item) => ({
+      ...item,
+      id: `${requestKey}:${item.id}`,
+      meta: { ...request.input.meta, ...item.meta, traceRequestId: requestKey },
+    }))
+  }
 
   const buildItems = (): readonly TraceItem[] => {
     const items = requests.flatMap((request, requestIndex) => {
-      const traceInput: CompletionTraceInput = {
-        ...request.input,
-        ...(request.chunks.length || request.completion ? { completion: request.completion ?? request.chunks } : {}),
-        ...(request.firstTokenAt === undefined ? {} : { firstTokenAt: request.firstTokenAt }),
-        ...(request.completedAt === undefined ? {} : { completedAt: request.completedAt }),
-        status: request.status,
-        ...(request.error === undefined ? {} : { error: request.error }),
+      let requestItems = requestItemsCache.get(request)
+      if (!requestItems) {
+        requestItems = buildRequestItems(request, requestIndex)
+        requestItemsCache.set(request, requestItems)
       }
-      const requestKey = request.input.requestId ?? `request-${requestIndex + 1}`
-      const requestItems = completionToTraceItems(traceInput, {
-        ...adapterOptions,
-        idPrefix: `${adapterOptions.idPrefix ?? 'completion-trace'}:${requestKey}`,
-      }).filter((item) => {
-        if (item.type !== 'tool_call' && item.type !== 'tool_call_output') return true
-        const toolCallId = item.meta?.toolCallId
-        const traceSource = item.meta?.traceSource
-        return (
-          typeof toolCallId !== 'string' ||
-          !toolItems.some(
-            (tool) =>
-              tool.meta?.toolCallId === toolCallId &&
-              (traceSource === 'message'
-                ? traceTurnKey(String(tool.meta?.traceRequestId ?? '')) === traceTurnKey(requestKey)
-                : tool.meta?.traceRequestId === requestKey),
-          )
-        )
-      })
-      return requestItems.map((item) => ({
-        ...item,
-        id: `${requestKey}:${item.id}`,
-        meta: { ...item.meta, ...request.input.meta, traceRequestId: requestKey },
-      }))
+      return requestItems
     })
     return sortItems([...items, ...(adapterOptions.includeToolCalls === false ? [] : toolItems)])
   }
 
-  const notify = (): void => {
+  const getItems = (): readonly TraceItem[] => {
+    if (itemsDirty) {
+      cachedItems = buildItems()
+      itemsDirty = false
+    }
+    return cachedItems
+  }
+
+  const notify = (changedRequests?: readonly RequestRecord[], invalidateAll = false): void => {
+    if (invalidateAll) requestItemsCache.clear()
+    else for (const request of changedRequests ?? []) requestItemsCache.delete(request)
+    itemsDirty = true
+    if (listeners.size === 0) return
     cachedItems = buildItems()
+    itemsDirty = false
     for (const listener of listeners) {
       try {
         listener(cachedItems)
@@ -215,11 +247,11 @@ export function createCompletionTraceCollector(
   const startRequest = (nextInput: CompletionTraceStartInput = {}): void => {
     currentRequest = {
       input: { ...nextInput, startedAt: nextInput.startedAt ?? now() },
-      chunks: [],
+      accumulator: createCompletionTraceAccumulator(adapterOptions.choiceIndex),
       status: 'running',
     }
     requests.push(currentRequest)
-    notify()
+    notify([currentRequest])
   }
 
   const ensureStarted = (): RequestRecord => {
@@ -244,7 +276,7 @@ export function createCompletionTraceCollector(
 
   const collector: CompletionTraceCollector = {
     getItems(): readonly TraceItem[] {
-      return cachedItems
+      return getItems()
     },
 
     getTimestamp(): number {
@@ -254,7 +286,7 @@ export function createCompletionTraceCollector(
     subscribe(listener): () => void {
       listeners.add(listener)
       try {
-        listener(cachedItems)
+        listener(getItems())
       } catch {
         // Ignore an initial render failure from a consumer.
       }
@@ -263,6 +295,7 @@ export function createCompletionTraceCollector(
 
     start(nextInput = {}): void {
       requests.length = 0
+      requestItemsCache.clear()
       currentRequest = undefined
       toolItems = []
       startRequest(nextInput)
@@ -280,19 +313,20 @@ export function createCompletionTraceCollector(
         ...nextInput,
         startedAt: request.input.startedAt ?? nextInput.startedAt ?? now(),
       }
-      notify()
+      notify([request])
     },
 
     startRequest,
 
     pushChunk(chunk, requestId): void {
       const request = ensureRequest(requestId)
-      request.chunks.push(snapshot(chunk))
-      const choiceIndex = resolveCompletionChoiceIndex(request.chunks, adapterOptions.choiceIndex)
-      if (request.firstTokenAt === undefined && hasMeaningfulChunk(chunk, choiceIndex)) {
+      const chunkSnapshot = snapshot(chunk)
+      request.accumulator.push(chunkSnapshot)
+      const choiceIndex = request.accumulator.getChoiceIndex() ?? 0
+      if (request.firstTokenAt === undefined && hasMeaningfulChunk(chunkSnapshot, choiceIndex)) {
         request.firstTokenAt = now()
       }
-      notify()
+      notify([request])
     },
 
     recordToolCall(event): void {
@@ -300,8 +334,9 @@ export function createCompletionTraceCollector(
         typeof event.meta?.traceRequestId === 'string' ? event.meta.traceRequestId : undefined,
       )
       const requestKey = request.input.requestId ?? `request-${requests.indexOf(request) + 1}`
-      toolItems = mergeToolEvent(toolItems, eventItem('call', event, now, requestKey))
-      notify()
+      const type = adapterOptions.typeMap?.toolCall ?? 'tool_call'
+      toolItems = mergeToolEvent(toolItems, eventItem('call', event, now, requestKey, type))
+      notify(undefined, true)
     },
 
     recordToolResult(event): void {
@@ -309,20 +344,21 @@ export function createCompletionTraceCollector(
         typeof event.meta?.traceRequestId === 'string' ? event.meta.traceRequestId : undefined,
       )
       const requestKey = request.input.requestId ?? `request-${requests.indexOf(request) + 1}`
-      toolItems = mergeToolEvent(toolItems, eventItem('result', event, now, requestKey))
-      notify()
+      const type = adapterOptions.typeMap?.toolResult ?? 'tool_call_output'
+      toolItems = mergeToolEvent(toolItems, eventItem('result', event, now, requestKey, type))
+      notify(undefined, true)
     },
 
     complete(finalCompletion, requestId): void {
       const request = ensureRequest(requestId)
       if (finalCompletion && request.completion === undefined) request.completion = finalCompletion
       if (request.status !== 'running') {
-        if (finalCompletion) notify()
+        if (finalCompletion) notify([request])
         return
       }
       request.completedAt = now()
       request.status = 'success'
-      notify()
+      notify([request])
     },
 
     fail(nextError, requestId): void {
@@ -331,7 +367,7 @@ export function createCompletionTraceCollector(
       request.completedAt ??= now()
       request.status = 'error'
       request.error = nextError
-      notify()
+      notify([request])
     },
 
     cancel(reason, requestId): void {
@@ -340,15 +376,16 @@ export function createCompletionTraceCollector(
       request.completedAt = now()
       request.status = 'cancelled'
       request.error = reason
-      notify()
+      notify([request])
     },
 
     reset(): void {
       requests.length = 0
+      requestItemsCache.clear()
       currentRequest = undefined
       toolItems = []
       cachedItems = []
-      notify()
+      notify(undefined, true)
     },
   }
 

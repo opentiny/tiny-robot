@@ -357,6 +357,49 @@ describe('createCompletionTraceCollector', () => {
     })
   })
 
+  it('incrementally aggregates long streams when no subscriber is registered', () => {
+    const collector = createCompletionTraceCollector({ now: () => 12_000 })
+    collector.start({ requestId: 'long-stream' })
+
+    for (let index = 0; index < 4_000; index++) {
+      collector.pushChunk({ choices: [{ index: 0, delta: { content: 'a' } }] })
+    }
+    collector.complete()
+
+    expect(collector.getItems().find((item) => item.type === 'message')?.message).toBe('a'.repeat(4_000))
+  })
+
+  it('uses mapped tool types for both runtime events and adapter deduplication', () => {
+    const collector = createCompletionTraceCollector({
+      typeMap: { toolCall: 'custom_call', toolResult: 'custom_output' },
+    })
+    const requestId = 'turn-1:request-1'
+
+    collector.start({
+      requestId,
+      messages: [{ role: 'tool', tool_call_id: 'lookup', content: 'ok' }],
+    })
+    collector.pushChunk({
+      choices: [
+        {
+          index: 0,
+          message: {
+            role: 'assistant',
+            tool_calls: [{ id: 'lookup', type: 'function', function: { name: 'lookup', arguments: '{}' } }],
+          },
+        },
+      ],
+    })
+    collector.recordToolCall({ id: 'lookup', name: 'lookup', meta: { traceRequestId: requestId } })
+    collector.recordToolResult({ id: 'lookup', name: 'lookup', output: 'ok', meta: { traceRequestId: requestId } })
+
+    const toolItems = collector
+      .getItems()
+      .filter((item) => item.meta?.traceKind === 'toolCall' || item.meta?.traceKind === 'toolResult')
+
+    expect(toolItems.map((item) => item.type)).toEqual(['custom_call', 'custom_output'])
+  })
+
   it('does not emit separately recorded tool items when includeToolCalls is false', () => {
     const collector = createCompletionTraceCollector({ includeToolCalls: false })
     collector.start({ requestId: 'no-tools' })

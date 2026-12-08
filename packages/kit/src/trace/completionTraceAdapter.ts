@@ -291,7 +291,7 @@ export function resolveCompletionChoiceIndex(completions: readonly CompletionLik
   for (const completion of completions) {
     const choices = completion.choices
     if (!choices?.length) continue
-    const choice = choices.find((item) => item.index === 0) ?? choices[0]!
+    const choice = choices.find((item) => (item.index ?? 0) === 0) ?? choices[0]!
     return choice.index ?? 0
   }
   return 0
@@ -348,23 +348,38 @@ interface AggregatedCompletion {
   message?: CompletionMessageLike
 }
 
-function aggregateCompletion(completions: readonly CompletionLike[], choiceIndex: number): AggregatedCompletion {
+interface CompletionAccumulator {
+  push: (completion: CompletionLike) => void
+  getChoiceIndex: () => number | undefined
+  getAggregate: () => AggregatedCompletion
+  hasChunks: () => boolean
+}
+
+function createCompletionAccumulator(requestedChoiceIndex?: number): CompletionAccumulator {
   const result: AggregatedCompletion = {}
   const message: Record<string, unknown> = {}
   let toolCalls: CompletionToolCallLike[] = []
   const fallbackIndexByPosition = new Map<number, number>()
+  let choiceIndex = requestedChoiceIndex
+  let hasChunks = false
 
-  for (const completion of completions) {
+  const push = (completion: CompletionLike): void => {
+    hasChunks = true
     if (result.id === undefined && completion.id !== undefined) result.id = completion.id
     if (result.created === undefined && completion.created !== undefined) result.created = completion.created
     if (result.model === undefined && completion.model !== undefined) result.model = completion.model
     if (completion.usage) result.usage = { ...(result.usage ?? {}), ...completion.usage }
 
+    if (choiceIndex === undefined && completion.choices?.length) {
+      choiceIndex = resolveCompletionChoiceIndex([completion])
+    }
+    if (choiceIndex === undefined) return
+
     const choice = completion.choices?.find((item) => (item.index ?? 0) === choiceIndex)
-    if (!choice) continue
+    if (!choice) return
     if (choice.finish_reason !== undefined) result.finishReason = choice.finish_reason
     const part = mergeChoicePart(choice, fallbackIndexByPosition)
-    if (!part) continue
+    if (!part) return
     for (const [key, value] of Object.entries(part)) {
       if (key === 'tool_calls') continue
       if (value === undefined) continue
@@ -377,9 +392,54 @@ function aggregateCompletion(completions: readonly CompletionLike[], choiceIndex
     toolCalls = mergeToolCalls(toolCalls, part.tool_calls, fallbackIndexByPosition)
   }
 
-  if (toolCalls.length) message.tool_calls = toolCalls
-  if (Object.keys(message).length) result.message = message as CompletionMessageLike
-  return result
+  const getAggregate = (): AggregatedCompletion => {
+    if (toolCalls.length) message.tool_calls = toolCalls
+    if (Object.keys(message).length) result.message = message as CompletionMessageLike
+    return result
+  }
+
+  return { push, getChoiceIndex: () => choiceIndex, getAggregate, hasChunks: () => hasChunks }
+}
+
+/** Incrementally accumulates stream chunks for the collector without reprocessing history. */
+export function createCompletionTraceAccumulator(requestedChoiceIndex?: number): {
+  push: (completion: CompletionLike) => void
+  getChoiceIndex: () => number | undefined
+  getCompletion: () => CompletionLike | undefined
+} {
+  const accumulator = createCompletionAccumulator(requestedChoiceIndex)
+
+  return {
+    push: accumulator.push,
+    getChoiceIndex: accumulator.getChoiceIndex,
+    getCompletion: () => {
+      if (!accumulator.hasChunks()) return undefined
+      const aggregate = accumulator.getAggregate()
+      const choiceIndex = accumulator.getChoiceIndex()
+      return {
+        ...(aggregate.id === undefined ? {} : { id: aggregate.id }),
+        ...(aggregate.created === undefined ? {} : { created: aggregate.created }),
+        ...(aggregate.model === undefined ? {} : { model: aggregate.model }),
+        ...(aggregate.usage === undefined ? {} : { usage: aggregate.usage }),
+        choices:
+          choiceIndex === undefined
+            ? []
+            : [
+                {
+                  index: choiceIndex,
+                  ...(aggregate.message === undefined ? {} : { message: aggregate.message }),
+                  ...(aggregate.finishReason === undefined ? {} : { finish_reason: aggregate.finishReason }),
+                },
+              ],
+      }
+    },
+  }
+}
+
+function aggregateCompletion(completions: readonly CompletionLike[], choiceIndex: number): AggregatedCompletion {
+  const accumulator = createCompletionAccumulator(choiceIndex)
+  for (const completion of completions) accumulator.push(completion)
+  return accumulator.getAggregate()
 }
 
 function createIdFactory(prefix: string) {
@@ -489,7 +549,9 @@ function addMessageItems(
       },
       meta: {
         ...metadata,
-        ...(role === 'tool' && message.tool_call_id ? { toolCallId: message.tool_call_id, traceSource } : {}),
+        ...(role === 'tool' && message.tool_call_id
+          ? { toolCallId: message.tool_call_id, traceSource, traceKind: 'toolResult' }
+          : {}),
       },
     })
 
@@ -531,7 +593,7 @@ function addMessageItems(
             output: tool.output,
             timing: { totalMs: times.end - times.start },
           },
-          meta: { toolCallId: toolCall.id, traceSource },
+          meta: { toolCallId: toolCall.id, traceSource, traceKind: 'toolCall' },
         })
       }
     }
