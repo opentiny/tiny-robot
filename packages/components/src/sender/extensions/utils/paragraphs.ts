@@ -34,7 +34,7 @@ export function getTextFromParagraphs(editor: Editor, options: ParagraphTextOpti
       textBlocks.push(
         getTextBetween(
           editor.state.doc,
-          { from: position, to: position + node.nodeSize - 1 },
+          { from: position, to: position + node.nodeSize },
           { blockSeparator, textSerializers },
         ),
       )

@@ -2,7 +2,12 @@
 import { ref } from 'vue'
 import { TrSender as Sender } from '@opentiny/tiny-robot'
 
-const props = defineProps<{ kind: 'mention' | 'template'; maxLength?: number; serializeNestedBlock?: boolean }>()
+const props = defineProps<{
+  kind: 'mention' | 'template'
+  maxLength?: number
+  serializeNestedBlock?: boolean
+  serializeLeafBlock?: boolean
+}>()
 const sender = ref<InstanceType<typeof Sender> | null>(null)
 const submitted = ref('')
 const submittedText = ref('')
@@ -25,8 +30,26 @@ const nestedBlock = Sender.mention([]).extend({
   },
 })
 
+const leafBlock = Sender.mention([]).extend({
+  name: 'testTextCard',
+  group: 'block',
+  inline: false,
+  atom: true,
+  renderText: () => '[card]',
+  parseHTML() {
+    return [{ tag: 'div[data-text-card]' }]
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ['div', { ...HTMLAttributes, 'data-text-card': '' }]
+  },
+  addProseMirrorPlugins() {
+    return []
+  },
+})
+
 const extensions = [
   nestedBlock,
+  ...(props.serializeLeafBlock ? [leafBlock] : []),
   ...(props.kind === 'mention' ? [Sender.mention([])] : [Sender.Template.configure({ items: [] })]),
 ]
 
@@ -44,6 +67,10 @@ function setNestedEmptyParagraph() {
 
 function setNestedSerializedContent() {
   sender.value?.setContent('<p>head</p><blockquote><p>a</p><p>b</p></blockquote><p>tail</p>')
+}
+
+function setSerializedLeafContent() {
+  sender.value?.setContent('<p>head</p><div data-text-card></div><p>tail</p>')
 }
 </script>
 
@@ -70,6 +97,9 @@ function setNestedSerializedContent() {
     </button>
     <button data-testid="set-nested-serialized-content" type="button" @click="setNestedSerializedContent">
       Set nested serialized content
+    </button>
+    <button data-testid="set-serialized-leaf-content" type="button" @click="setSerializedLeafContent">
+      Set serialized leaf content
     </button>
     <button data-testid="submit" type="button" @click="sender?.submit()">Submit</button>
   </div>

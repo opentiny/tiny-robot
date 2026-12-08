@@ -125,6 +125,28 @@ test('normalizes CRLF model updates without moving the caret to the document end
 })
 
 for (const kind of ['mention', 'template'] as const) {
+  test(`includes serialized leaf blocks in text and count for ${kind}`, async ({ mount }) => {
+    const component = await mount(SenderNestedStructuredDataFixture, {
+      props: { kind, maxLength: 16, serializeLeafBlock: true },
+    })
+
+    await component.getByTestId('set-serialized-leaf-content').click()
+    await component.getByTestId('submit').click()
+
+    await expect(component.getByTestId('submitted-text')).toHaveJSProperty('textContent', 'head\n[card]\ntail')
+  })
+
+  test(`counts serialized leaf block text against maxLength for ${kind}`, async ({ mount }) => {
+    const component = await mount(SenderNestedStructuredDataFixture, {
+      props: { kind, maxLength: 15, serializeLeafBlock: true },
+    })
+
+    await component.getByTestId('set-serialized-leaf-content').click()
+    await component.getByTestId('submit').click()
+
+    await expect(component.getByTestId('submitted-text')).toHaveJSProperty('textContent', '')
+  })
+
   test(`serializes a nested block with renderText once for ${kind}`, async ({ mount }) => {
     const component = await mount(SenderNestedStructuredDataFixture, {
       props: { kind, maxLength: 100, serializeNestedBlock: true },
