@@ -1,7 +1,35 @@
 import { describe, expect, it } from 'vitest'
-import { completionToTraceItems, createCompletionTraceAdapter } from './completionTraceAdapter'
+import {
+  completionToTraceItems,
+  createCompletionTraceAdapter,
+  hasMeaningfulCompletionChoice,
+} from './completionTraceAdapter'
 
 describe('completionToTraceItems', () => {
+  it('ignores role-only and structural tool-call fragments when detecting choice output', () => {
+    expect(
+      hasMeaningfulCompletionChoice({
+        index: 1,
+        delta: {
+          role: 'assistant',
+          tool_calls: [{ index: 0, function: { arguments: '' } }],
+        },
+      }),
+    ).toBe(false)
+    expect(
+      hasMeaningfulCompletionChoice({
+        index: 0,
+        delta: { content: [{ type: 'image_url', image_url: { url: 'https://example.test/image.png' } }] },
+      }),
+    ).toBe(true)
+    expect(
+      hasMeaningfulCompletionChoice({
+        index: 0,
+        delta: { tool_calls: [{ index: 0, function: { name: 'lookup' } }] },
+      }),
+    ).toBe(true)
+  })
+
   it('converts request, response, usage, reasoning and tool calls into trace items', () => {
     const items = completionToTraceItems({
       requestId: 'req-1',

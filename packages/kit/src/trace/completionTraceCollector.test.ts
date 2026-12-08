@@ -229,7 +229,7 @@ describe('createCompletionTraceCollector', () => {
     timestamp = 1_100
     collector.pushChunk({ choices: [{ index: 2, delta: { role: 'assistant', content: '' } }] })
     timestamp = 1_200
-    collector.pushChunk({ choices: [{ index: 0, delta: { content: 'other choice' } }] })
+    collector.pushChunk({ choices: [{ index: 2, delta: { content: '' } }] })
     timestamp = 1_300
     collector.pushChunk({ choices: [{ index: 2, delta: { content: 'selected fallback' } }] })
     collector.complete()
@@ -242,22 +242,33 @@ describe('createCompletionTraceCollector', () => {
     })
   })
 
-  it('records first-token timing from only the first matching choice', () => {
+  it('waits for meaningful choice content before recording first-token timing', () => {
     let timestamp = 1_000
     const collector = createCompletionTraceCollector({ now: () => timestamp })
 
     collector.start({ requestId: 'first-matching-choice' })
     timestamp = 1_100
     collector.pushChunk({
-      choices: [{ delta: { role: 'assistant', content: '' } }, { index: 0, delta: { content: 'unselected choice' } }],
+      choices: [{ index: 1, delta: { role: 'assistant' } }],
     })
     timestamp = 1_200
-    collector.pushChunk({ choices: [{ delta: { content: 'selected answer' } }] })
+    collector.pushChunk({
+      choices: [
+        { index: 0, delta: { role: 'assistant', content: '' } },
+        { index: 1, delta: { role: 'assistant', content: '' } },
+      ],
+    })
     timestamp = 1_300
+    collector.pushChunk({
+      choices: [
+        { index: 0, delta: { content: 'selected answer' } },
+        { index: 1, delta: { content: 'other answer' } },
+      ],
+    })
     collector.complete()
 
     expect(collector.getItems()[0]).toMatchObject({
-      details: { timing: { ttftMs: 200 } },
+      details: { timing: { ttftMs: 300 } },
     })
     expect(collector.getItems().some((item) => item.type === 'message' && item.message === 'selected answer')).toBe(
       true,

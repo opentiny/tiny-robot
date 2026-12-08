@@ -122,6 +122,66 @@ function hasMeaningfulValue(value: unknown): boolean {
   return value !== undefined && value !== null
 }
 
+function hasMeaningfulOutput(value: unknown): boolean {
+  if (typeof value === 'string') return value.length > 0
+  if (Array.isArray(value)) return value.some(hasMeaningfulOutput)
+  if (isRecord(value)) {
+    return Object.entries(value).some(
+      ([key, item]) => !['id', 'index', 'role', 'type'].includes(key) && hasMeaningfulOutput(item),
+    )
+  }
+  return typeof value === 'number' || typeof value === 'boolean'
+}
+
+function hasMeaningfulToolCalls(value: unknown): boolean {
+  if (!Array.isArray(value)) return false
+  return value.some((toolCall) => {
+    if (!isRecord(toolCall)) return false
+    const functionCall = isRecord(toolCall.function) ? toolCall.function : undefined
+    return Boolean(
+      hasMeaningfulOutput(functionCall?.name) ||
+      hasMeaningfulOutput(functionCall?.arguments) ||
+      hasMeaningfulOutput(toolCall.result),
+    )
+  })
+}
+
+export type CompletionChoiceCandidate = {
+  readonly index?: number
+  readonly delta?: unknown
+  readonly message?: unknown
+}
+
+export function hasMeaningfulCompletionChoice(choice: CompletionChoiceCandidate | undefined): boolean {
+  if (!choice) return false
+  return [choice.delta, choice.message].some((part) => {
+    if (!isRecord(part)) return false
+    if (hasMeaningfulOutput(part.content) || hasMeaningfulOutput(part.reasoning_content)) return true
+    if (hasMeaningfulToolCalls(part.tool_calls)) return true
+    return Object.entries(part).some(
+      ([key, value]) =>
+        !['role', 'content', 'reasoning_content', 'tool_calls'].includes(key) && hasMeaningfulOutput(value),
+    )
+  })
+}
+
+export function selectCompletionChoice<T extends CompletionChoiceCandidate>(
+  choices: readonly T[],
+  requestedIndex?: number,
+): T | undefined {
+  if (!choices.length) return undefined
+  if (requestedIndex !== undefined) {
+    return (
+      choices.find((choice) => choice.index === requestedIndex) ??
+      (requestedIndex === 0 ? choices.find((choice) => choice.index === undefined) : undefined)
+    )
+  }
+  const primary = choices.find((choice) => choice.index === 0)
+  if (primary && hasMeaningfulCompletionChoice(primary)) return primary
+  const meaningful = choices.find(hasMeaningfulCompletionChoice)
+  return meaningful ?? primary ?? choices[0]
+}
+
 function mergeToolArguments(existing: unknown, incoming: unknown): unknown {
   if (!hasMeaningfulValue(existing)) return incoming
   if (!hasMeaningfulValue(incoming)) return existing
@@ -288,13 +348,15 @@ function completionList(input: CompletionTraceInput): CompletionLike[] {
 /** Resolve the engine's default choice once, then keep aggregating only that choice. */
 export function resolveCompletionChoiceIndex(completions: readonly CompletionLike[], requestedIndex?: number): number {
   if (requestedIndex !== undefined) return requestedIndex
+  let fallbackIndex: number | undefined
   for (const completion of completions) {
-    const choices = completion.choices
-    if (!choices?.length) continue
-    const choice = choices.find((item) => (item.index ?? 0) === 0) ?? choices[0]!
-    return choice.index ?? 0
+    const choices = completion.choices ?? []
+    const choice = selectCompletionChoice(choices)
+    if (!choice) continue
+    fallbackIndex ??= choice.index ?? 0
+    if (hasMeaningfulCompletionChoice(choice)) return choice.index ?? 0
   }
-  return 0
+  return fallbackIndex ?? 0
 }
 
 function mergeToolCalls(
@@ -351,6 +413,7 @@ interface AggregatedCompletion {
 interface CompletionAccumulator {
   push: (completion: CompletionLike) => void
   getChoiceIndex: () => number | undefined
+  getFallbackChoiceIndex: () => number | undefined
   getAggregate: () => AggregatedCompletion
   hasChunks: () => boolean
 }
@@ -361,6 +424,7 @@ function createCompletionAccumulator(requestedChoiceIndex?: number): CompletionA
   let toolCalls: CompletionToolCallLike[] = []
   const fallbackIndexByPosition = new Map<number, number>()
   let choiceIndex = requestedChoiceIndex
+  let fallbackChoiceIndex: number | undefined
   let hasChunks = false
 
   const push = (completion: CompletionLike): void => {
@@ -370,12 +434,15 @@ function createCompletionAccumulator(requestedChoiceIndex?: number): CompletionA
     if (result.model === undefined && completion.model !== undefined) result.model = completion.model
     if (completion.usage) result.usage = { ...(result.usage ?? {}), ...completion.usage }
 
-    if (choiceIndex === undefined && completion.choices?.length) {
-      choiceIndex = resolveCompletionChoiceIndex([completion])
+    if (choiceIndex === undefined) {
+      const candidate = selectCompletionChoice(completion.choices ?? [])
+      if (!candidate) return
+      fallbackChoiceIndex ??= candidate.index ?? 0
+      if (!hasMeaningfulCompletionChoice(candidate)) return
+      choiceIndex = candidate.index ?? 0
     }
-    if (choiceIndex === undefined) return
 
-    const choice = completion.choices?.find((item) => (item.index ?? 0) === choiceIndex)
+    const choice = selectCompletionChoice(completion.choices ?? [], choiceIndex)
     if (!choice) return
     if (choice.finish_reason !== undefined) result.finishReason = choice.finish_reason
     const part = mergeChoicePart(choice, fallbackIndexByPosition)
@@ -398,7 +465,13 @@ function createCompletionAccumulator(requestedChoiceIndex?: number): CompletionA
     return result
   }
 
-  return { push, getChoiceIndex: () => choiceIndex, getAggregate, hasChunks: () => hasChunks }
+  return {
+    push,
+    getChoiceIndex: () => choiceIndex,
+    getFallbackChoiceIndex: () => fallbackChoiceIndex,
+    getAggregate,
+    hasChunks: () => hasChunks,
+  }
 }
 
 /** Incrementally accumulates stream chunks for the collector without reprocessing history. */
@@ -415,7 +488,7 @@ export function createCompletionTraceAccumulator(requestedChoiceIndex?: number):
     getCompletion: () => {
       if (!accumulator.hasChunks()) return undefined
       const aggregate = accumulator.getAggregate()
-      const choiceIndex = accumulator.getChoiceIndex()
+      const choiceIndex = accumulator.getChoiceIndex() ?? accumulator.getFallbackChoiceIndex()
       return {
         ...(aggregate.id === undefined ? {} : { id: aggregate.id }),
         ...(aggregate.created === undefined ? {} : { created: aggregate.created }),

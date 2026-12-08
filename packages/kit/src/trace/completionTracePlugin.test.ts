@@ -70,6 +70,35 @@ describe('createCompletionTracePlugin', () => {
     expect(trace.getItems().some((item) => item.type === 'message' && item.message === 'selected answer')).toBe(true)
   })
 
+  it('does not lock a role-only choice before the first response content', async () => {
+    const trace = createCompletionTraceCollector({ now: () => 1_250 })
+    const engine = createMessageEngine(createNativeMessageAdapter(), {
+      trace,
+      plugins: silentPlugins,
+      responseProvider: async function* () {
+        yield {
+          id: 'role-only-choice',
+          object: 'chat.completion.chunk',
+          choices: [{ index: 1, delta: { role: 'assistant' }, finish_reason: null }],
+        } as ChatCompletion
+        yield {
+          id: 'role-only-choice',
+          object: 'chat.completion.chunk',
+          choices: [
+            { index: 0, delta: { content: 'primary answer' }, finish_reason: 'stop' },
+            { index: 1, delta: { content: 'other answer' }, finish_reason: 'stop' },
+          ],
+        } as ChatCompletion
+      },
+    })
+
+    await engine.sendMessage('choose the response')
+
+    expect(engine.getState().messages.at(-1)?.content).toBe('primary answer')
+    expect(trace.getItems().some((item) => item.type === 'message' && item.message === 'primary answer')).toBe(true)
+    expect(trace.getItems().some((item) => item.type === 'message' && item.message === 'other answer')).toBe(false)
+  })
+
   it('traces the sanitized request messages sent to the provider', async () => {
     const trace = createCompletionTraceCollector({ now: () => 1_500 })
     const snapshots: Array<ReturnType<typeof trace.getItems>> = []

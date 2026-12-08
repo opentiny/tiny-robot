@@ -1,4 +1,9 @@
-import { completionToTraceItems, createCompletionTraceAccumulator } from './completionTraceAdapter'
+import {
+  completionToTraceItems,
+  createCompletionTraceAccumulator,
+  hasMeaningfulCompletionChoice,
+  selectCompletionChoice,
+} from './completionTraceAdapter'
 import type {
   CompletionLike,
   CompletionTraceAdapterOptions,
@@ -57,33 +62,8 @@ function ensureEnd(start: number, end: number): number {
   return Math.max(start, end)
 }
 
-function hasMeaningfulContent(value: unknown): boolean {
-  if (typeof value === 'string') return value.length > 0
-  if (Array.isArray(value)) return value.some(hasMeaningfulContent)
-  if (value && typeof value === 'object') {
-    const record = value as Record<string, unknown>
-    return hasMeaningfulContent(record.text) || hasMeaningfulContent(record.content)
-  }
-  return false
-}
-
 function hasMeaningfulChunk(chunk: CompletionLike, choiceIndex: number): boolean {
-  const choice = chunk.choices?.find((item) => (item.index ?? 0) === choiceIndex)
-  if (!choice) return false
-
-  for (const part of [choice.delta, choice.message]) {
-    if (!part) continue
-    if (hasMeaningfulContent(part.content) || hasMeaningfulContent(part.reasoning_content)) return true
-    if (
-      part.tool_calls?.some((toolCall) => {
-        const args = toolCall.function?.arguments
-        return typeof args === 'string' ? args.length > 0 : args !== undefined && args !== null
-      })
-    ) {
-      return true
-    }
-  }
-  return false
+  return hasMeaningfulCompletionChoice(selectCompletionChoice(chunk.choices ?? [], choiceIndex))
 }
 
 function normalizeToolStatus(

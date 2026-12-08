@@ -30,6 +30,11 @@ import { runRequestBodyFinalizers } from './requestFinalizers'
 import { projectRequestWhenDisabled, type RequestProjectionPlugin } from './requestProjection'
 import { isChatTokenUsage } from '../usage'
 import { createCompletionTracePlugin } from '../../trace/completionTracePlugin'
+import {
+  hasMeaningfulCompletionChoice,
+  selectCompletionChoice,
+  type CompletionChoiceCandidate,
+} from '../../trace/completionTraceAdapter'
 
 type ChatCompletionChoice = ChatResponseChoice
 
@@ -656,11 +661,18 @@ export const createMessageEngine = (
       }
 
       const choices = chunk.choices || []
+      const candidateChoice = selectCompletionChoice(
+        choices as unknown as readonly CompletionChoiceCandidate[],
+        selectedChoiceIndex,
+      )
+      const candidateIsMeaningful = hasMeaningfulCompletionChoice(candidateChoice)
       const choice =
-        selectedChoiceIndex === undefined
-          ? (choices.find((item) => (item.index ?? 0) === 0) ?? choices[0])
-          : choices.find((item) => (item.index ?? 0) === selectedChoiceIndex)
-      if (choice && selectedChoiceIndex === undefined) selectedChoiceIndex = choice.index ?? 0
+        selectedChoiceIndex === undefined && !candidateIsMeaningful
+          ? undefined
+          : (candidateChoice as ChatCompletionChoice | undefined)
+      if (choice && selectedChoiceIndex === undefined) {
+        selectedChoiceIndex = choice.index ?? 0
+      }
 
       const usage = chunk.usage
       if (usage && typeof usage === 'object' && Object.keys(usage).length > 0) {
