@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { TrSender as Sender } from '@opentiny/tiny-robot'
 
 const props = defineProps<{
-  kind: 'mention' | 'template'
+  kind: 'plain' | 'mention' | 'template'
   maxLength?: number
   serializeNestedBlock?: boolean
   serializeLeafBlock?: boolean
@@ -50,7 +50,8 @@ const leafBlock = Sender.mention([]).extend({
 const extensions = [
   nestedBlock,
   ...(props.serializeLeafBlock ? [leafBlock] : []),
-  ...(props.kind === 'mention' ? [Sender.mention([])] : [Sender.Template.configure({ items: [] })]),
+  ...(props.kind === 'mention' ? [Sender.mention([])] : []),
+  ...(props.kind === 'template' ? [Sender.Template.configure({ items: [] })] : []),
 ]
 
 function setNestedContent() {

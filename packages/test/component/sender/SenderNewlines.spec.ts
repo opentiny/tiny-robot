@@ -124,6 +124,31 @@ test('normalizes CRLF model updates without moving the caret to the document end
   await expect(component.getByTestId('model')).toHaveJSProperty('textContent', 'XYfirst\r\nsecond')
 })
 
+for (const maxLength of [6, 5]) {
+  test(`uses the counted nested paragraph text in default submission with maxLength ${maxLength}`, async ({
+    mount,
+  }) => {
+    const component = await mount(SenderNestedStructuredDataFixture, { props: { kind: 'plain', maxLength } })
+
+    await component.getByTestId('set-nested-quote-only').click()
+    await component.getByTestId('submit').click()
+
+    await expect(component.getByTestId('submitted-text')).toHaveJSProperty(
+      'textContent',
+      maxLength === 6 ? 'quoted' : '',
+    )
+  })
+}
+
+test('preserves nested empty paragraphs in default submission', async ({ mount }) => {
+  const component = await mount(SenderNestedStructuredDataFixture, { props: { kind: 'plain', maxLength: 7 } })
+
+  await component.getByTestId('set-nested-empty-paragraph').click()
+  await component.getByTestId('submit').click()
+
+  await expect(component.getByTestId('submitted-text')).toHaveJSProperty('textContent', '\nquoted')
+})
+
 for (const kind of ['mention', 'template'] as const) {
   test(`includes serialized leaf blocks in text and count for ${kind}`, async ({ mount }) => {
     const component = await mount(SenderNestedStructuredDataFixture, {
