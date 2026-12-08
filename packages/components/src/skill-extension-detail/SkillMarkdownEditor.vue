@@ -5,7 +5,7 @@ import { EditorContent, useEditor } from '@tiptap/vue-3'
 import { onMounted, reactive, watch } from 'vue'
 import { skillMarkdownExtensions, markdownToHtml, serializeMarkdown } from './markdown-editor'
 
-const props = defineProps<{ modelValue: string }>()
+const props = defineProps<{ modelValue: string; autofocusTarget?: HTMLElement }>()
 const emit = defineEmits<{ 'update:modelValue': [string] }>()
 
 const active = reactive({
@@ -54,7 +54,9 @@ const editor = useEditor({
 })
 
 onMounted(() => {
-  if (document.activeElement === document.body) editor.value?.commands.focus('start')
+  if (document.activeElement === document.body || document.activeElement === props.autofocusTarget) {
+    editor.value?.commands.focus('start')
+  }
 })
 
 watch(

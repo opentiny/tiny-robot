@@ -175,6 +175,19 @@ test.describe('SkillExtensionDetail', () => {
     await expect(detail.locator('.tiptap[contenteditable="true"]')).not.toContainText('.md')
   })
 
+  test('moves keyboard focus into the visual editor when switching back from source mode', async ({ mount }) => {
+    const component = await mount(SkillExtensionDetailFixture)
+    const detail = component.getByTestId('editable-detail')
+
+    await detail.getByRole('button', { name: '编辑' }).click()
+    await detail.getByRole('tab', { name: '源码编辑' }).click()
+    const visualTab = detail.getByRole('tab', { name: '可视化编辑' })
+    await visualTab.focus()
+    await visualTab.press('Enter')
+
+    await expect(detail.locator('.tiptap[contenteditable="true"]')).toBeFocused()
+  })
+
   test('keeps edit actions visible and naturally wraps them when needed', async ({ mount, page }) => {
     await page.setViewportSize({ width: 360, height: 800 })
     const component = await mount(SkillExtensionDetailFixture)

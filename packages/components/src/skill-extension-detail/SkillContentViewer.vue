@@ -43,6 +43,7 @@ const emit = defineEmits<{
 const viewerHeading = ref<HTMLElement>()
 const fileNameElement = ref<HTMLElement>()
 const editActions = ref<HTMLElement>()
+const visualEditorFocusTarget = ref<HTMLElement>()
 const actionsWrapped = ref(false)
 let actionsLayoutObserver: ResizeObserver | undefined
 let layoutFrame: number | undefined
@@ -112,6 +113,16 @@ defineSlots<{
 
 const updateDraftContent = (event: Event) => {
   emit('updateDraftContent', (event.target as HTMLTextAreaElement).value)
+}
+
+const handleStartEditing = (event: MouseEvent) => {
+  visualEditorFocusTarget.value = event.currentTarget as HTMLElement
+  emit('startEditing')
+}
+
+const handleEditingModeChange = (mode: 'visual' | 'source', event: MouseEvent) => {
+  if (mode === 'visual') visualEditorFocusTarget.value = event.currentTarget as HTMLElement
+  emit('updateEditingMode', mode)
 }
 </script>
 
@@ -202,7 +213,7 @@ const updateDraftContent = (event: Event) => {
             round
             :reset-time="0"
             :disabled="props.contentLoading || props.contentError || props.selectedResource?.kind === 'binary'"
-            @click="emit('startEditing')"
+            @click="handleStartEditing"
           >
             编辑
           </TinyButton>
@@ -221,7 +232,7 @@ const updateDraftContent = (event: Event) => {
         class="skill-extension-detail__mode-tab"
         :class="{ 'is-active': props.editingMode === 'visual' }"
         :aria-selected="props.editingMode === 'visual'"
-        @click="emit('updateEditingMode', 'visual')"
+        @click="handleEditingModeChange('visual', $event)"
       >
         可视化编辑
       </button>
@@ -231,7 +242,7 @@ const updateDraftContent = (event: Event) => {
         class="skill-extension-detail__mode-tab"
         :class="{ 'is-active': props.editingMode === 'source' }"
         :aria-selected="props.editingMode === 'source'"
-        @click="emit('updateEditingMode', 'source')"
+        @click="handleEditingModeChange('source', $event)"
       >
         源码编辑
       </button>
@@ -259,6 +270,7 @@ const updateDraftContent = (event: Event) => {
         >
           <SkillMarkdownEditor
             :model-value="props.draftContent"
+            :autofocus-target="visualEditorFocusTarget"
             @update:model-value="emit('updateDraftContent', $event)"
           />
         </slot>

@@ -3,7 +3,14 @@ import { Repl } from '@vue/repl'
 import Monaco from '@vue/repl/monaco-editor'
 import { nextTick, onMounted, ref, watch, watchEffect } from 'vue'
 import Header from './Header.vue'
-import { generateImportMap, generateStore, getDefaultFiles, getVersions, migrateSharedStateFiles } from './utils'
+import {
+  generateImportMap,
+  generateStore,
+  getDefaultFiles,
+  getVersions,
+  mergeImportMapForVersionChange,
+  migrateSharedStateFiles,
+} from './utils'
 
 const tinyRobotVersion = ref('latest')
 
@@ -144,12 +151,9 @@ watch(tinyRobotVersion, async (newVersion, previousVersion) => {
     tinyRobotVersion: newVersion,
     builtinImportMap: builtinImportMap.value,
   })
-  for (const [name, url] of Object.entries(currentImports)) {
-    if (previousImportMap.imports?.[name] !== url) {
-      importMap.imports![name] = url
-    }
-  }
-  store.setImportMap(importMap)
+  store.setImportMap(
+    mergeImportMapForVersionChange(currentImports, previousImportMap, importMap, previousVersion, newVersion),
+  )
 
   // 修改 src/index.css 中的 tinyRobotVersion
   const indexCssFile = store.files['src/index.css']

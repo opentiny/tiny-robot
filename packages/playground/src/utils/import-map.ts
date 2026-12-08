@@ -88,3 +88,31 @@ export * from ${JSON.stringify(`${monacoBaseUrl}/editor/editor.api?target=es2022
 
   return importMap
 }
+
+export function mergeImportMapForVersionChange(
+  currentImports: Record<string, string>,
+  previousImportMap: ImportMap,
+  nextImportMap: ImportMap,
+  previousVersion: string,
+  nextVersion: string,
+): ImportMap {
+  const merged: ImportMap = { ...nextImportMap, imports: { ...nextImportMap.imports } }
+  const tinyRobotVersionPattern = /(@opentiny\/tiny-robot(?:-[^/@]+)?@)([^/?#]+)/
+
+  for (const [name, url] of Object.entries(currentImports)) {
+    if (previousImportMap.imports?.[name] !== url) {
+      const isTinyRobotPackage =
+        name === '@opentiny/tiny-robot' ||
+        name.startsWith('@opentiny/tiny-robot-') ||
+        name.startsWith('@opentiny/tiny-robot/')
+      const updatedUrl = isTinyRobotPackage
+        ? url.replace(tinyRobotVersionPattern, (match, prefix: string, version: string) =>
+            version === previousVersion ? `${prefix}${nextVersion}` : match,
+          )
+        : url
+      merged.imports![name] = updatedUrl
+    }
+  }
+
+  return merged
+}
