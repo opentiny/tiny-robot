@@ -36,15 +36,16 @@ decisions: [] # 关联决策 ID，如 [DEC-0001]
 
 - **Static Slots**：纯静态占位插槽清单及默认降级内容。
 - **Contextual Renderers**：携带状态快照与领域命令回调的动态渲染点（对应 Vue Slot / React Render Prop / Angular `ng-template`）。
+- 自定义结构需要保留的交互与无障碍行为，以及组件和应用分别负责的部分。
 
 ## 6. Invariants & Edge Cases
 
 - 不可违背的系统不变量（如快照稳定性与历史不可变性、多实例隔离、SVG 安全渲染等）。
-- 边界条件与卸载清理要求（事件监听、浮层宿主、Observer / 定时器释放等）。
+- 边界条件、资源所有者、卸载清理及异步操作失效规则。
 
 ## 7. Verification & References
 
-- 关键验收场景的前提、操作和可观察结果，以及对应测试用例或尚待补充的覆盖。
+- 关键验收场景的前提、操作、可观察结果及适用环境，以及对应测试用例或尚待补充的覆盖。
 - Core Types & Store: `./types.ts`, `./store.ts`
 - Core Tests: `packages/core/tests/...`
 - Cross-framework E2E: `packages/test/multi-framework/...`
