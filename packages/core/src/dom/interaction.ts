@@ -20,14 +20,23 @@ export function getDeepActiveElement(doc: Document | null | undefined): Element 
 }
 
 /**
- * Returns true if the active element (piercing open ShadowRoots) resides inside `element`.
+ * Returns true if the active element resides inside `element`, checking containment at each
+ * active-element level before descending into open ShadowRoots (since `Node.contains` does not
+ * cross shadow boundaries, this handles both shadow hosts inside `element` and `element` inside
+ * a ShadowRoot).
  */
 export function isFocusInsideElement(element: HTMLElement | null | undefined, doc?: Document | null): boolean {
   if (!element) {
     return false
   }
-  const activeElement = getDeepActiveElement(doc ?? element.ownerDocument)
-  return Boolean(activeElement && element.contains(activeElement))
+  let activeElement: Element | null = (doc ?? element.ownerDocument)?.activeElement ?? null
+  while (activeElement) {
+    if (element.contains(activeElement)) {
+      return true
+    }
+    activeElement = activeElement.shadowRoot?.activeElement ?? null
+  }
+  return false
 }
 
 /**

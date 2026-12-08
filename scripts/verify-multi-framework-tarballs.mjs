@@ -286,7 +286,22 @@ export function App() {
     '@opentiny/tiny-robot-svgs/raw',
   ]
   const node16Imports = allDualSpecifiers.map((spec, idx) => `import * as m${idx} from '${spec}'`).join('\n')
-  const node16Probe = `${node16Imports}\nexport const check = [${allDualSpecifiers.map((_, idx) => `m${idx}`).join(', ')}]\n`
+  const node16Probe = `${node16Imports}
+import { resolveOverlayTarget } from '@opentiny/tiny-robot-core'
+import { createFloatingController } from '@opentiny/tiny-robot-core/dom'
+import { useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
+import { IconDeepseek as ReactIcon } from '@opentiny/tiny-robot-svgs/react'
+import { IconDeepseek as RawIcon } from '@opentiny/tiny-robot-svgs/raw'
+
+export const check = [
+  ${allDualSpecifiers.map((_, idx) => `m${idx}`).join(', ')},
+  resolveOverlayTarget,
+  createFloatingController,
+  useIsomorphicLayoutEffect,
+  ReactIcon,
+  RawIcon,
+]
+`
   fs.writeFileSync(path.join(reactAppDir, 'consumer-esm.mts'), node16Probe)
   fs.writeFileSync(path.join(reactAppDir, 'consumer-cjs.cts'), node16Probe)
   run(

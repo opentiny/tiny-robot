@@ -3,8 +3,9 @@ import { InfrastructureScenarioComponent } from './infrastructure-scenario.compo
 
 /**
  * Component harness scenario registry (`/?component=<name>`).
+ * Uses a null-prototype object so inherited Object.prototype keys (e.g. `__proto__`) never resolve.
  * Register each migrated multi-framework component here so `app.component.ts` stays untouched.
  */
-export const ANGULAR_SCENARIOS: Record<string, Type<unknown>> = {
+export const ANGULAR_SCENARIOS: Record<string, Type<unknown>> = Object.assign(Object.create(null), {
   infrastructure: InfrastructureScenarioComponent,
-}
+})

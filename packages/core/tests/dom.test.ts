@@ -281,11 +281,27 @@ describe('core dom utilities', () => {
     expect(getDeepActiveElement(fakeDoc)).toBe(innerInput)
     expect(getDeepActiveElement(null)).toBeNull()
 
-    const container = {
+    // Case 1: Light-DOM container holds a shadow host whose open ShadowRoot has focus.
+    // Real `Node.contains` returns true for the shadow host in the same tree, and false for innerInput across the shadow boundary.
+    const lightPanelContainingShadowHost = {
+      ownerDocument: fakeDoc,
+      contains: (node: unknown) => node === shadowHost,
+    } as unknown as HTMLElement
+    expect(isFocusInsideElement(lightPanelContainingShadowHost)).toBe(true)
+
+    // Case 2: Container itself lives inside the ShadowRoot and contains innerInput (not the outer shadowHost).
+    const panelInsideShadowRoot = {
       ownerDocument: fakeDoc,
       contains: (node: unknown) => node === innerInput,
     } as unknown as HTMLElement
-    expect(isFocusInsideElement(container)).toBe(true)
+    expect(isFocusInsideElement(panelInsideShadowRoot)).toBe(true)
+
+    // Case 3: Unrelated container contains neither host nor innerInput.
+    const unrelatedPanel = {
+      ownerDocument: fakeDoc,
+      contains: () => false,
+    } as unknown as HTMLElement
+    expect(isFocusInsideElement(unrelatedPanel)).toBe(false)
     expect(isFocusInsideElement(null)).toBe(false)
 
     let currentWidth = 180
