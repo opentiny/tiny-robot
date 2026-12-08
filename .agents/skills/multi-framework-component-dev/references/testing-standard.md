@@ -74,7 +74,7 @@ TinyRobot 跨框架组件采用 5 层测试金字塔，各层职责、目录与�
 | **L1** | Headless Core 单元测试   | `packages/core/tests/*.test.ts`<br>契约辅助：`packages/core/tests/helpers/storeContract.ts`                                                                                     | Vitest（Node + `@vitest/coverage-v8`）                                                                            | 状态机不变量、受控/非受控语义、IME 保护、纯转换与 DOM 工具；行/分支/函数/语句覆盖率 ≥ 85%                                                                           |                     Current                     |
 | **L2** | 单框架适配层测试         | Vue：`packages/test/component/**`<br>`packages/components/src/*/index.type.test.ts`<br>React：`packages/react/tests/*.test.tsx`<br>Angular：`packages/angular/tests/*.test.mjs` | Vue：Playwright CT + `vue-tsc`<br>React：Vitest + RTL (`jsdom`)<br>Angular：`node:test` + `jsdom` + `ngc`         | Vue 100% 向后兼容与公开类型回归；React `StrictMode` 与并发安全；Angular Zoneless、多实例隔离与 SVG 净化                                                             |                     Current                     |
 | **L3** | 跨框架共享行为契约 E2E   | `packages/test/multi-framework/<component>.e2e.spec.ts`<br>辅助库：`packages/test/multi-framework/helpers/harness.ts`<br>宿主：`packages/demos/{vue,react,angular}-demo`        | Playwright（`playwright-multi-framework.config.ts`）+ 静态护栏 `scripts/check-multi-framework-testing-guards.mjs` | **同一份黑盒 spec** 在 Vue 3 / React 18 / Angular 20 独立消费应用中验证 DOM/ARIA、交互、受控、键盘/IME、插槽/渲染器与主题等价性                                     |                     Current                     |
-| **L4** | 样式、主题与视觉回归     | `packages/styles/scripts/check-styles.mjs`<br>`packages/test/multi-framework/`（截图基线）                                                                                      | CSS 契约校验脚本 + Playwright `toHaveScreenshot`                                                                  | Token 亮/暗对称性、无 `:root` / 全局污染、Angular 宿主样式兼容（Current）；Linux CI 视觉基线（Planned）                                                             | CSS 契约 Current；视觉基线 Planned（Phase 2–3） |
+| **L4** | 样式、主题与视觉回归     | `packages/styles/scripts/check-styles.mjs`<br>`packages/test/visual/`（共享 PNG 基线与固定 Docker 镜像）                                                                       | CSS 契约 & WCAG 对比度脚本 + Playwright `toHaveScreenshot`                                                        | 全量 Token 亮/暗对称性、无悬空/循环 `var()`、无 `:root` / 全局污染、WCAG 对比度门禁、Angular 宿主兼容；Linux AMD64 Docker 视觉回归套件与受控 CI 生成流                                 |                     Current                     |
 | **L5** | 产物、依赖隔离与消费矩阵 | `scripts/verify-multi-framework-tarballs.mjs`<br>`scripts/test-package-install.js`<br>`packages/test/scripts/check-quick-assist-package.mjs`                                    | Node 脚本 + `pnpm pack` + `tsc` + `ngc` + Node SSR                                                                | 真实 tarball 布局、零 `vue` 依赖隔离、Node16 ESM/CJS 类型与运行冒烟、SVGs 三端导出一致、无 DOM 导入 & React `renderToString` SSR、Angular APF `strictTemplates` AOT |        Current（全组件水合扩展 Planned）        |
 
 ---
@@ -194,13 +194,11 @@ L3 是多技术栈重构的核心安全网：用**一份框架无关的黑盒 Pl
 1. **单一样式事实源（Current）**：
    - 组件样式与 CSS 变量统一维护于 `packages/styles/src/tokens/` 与 `packages/styles/src/components/<component>.less`，Vue、React、Angular 三端共同消费 `@opentiny/tiny-robot-styles`。
    - 迁移组件时 MUST 确认 `packages/styles/package.json` 已注册 `./<component>.css` 导出，并在三端演示页加载同一套样式。
-2. **CSS 契约与防污染校验（Current）**：
-   - `packages/styles/scripts/check-styles.mjs`（`pnpm -F @opentiny/tiny-robot-styles test`）已接入自动校验：验证 `dist/tokens.css` 与 `dist/index.css` 存在且非空、所有 `--tr-color-*` 在 `light`/`dark` 模式保持 100% 对称、`:root` 仅声明 `--tr-*` 变量、无未作用域化的全局标签选择器污染、无跨 `tr-*` 自定义 Angular 宿主的 `>` 直接子代选择器，且每个 `src/components/<name>.less` 均具备对应的 `dist/<name>.css` 与 `package.json` 导出。
-   - 关键文本对比度校验将在 Phase 2–3 随组件样式迁移进一步扩展。
-3. **跨框架视觉回归基线（Planned — Phase 3）**：
-   - 统一在固定 Linux/Docker CI 环境生成并更新 Playwright `toHaveScreenshot()` 视觉快照，禁止提交在 macOS 本地直接生成的截图作为 CI 基线（避免字体渲染差异造成误报）。
-   - 截图断言 MUST 启用确定性条件：固定视口尺寸、关闭过渡动画（`animations: 'disabled'`）、等待字体加载完成（`document.fonts.ready`）。
-   - 每个组件至少覆盖：核心默认态 + 关键展开/激活态 × `light` / `dark` 双主题 × 桌面/窄屏视口。
+2. **CSS 契约、防污染与对比度校验（Current）**：
+   - `packages/styles/scripts/check-styles.mjs`（`pnpm -F @opentiny/tiny-robot-styles test`）与 `scripts/verify-multi-framework-tarballs.mjs` 已接入全量自动校验：验证 `dist/tokens.css` 与 `dist/index.css` 存在且非空、所有 `--tr-*` 主题 Token 在 `light`/`dark` 模式保持 100% 双向对称、必需基础 Token 完整、无悬空/循环 `var(--tr-*)` 引用、`:root` 仅声明合法 `--tr-*` 变量（独立组件 CSS 禁止声明非 `--tr-<component>-*` 的 `:root` 属性）、无未作用域化的全局标签选择器污染、无跨 `tr-*` 自定义 Angular 宿主的 `>` 直接子代选择器、WCAG 2.1 关键文本对比度达标（正文 ≥ 4.5:1，辅助/交互语义 ≥ 3.0:1），且每个 `src/components/<name>.less` 均具备对应的 `dist/<name>.css` 与 `package.json` 导出。
+3. **跨框架视觉回归基线（Current）**：
+   - 统一通过 `packages/test/visual/Dockerfile`（Linux AMD64 + 锁定 Playwright 版本 + Noto 字体栈）与 `packages/test/playwright-visual.config.ts` 执行 `toHaveScreenshot()` 视觉回归，覆盖全量组件核心态 × `light`/`dark` 主题 × 桌面（`1280×800`）/窄屏（`375×812`）视口。
+   - 正式 PNG 基线存放在 `packages/test/visual/baselines/`，由 `.github/workflows/visual-update.yml` 受控生成候选产物、人工审核后提交，普通 PR 通过 `.github/workflows/pr-ci-visual.yml` 以 `--update-snapshots=none` 只读验收；禁止提交 macOS/Windows 本地直接生成的截图作为 CI 基线。
 
 ---
 
@@ -549,7 +547,7 @@ git diff --check
 | 跨框架共享行为契约 E2E（`test:multi-framework`）                                                                                               | `pnpm -F tiny-robot-test test:multi-framework`（`pr-ci-e2e-test.yml`）                     |    ✅ 已接入    | 随迁移组件持续扩充共享契约 spec                   |
 | 存量资产补漏（`chat` 157 单测、`cli` 44 测试、`test:quick-assist-package`、`check:vanilla-theme`、`type-check:ct`、`type-check:quick-assist`） | 见审计报告 Phase 0 清单                                                                    |    ⏳ 待补齐    | **Phase 0 在主干与特性分支补齐 PR CI 门禁**       |
 | 零专测/浅覆盖组件基线补齐与组件包 Vitest                                                                                                       | 审计报告第一、二梯队组件                                                                   |    ⏳ 待补齐    | **Phase 1 消除公开 UI 模块零测盲区**              |
-| 视觉回归（Linux CI `toHaveScreenshot`）、CSS Token/对比度检查、API 快照                                                                        | Playwright Snapshot / CSS 校验 / API Extractor                                             |    ⏳ 规划中    | **Phase 2–3 随组件迁移同步锁定**                  |
+| 视觉回归（Linux AMD64 Docker `toHaveScreenshot`）与全量 CSS Token / 对比度检查                                                                  | `pr-ci-visual.yml` / `visual-update.yml` / `check-styles.mjs` / `verify-multi-framework-tarballs.mjs` |    ✅ 已接入    | 随迁移组件与主题演进经 `visual-update.yml` 受控维护 Linux AMD64 基线 |
 | Firefox / WebKit 跨浏览器、触控、SSR / Hydration、`axe-core` A11y、防泄漏与流式性能基准                                                        | Playwright 多浏览器 + Node SSR + axe-core                                                  |    ⏳ 规划中    | **Phase 3 发版准入加固**                          |
 
 ---

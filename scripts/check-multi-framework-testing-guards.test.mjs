@@ -4,6 +4,8 @@ import {
   checkImportBoundaries,
   checkMultiFrameworkSpecContent,
   checkPackageSubpathExports,
+  checkVisualSpecContent,
+  parseRegisteredVisualExceptions,
 } from './check-multi-framework-testing-guards.mjs'
 
 test('checkImportBoundaries rejects framework leakage, side-effect/template imports, string-delimiter tricks, Vue SFC blocks, and stylesheet @imports', () => {
@@ -283,4 +285,394 @@ test('checkPackageSubpathExports enforces ESM/CJS export parity with src/*/index
   assert.ok(violations.some((v) => v.includes('missing subpath "./dom"')))
   assert.ok(violations.some((v) => v.includes('missing subpath "./welcome"')))
   assert.ok(violations.some((v) => v.includes('exports["./stale"] has no matching')))
+})
+
+test('checkVisualSpecContent enforces visual harness usage and blocks unauthorized threshold weakening', () => {
+  const validVisual = `
+    import { registerVisualGroup } from '../helpers/visualHarness'
+    registerVisualGroup('basic')
+  `
+  assert.deepEqual(checkVisualSpecContent(validVisual, 'packages/test/visual/specs/basic.visual.spec.ts'), [])
+
+  const badVisual = `
+    import { test, expect } from '@playwright/test'
+    test.only('weakened', async ({ page }) => {
+      await page.waitForTimeout(200)
+      await expect(page).toHaveScreenshot('x.png', { maxDiffPixels: 100, mask: [page.locator('div')] })
+    })
+  `
+  const violations = checkVisualSpecContent(badVisual, 'packages/test/visual/specs/bad.visual.spec.ts')
+  assert.ok(violations.some((v) => v.includes('.only()')))
+  assert.ok(violations.some((v) => v.includes('waitForTimeout')))
+  assert.ok(violations.some((v) => v.includes('visualHarness')))
+  assert.ok(violations.some((v) => v.includes('@allow-visual-exception')))
+
+  const approvedException = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default approved angular diff', async ({ page }, testInfo) => {
+      if (testInfo.project.name === 'angular') {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  const emptyRegistry = parseRegisteredVisualExceptions(
+    '| Component / Scenario | Framework | Tracking Issue | Reason | Reviewer | Mitigation |\n| --- | --- | --- | --- | --- | --- |\n| *(none)* | — | — | — | — | — |',
+  )
+  assert.ok(
+    checkVisualSpecContent(approvedException, 'packages/test/visual/specs/sender.visual.spec.ts', emptyRegistry).some(
+      (v) => v.includes('is not registered'),
+    ),
+  )
+
+  const populatedRegistry = parseRegisteredVisualExceptions(
+    '| Component / Scenario | Framework | Tracking Issue | Reason | Reviewer | Mitigation |\n| --- | --- | --- | --- | --- | --- |\n| `sender/default` | angular | issue#999 | font glyph diff | @maintainer | maxDiffPixels: 4 |',
+  )
+  assert.deepEqual(
+    checkVisualSpecContent(approvedException, 'packages/test/visual/specs/sender.visual.spec.ts', populatedRegistry),
+    [],
+  )
+
+  // Unrelated scenario (bubble) citing sender/default exception must be rejected
+  const wrongScenarioException = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('bubble/basic-roles tries to reuse sender exception', async ({ page }, testInfo) => {
+      if (testInfo.project.name === 'angular') {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['bubble', 'basic-roles.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      wrongScenarioException,
+      'packages/test/visual/specs/bubble.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
+  // Wrong framework (react) citing angular-only exception must be rejected
+  const wrongFrameworkException = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default tries to reuse angular exception on react', async ({ page }, testInfo) => {
+      if (testInfo.project.name === 'react') {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      wrongFrameworkException,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
+  // Multiple scenarios in one test: test title mentions sender/default, but override targets bubble/basic -> MUST reject
+  const multiScenarioSameTestOverride = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default and bubble/basic', async ({ page }, testInfo) => {
+      if (testInfo.project.name === 'angular') {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['bubble', 'basic.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      multiScenarioSameTestOverride,
+      'packages/test/visual/specs/chat-core.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
+  // Closed sibling angular block must NOT satisfy framework scope for a subsequent unguarded override
+  const closedSiblingFrameworkBlock = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default unguarded after sibling angular check', async ({ page }, testInfo) => {
+      if (testInfo.project.name === 'angular') {
+        void page
+      }
+      // @allow-visual-exception(issue#999)
+      await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      closedSiblingFrameworkBlock,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
+  // Negated framework condition `!(project.name === 'angular')` must be rejected
+  const negatedFrameworkGuard = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default negated angular guard', async ({ page }, testInfo) => {
+      if (!(testInfo.project.name === 'angular')) {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      negatedFrameworkGuard,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
+  // Prefix-matching scenario `sender/default-extra.png` must NOT satisfy `sender/default`
+  const prefixScenarioOverride = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default-extra must not match sender/default', async ({ page }, testInfo) => {
+      if (testInfo.project.name === 'angular') {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['sender', 'default-extra.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      prefixScenarioOverride,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
+  // Valid theme/viewport variants of `sender/default` (e.g. `default.dark.mobile.png`) still match exact scenario
+  const validVariantException = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default dark mobile variant', async ({ page }, testInfo) => {
+      if (testInfo.project.name === 'angular') {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['sender', 'default.dark.mobile.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.deepEqual(
+    checkVisualSpecContent(
+      validVariantException,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ),
+    [],
+  )
+
+  // Operator precedence: `project.name === 'angular' && true || true` is true for ALL frameworks -> MUST reject
+  const precedenceWidenedGuard = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default widened by || true', async ({ page }, testInfo) => {
+      if (testInfo.project.name === 'angular' && true || true) {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      precedenceWidenedGuard,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
+  // Inline ternary with weakening fallback branch (`? 4 : 4`) -> MUST reject
+  const weakeningTernaryFallback = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default ternary weakens all frameworks', async ({ page }, testInfo) => {
+      // @allow-visual-exception(issue#999)
+      await expect(page).toHaveScreenshot(['sender', 'default.png'], {
+        maxDiffPixels: testInfo.project.name === 'angular' ? 4 : 4,
+      })
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      weakeningTernaryFallback,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
+  // Inline ternary with strict non-weakening fallback (`? 4 : 0`) -> MUST accept
+  const safeTernaryOverride = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default safe angular ternary', async ({ page }, testInfo) => {
+      // @allow-visual-exception(issue#999)
+      await expect(page).toHaveScreenshot(['sender', 'default.png'], {
+        maxDiffPixels: testInfo.project.name === 'angular' ? 4 : 0,
+      })
+    })
+  `
+  assert.deepEqual(
+    checkVisualSpecContent(
+      safeTernaryOverride,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ),
+    [],
+  )
+
+  // Unrelated identifier (`targetFramework === 'angular'`) must NOT satisfy active Playwright project scope
+  const unrelatedIdentifierGuard = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default unrelated identifier', async ({ page }) => {
+      const targetFramework = 'angular'
+      if (targetFramework === 'angular') {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      unrelatedIdentifierGuard,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
+  // Local spoofed `const project = { name: 'angular' }` (not bound to TestInfo) must be rejected
+  const spoofedLocalProjectGuard = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default spoofed local project object', async ({ page }) => {
+      const project = { name: 'angular' }
+      if (project.name === 'angular') {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      spoofedLocalProjectGuard,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
+  // Destructured Playwright TestInfo `{ project }` is legitimately bound to active project -> MUST accept
+  const destructuredTestInfoProject = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default destructured project', async ({ page }, { project }) => {
+      if (project.name === 'angular') {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.deepEqual(
+    checkVisualSpecContent(
+      destructuredTestInfoProject,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ),
+    [],
+  )
+
+  // Nested callback parameter shadowing `testInfo` must be rejected
+  const nestedShadowedTestInfo = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default nested callback shadows testInfo', async ({ page }, testInfo) => {
+      void testInfo
+      await (async (testInfo) => {
+        if (testInfo.project.name === 'angular') {
+          // @allow-visual-exception(issue#999)
+          await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+        }
+      })({ project: { name: 'angular' } })
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      nestedShadowedTestInfo,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
+  // Nested destructuring `{ project: { name } }` with TS type annotation is bound to active project -> MUST accept
+  const nestedDestructuredProjectName = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default nested destructured project name', async ({ page }, { project: { name } }: { project: { name: string } }) => {
+      if (name === 'angular') {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.deepEqual(
+    checkVisualSpecContent(
+      nestedDestructuredProjectName,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ),
+    [],
+  )
+
+  // `else` branch of `if (testInfo.project.name === 'angular')` must be rejected
+  const elseBranchOverride = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default else branch runs on non-angular', async ({ page }, testInfo) => {
+      if (testInfo.project.name === 'angular') {
+        void page
+      } else {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      elseBranchOverride,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
+  // Dynamic snapshot variable guarded by an unrelated equality condition must be rejected
+  const dynamicUnprovableSnapshot = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('visual scenarios', async ({ page }, testInfo) => {
+      const fixture = 'sender/default'
+      const snapshot = ['bubble', 'basic.png']
+      if (fixture === 'sender/default' && testInfo.project.name === 'angular') {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(snapshot, { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      dynamicUnprovableSnapshot,
+      'packages/test/visual/specs/chat-core.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
+  // Detached file-top comment or unannotated second override must be rejected
+  const detachedException = `
+    // @allow-visual-exception(issue#999)
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default detached comment', async ({ page }, testInfo) => {
+      if (testInfo.project.name === 'angular') {
+        await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      detachedException,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('@allow-visual-exception')),
+  )
+
+  assert.ok(
+    checkImportBoundaries("import x from '../../components/src/sender/index.ts'", 'packages/test/visual/scenarios.ts')
+      .length > 0,
+  )
 })

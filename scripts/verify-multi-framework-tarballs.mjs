@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { runStylesCheck } from '../packages/styles/scripts/check-styles.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const rootDir = path.resolve(__dirname, '..')
@@ -98,9 +99,11 @@ try {
     forbidVue: true,
   })
 
-  // 2. Styles checks (data-driven across all CSS exports)
+  // 2. Styles checks (data-driven across all CSS exports + full CSS token, scoping, and contrast contract)
   const stylesPkg = readPkg('styles')
   assert(!stylesPkg.dependencies?.vue, 'styles must not depend on vue')
+  assert(!stylesPkg.dependencies?.react, 'styles must not depend on react')
+  assert(!stylesPkg.dependencies?.['@angular/core'], 'styles must not depend on @angular/core')
   assert(fs.existsSync(path.join(unpacked.styles, 'dist/index.css')), 'styles dist/index.css missing')
   assert(fs.existsSync(path.join(unpacked.styles, 'dist/tokens.css')), 'styles dist/tokens.css missing')
   for (const [subpath, target] of Object.entries(stylesPkg.exports ?? {})) {
@@ -108,6 +111,11 @@ try {
       assert(fs.existsSync(path.join(unpacked.styles, target)), `styles export "${subpath}" missing (${target})`)
     }
   }
+  const stylesViolations = runStylesCheck(unpacked.styles)
+  assert(
+    stylesViolations.length === 0,
+    `styles tarball CSS contract check failed:\n  - ${stylesViolations.join('\n  - ')}`,
+  )
 
   // 3. SVGs multi-target checks
   const svgsPkg = readPkg('svgs')

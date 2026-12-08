@@ -1,10 +1,11 @@
 # Tiny Robot 自动化测试
 
-这是 Tiny Robot 组件库的 Playwright 自动化测试包，包含以下三类浏览器测试：
+这是 Tiny Robot 组件库的 Playwright 自动化测试包，包含以下四类浏览器测试：
 
 - **E2E 集成测试**（`pnpm test:e2e`，配置：`playwright.config.ts`）：覆盖 Vue 测试应用、Vanilla QuickAssist 与 Vanilla Theme。
 - **Vue 组件测试（CT）**（`pnpm test:ct`，配置：`playwright-ct.config.ts`）：基于 `@playwright/experimental-ct-vue` 验证 `@opentiny/tiny-robot` 组件行为。
 - **跨框架共享行为契约测试**（`pnpm test:multi-framework`，配置：`playwright-multi-framework.config.ts`）：用 `multi-framework/**/*.spec.ts` 中**同一份**黑盒 Playwright 契约同时验证 `demo-vue`（`:4101`）、`demo-react`（`:4102`）与 `demo-angular`（`:4103`）的行为等价性。
+- **跨框架视觉回归基线测试**（`pnpm test:visual` / 根目录 `pnpm test:visual:docker`，配置：`playwright-visual.config.ts`）：在固定 Linux AMD64 Docker 容器中以 `toHaveScreenshot()` 校验全量组件核心态、`light`/`dark` 主题与桌面/窄屏视口像素基线。
 
 > 跨框架分层测试规范、薄宿主契约、模板与评审清单请参阅 [TinyRobot 跨框架组件测试规范](../../.agents/skills/multi-framework-component-dev/references/testing-standard.md)。
 
@@ -52,11 +53,22 @@ npx playwright install --with-deps --only-shell chromium
 # 运行 Vue E2E + CT 测试
 pnpm test
 
-# 分别运行 E2E / CT / 跨框架共享契约测试
+# 分别运行 E2E / CT / 跨框架共享契约测试 / 视觉回归测试
 pnpm test:e2e
 pnpm test:ct
 pnpm test:multi-framework
+pnpm test:visual
 ```
+
+> 视觉基线比对受操作系统字体渲染影响，正式验收与本地复现请在仓库根目录运行固定 Linux AMD64 容器封装脚本：
+>
+> ```bash
+> pnpm test:visual:docker                  # 全量视觉比对（只读，不更新基线）
+> pnpm test:visual:docker --grep sender    # 按组件或场景过滤
+> pnpm test:visual:report                 # 查看 HTML 视觉差异报告
+> ```
+>
+> 正式 PNG 基线（`packages/test/visual/baselines/`）仅允许通过 GitHub Actions 受控工作流 `.github/workflows/visual-update.yml` 生成并经维护者审核后提交。
 
 > 运行 `pnpm test:multi-framework` 前，需先在仓库根目录构建主包、多框架适配包与三个消费 Demo：
 >

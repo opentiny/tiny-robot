@@ -76,3 +76,65 @@ body {
 .demo-custom-panel {
   border-style: dashed;
 }
+
+/* ===== Deterministic Visual Regression Stage (?visual=1) ===== */
+.visual-stage {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 120px;
+  padding: 24px;
+  background: var(--tr-page-bg-default);
+  color: var(--tr-text-primary);
+}
+
+.visual-stage--compact {
+  max-width: 840px;
+}
+
+.visual-stage--overlay {
+  min-height: 520px;
+}
+
+.visual-stage--fullscreen {
+  padding: 0;
+  height: 760px;
+}
+
+.visual-stage--surface {
+  background: var(--tr-container-bg-default);
+}
+
+.visual-stage-box {
+  background: var(--tr-container-bg-default);
+  border: 1px solid var(--tr-border-color-default);
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.visual-stage-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.visual-stage-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.visual-stage-relative {
+  position: relative;
+}
+
+.visual-stage-placeholder-box {
+  height: 220px;
+  border: 1px dashed var(--tr-border-color-default);
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--tr-text-secondary);
+  background: var(--tr-container-bg-default);
+}

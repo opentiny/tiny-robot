@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { JSDOM } from 'jsdom'
 import '@angular/compiler'
-import { Component, provideZonelessChangeDetection } from '@angular/core'
+import { Component, provideZonelessChangeDetection, signal } from '@angular/core'
 import { bootstrapApplication } from '@angular/platform-browser'
-import { IconDeepseek, IconLogo } from '@opentiny/tiny-robot-svgs/raw'
+import { IconDeepseek, IconErrorFilled, IconLogo } from '@opentiny/tiny-robot-svgs/raw'
 import { TrSvgIconDirective, isRawSvgIconDescriptor } from '../dist/fesm2022/opentiny-tiny-robot-angular.mjs'
 
 test('F004: sanitizes SVG descriptors, preserves titles/namespaces/safe raster images, and rejects unsafe payloads', async () => {
@@ -41,11 +41,22 @@ test('F004: sanitizes SVG descriptors, preserves titles/namespaces/safe raster i
     [Symbol.for('@opentiny/tiny-robot-svgs/raw-icon')]: true,
   }
 
+  const brandedCommentInjection = {
+    name: 'CommentBreakIcon',
+    attrs: { viewBox: '0 0 16 16', style: 'fill:red/*;flex:none' },
+    innerHtml: '<path d="M0 0h16v16H0z" />',
+    markup: '',
+    [Symbol.for('@opentiny/tiny-robot-svgs/raw-icon')]: true,
+  }
+
   class SecComponent {
     untrusted = forgedPlainJson
     brandedMalicious = brandedMalicious
+    brandedCommentInjection = brandedCommentInjection
     trusted = IconDeepseek
     logo = IconLogo
+    swappable = signal(IconDeepseek)
+    dynamicLineHeight = signal(null)
   }
 
   Component({
@@ -54,8 +65,10 @@ test('F004: sanitizes SVG descriptors, preserves titles/namespaces/safe raster i
     template: `
       <svg data-testid="untrusted" [trSvgIcon]="untrusted"></svg>
       <svg data-testid="sanitized" [trSvgIcon]="brandedMalicious"></svg>
-      <svg data-testid="trusted" [trSvgIcon]="trusted"></svg>
+      <svg data-testid="comment-injection" [trSvgIcon]="brandedCommentInjection"></svg>
+      <svg data-testid="trusted" style="width: 24px; height: 24px;" [trSvgIcon]="trusted"></svg>
       <svg data-testid="logo" [trSvgIcon]="logo"></svg>
+      <svg data-testid="swappable" [style.line-height]="dynamicLineHeight()" [trSvgIcon]="swappable()"></svg>
     `,
   })(SecComponent)
 
@@ -91,9 +104,19 @@ test('F004: sanitizes SVG descriptors, preserves titles/namespaces/safe raster i
     assert.equal(gEl.getAttribute('clip-path'), null)
     assert.equal(gEl.getAttribute('style'), null)
 
-    // 3. Trusted icon preserves <title> text node
+    // 3. Comment delimiters in descriptor attrs.style are rejected and never corrupt subsequent shared rules
+    const commentInjEl = dom.window.document.querySelector('[data-testid="comment-injection"]')
+    const sharedStyleEl = dom.window.document.querySelector('style[data-tr-svg-icon-defaults]')
+    assert.ok(sharedStyleEl)
+    assert.ok(!sharedStyleEl.textContent.includes('/*'), 'Shared SVG stylesheet must not contain CSS comment delimiters')
+    assert.equal(dom.window.getComputedStyle(commentInjEl).flex, '0 0 auto')
+
+    // 4. Trusted icon preserves <title> text node and cascades descriptor style without clobbering consumer inline style
     const trustedEl = dom.window.document.querySelector('[data-testid="trusted"]')
     assert.ok(trustedEl.querySelector('path'))
+    assert.equal(trustedEl.style.width, '24px')
+    assert.equal(trustedEl.style.height, '24px')
+    assert.equal(dom.window.getComputedStyle(trustedEl).lineHeight, '1')
     const titleEl = trustedEl.querySelector('title')
     if (titleEl) {
       assert.ok(titleEl.textContent.trim().length > 0, 'Expected <title> text node to be preserved')
@@ -115,6 +138,20 @@ test('F004: sanitizes SVG descriptors, preserves titles/namespaces/safe raster i
     )
 
     assert.equal(globalThis.__xssTriggered, undefined)
+
+    // 5. Switching icons preserves host inline styles even when host writes the exact same value ('1') as the descriptor
+    const compInstance = appRef.components[0].instance
+    const swappableEl = dom.window.document.querySelector('[data-testid="swappable"]')
+    assert.equal(dom.window.getComputedStyle(swappableEl).lineHeight, '1')
+    assert.equal(swappableEl.style.lineHeight, '')
+    compInstance.dynamicLineHeight.set('1')
+    await appRef.whenStable()
+    assert.equal(swappableEl.style.lineHeight, '1')
+    compInstance.swappable.set(IconErrorFilled)
+    await appRef.whenStable()
+    assert.equal(swappableEl.style.lineHeight, '1')
+    assert.equal(swappableEl.getAttribute('data-tr-svg-style'), null)
+    assert.equal(swappableEl.style.cssText.trim(), 'line-height: 1;')
   } finally {
     appRef?.destroy()
     dom.window.close()

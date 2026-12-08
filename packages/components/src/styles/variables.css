@@ -62,6 +62,12 @@
   --tr-font-weight-bold: 700;
   --tr-font-weight-extrabold: 800;
   --tr-font-weight-black: 900;
+
+  /* ===== Template Block 布局尺寸 ===== */
+  --tr-sender-template-border-radius: 6px;
+  --tr-sender-template-padding: 2px 4px;
+  --tr-sender-template-margin: 0 4px;
+  --tr-sender-template-min-width: 32px;
 }
 
 :root,
@@ -222,6 +228,7 @@
 
   /* ===== 阴影系统 ===== */
   --tr-shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.04);
+  --tr-shadow-md: none;
 
   /* ===== Sender 输入框 ===== */
   --tr-sender-bg-color-disabled: #f0f0f0;
@@ -265,10 +272,6 @@
   /* ===== Template Block 模板块 ===== */
   --tr-sender-template-color: #1476ff;
   --tr-sender-template-bg: rgba(20, 118, 255, 0.1);
-  --tr-sender-template-border-radius: 6px;
-  --tr-sender-template-padding: 2px 4px;
-  --tr-sender-template-margin: 0 4px;
-  --tr-sender-template-min-width: 32px;
 
   /* ===== Template Select 模板选择器 ===== */
   --tr-sender-template-select-color: #1476ff;
