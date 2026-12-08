@@ -42,6 +42,7 @@ jobs:
     needs: [build]
     uses: ./.github/workflows/pr-ci-e2e-test.yml
 
-  # 注意：视觉回归基线检查（./.github/workflows/pr-ci-visual.yml）将在通过
-  # visual-update.yml 生成并合入首批 Linux AMD64 PNG 基线后在此开启必选门禁，
-  # 避免初始基线尚未生成前与 workflow_dispatch 产生循环阻塞。
+  # 视觉回归基线检查（依赖构建）
+  visual-test:
+    needs: [build]
+    uses: ./.github/workflows/pr-ci-visual.yml
