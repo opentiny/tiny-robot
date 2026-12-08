@@ -121,7 +121,7 @@ TinyRobot 跨框架组件采用 5 层测试金字塔，各层职责、目录与�
 
 #### 4.2.2 React 18+ 适配层（`@opentiny/tiny-robot-react`）
 
-- 测试文件放在 `packages/react/tests/<component>.test.tsx`，使用 Vitest + `@testing-library/react`（`jsdom` 环境）。
+- 测试文件放在 `packages/react/tests/<component>.test.tsx`（使用 Vitest + `@testing-library/react` 的 `jsdom` 环境）；若验证无 DOM `renderToString` SSR，请单独放在 `packages/react/tests/<component>.ssr.test.tsx` 并在文件首行声明 `// @vitest-environment node`（避免在 `jsdom` 下因存在全局 `window` 而触发 `useLayoutEffect` SSR 假告警）。
 - **必须覆盖的核心验证项**：
   1. **`<React.StrictMode>` 兼容性**：所有组件挂载与交互测试 MUST 包裹在 `<React.StrictMode>` 中运行，验证开发期双渲染、双执行 effect 下的状态与订阅清理无重复注册、无报错。
   2. **并发渲染安全**：验证 `useSyncExternalStore` 订阅稳定、render 阶段使用 `store.deriveSnapshot(latestConfig)` 同步派生快照而不 mutate store、提交后通过 `useIsomorphicLayoutEffect` 同步配置（`{ silentConfigOnly: true }`）。
@@ -509,18 +509,17 @@ test.describe('Example Cross-Framework Contract (Vue 3 / React 18 / Angular 20)'
 
 ```bash
 # 1. 构建 Vue 主链（core, styles, svgs, kit, components, chat）+ React/Angular + 3 个独立消费 Demo
-pnpm build
-pnpm -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular -F demo-vue -F demo-react -F demo-angular build
+pnpm build:multi-framework
 
-# 2. 多框架包类型检查与全量多框架测试门禁（护栏 + Styles + Core 覆盖率 + React/Angular 单测 + Tarball/SSR 隔离 + 三端 E2E）
+# 2. 多框架包类型检查（含 Angular ngc strictTemplates）与全量多框架测试门禁（护栏 + Styles + Core 覆盖率 + React/Angular 单测 + Tarball/SSR 隔离 + 三端 E2E）
 pnpm -F @opentiny/tiny-robot-core -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular type-check
 pnpm test:multi-framework
 
-# 3. 既有 Vue 类型检查、发布脚本与安装校验（涉及 Vue 组件改动时同步运行对应 CT）
+# 3. 既有 Vue 类型检查、发布脚本与安装校验（涉及 Vue 组件改动时同步运行对应 CT；pnpm 10 请勿在路径前加多余 `--`）
 pnpm type-check
 pnpm test:release-scripts
 pnpm test:package-install
-pnpm -F tiny-robot-test test:ct -- <对应组件测试路径>
+pnpm -F tiny-robot-test test:ct <对应组件测试路径>
 ```
 
 也可以按层级单独运行多框架子命令：

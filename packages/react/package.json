@@ -25,8 +25,8 @@
   ],
   "sideEffects": false,
   "scripts": {
-    "build": "tsup src/index.ts --format esm,cjs --dts --clean --external react --external react-dom --external react/jsx-runtime --external @opentiny/tiny-robot-core --external @opentiny/tiny-robot-svgs --external @opentiny/tiny-robot-svgs/react",
-    "dev": "tsup src/index.ts --format esm,cjs --dts --watch --external react --external react-dom --external react/jsx-runtime --external @opentiny/tiny-robot-core --external @opentiny/tiny-robot-svgs --external @opentiny/tiny-robot-svgs/react",
+    "build": "tsup",
+    "dev": "tsup --watch",
     "type-check": "tsc --noEmit",
     "test": "vitest run"
   },

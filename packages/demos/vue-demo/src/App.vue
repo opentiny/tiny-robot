@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { shallowRef, watchEffect } from 'vue'
-import { IconDeepseek } from '@opentiny/tiny-robot-svgs'
+import { VUE_SCENARIOS } from './scenarios'
 
 const params = new URLSearchParams(window.location.search)
 const initialTheme = params.get('theme') === 'dark' ? 'dark' : 'light'
 const activeScenario = params.get('component')?.trim() || 'infrastructure'
+const activeScenarioComponent = VUE_SCENARIOS[activeScenario] ?? null
 
 const colorMode = shallowRef<'light' | 'dark'>(initialTheme)
 
@@ -30,12 +31,7 @@ function toggleTheme() {
       </div>
     </header>
 
-    <section v-if="activeScenario === 'infrastructure'" class="demo-card">
-      <h2>Shared Styles &amp; Multi-Target SVG Icons</h2>
-      <div class="demo-row">
-        <IconDeepseek class="demo-icon" data-testid="svg-icon" />
-      </div>
-    </section>
+    <component :is="activeScenarioComponent" v-if="activeScenarioComponent" />
 
     <section v-else class="demo-card" data-testid="unknown-scenario">
       <h2>Unknown Scenario</h2>

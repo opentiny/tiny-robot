@@ -46,6 +46,7 @@ test('validateTokensCss rejects :root pollution, empty color modes, and local-on
 
 test('validateBuiltStylesCss allows scoped selectors and tr-* custom hosts while rejecting theme-prefixed, sibling, brace-string, and :is() global leaks', () => {
   const validScoped = `
+    :root, [data-tr-theme], [data-tr-color-mode] { --tr-welcome-bg: #fff; }
     tr-welcome { display: contents; }
     .tr-list :is(input, button:disabled) { opacity: 0.5; }
     :is(.tr-list, .tr-item) { box-sizing: border-box; }
@@ -55,6 +56,16 @@ test('validateBuiltStylesCss allows scoped selectors and tr-* custom hosts while
     .tr-welcome .tr-welcome-inner { display: flex; }
   `
   assert.deepEqual(validateBuiltStylesCss(validScoped, 'dist/list.css'), [])
+
+  const invalidThemeDecl = `
+    [data-tr-theme] { font-size: 16px; }
+    [data-tr-theme] button { color: red; }
+    [data-tr-color-mode] { color: red; }
+  `
+  const themeViolations = validateBuiltStylesCss(invalidThemeDecl, 'dist/theme-leak.css')
+  assert.ok(themeViolations.some((v) => v.includes('[data-tr-theme] must only declare --tr-*')))
+  assert.ok(themeViolations.some((v) => v.includes('unscoped global selector "[data-tr-theme] button"')))
+  assert.ok(themeViolations.some((v) => v.includes('[data-tr-color-mode] must only declare --tr-*')))
 
   const invalid = `
     .tr-icon::before { content: "}"; }

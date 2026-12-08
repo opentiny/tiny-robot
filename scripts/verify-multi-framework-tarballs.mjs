@@ -38,6 +38,41 @@ function assert(condition, message) {
   }
 }
 
+/**
+ * Automatically verifies every dual-format (ESM + CJS) export in `pkg.exports`:
+ * - `import.types`, `import.default`, `require.types`, `require.default` exist in unpacked tarball
+ * - optional bundle guard checks (e.g. zero `vue` imports)
+ * Returns the list of full package import specifiers (e.g. `['@opentiny/tiny-robot-core', '@opentiny/tiny-robot-core/dom']`).
+ */
+function verifyDualFormatExports(pkgName, pkgJson, unpackedDir, { forbidVue = false } = {}) {
+  const exportsMap = pkgJson.exports ?? {}
+  assert(Object.keys(exportsMap).length > 0, `${pkgName}: package.json exports must not be empty`)
+  const specifiers = []
+
+  for (const [subpath, entry] of Object.entries(exportsMap)) {
+    assert(entry && typeof entry === 'object', `${pkgName}: export "${subpath}" must be a conditional object`)
+    for (const [condition, field] of [
+      ['import', 'types'],
+      ['import', 'default'],
+      ['require', 'types'],
+      ['require', 'default'],
+    ]) {
+      const rel = entry[condition]?.[field]
+      assert(typeof rel === 'string', `${pkgName}: export "${subpath}" missing ${condition}.${field}`)
+      const abs = path.join(unpackedDir, rel)
+      assert(fs.existsSync(abs), `${pkgName}: export "${subpath}" target missing (${rel})`)
+      if (forbidVue && field === 'default') {
+        const bundleText = fs.readFileSync(abs, 'utf8')
+        assert(!/from\s+['"]vue['"]|require\(['"]vue['"]\)/.test(bundleText), `${pkgName}: ${rel} must not import vue`)
+      }
+    }
+
+    specifiers.push(subpath === '.' ? pkgName : `${pkgName}/${subpath.slice(2)}`)
+  }
+
+  return specifiers
+}
+
 try {
   console.log(`[verify-tarballs] Packing 5 packages into ${tmpDir}...`)
   const tarballs = {
@@ -54,26 +89,25 @@ try {
 
   const readPkg = (key) => JSON.parse(fs.readFileSync(path.join(unpacked[key], 'package.json'), 'utf8'))
 
-  // 1. Core checks
+  // 1. Core checks (data-driven across all exports)
   const corePkg = readPkg('core')
   assert(!corePkg.dependencies?.vue && !corePkg.peerDependencies?.vue, 'core must not depend on vue')
   assert(!corePkg.dependencies?.react && !corePkg.peerDependencies?.react, 'core must not depend on react')
   assert(!corePkg.dependencies?.['@angular/core'], 'core must not depend on @angular/core')
-  assert(corePkg.exports?.['.']?.import?.types === './dist/index.d.ts', 'core . import types missing')
-  assert(corePkg.exports?.['.']?.require?.types === './dist/index.d.cts', 'core . require types missing')
-  assert(corePkg.exports?.['./dom']?.import?.types === './dist/dom/index.d.ts', 'core ./dom import types missing')
-  assert(corePkg.exports?.['./dom']?.require?.types === './dist/dom/index.d.cts', 'core ./dom require types missing')
-  assert(fs.existsSync(path.join(unpacked.core, 'dist/index.js')), 'core dist/index.js missing')
-  assert(fs.existsSync(path.join(unpacked.core, 'dist/index.cjs')), 'core dist/index.cjs missing')
-  assert(fs.existsSync(path.join(unpacked.core, 'dist/index.d.ts')), 'core dist/index.d.ts missing')
-  assert(fs.existsSync(path.join(unpacked.core, 'dist/index.d.cts')), 'core dist/index.d.cts missing')
-  assert(fs.existsSync(path.join(unpacked.core, 'dist/dom/index.d.cts')), 'core dist/dom/index.d.cts missing')
+  const coreSpecifiers = verifyDualFormatExports('@opentiny/tiny-robot-core', corePkg, unpacked.core, {
+    forbidVue: true,
+  })
 
-  // 2. Styles checks
+  // 2. Styles checks (data-driven across all CSS exports)
   const stylesPkg = readPkg('styles')
+  assert(!stylesPkg.dependencies?.vue, 'styles must not depend on vue')
   assert(fs.existsSync(path.join(unpacked.styles, 'dist/index.css')), 'styles dist/index.css missing')
   assert(fs.existsSync(path.join(unpacked.styles, 'dist/tokens.css')), 'styles dist/tokens.css missing')
-  assert(!stylesPkg.dependencies?.vue, 'styles must not depend on vue')
+  for (const [subpath, target] of Object.entries(stylesPkg.exports ?? {})) {
+    if (typeof target === 'string' && !target.includes('*')) {
+      assert(fs.existsSync(path.join(unpacked.styles, target)), `styles export "${subpath}" missing (${target})`)
+    }
+  }
 
   // 3. SVGs multi-target checks
   const svgsPkg = readPkg('svgs')
@@ -89,14 +123,18 @@ try {
   assert(svgsPkg.exports['./raw'].require?.default === './dist/raw.cjs', 'svgs ./raw require export missing')
   assert(svgsPkg.peerDependenciesMeta?.vue?.optional === true, 'svgs vue peer must be optional')
   assert(svgsPkg.peerDependenciesMeta?.react?.optional === true, 'svgs react peer must be optional')
-  assert(fs.existsSync(path.join(unpacked.svgs, 'dist/react.js')), 'svgs dist/react.js missing')
-  assert(fs.existsSync(path.join(unpacked.svgs, 'dist/react.cjs')), 'svgs dist/react.cjs missing')
-  assert(fs.existsSync(path.join(unpacked.svgs, 'dist/react.d.ts')), 'svgs dist/react.d.ts missing')
-  assert(fs.existsSync(path.join(unpacked.svgs, 'dist/react.d.cts')), 'svgs dist/react.d.cts missing')
-  assert(fs.existsSync(path.join(unpacked.svgs, 'dist/raw.js')), 'svgs dist/raw.js missing')
-  assert(fs.existsSync(path.join(unpacked.svgs, 'dist/raw.cjs')), 'svgs dist/raw.cjs missing')
-  assert(fs.existsSync(path.join(unpacked.svgs, 'dist/raw.d.ts')), 'svgs dist/raw.d.ts missing')
-  assert(fs.existsSync(path.join(unpacked.svgs, 'dist/raw.d.cts')), 'svgs dist/raw.d.cts missing')
+  for (const rel of [
+    'dist/react.js',
+    'dist/react.cjs',
+    'dist/react.d.ts',
+    'dist/react.d.cts',
+    'dist/raw.js',
+    'dist/raw.cjs',
+    'dist/raw.d.ts',
+    'dist/raw.d.cts',
+  ]) {
+    assert(fs.existsSync(path.join(unpacked.svgs, rel)), `svgs ${rel} missing`)
+  }
 
   // 3b. SVGs multi-target Icon* export parity across Vue (.), React (./react), and Raw (./raw)
   const extractDtsIcons = (dts) => {
@@ -123,18 +161,13 @@ try {
   )
   console.log(`[verify-tarballs] SVGs multi-target export parity (${vueIcons.size} icons across Vue/React/Raw) PASSED!`)
 
-  // 4. React checks
+  // 4. React checks (data-driven across all exports)
   const reactPkg = readPkg('react')
   assert(!reactPkg.dependencies?.vue && !reactPkg.peerDependencies?.vue, 'react package must not depend on vue')
   assert(reactPkg.peerDependencies?.react && reactPkg.peerDependencies?.['react-dom'], 'react peers missing')
-  assert(reactPkg.exports?.['.']?.import?.types === './dist/index.d.ts', 'react . import types missing')
-  assert(reactPkg.exports?.['.']?.require?.types === './dist/index.d.cts', 'react . require types missing')
-  assert(fs.existsSync(path.join(unpacked.react, 'dist/index.js')), 'react dist/index.js missing')
-  assert(fs.existsSync(path.join(unpacked.react, 'dist/index.cjs')), 'react dist/index.cjs missing')
-  assert(fs.existsSync(path.join(unpacked.react, 'dist/index.d.ts')), 'react dist/index.d.ts missing')
-  assert(fs.existsSync(path.join(unpacked.react, 'dist/index.d.cts')), 'react dist/index.d.cts missing')
-  const reactBundle = fs.readFileSync(path.join(unpacked.react, 'dist/index.js'), 'utf8')
-  assert(!/from\s+['"]vue['"]/.test(reactBundle), 'react bundle must not import vue')
+  const reactSpecifiers = verifyDualFormatExports('@opentiny/tiny-robot-react', reactPkg, unpacked.react, {
+    forbidVue: true,
+  })
 
   // 5. Angular APF checks
   const ngPkg = readPkg('angular')
@@ -159,7 +192,6 @@ try {
   assert(!/from\s+['"]react['"]/.test(ngBundle), 'angular bundle must not import react')
 
   // 6. Isolated consumer build verification WITHOUT vue in node_modules
-  // Copy unpacked tarballs (exact real install layout) + link react/angular runtime (explicitly excluding vue!)
   function copyPackage(nmRoot, pkgName, sourceDir) {
     const dest = path.join(nmRoot, pkgName)
     fs.mkdirSync(path.dirname(dest), { recursive: true })
@@ -228,7 +260,7 @@ export function App() {
   )
   console.log('[verify-tarballs] Isolated React consumer (no vue) type-check PASSED!')
 
-  // 6a-node16. Node16 ESM (.mts) + CommonJS (.cts) declaration resolution check
+  // 6a-node16. Data-driven Node16 ESM (.mts) + CommonJS (.cts) declaration resolution across ALL subpaths
   fs.writeFileSync(
     path.join(reactAppDir, 'tsconfig.node16.json'),
     JSON.stringify(
@@ -247,13 +279,28 @@ export function App() {
       2,
     ),
   )
-  const node16Probe = `import { resolveOverlayTarget } from '@opentiny/tiny-robot-core'
+  const allDualSpecifiers = [
+    ...coreSpecifiers,
+    ...reactSpecifiers,
+    '@opentiny/tiny-robot-svgs/react',
+    '@opentiny/tiny-robot-svgs/raw',
+  ]
+  const node16Imports = allDualSpecifiers.map((spec, idx) => `import * as m${idx} from '${spec}'`).join('\n')
+  const node16Probe = `${node16Imports}
+import { resolveOverlayTarget } from '@opentiny/tiny-robot-core'
 import { createFloatingController } from '@opentiny/tiny-robot-core/dom'
 import { useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
 import { IconDeepseek as ReactIcon } from '@opentiny/tiny-robot-svgs/react'
 import { IconDeepseek as RawIcon } from '@opentiny/tiny-robot-svgs/raw'
 
-export const check = [resolveOverlayTarget, createFloatingController, useIsomorphicLayoutEffect, ReactIcon, RawIcon]
+export const check = [
+  ${allDualSpecifiers.map((_, idx) => `m${idx}`).join(', ')},
+  resolveOverlayTarget,
+  createFloatingController,
+  useIsomorphicLayoutEffect,
+  ReactIcon,
+  RawIcon,
+]
 `
   fs.writeFileSync(path.join(reactAppDir, 'consumer-esm.mts'), node16Probe)
   fs.writeFileSync(path.join(reactAppDir, 'consumer-cjs.cts'), node16Probe)
@@ -262,9 +309,11 @@ export const check = [resolveOverlayTarget, createFloatingController, useIsomorp
     ['-p', path.join(reactAppDir, 'tsconfig.node16.json')],
     reactAppDir,
   )
-  console.log('[verify-tarballs] Isolated Node16 ESM (.mts) & CommonJS (.cts) declaration check PASSED!')
+  console.log(
+    `[verify-tarballs] Isolated Node16 ESM (.mts) & CommonJS (.cts) declaration check (${allDualSpecifiers.length} entrypoints) PASSED!`,
+  )
 
-  // 6a-runtime. Real Node CJS require() & ESM import() smoke check
+  // 6a-runtime. Real Node CJS require() & No-DOM ESM import() + React SSR renderToString smoke
   run(
     process.execPath,
     [
@@ -272,13 +321,15 @@ export const check = [resolveOverlayTarget, createFloatingController, useIsomorp
       [
         "const { createRequire } = require('node:module');",
         "const req = createRequire(process.cwd() + '/package.json');",
+        `for (const spec of ${JSON.stringify(allDualSpecifiers)}) {`,
+        '  const mod = req(spec);',
+        "  if (!mod || typeof mod !== 'object' || Object.keys(mod).length === 0) throw new Error('Empty CJS export: ' + spec);",
+        '}',
         "const corePkg = req('@opentiny/tiny-robot-core');",
         "const reactPkg = req('@opentiny/tiny-robot-react');",
-        "const svgsReact = req('@opentiny/tiny-robot-svgs/react');",
         "const svgsRaw = req('@opentiny/tiny-robot-svgs/raw');",
         "if (typeof corePkg.resolveOverlayTarget !== 'function') throw new Error('CJS resolveOverlayTarget missing');",
         "if (typeof reactPkg.useIsomorphicLayoutEffect !== 'function') throw new Error('CJS useIsomorphicLayoutEffect missing');",
-        "if (!svgsReact.IconDeepseek) throw new Error('CJS IconDeepseek missing');",
         "if (svgsRaw.IconDeepseek[Symbol.for('@opentiny/tiny-robot-svgs/raw-icon')] !== true) throw new Error('CJS raw SVG brand missing');",
       ].join(' '),
     ],
@@ -293,17 +344,19 @@ export const check = [resolveOverlayTarget, createFloatingController, useIsomorp
         "if (typeof globalThis.window !== 'undefined' || typeof globalThis.document !== 'undefined') throw new Error('Expected no-DOM Node SSR environment');",
         "const React = (await import('react')).default;",
         "const { renderToString } = await import('react-dom/server');",
-        "const corePkg = await import('@opentiny/tiny-robot-core');",
+        `for (const spec of ${JSON.stringify(allDualSpecifiers)}) {`,
+        '  const mod = await import(spec);',
+        "  if (!mod || Object.keys(mod).length === 0) throw new Error('Empty ESM export: ' + spec);",
+        '}',
         "const coreDom = await import('@opentiny/tiny-robot-core/dom');",
-        "const reactPkg = await import('@opentiny/tiny-robot-react');",
         "const svgsReact = await import('@opentiny/tiny-robot-svgs/react');",
         "const svgsRaw = await import('@opentiny/tiny-robot-svgs/raw');",
-        "if (typeof corePkg.resolveOverlayTarget !== 'function') throw new Error('ESM resolveOverlayTarget missing');",
         "if (coreDom.resolveOverlayTarget(null) !== null) throw new Error('SSR resolveOverlayTarget(null) must return null without DOM');",
-        "if (typeof reactPkg.useIsomorphicLayoutEffect !== 'function') throw new Error('ESM useIsomorphicLayoutEffect missing');",
-        "if (!svgsReact.IconDeepseek) throw new Error('ESM IconDeepseek missing');",
         "if (svgsRaw.IconDeepseek[Symbol.for('@opentiny/tiny-robot-svgs/raw-icon')] !== true) throw new Error('ESM raw SVG brand missing');",
+        "const ssrErrors = []; const origError = console.error; console.error = (...a) => ssrErrors.push(a.join(' '));",
         "const html = renderToString(React.createElement(svgsReact.IconDeepseek, { 'aria-label': 'Deepseek' }));",
+        'console.error = origError;',
+        "if (ssrErrors.length > 0) throw new Error('React SSR emitted console.error warnings: ' + ssrErrors.join(' | '));",
         "if (!html.includes('<svg') || !html.includes('aria-label=\"Deepseek\"')) throw new Error('React SSR renderToString failed: ' + html);",
       ].join(' '),
     ],

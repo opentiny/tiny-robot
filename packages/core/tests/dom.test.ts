@@ -2,8 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   createFloatingController,
   eventTargetsElement,
+  getDeepActiveElement,
   getFloatingOverlayHost,
+  isComposingKeyboardEvent,
+  isFocusInsideElement,
   observeLayoutMode,
+  observeMaxElementWidth,
   resolveOverlayTarget,
 } from '../src/dom'
 
@@ -264,5 +268,81 @@ describe('core dom utilities', () => {
     cleanup()
     expect(autoUpdateCleanup).toHaveBeenCalledTimes(1)
     expect(listeners.get('pointerdown')?.size).toBe(0)
+  })
+
+  it('guards IME composition events, pierces ShadowRoots for active focus, and tracks max element width', () => {
+    expect(isComposingKeyboardEvent({ isComposing: true, keyCode: 13 } as KeyboardEvent)).toBe(true)
+    expect(isComposingKeyboardEvent({ isComposing: false, keyCode: 229 } as KeyboardEvent)).toBe(true)
+    expect(isComposingKeyboardEvent({ isComposing: false, keyCode: 13 } as KeyboardEvent)).toBe(false)
+
+    const innerInput = {} as Element
+    const shadowHost = { shadowRoot: { activeElement: innerInput } } as unknown as Element
+    const fakeDoc = { activeElement: shadowHost } as unknown as Document
+    expect(getDeepActiveElement(fakeDoc)).toBe(innerInput)
+    expect(getDeepActiveElement(null)).toBeNull()
+
+    // Case 1: Light-DOM container holds a shadow host whose open ShadowRoot has focus.
+    // Real `Node.contains` returns true for the shadow host in the same tree, and false for innerInput across the shadow boundary.
+    const lightPanelContainingShadowHost = {
+      ownerDocument: fakeDoc,
+      contains: (node: unknown) => node === shadowHost,
+    } as unknown as HTMLElement
+    expect(isFocusInsideElement(lightPanelContainingShadowHost)).toBe(true)
+
+    // Case 2: Container itself lives inside the ShadowRoot and contains innerInput (not the outer shadowHost).
+    const panelInsideShadowRoot = {
+      ownerDocument: fakeDoc,
+      contains: (node: unknown) => node === innerInput,
+    } as unknown as HTMLElement
+    expect(isFocusInsideElement(panelInsideShadowRoot)).toBe(true)
+
+    // Case 3: Unrelated container contains neither host nor innerInput.
+    const unrelatedPanel = {
+      ownerDocument: fakeDoc,
+      contains: () => false,
+    } as unknown as HTMLElement
+    expect(isFocusInsideElement(unrelatedPanel)).toBe(false)
+    expect(isFocusInsideElement(null)).toBe(false)
+
+    let currentWidth = 180
+    let resizeCb: (() => void) | undefined
+    const observeSpy = vi.fn()
+    const disconnectSpy = vi.fn()
+    class FakeResizeObserver {
+      constructor(cb: () => void) {
+        resizeCb = cb
+      }
+      observe = observeSpy
+      disconnect = disconnectSpy
+    }
+
+    const panel = {
+      getBoundingClientRect: () => ({ width: currentWidth }),
+      ownerDocument: { defaultView: { ResizeObserver: FakeResizeObserver } },
+    } as unknown as HTMLElement
+
+    const widths: number[] = []
+    const stop = observeMaxElementWidth(panel, (w) => widths.push(w))
+    expect(widths).toEqual([180])
+    expect(observeSpy).toHaveBeenCalledWith(panel)
+
+    currentWidth = 120
+    resizeCb?.()
+    expect(widths).toEqual([180])
+
+    currentWidth = 240.2
+    resizeCb?.()
+    expect(widths).toEqual([180, 241])
+    stop()
+    expect(disconnectSpy).toHaveBeenCalledTimes(1)
+
+    const fallbackPanel = {
+      getBoundingClientRect: () => ({ width: 150 }),
+      ownerDocument: { defaultView: {} },
+    } as unknown as HTMLElement
+    const fallbackWidths: number[] = []
+    const stopFallback = observeMaxElementWidth(fallbackPanel, (w) => fallbackWidths.push(w))
+    expect(fallbackWidths).toEqual([150])
+    expect(stopFallback()).toBeUndefined()
   })
 })
