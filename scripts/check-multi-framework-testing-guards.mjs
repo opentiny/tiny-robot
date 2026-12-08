@@ -753,12 +753,80 @@ function splitTopLevelLogical(expr, operator) {
 }
 
 /**
- * Extracts the exact set of frameworks (`vue` | `react` | `angular`) that a single
- * positive boolean expression strictly restricts execution to, or `null` if the
- * expression does not strictly restrict to known frameworks (e.g. negated `!(...)`,
- * `!==`, or widened via `|| <non-framework>`).
+ * Parses the enclosing `test(...)` / `it(...)` callback's 2nd parameter (`TestInfo`)
+ * and returns the exact list of valid unshadowed expressions that read the active
+ * Playwright project name (e.g. `testInfo.project.name`, `project.name`, or a
+ * destructured `project: { name: alias }` identifier).
  */
-function extractStrictlyRestrictedFrameworks(rawExpr) {
+function extractActiveProjectNameExprs(executableCode, targetOffset) {
+  const before = executableCode.slice(0, targetOffset)
+  const testCallRegex = /\b(?:test|it)\s*(?:\.\s*(?:skip|fixme|slow|fail)\s*)?\(/g
+  let lastTestCall = null
+  for (const match of before.matchAll(testCallRegex)) {
+    lastTestCall = match
+  }
+  if (!lastTestCall) return []
+
+  const callStart = lastTestCall.index
+  const openParenIdx = callStart + lastTestCall[0].length - 1
+  const afterOpen = executableCode.slice(openParenIdx + 1, targetOffset)
+  // Find the callback function parameter list inside `test(title, async (fixtures, testInfo) => { ... })`
+  // or `test(title, { ... }, async (fixtures, testInfo) => { ... })`
+  const callbackMatch = /(?:async\s+)?\(([^)]*)\)\s*=>\s*\{|function\s*(?:\w+\s*)?\(([^)]*)\)\s*\{/.exec(afterOpen)
+  if (!callbackMatch) return []
+
+  const rawParams = callbackMatch[1] ?? callbackMatch[2] ?? ''
+  const params = splitTopLevelArgs(rawParams)
+  if (params.length < 2) return []
+
+  const secondParam = params[1]
+    .replace(/\s*:\s*[^=]+(?==|$)/g, '') // strip TS type annotation on top-level param if simple
+    .replace(/=[\s\S]*$/, '') // strip default initializer
+    .trim()
+
+  const bodyStart = openParenIdx + 1 + callbackMatch.index + callbackMatch[0].length
+  const bodyBeforeTarget = executableCode.slice(bodyStart, targetOffset)
+  const isShadowed = (ident) =>
+    new RegExp(`\\b(?:const|let|var|function)\\s+${escapeRegExp(ident)}\\b`).test(bodyBeforeTarget) ||
+    new RegExp(`\\b(?:const|let|var)\\s*\\{[^}]*\\b${escapeRegExp(ident)}\\b[^}]*\\}`).test(bodyBeforeTarget) ||
+    new RegExp(`\\b${escapeRegExp(ident)}(?:\\.[a-z_$][\\w$]*)*\\s*=(?!=)`).test(bodyBeforeTarget)
+
+  // Case 1: Identifier parameter `testInfo` (possibly typed `testInfo: TestInfo`)
+  const identMatch = /^([a-z_$][\w$]*)(?:\s*:\s*[\s\S]+)?$/i.exec(params[1].trim())
+  if (identMatch) {
+    const infoIdent = identMatch[1]
+    return isShadowed(infoIdent) ? [] : [`${infoIdent}.project.name`]
+  }
+
+  // Case 2: Destructured TestInfo `{ project }`, `{ project: proj }`, or `{ project: { name } }`
+  if (secondParam.startsWith('{') && secondParam.endsWith('}')) {
+    const inner = secondParam.slice(1, -1)
+    const nestedNameMatch = /\bproject\s*:\s*\{\s*name(?:\s*:\s*([a-z_$][\w$]*))?\s*\}/i.exec(inner)
+    if (nestedNameMatch) {
+      const nameIdent = nestedNameMatch[1] ?? 'name'
+      return isShadowed(nameIdent) ? [] : [nameIdent]
+    }
+    const projectAliasMatch = /\bproject\s*:\s*([a-z_$][\w$]*)/i.exec(inner)
+    if (projectAliasMatch) {
+      const projIdent = projectAliasMatch[1]
+      return isShadowed(projIdent) ? [] : [`${projIdent}.name`]
+    }
+    if (/(?:^|,)\s*project(?:\s*,|\s*$)/i.test(inner)) {
+      return isShadowed('project') ? [] : ['project.name']
+    }
+  }
+
+  return []
+}
+
+/**
+ * Extracts the exact set of frameworks (`vue` | `react` | `angular`) that a single
+ * positive boolean expression strictly restricts execution to using one of the active
+ * Playwright `projectNameExprs`, or `null` if the expression does not strictly restrict
+ * to known frameworks (e.g. negated `!(...)`, `!==`, widened `||`, or unrelated identifiers).
+ */
+function extractStrictlyRestrictedFrameworks(rawExpr, projectNameExprs) {
+  if (!projectNameExprs || projectNameExprs.length === 0) return null
   const expr = stripOuterParens(rawExpr)
   if (!expr || expr.startsWith('!')) return null
 
@@ -767,7 +835,7 @@ function extractStrictlyRestrictedFrameworks(rawExpr) {
   if (orParts.length > 1) {
     const union = new Set()
     for (const part of orParts) {
-      const restricted = extractStrictlyRestrictedFrameworks(part)
+      const restricted = extractStrictlyRestrictedFrameworks(part, projectNameExprs)
       if (!restricted) return null
       for (const fw of restricted) union.add(fw)
     }
@@ -778,7 +846,7 @@ function extractStrictlyRestrictedFrameworks(rawExpr) {
   if (andParts.length > 1) {
     let intersected = null
     for (const part of andParts) {
-      const restricted = extractStrictlyRestrictedFrameworks(part)
+      const restricted = extractStrictlyRestrictedFrameworks(part, projectNameExprs)
       if (!restricted) continue
       intersected = intersected
         ? new Set([...intersected].filter((fw) => restricted.has(fw)))
@@ -787,9 +855,9 @@ function extractStrictlyRestrictedFrameworks(rawExpr) {
     return intersected && intersected.size > 0 ? intersected : null
   }
 
-  const activeProjectExpr = '(?:[a-z_$][\\w$]*\\.)?project\\.name'
+  const activeProjectPattern = `(?:${projectNameExprs.map(escapeRegExp).join('|')})`
   const eqMatch = new RegExp(
-    `^(?:${activeProjectExpr}\\s*===?\\s*['"\`](vue|react|angular)['"\`]|['"\`](vue|react|angular)['"\`]\\s*===?\\s*${activeProjectExpr})$`,
+    `^(?:${activeProjectPattern}\\s*===?\\s*['"\`](vue|react|angular)['"\`]|['"\`](vue|react|angular)['"\`]\\s*===?\\s*${activeProjectPattern})$`,
     'i',
   ).exec(expr)
   if (eqMatch) {
@@ -797,7 +865,7 @@ function extractStrictlyRestrictedFrameworks(rawExpr) {
   }
 
   const arrIncludesMatch = new RegExp(
-    `^\\[\\s*((?:['"\`](?:vue|react|angular)['"\`]\\s*(?:,\\s*['"\`](?:vue|react|angular)['"\`]\\s*)*))\\]\\s*\\.\\s*includes\\(\\s*${activeProjectExpr}\\s*\\)$`,
+    `^\\[\\s*((?:['"\`](?:vue|react|angular)['"\`]\\s*(?:,\\s*['"\`](?:vue|react|angular)['"\`]\\s*)*))\\]\\s*\\.\\s*includes\\(\\s*${activeProjectPattern}\\s*\\)$`,
     'i',
   ).exec(expr)
   if (arrIncludesMatch) {
@@ -914,7 +982,7 @@ function isNonWeakeningFallback(propName, branchExpr) {
   return false
 }
 
-function extractInlineTernaryFrameworkRestriction(optionsArg) {
+function extractInlineTernaryFrameworkRestriction(optionsArg, projectNameExprs) {
   if (!optionsArg) return null
   const propRegex = /\b(maxDiffPixels|maxDiffPixelRatio|threshold|mask)\s*:/g
   const matches = [...optionsArg.matchAll(propRegex)]
@@ -926,7 +994,7 @@ function extractInlineTernaryFrameworkRestriction(optionsArg) {
     const valueExpr = extractOverridePropertyValue(optionsArg, match.index, match[0].length)
     const ternary = splitTopLevelTernary(valueExpr)
     if (!ternary) return null
-    const condFrameworks = extractStrictlyRestrictedFrameworks(ternary.condition)
+    const condFrameworks = extractStrictlyRestrictedFrameworks(ternary.condition, projectNameExprs)
     if (!condFrameworks) return null
     if (!isNonWeakeningFallback(propName, ternary.whenFalse)) return null
     if (combinedAllowed === null) {
@@ -970,7 +1038,7 @@ function matchesDynamicScenarioCondition(enclosingConditions, scope) {
 }
 
 function matchesRegisteredVisualScope(scope, assertionInfo) {
-  const { snapshotArg, optionsArg, enclosingConditions, fileLabel } = assertionInfo
+  const { snapshotArg, optionsArg, enclosingConditions, projectNameExprs, fileLabel } = assertionInfo
 
   // 1. Scenario scope check — exact match against the affected assertion's snapshot target
   //    (stripping `.dark`/`.mobile`/`.png` suffixes), or exact equality inside enclosing `if`
@@ -1018,7 +1086,7 @@ function matchesRegisteredVisualScope(scope, assertionInfo) {
 
     let restricted = null
     for (const cond of enclosingConditions) {
-      const condRestricted = extractStrictlyRestrictedFrameworks(cond)
+      const condRestricted = extractStrictlyRestrictedFrameworks(cond, projectNameExprs)
       if (!condRestricted) continue
       restricted = restricted
         ? new Set([...restricted].filter((fw) => condRestricted.has(fw)))
@@ -1028,7 +1096,7 @@ function matchesRegisteredVisualScope(scope, assertionInfo) {
     // Also allow inline positive ternary directly on every override option, e.g.
     // `{ maxDiffPixels: testInfo.project.name === 'angular' ? 4 : 0 }` (fallback must be non-weakening).
     if (!restricted && optionsArg) {
-      restricted = extractInlineTernaryFrameworkRestriction(optionsArg)
+      restricted = extractInlineTernaryFrameworkRestriction(optionsArg, projectNameExprs)
     }
 
     if (!restricted || restricted.size === 0) {
@@ -1091,6 +1159,7 @@ export function checkVisualSpecContent(content, fileLabel, registeredExceptions 
         snapshotArg: screenshotCall?.snapshotArg ?? '',
         optionsArg: screenshotCall?.optionsArg ?? execLines[lineIdx],
         enclosingConditions: extractEnclosingIfConditions(executableCode, targetOffset),
+        projectNameExprs: extractActiveProjectNameExprs(executableCode, targetOffset),
         fileLabel,
       }
       for (const issueRef of exceptionRefs) {

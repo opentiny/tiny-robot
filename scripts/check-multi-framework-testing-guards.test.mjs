@@ -535,6 +535,44 @@ test('checkVisualSpecContent enforces visual harness usage and blocks unauthoriz
     ).some((v) => v.includes('does not match this assertion')),
   )
 
+  // Local spoofed `const project = { name: 'angular' }` (not bound to TestInfo) must be rejected
+  const spoofedLocalProjectGuard = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default spoofed local project object', async ({ page }) => {
+      const project = { name: 'angular' }
+      if (project.name === 'angular') {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      spoofedLocalProjectGuard,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
+  // Destructured Playwright TestInfo `{ project }` is legitimately bound to active project -> MUST accept
+  const destructuredTestInfoProject = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default destructured project', async ({ page }, { project }) => {
+      if (project.name === 'angular') {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.deepEqual(
+    checkVisualSpecContent(
+      destructuredTestInfoProject,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ),
+    [],
+  )
+
   // Detached file-top comment or unannotated second override must be rejected
   const detachedException = `
     // @allow-visual-exception(issue#999)
