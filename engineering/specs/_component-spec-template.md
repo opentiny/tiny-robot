@@ -19,7 +19,7 @@ decisions: [] # 关联决策 ID，如 [DEC-0001]
 
 ## 2. Data Model & Public Contract
 
-- 核心配置项、受控 / 非受控状态语义以及拒绝更新（rejected-update）行为。
+- 核心配置项，以及各状态的所有权、初值和生效时机。适用时说明受控 / 非受控模式、应用回传和拒绝更新的行为。
 - 领域命令列表（Domain Commands）；完整 TypeScript 类型定义以 `./types.ts` 为准，此处不重复抄写。
 
 ## 3. DOM & ARIA Contract
@@ -29,7 +29,7 @@ decisions: [] # 关联决策 ID，如 [DEC-0001]
 
 ## 4. Interaction, Keyboard & IME
 
-- 核心交互流转与状态变化。
+- 核心交互流转与状态变化。复杂分支可用「当前状态 / 动作 / 条件 / 下一状态 / 事件」表格。
 - 键盘快捷键行为表与输入法组合态（`isComposing`）保护规则。
 
 ## 5. Slots & Contextual Renderers
@@ -44,6 +44,7 @@ decisions: [] # 关联决策 ID，如 [DEC-0001]
 
 ## 7. Verification & References
 
+- 关键验收场景的前提、操作和可观察结果，以及对应测试用例或尚待补充的覆盖。
 - Core Types & Store: `./types.ts`, `./store.ts`
 - Core Tests: `packages/core/tests/...`
 - Cross-framework E2E: `packages/test/multi-framework/...`
