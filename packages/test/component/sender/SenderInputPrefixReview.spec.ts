@@ -45,7 +45,10 @@ test.describe('Sender input-prefix review regressions', () => {
     const secondPrefixInput = component.getByTestId('second-prefix-input')
 
     await firstPrefixInput.fill('initial filter')
-    await component.getByTestId('switch-mode-focus-second-prefix').click()
+    await expect(firstPrefixInput).toBeFocused()
+    await component
+      .getByTestId('switch-mode-focus-second-prefix')
+      .evaluate((button) => (button as HTMLButtonElement).click())
 
     await expect(component.locator('.tr-sender')).toHaveClass(/tr-sender--multiple/)
     await expect(secondPrefixInput).toBeFocused()
