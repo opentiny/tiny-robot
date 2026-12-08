@@ -26,18 +26,25 @@ export function getTextFromParagraphs(editor: Editor, options: ParagraphTextOpti
     ...getTextSerializersFromSchema(editor.schema),
     ...options.textSerializers,
   }
-  const paragraphs: string[] = []
+  const textBlocks: string[] = []
 
-  forEachParagraph(editor.state.doc, (paragraph, position) => {
-    const from = position + 1
-    paragraphs.push(
-      getTextBetween(
-        editor.state.doc,
-        { from, to: from + paragraph.content.size },
-        { blockSeparator, textSerializers },
-      ),
-    )
-  })
+  const visit = (node: ProseMirrorNode, position: number) => {
+    const hasTextSerializer = node.isBlock && textSerializers[node.type.name]
+    if (node.type.name === NODE_TYPE_NAMES.PARAGRAPH || hasTextSerializer) {
+      textBlocks.push(
+        getTextBetween(
+          editor.state.doc,
+          { from: position, to: position + node.nodeSize - 1 },
+          { blockSeparator, textSerializers },
+        ),
+      )
+      return
+    }
 
-  return paragraphs.join(blockSeparator)
+    node.forEach((child, offset) => visit(child, position + 1 + offset))
+  }
+
+  editor.state.doc.forEach((node, offset) => visit(node, offset))
+
+  return textBlocks.join(blockSeparator)
 }

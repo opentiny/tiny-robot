@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { TrSender as Sender } from '@opentiny/tiny-robot'
 
-const props = defineProps<{ kind: 'mention' | 'template'; maxLength?: number }>()
+const props = defineProps<{ kind: 'mention' | 'template'; maxLength?: number; serializeNestedBlock?: boolean }>()
 const sender = ref<InstanceType<typeof Sender> | null>(null)
 const submitted = ref('')
 const submittedText = ref('')
@@ -13,7 +13,7 @@ const nestedBlock = Sender.mention([]).extend({
   content: 'block+',
   inline: false,
   atom: false,
-  renderText: null,
+  renderText: props.serializeNestedBlock ? ({ node }) => node.textContent : null,
   parseHTML() {
     return [{ tag: 'blockquote' }]
   },
@@ -41,6 +41,10 @@ function setNestedQuoteOnly() {
 function setNestedEmptyParagraph() {
   sender.value?.setContent('<blockquote><p></p><p>quoted</p></blockquote>')
 }
+
+function setNestedSerializedContent() {
+  sender.value?.setContent('<p>head</p><blockquote><p>a</p><p>b</p></blockquote><p>tail</p>')
+}
 </script>
 
 <template>
@@ -63,6 +67,9 @@ function setNestedEmptyParagraph() {
     <button data-testid="set-nested-quote-only" type="button" @click="setNestedQuoteOnly">Set nested quote only</button>
     <button data-testid="set-nested-empty-paragraph" type="button" @click="setNestedEmptyParagraph">
       Set nested empty paragraph
+    </button>
+    <button data-testid="set-nested-serialized-content" type="button" @click="setNestedSerializedContent">
+      Set nested serialized content
     </button>
     <button data-testid="submit" type="button" @click="sender?.submit()">Submit</button>
   </div>

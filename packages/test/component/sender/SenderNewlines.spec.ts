@@ -125,6 +125,28 @@ test('normalizes CRLF model updates without moving the caret to the document end
 })
 
 for (const kind of ['mention', 'template'] as const) {
+  test(`serializes a nested block with renderText once for ${kind}`, async ({ mount }) => {
+    const component = await mount(SenderNestedStructuredDataFixture, {
+      props: { kind, maxLength: 100, serializeNestedBlock: true },
+    })
+
+    await component.getByTestId('set-nested-serialized-content').click()
+    await component.getByTestId('submit').click()
+
+    await expect(component.getByTestId('submitted-text')).toHaveJSProperty('textContent', 'head\nab\ntail')
+  })
+
+  test(`does not count a nested block renderText multiple times for ${kind}`, async ({ mount }) => {
+    const component = await mount(SenderNestedStructuredDataFixture, {
+      props: { kind, maxLength: 12, serializeNestedBlock: true },
+    })
+
+    await component.getByTestId('set-nested-serialized-content').click()
+    await component.getByTestId('submit').click()
+
+    await expect(component.getByTestId('submitted-text')).toHaveJSProperty('textContent', 'head\nab\ntail')
+  })
+
   test(`includes nested block paragraphs in ${kind} structured submission data`, async ({ mount }) => {
     const component = await mount(SenderNestedStructuredDataFixture, { props: { kind } })
 
