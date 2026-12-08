@@ -44,7 +44,11 @@ const githubRequestRetryBaseDelay = 200
 const githubCommitShaPattern = /^[0-9a-f]{40}$/i
 
 const createGithubTarget = (repo: string, ref: string, pathSegments: string[]) => {
-  const path = pathSegments.join('/')
+  const path = pathSegments
+    .join('/')
+    .split('\\')
+    .join('/')
+    .replace(/^\/+|\/+$/g, '')
 
   if (!path) {
     throw new Error('GitHub Skill 链接必须指向仓库中的 Skill 子目录，不能指向仓库根目录')

@@ -720,6 +720,27 @@ test.describe('SkillImportForm', () => {
     expect(requests.filter((request) => request.includes('/contents/'))).toEqual([])
   })
 
+  test('rejects GitHub paths that normalize to the repository root', async ({ mount, page }) => {
+    const requests = await mockGithubRepository(page, { heads: ['main'] })
+    const component = await mount(SkillImportFormFixture)
+    await component.getByTestId('use-default-resolver').click()
+    await component.getByTestId('show-github').click()
+    const url = component.getByRole('textbox', { name: 'URL' })
+
+    for (const rootUrl of [
+      'https://github.com/opentiny/tiny-robot/tree/main/%2F',
+      'https://github.com/opentiny/tiny-robot/blob/main/%2F/SKILL.md',
+    ]) {
+      await url.fill(rootUrl)
+      await component.getByRole('button', { name: '导入' }).click()
+      await expect(component.getByRole('alert')).toHaveText(
+        'GitHub Skill 链接必须指向仓库中的 Skill 子目录，不能指向仓库根目录',
+      )
+    }
+
+    expect(requests.filter((request) => request.includes('/contents/'))).toEqual([])
+  })
+
   test('prefers the longest ref that prefixes the URL path', async ({ mount, page }) => {
     const requests = await mockGithubRepository(page, {
       heads: ['probe', 'probe/other'],
