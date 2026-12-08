@@ -138,3 +138,81 @@ test('checkMultiFrameworkSpecContent ignores comments, requires harness test fix
   assert.ok(violations.some((v) => v.includes('must not branch by framework')))
   assert.ok(violations.some((v) => v.includes('./helpers/harness')))
 })
+
+test('checkMultiFrameworkSpecContent scopes @allow-framework-diff to the annotated branch only', () => {
+  const singleAnnotated = `
+    import { expect, test } from './helpers/harness'
+
+    test('approved diff only', async ({ page }, testInfo) => {
+      // @allow-framework-diff(issue#123)
+      // temporary tracked difference
+      if (testInfo.project.name === 'angular') {
+        await expect(page.getByRole('button', { name: 'Submit' })).toBeVisible()
+      }
+    })
+  `
+  assert.deepEqual(
+    checkMultiFrameworkSpecContent(singleAnnotated, 'packages/test/multi-framework/approved.e2e.spec.ts'),
+    [],
+  )
+
+  const secondBranchUnannotated = `
+    import { expect, test } from './helpers/harness'
+
+    test('one approved, one unapproved', async ({ page }, testInfo) => {
+      // @allow-framework-diff(issue#123)
+      if (testInfo.project.name === 'angular') {
+        await expect(page.getByRole('button', { name: 'Submit' })).toBeVisible()
+      }
+
+      if (testInfo.project.name === 'react') {
+        await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible()
+      }
+    })
+  `
+  const secondViolations = checkMultiFrameworkSpecContent(
+    secondBranchUnannotated,
+    'packages/test/multi-framework/mixed.e2e.spec.ts',
+  )
+  assert.equal(secondViolations.length, 1)
+  assert.ok(secondViolations[0].includes(':10:'))
+  assert.ok(secondViolations[0].includes('must not branch by framework'))
+
+  const inlineAnnotatedWithSecondBranch = `
+    import { expect, test } from './helpers/harness'
+
+    test('inline approved, second unapproved', async ({ page }, testInfo) => {
+      if (testInfo.project.name === 'angular') { // @allow-framework-diff(issue#456)
+        await expect(page.getByRole('button', { name: 'Submit' })).toBeVisible()
+      }
+      const fw = await page.locator('main').getAttribute('data-framework')
+      void fw
+    })
+  `
+  const inlineViolations = checkMultiFrameworkSpecContent(
+    inlineAnnotatedWithSecondBranch,
+    'packages/test/multi-framework/inline.e2e.spec.ts',
+  )
+  assert.equal(inlineViolations.length, 1)
+  assert.ok(inlineViolations[0].includes(':8:'))
+
+  const fileTopOrStringFakeAnnotation = `
+    // @allow-framework-diff(issue#789)
+
+    import { expect, test } from './helpers/harness'
+
+    test('fake or detached annotations do not exempt', async ({ page }, testInfo) => {
+      const marker = '// @allow-framework-diff(issue#999)'
+      void marker
+      if (testInfo.project.name === 'vue') {
+        await expect(page.getByRole('button', { name: 'Submit' })).toBeVisible()
+      }
+    })
+  `
+  const detachedViolations = checkMultiFrameworkSpecContent(
+    fileTopOrStringFakeAnnotation,
+    'packages/test/multi-framework/detached.e2e.spec.ts',
+  )
+  assert.equal(detachedViolations.length, 1)
+  assert.ok(detachedViolations[0].includes(':9:'))
+})
