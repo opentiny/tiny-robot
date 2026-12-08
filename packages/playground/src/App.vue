@@ -9,7 +9,7 @@ import {
   getDefaultFiles,
   getVersions,
   mergeImportMapForVersionChange,
-  migrateSharedStateFiles,
+  applySharedStateMigration,
 } from './utils'
 
 const tinyRobotVersion = ref('latest')
@@ -56,22 +56,8 @@ function triggerFullRecompile() {
 }
 
 function migrateSharedState() {
-  const importMapFile = store.files['import-map.json']
-  const indexCssFile = store.files['src/index.css']
-  const migrated = migrateSharedStateFiles({
-    importMapCode: importMapFile?.code,
-    cssCode: indexCssFile?.code,
-  })
-
-  if (importMapFile?.code !== migrated.importMapCode && migrated.importMapCode) {
-    importMapFile.code = migrated.importMapCode
-    store.setImportMap(JSON.parse(migrated.importMapCode))
-  }
-
-  if (indexCssFile && indexCssFile.code !== migrated.cssCode && migrated.cssCode !== undefined) {
-    indexCssFile.code = migrated.cssCode
-    triggerFullRecompile()
-  }
+  const migratedImportMapCode = applySharedStateMigration(store.files)
+  if (migratedImportMapCode) store.setImportMap(JSON.parse(migratedImportMapCode))
 }
 
 // Listen for messages from the host app (useful when embedded in an iframe).

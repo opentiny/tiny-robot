@@ -3,6 +3,11 @@ interface SharedStateFiles {
   cssCode?: string
 }
 
+interface SharedStateFileMap {
+  'import-map.json'?: { code: string }
+  'src/index.css'?: { code: string }
+}
+
 export function migrateSharedStateFiles(files: SharedStateFiles): SharedStateFiles {
   let importMapCode = files.importMapCode
   let cssCode = files.cssCode
@@ -45,4 +50,24 @@ export function migrateSharedStateFiles(files: SharedStateFiles): SharedStateFil
   }
 
   return { importMapCode, cssCode }
+}
+
+export function applySharedStateMigration(files: SharedStateFileMap): string | undefined {
+  const importMapFile = files['import-map.json']
+  const indexCssFile = files['src/index.css']
+  const migrated = migrateSharedStateFiles({
+    importMapCode: importMapFile?.code,
+    cssCode: indexCssFile?.code,
+  })
+  const importMapChanged = !!importMapFile && importMapFile.code !== migrated.importMapCode
+
+  if (importMapChanged && importMapFile && migrated.importMapCode) {
+    importMapFile.code = migrated.importMapCode
+  }
+
+  if (indexCssFile && indexCssFile.code !== migrated.cssCode && migrated.cssCode !== undefined) {
+    indexCssFile.code = migrated.cssCode
+  }
+
+  return importMapChanged ? migrated.importMapCode : undefined
 }

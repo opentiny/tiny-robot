@@ -44,6 +44,8 @@ const viewerHeading = ref<HTMLElement>()
 const fileNameElement = ref<HTMLElement>()
 const editActions = ref<HTMLElement>()
 const visualEditorFocusTarget = ref<HTMLElement>()
+const visualEditorFocusRequestId = ref(0)
+let nextVisualEditorFocusRequestId = 0
 const actionsWrapped = ref(false)
 let actionsLayoutObserver: ResizeObserver | undefined
 let layoutFrame: number | undefined
@@ -83,6 +85,8 @@ const updateActionsLayout = (force = false) => {
 onMounted(() => {
   actionsLayoutObserver = new ResizeObserver(() => updateActionsLayout())
   if (viewerHeading.value) actionsLayoutObserver.observe(viewerHeading.value)
+  document.addEventListener('pointerdown', cancelPendingVisualEditorFocus, true)
+  document.addEventListener('keydown', cancelPendingVisualEditorFocus, true)
   updateActionsLayout(true)
 })
 
@@ -104,6 +108,8 @@ watch(
 
 onBeforeUnmount(() => {
   actionsLayoutObserver?.disconnect()
+  document.removeEventListener('pointerdown', cancelPendingVisualEditorFocus, true)
+  document.removeEventListener('keydown', cancelPendingVisualEditorFocus, true)
   if (layoutFrame !== undefined) cancelAnimationFrame(layoutFrame)
 })
 
@@ -115,13 +121,26 @@ const updateDraftContent = (event: Event) => {
   emit('updateDraftContent', (event.target as HTMLTextAreaElement).value)
 }
 
+const requestVisualEditorFocus = (target: HTMLElement) => {
+  visualEditorFocusTarget.value = target
+  visualEditorFocusRequestId.value = ++nextVisualEditorFocusRequestId
+}
+
+const cancelPendingVisualEditorFocus = () => {
+  visualEditorFocusRequestId.value = 0
+}
+
+const handleVisualEditorFocusHandled = (requestId: number) => {
+  if (visualEditorFocusRequestId.value === requestId) visualEditorFocusRequestId.value = 0
+}
+
 const handleStartEditing = (event: MouseEvent) => {
-  visualEditorFocusTarget.value = event.currentTarget as HTMLElement
+  requestVisualEditorFocus(event.currentTarget as HTMLElement)
   emit('startEditing')
 }
 
 const handleEditingModeChange = (mode: 'visual' | 'source', event: MouseEvent) => {
-  if (mode === 'visual') visualEditorFocusTarget.value = event.currentTarget as HTMLElement
+  if (mode === 'visual') requestVisualEditorFocus(event.currentTarget as HTMLElement)
   emit('updateEditingMode', mode)
 }
 </script>
@@ -271,6 +290,8 @@ const handleEditingModeChange = (mode: 'visual' | 'source', event: MouseEvent) =
           <SkillMarkdownEditor
             :model-value="props.draftContent"
             :autofocus-target="visualEditorFocusTarget"
+            :autofocus-request-id="visualEditorFocusRequestId"
+            @autofocus-handled="handleVisualEditorFocusHandled"
             @update:model-value="emit('updateDraftContent', $event)"
           />
         </slot>

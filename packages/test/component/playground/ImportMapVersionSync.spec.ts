@@ -28,3 +28,27 @@ test('updates versioned TinyRobot overrides while preserving their custom paths'
     custom: currentImports.custom,
   })
 })
+
+test('preserves non-string TinyRobot import entries during version changes', () => {
+  const previousVersion = '1.0.2-rc.3'
+  const nextVersion = 'latest'
+  const previousImportMap = generateImportMap({ tinyRobotVersion: previousVersion })
+  const nextImportMap = generateImportMap({ tinyRobotVersion: nextVersion })
+  const currentImports = {
+    '@opentiny/tiny-robot-unused': null,
+    '@opentiny/tiny-robot-kit': `https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot-kit@${previousVersion}/dist/index.mjs`,
+  } as unknown as Record<string, string>
+
+  const merged = mergeImportMapForVersionChange(
+    currentImports,
+    previousImportMap,
+    nextImportMap,
+    previousVersion,
+    nextVersion,
+  )
+
+  expect(merged.imports?.['@opentiny/tiny-robot-unused']).toBeNull()
+  expect(merged.imports?.['@opentiny/tiny-robot-kit']).toBe(
+    `https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot-kit@${nextVersion}/dist/index.mjs`,
+  )
+})

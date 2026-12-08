@@ -105,11 +105,12 @@ export function mergeImportMapForVersionChange(
         name === '@opentiny/tiny-robot' ||
         name.startsWith('@opentiny/tiny-robot-') ||
         name.startsWith('@opentiny/tiny-robot/')
-      const updatedUrl = isTinyRobotPackage
-        ? url.replace(tinyRobotVersionPattern, (match, prefix: string, version: string) =>
-            version === previousVersion ? `${prefix}${nextVersion}` : match,
-          )
-        : url
+      const updatedUrl =
+        isTinyRobotPackage && typeof url === 'string'
+          ? url.replace(tinyRobotVersionPattern, (match, prefix: string, version: string) =>
+              version === previousVersion ? `${prefix}${nextVersion}` : match,
+            )
+          : url
       merged.imports![name] = updatedUrl
     }
   }

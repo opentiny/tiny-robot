@@ -2,11 +2,18 @@
 /** Markdown 所见即所得编辑器：入参与出参均为 Markdown 文本。 */
 import type { Editor } from '@tiptap/core'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
-import { onMounted, reactive, watch } from 'vue'
+import { reactive, watch } from 'vue'
 import { skillMarkdownExtensions, markdownToHtml, serializeMarkdown } from './markdown-editor'
 
-const props = defineProps<{ modelValue: string; autofocusTarget?: HTMLElement }>()
-const emit = defineEmits<{ 'update:modelValue': [string] }>()
+const props = defineProps<{
+  modelValue: string
+  autofocusTarget?: HTMLElement
+  autofocusRequestId?: number
+}>()
+const emit = defineEmits<{
+  'update:modelValue': [string]
+  'autofocus-handled': [requestId: number]
+}>()
 
 const active = reactive({
   heading: 0,
@@ -49,14 +56,15 @@ const editor = useEditor({
     lastEmitted = serializeMarkdown(instance.getJSON())
     emit('update:modelValue', lastEmitted)
   },
-  onCreate: ({ editor: instance }: { editor: Editor }) => syncActive(instance),
+  onCreate: ({ editor: instance }: { editor: Editor }) => {
+    syncActive(instance)
+    const requestId = props.autofocusRequestId
+    if (requestId && (document.activeElement === document.body || document.activeElement === props.autofocusTarget)) {
+      instance.commands.focus('start')
+      emit('autofocus-handled', requestId)
+    }
+  },
   onTransaction: ({ editor: instance }: { editor: Editor }) => syncActive(instance),
-})
-
-onMounted(() => {
-  if (document.activeElement === document.body || document.activeElement === props.autofocusTarget) {
-    editor.value?.commands.focus('start')
-  }
 })
 
 watch(

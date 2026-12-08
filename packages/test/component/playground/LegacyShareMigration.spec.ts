@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
-import { migrateSharedStateFiles } from '../../../playground/src/utils/migrate-shared-state'
+import { applySharedStateMigration, migrateSharedStateFiles } from '../../../playground/src/utils/migrate-shared-state'
 
 const oldImportMap = JSON.stringify({
   imports: {
@@ -43,4 +43,27 @@ test('leaves user-customized Import Map and CSS entries unchanged', () => {
   const cssCode = "@import url('https://example.com/tiny-robot.css') layer(base);"
 
   expect(migrateSharedStateFiles({ importMapCode, cssCode })).toEqual({ importMapCode, cssCode })
+})
+
+test('migrates startup files in place without replacing the collection or JSX source', () => {
+  const files = {
+    'import-map.json': { code: oldImportMap },
+    'src/index.css': { code: oldCss },
+    'src/Counter.jsx': { code: 'export default () => <button>draft</button>' },
+  }
+  const originalFiles = files
+  const originalJsxFile = files['src/Counter.jsx']
+
+  applySharedStateMigration(files)
+
+  expect(files).toBe(originalFiles)
+  expect(files['src/Counter.jsx']).toBe(originalJsxFile)
+  expect(files['src/Counter.jsx'].code).toContain('draft')
+  expect(files['src/index.css'].code).toContain(
+    "@import url('https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot@1.0.2-rc.3/dist/style.css');",
+  )
+  expect(files['src/index.css'].code).toContain(
+    "@import url('https://cdn.jsdelivr.net/npm/@opentiny/vue-theme@3.22.0/index.min.css') layer(base);",
+  )
+  expect(JSON.parse(files['import-map.json'].code).imports['markdown-it']).toBe('https://esm.sh/markdown-it@14')
 })
