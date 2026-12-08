@@ -43,18 +43,18 @@ Define before writing implementation code:
 ### 2. Extract Headless Core (`packages/core/src/<component>/`)
 
 - Move pure data transforms, validation, state machine (`create<Component>Store`), and component-specific DOM helpers into `packages/core/src/<component>/`.
-- Reuse shared DOM primitives in `packages/core/src/dom/` (`createFloatingController`, `resolveOverlayTarget`, `getFloatingOverlayHost`, `observeLayoutMode`, `eventTargetsElement`).
+- Reuse shared DOM primitives in `packages/core/src/dom/` (`createFloatingController`, `resolveOverlayTarget`, `getFloatingOverlayHost`, `observeLayoutMode`, `eventTargetsElement`, `isComposingKeyboardEvent`, `getDeepActiveElement`, `isFocusInsideElement`, `observeMaxElementWidth`).
 - Enforce store invariants:
   - `Object.is` snapshot stability (`getSnapshot` / `getInternalSnapshot`)
   - Frozen historical snapshots (past emitted snapshots must remain immutable)
   - Explicit domain commands only (no generic `setState` escape hatches)
   - Controlled/uncontrolled state semantics with rejected-update fidelity
-- Export the module from `packages/core/src/index.ts`, register `./<component>` in `packages/core/package.json` (`exports` + `tsup` entry in `build`/`dev` scripts).
+- Export the module from `packages/core/src/index.ts` and register `./<component>` in `packages/core/package.json` `exports` (`packages/core/tsup.config.ts` auto-discovers `src/*/index.ts`, and `test:multi-framework:guards` enforces `exports` parity).
 - Add Vitest unit tests in `packages/core/tests/` using `assertCoreStoreInvariants` (`packages/core/tests/helpers/storeContract.ts`) verifying snapshot stability, historical immutability, duplicate subscribe/unsubscribe, controlled/uncontrolled rejection, and IME guards, meeting the ≥ 85% coverage gate (`pnpm -F @opentiny/tiny-robot-core test:coverage`).
 
 ### 3. Extract Single-Source Styles (`packages/styles/src/`)
 
-- Move component `--tr-<component>-*` variables to `packages/styles/src/tokens/<component>-vars.less` and BEM rules to `packages/styles/src/components/<component>.less` (auto-discovered and compiled by `packages/styles/scripts/build.mjs` into `dist/<component>.css` and merged into `dist/index.css`).
+- Move component `--tr-<component>-*` variables to `packages/styles/src/tokens/<component>-vars.less` (declare derived component tokens on `:root, [data-tr-theme], [data-tr-color-mode]` so global themes, Vue `ThemeProvider`, and React/Angular subtree color modes all resolve accurately) and BEM rules to `packages/styles/src/components/<component>.less` (auto-discovered and compiled by `packages/styles/scripts/build.mjs` into `dist/<component>.css` and merged into `dist/index.css`).
 - Register `"./<component>.css": "./dist/<component>.css"` in `packages/styles/package.json` `exports` and run `pnpm -F @opentiny/tiny-robot-styles test` to verify token parity, scoping, and Angular host compatibility.
 - Audit selectors for Angular custom host element compatibility:
   - Apply `display: contents` on Angular host elements where needed
@@ -82,8 +82,8 @@ Define before writing implementation code:
   - Derive render snapshots synchronously via `store.deriveSnapshot(latestConfig)` inside `useMemo` (Concurrent-Mode safe; never mutate store during render).
   - Sync latest config after commit via `useIsomorphicLayoutEffect` (`packages/react/src/hooks/useIsomorphicLayoutEffect.ts`) using `{ silentConfigOnly: true }`.
   - Expose typed render props (`renderItem`, `renderFooter`, etc.) matching the spec's contextual renderers.
-  - Export from `packages/react/src/index.ts` and register `./<component>` in `packages/react/package.json` (`exports` + `tsup` entry).
-  - Add Vitest + `@testing-library/react` tests in `packages/react/tests/` verified under `<React.StrictMode>`.
+  - Export from `packages/react/src/index.ts` and register `./<component>` in `packages/react/package.json` `exports` (`packages/react/tsup.config.ts` auto-discovers `src/*/index.ts`).
+  - Add Vitest + `@testing-library/react` tests in `packages/react/tests/` verified under `<React.StrictMode>`, plus a pure Node No-DOM SSR smoke test (`*.ssr.test.tsx` with `// @vitest-environment node`).
 
 - **Angular (`packages/angular/src/<component>/`)**:
   - Build standalone components (default in Angular 20+; omit redundant `standalone: true`) with `ChangeDetectionStrategy.OnPush`, Signal APIs (`input()`, `output()`, `model()`, `computed()`, `linkedSignal()`, `effect()`), built-in control flow (`@if` / `@for` / `@switch`, avoiding `CommonModule`), and a **per-instance** store (never root/singleton component state).
@@ -96,7 +96,7 @@ Define before writing implementation code:
 ### 7. Verify Cross-Framework Parity & Tarball Isolation
 
 - Follow the L1–L5 test pyramid and PR checklist in `references/testing-standard.md`.
-- Add the component's interactive scenarios to all 3 independent consumer apps (`packages/demos/{vue,react,angular}-demo`) using the shared harness contract (`?component=<name>&theme=light|dark`, `data-framework`, `data-scenario`, `data-tr-color-mode`, and `data-testid` hooks) while consuming built workspace packages only.
+- Add the component's interactive scenarios to all 3 independent consumer apps (`packages/demos/{vue,react,angular}-demo/src/scenarios/`) and register them in each demo's scenario registry (`scenarios/index.ts`) using the shared harness contract (`?component=<name>&theme=light|dark`, `data-framework`, `data-scenario`, `data-tr-color-mode`, and `data-testid` hooks) while consuming built workspace packages only.
 - Add ONE shared Playwright E2E spec in `packages/test/multi-framework/<component>.e2e.spec.ts` importing `{ expect, test }` and helpers from `./helpers/harness` (`openScenario`, `toggleTheme`, `pressKeyDuringImeComposition`, `expectUnmountedCleanly`, plus automatic `pageErrorGuard` teardown checks) with no framework-conditional branches by default (any maintainer-approved temporary exception must follow `references/testing-standard.md` and be annotated with `// @allow-framework-diff(issue#...)`) and semantic locators (`getByRole` / `aria-*` / contract `data-testid`, avoiding private `.tr-*` classes) asserting identical DOM/ARIA, keyboard/IME, controlled/uncontrolled rejection, theming, custom renderer, and unmount cleanup behavior across Vue 3, React 18, and Angular 20.
 - Update `scripts/verify-multi-framework-tarballs.mjs` whenever adding package exports or component subpaths, and verify that Core, React, and SVGs (`./react` / `./raw`) load and type-check in both ESM and CJS, pass No-DOM SSR & React `renderToString` smoke, maintain Vue/React/Raw SVG icon parity, and that the Angular APF tarball (ESM-only) compiles under `ngc --strictTemplates` — all with **zero `vue` runtime dependency**.
 
@@ -114,10 +114,9 @@ Run the full verification sequence before opening or updating a PR:
 
 ```bash
 # 1. Build Vue chain (core, styles, svgs, kit, components, chat) + React/Angular + 3 demo apps
-pnpm build
-pnpm -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular -F demo-vue -F demo-react -F demo-angular build
+pnpm build:multi-framework
 
-# 2. Type-check & full multi-framework verification (guards + styles + core coverage + react/angular unit + tarball/SSR isolation + cross-framework E2E)
+# 2. Type-check (including Angular ngc --strictTemplates) & full multi-framework verification
 pnpm -F @opentiny/tiny-robot-core -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular type-check
 pnpm test:multi-framework
 

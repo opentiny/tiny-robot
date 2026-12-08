@@ -144,7 +144,9 @@ function isGlobalThemeModeSelector(selector, mode) {
 }
 
 function isRootTokenSelector(selector) {
-  return /^:root(?:\[data-tr-[^\]]+\])*$/i.test(selector.trim())
+  return /^(?::root(?:\[data-tr-[^\]]+\])*|\[data-tr-(?:theme|color-mode)(?:=['"][^'"]+['"])?\])$/i.test(
+    selector.trim(),
+  )
 }
 
 /**

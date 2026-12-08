@@ -1,6 +1,6 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
-import { IconDeepseek } from '@opentiny/tiny-robot-svgs/react'
+import { REACT_SCENARIOS } from './scenarios'
 
 function readHarnessParams() {
   const params = new URLSearchParams(window.location.search)
@@ -14,6 +14,7 @@ export function App() {
   const [{ initialTheme, activeScenario }] = useState(readHarnessParams)
   const [colorMode, setColorMode] = useState<'light' | 'dark'>(initialTheme)
   const [mounted, setMounted] = useState(false)
+  const ScenarioComponent = REACT_SCENARIOS[activeScenario] ?? null
 
   useIsomorphicLayoutEffect(() => {
     setMounted(true)
@@ -52,13 +53,8 @@ export function App() {
         </div>
       </header>
 
-      {activeScenario === 'infrastructure' ? (
-        <section className="demo-card">
-          <h2>Shared Styles &amp; Multi-Target SVG Icons</h2>
-          <div className="demo-row">
-            <IconDeepseek className="demo-icon" data-testid="svg-icon" />
-          </div>
-        </section>
+      {ScenarioComponent ? (
+        <ScenarioComponent />
       ) : (
         <section className="demo-card" data-testid="unknown-scenario">
           <h2>Unknown Scenario</h2>
