@@ -209,6 +209,24 @@ try {
   const reactNm = path.join(reactAppDir, 'node_modules')
   fs.mkdirSync(reactNm, { recursive: true })
   copyPackage(reactNm, '@opentiny/tiny-robot-core', unpacked.core)
+  // Check the root entry before installing dependencies used by the DOM subpath.
+  run(
+    process.execPath,
+    [
+      '-e',
+      "if ('resolveOverlayTarget' in require('@opentiny/tiny-robot-core')) throw new Error('DOM export in Core root');",
+    ],
+    reactAppDir,
+  )
+  run(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      "if ('resolveOverlayTarget' in await import('@opentiny/tiny-robot-core')) throw new Error('DOM export in Core root');",
+    ],
+    reactAppDir,
+  )
   copyPackage(reactNm, '@opentiny/tiny-robot-styles', unpacked.styles)
   copyPackage(reactNm, '@opentiny/tiny-robot-svgs', unpacked.svgs)
   copyPackage(reactNm, '@opentiny/tiny-robot-react', unpacked.react)
@@ -241,7 +259,7 @@ try {
   fs.writeFileSync(
     path.join(reactAppDir, 'main.tsx'),
     `import React from 'react'
-import { resolveOverlayTarget } from '@opentiny/tiny-robot-core'
+import { resolveOverlayTarget } from '@opentiny/tiny-robot-core/dom'
 import { useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/react'
 
@@ -287,8 +305,7 @@ export function App() {
   ]
   const node16Imports = allDualSpecifiers.map((spec, idx) => `import * as m${idx} from '${spec}'`).join('\n')
   const node16Probe = `${node16Imports}
-import { resolveOverlayTarget } from '@opentiny/tiny-robot-core'
-import { createFloatingController } from '@opentiny/tiny-robot-core/dom'
+import { createFloatingController, resolveOverlayTarget } from '@opentiny/tiny-robot-core/dom'
 import { useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
 import { IconDeepseek as ReactIcon } from '@opentiny/tiny-robot-svgs/react'
 import { IconDeepseek as RawIcon } from '@opentiny/tiny-robot-svgs/raw'
@@ -313,6 +330,9 @@ export const check = [
     `[verify-tarballs] Isolated Node16 ESM (.mts) & CommonJS (.cts) declaration check (${allDualSpecifiers.length} entrypoints) PASSED!`,
   )
 
+  // The Core root is checked separately above and is reserved for future headless exports.
+  const nonemptySpecifiers = allDualSpecifiers.filter((specifier) => specifier !== '@opentiny/tiny-robot-core')
+
   // 6a-runtime. Real Node CJS require() & No-DOM ESM import() + React SSR renderToString smoke
   run(
     process.execPath,
@@ -321,14 +341,14 @@ export const check = [
       [
         "const { createRequire } = require('node:module');",
         "const req = createRequire(process.cwd() + '/package.json');",
-        `for (const spec of ${JSON.stringify(allDualSpecifiers)}) {`,
+        `for (const spec of ${JSON.stringify(nonemptySpecifiers)}) {`,
         '  const mod = req(spec);',
         "  if (!mod || typeof mod !== 'object' || Object.keys(mod).length === 0) throw new Error('Empty CJS export: ' + spec);",
         '}',
-        "const corePkg = req('@opentiny/tiny-robot-core');",
+        "const coreDom = req('@opentiny/tiny-robot-core/dom');",
         "const reactPkg = req('@opentiny/tiny-robot-react');",
         "const svgsRaw = req('@opentiny/tiny-robot-svgs/raw');",
-        "if (typeof corePkg.resolveOverlayTarget !== 'function') throw new Error('CJS resolveOverlayTarget missing');",
+        "if (typeof coreDom.resolveOverlayTarget !== 'function') throw new Error('CJS resolveOverlayTarget missing');",
         "if (typeof reactPkg.useIsomorphicLayoutEffect !== 'function') throw new Error('CJS useIsomorphicLayoutEffect missing');",
         "if (svgsRaw.IconDeepseek[Symbol.for('@opentiny/tiny-robot-svgs/raw-icon')] !== true) throw new Error('CJS raw SVG brand missing');",
       ].join(' '),
@@ -344,7 +364,7 @@ export const check = [
         "if (typeof globalThis.window !== 'undefined' || typeof globalThis.document !== 'undefined') throw new Error('Expected no-DOM Node SSR environment');",
         "const React = (await import('react')).default;",
         "const { renderToString } = await import('react-dom/server');",
-        `for (const spec of ${JSON.stringify(allDualSpecifiers)}) {`,
+        `for (const spec of ${JSON.stringify(nonemptySpecifiers)}) {`,
         '  const mod = await import(spec);',
         "  if (!mod || Object.keys(mod).length === 0) throw new Error('Empty ESM export: ' + spec);",
         '}',
