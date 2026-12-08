@@ -1,0 +1,291 @@
+import type { Page } from '@playwright/test'
+import {
+  expect,
+  expectColorMode,
+  expectUnmountedCleanly,
+  openScenario,
+  pressKeyDuringImeComposition,
+  test,
+  toggleTheme,
+} from './helpers/harness'
+
+async function getPanel(page: Page, testId: string) {
+  const trigger = page.getByTestId(testId).getByRole('button')
+  const listboxId = await trigger.getAttribute('aria-controls')
+  expect(listboxId).toBeTruthy()
+  return page.locator(`[id="${listboxId}"]`).locator('..')
+}
+
+test.describe('ModelSelector Cross-Framework Contract (Vue 3 / React 18 / Angular 20)', () => {
+  test('1. Basic grouped selection, SVG & URL icons, search filtering, and feature fields', async ({ page }) => {
+    await openScenario(page, 'model-selector')
+
+    const host = page.getByTestId('model-selector-basic')
+    const trigger = host.getByRole('button')
+
+    await expect(trigger).toContainText('Alpha model')
+    await expect(trigger).toHaveAttribute('aria-haspopup', 'listbox')
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    // Model icon SVG + chevron SVG
+    await expect(trigger.locator('svg')).toHaveCount(2)
+
+    await trigger.click()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+
+    const panel = await getPanel(page, 'model-selector-basic')
+    const listbox = panel.getByRole('listbox', { name: 'Choose model' })
+    const search = panel.getByRole('combobox', { name: 'Search models' })
+
+    await expect(listbox.getByRole('group', { name: 'Team Alpha' })).toBeVisible()
+    await expect(listbox.getByRole('group', { name: 'Team Beta' })).toBeVisible()
+    await expect(panel.locator('img')).toHaveCount(1)
+
+    // Toggle switch & select feature fields
+    const searchSwitch = panel.getByRole('switch', { name: '搜索' })
+    await expect(searchSwitch).toHaveAttribute('aria-checked', 'false')
+    await searchSwitch.click()
+    await expect(searchSwitch).toHaveAttribute('aria-checked', 'true')
+
+    const highBtn = panel.getByRole('button', { name: '高', exact: true })
+    await highBtn.click()
+    await expect(highBtn).toHaveAttribute('aria-pressed', 'true')
+
+    // Search filters by description
+    await search.fill('multimodal')
+    await expect(listbox.getByRole('option')).toHaveCount(1)
+    await search.fill('')
+    await expect(listbox.getByRole('option')).toHaveCount(3)
+
+    // Disabled item cannot be selected
+    const lockedOption = listbox.getByRole('option', { name: /Locked model/ })
+    await expect(lockedOption).toHaveAttribute('aria-disabled', 'true')
+    await lockedOption.click({ force: true })
+    await expect(trigger).toContainText('Alpha model')
+
+    // Select Beta model closes panel and records events
+    await listbox.getByRole('option', { name: /Beta model/ }).click()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(trigger).toContainText('Beta model')
+    await expect(page.getByTestId('model-selector-basic-events')).toHaveText(
+      '["field:search=true","field:mode=high","model:beta"]',
+    )
+  })
+
+  test('2. Controlled value/open and rejected-update fidelity', async ({ page }) => {
+    await openScenario(page, 'model-selector')
+
+    const trigger = page.getByTestId('model-selector-controlled').getByRole('button')
+    await expect(trigger).toContainText('Alpha model')
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+
+    // Enable reject mode -> clicking trigger emits open:true but stays closed
+    await page.getByTestId('model-selector-controlled-reject-toggle').click()
+    await expect(page.getByTestId('model-selector-controlled-state')).toHaveText('alpha:false:true')
+    await trigger.click()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(page.getByTestId('model-selector-controlled-events')).toHaveText('["open:true"]')
+
+    // Open via parent button while still rejecting updates -> clicking option emits callbacks but stays locked
+    await page.getByTestId('model-selector-controlled-open-btn').click()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    const panel = await getPanel(page, 'model-selector-controlled')
+    await panel.getByRole('option', { name: /Beta model/ }).click()
+    await expect(trigger).toContainText('Alpha model')
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.getByTestId('model-selector-controlled-events')).toHaveText(
+      '["open:true","model:beta","open:false"]',
+    )
+
+    // Disable reject mode -> selecting Beta now commits and closes
+    await page.getByTestId('model-selector-controlled-reject-toggle').click()
+    await panel.getByRole('option', { name: /Beta model/ }).click()
+    await expect(page.getByTestId('model-selector-controlled-state')).toHaveText('beta:false:false')
+    await expect(trigger).toContainText('Beta model')
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  test('3. Contextual dynamic renderers (header, item, empty, footer with setFeatureValue & close)', async ({
+    page,
+  }) => {
+    await openScenario(page, 'model-selector')
+
+    const trigger = page.getByTestId('model-selector-slots').getByRole('button')
+    await trigger.click()
+    const panel = await getPanel(page, 'model-selector-slots')
+    const listbox = panel.getByRole('listbox', { name: 'Choose model' })
+    const search = panel.getByRole('combobox', { name: 'Search models' })
+
+    await expect(panel.getByTestId('model-selector-slots-header')).toHaveText('Alpha model:')
+    await expect(listbox.getByRole('option', { name: 'Alpha model selected highlighted' })).toBeVisible()
+
+    // Execute setFeatureValue via custom footer renderer
+    const footerToggle = panel.getByTestId('model-selector-slots-footer-toggle')
+    await expect(footerToggle).toContainText('Footer Search: false')
+    await footerToggle.click()
+    await expect(footerToggle).toContainText('Footer Search: true')
+
+    // Search updates header context and triggers custom empty renderer
+    await search.fill('missing')
+    await expect(panel.getByTestId('model-selector-slots-header')).toHaveText('Alpha model:missing')
+    await expect(panel.getByTestId('model-selector-slots-empty')).toHaveText('Nothing for missing')
+    await expect(listbox.getByRole('option')).toHaveCount(0)
+
+    // Close via custom footer renderer callback & restore focus to trigger
+    await panel.getByTestId('model-selector-slots-footer-close').click()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(trigger).toBeFocused()
+  })
+
+  test('4. Keyboard navigation, disabled skipping, boundaries, Escape focus restore, and IME guard', async ({
+    page,
+  }) => {
+    await openScenario(page, 'model-selector')
+
+    // Non-searchable keyboard navigation
+    const kbTrigger = page.getByTestId('model-selector-keyboard').getByRole('button')
+    await kbTrigger.focus()
+    await kbTrigger.press('Enter')
+    await expect(kbTrigger).toHaveAttribute('aria-expanded', 'true')
+
+    const kbPanel = await getPanel(page, 'model-selector-keyboard')
+    const listbox = kbPanel.getByRole('listbox', { name: 'Keyboard model' })
+    await expect(listbox).toBeFocused()
+
+    // ArrowDown skips locked -> beta
+    await listbox.press('ArrowDown')
+    await listbox.press('Enter')
+    await expect(kbTrigger).toContainText('Beta model')
+    await expect(page.getByTestId('model-selector-keyboard-events')).toHaveText('["model:beta"]')
+
+    // Home -> alpha, End -> beta
+    await listbox.press('Home')
+    await listbox.press(' ')
+    await expect(kbTrigger).toContainText('Alpha model')
+
+    await listbox.press('End')
+    await listbox.press('Enter')
+    await expect(kbTrigger).toContainText('Beta model')
+
+    // Escape closes and restores focus to trigger
+    await listbox.press('Escape')
+    await expect(kbTrigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(kbTrigger).toBeFocused()
+
+    // IME composition guard in searchable combobox (ArrowDown & Escape ignored while composing)
+    const searchTrigger = page.getByTestId('model-selector-basic').getByRole('button')
+    await searchTrigger.click()
+    const searchPanel = await getPanel(page, 'model-selector-basic')
+    const search = searchPanel.getByRole('combobox', { name: 'Search models' })
+
+    await search.fill('beta')
+    await search.press('Home')
+    await expect(search).toHaveValue('beta')
+
+    const beforeActive = await search.getAttribute('aria-activedescendant')
+    await pressKeyDuringImeComposition(search, 'ArrowDown')
+    await expect(search).toHaveAttribute('aria-activedescendant', beforeActive ?? '')
+
+    await pressKeyDuringImeComposition(search, 'Escape')
+    await expect(searchTrigger).toHaveAttribute('aria-expanded', 'true')
+    await search.press('Escape')
+    await expect(searchTrigger).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  test('5. Multi-instance isolation, outside click focus preservation, disabled state, theme, and unmount cleanup', async ({
+    page,
+    pageErrorGuard,
+  }) => {
+    await openScenario(page, 'model-selector')
+
+    const primary = page.getByTestId('model-selector-primary').getByRole('button')
+    const secondary = page.getByTestId('model-selector-secondary').getByRole('button')
+
+    const primaryControls = await primary.getAttribute('aria-controls')
+    const secondaryControls = await secondary.getAttribute('aria-controls')
+    expect(primaryControls).toBeTruthy()
+    expect(secondaryControls).toBeTruthy()
+    expect(primaryControls).not.toBe(secondaryControls)
+
+    await primary.click()
+    await expect(primary).toHaveAttribute('aria-expanded', 'true')
+    await expect(secondary).toHaveAttribute('aria-expanded', 'false')
+
+    await secondary.click()
+    await expect(primary).toHaveAttribute('aria-expanded', 'false')
+    await expect(secondary).toHaveAttribute('aria-expanded', 'true')
+
+    // Outside click closes without stealing focus from clicked target
+    const outside = page.getByTestId('model-selector-outside-action')
+    await outside.click()
+    await expect(secondary).toHaveAttribute('aria-expanded', 'false')
+    await expect(outside).toBeFocused()
+
+    // Disabled selector cannot open
+    const disabledTrigger = page.getByTestId('model-selector-disabled').getByRole('button')
+    await expect(disabledTrigger).toBeDisabled()
+
+    // Theme switching updates tokens on panel and trigger
+    await expectColorMode(page, 'light')
+    const lightBg = await primary.evaluate((el) => getComputedStyle(el).backgroundColor)
+    await toggleTheme(page, 'dark')
+    await expect.poll(() => primary.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(lightBg)
+
+    // Unmount cleanup while panel is open removes trigger & portal listbox cleanly
+    const mountableTrigger = page.getByTestId('model-selector-mountable').getByRole('button')
+    await mountableTrigger.click()
+    const mountableListbox = page.getByRole('listbox', { name: 'Mountable model' })
+    await expect(mountableListbox).toBeVisible()
+
+    await expectUnmountedCleanly(page, 'model-selector-unmount-btn', mountableTrigger, pageErrorGuard)
+    await expect(mountableListbox).toHaveCount(0)
+  })
+
+  test('6. Sizes, custom panelClass, custom filterMethod, non-shrinking width, and floating overlay host', async ({
+    page,
+  }) => {
+    await openScenario(page, 'model-selector')
+
+    // Sizes grow monotonically
+    const [smallBox, normalBox, largeBox] = await Promise.all([
+      page.getByTestId('model-selector-size-small').getByRole('button').boundingBox(),
+      page.getByTestId('model-selector-size-normal').getByRole('button').boundingBox(),
+      page.getByTestId('model-selector-size-large').getByRole('button').boundingBox(),
+    ])
+    expect(normalBox!.height).toBeGreaterThan(smallBox!.height)
+    expect(largeBox!.height).toBeGreaterThan(normalBox!.height)
+
+    // Custom panelClass
+    const customPanelTrigger = page.getByTestId('model-selector-custom-panel').getByRole('button')
+    await customPanelTrigger.click()
+    const customPanel = await getPanel(page, 'model-selector-custom-panel')
+    await expect(customPanel).toHaveClass(/demo-custom-panel/)
+    await customPanel.press('Escape')
+
+    // Custom filterMethod filters by id
+    const customFilterTrigger = page.getByTestId('model-selector-custom-filter').getByRole('button')
+    await customFilterTrigger.click()
+    const customFilterPanel = await getPanel(page, 'model-selector-custom-filter')
+    await customFilterPanel.getByRole('combobox', { name: 'Filter by id' }).fill('beta')
+    await expect(customFilterPanel.getByRole('option')).toHaveCount(1)
+    await expect(customFilterPanel.getByRole('option')).toContainText('Beta model')
+    await customFilterPanel.getByRole('combobox', { name: 'Filter by id' }).press('Escape')
+
+    // Non-shrinking width on filter + expands when wider models load
+    const dynTrigger = page.getByTestId('model-selector-dynamic-width').getByRole('button')
+    await dynTrigger.click()
+    const dynPanel = await getPanel(page, 'model-selector-dynamic-width')
+    const initialWidth = (await dynPanel.boundingBox())!.width
+    await dynPanel.getByRole('combobox', { name: 'Filter width' }).fill('A')
+    await expect.poll(async () => (await dynPanel.boundingBox())!.width).toBeGreaterThanOrEqual(initialWidth - 1)
+    await dynPanel.getByRole('combobox', { name: 'Filter width' }).fill('')
+    await dynPanel.getByTestId('model-selector-load-wide').click()
+    await expect.poll(async () => (await dynPanel.boundingBox())!.width).toBeGreaterThan(initialWidth + 80)
+    await dynPanel.getByRole('combobox', { name: 'Filter width' }).press('Escape')
+
+    // Floating overlay host portal mounting
+    const floatingTrigger = page.getByTestId('model-selector-floating-host').getByRole('button')
+    await floatingTrigger.click()
+    const overlayHost = page.getByTestId('model-selector-floating-overlay-host')
+    await expect(overlayHost.getByRole('listbox', { name: 'Floating host model' })).toBeVisible()
+  })
+})
