@@ -43,6 +43,16 @@ const githubRequestRetryCount = 5
 const githubRequestRetryBaseDelay = 200
 const githubCommitShaPattern = /^[0-9a-f]{40}$/i
 
+const createGithubTarget = (repo: string, ref: string, pathSegments: string[]) => {
+  const path = pathSegments.join('/')
+
+  if (!path) {
+    throw new Error('GitHub Skill 链接必须指向仓库中的 Skill 子目录，不能指向仓库根目录')
+  }
+
+  return { repo, ref, path }
+}
+
 /** refs 查询失败时携带 HTTP 状态，便于组件按状态映射用户提示。 */
 export class SkillGithubRequestError extends Error {
   readonly status: number
@@ -118,7 +128,7 @@ const resolveGithubTarget = async (
   const [prefix] = segments
 
   if (githubCommitShaPattern.test(prefix)) {
-    return { repo: input.repo, ref: prefix, path: segments.slice(1).join('/') }
+    return createGithubTarget(input.repo, prefix, segments.slice(1))
   }
 
   const [heads, tags] = await Promise.all([
@@ -138,5 +148,5 @@ const resolveGithubTarget = async (
     throw new Error('未找到与该链接匹配的分支或标签，请检查链接是否正确')
   }
 
-  return { repo: input.repo, ref, path: segments.slice(ref.split('/').length).join('/') }
+  return createGithubTarget(input.repo, ref, segments.slice(ref.split('/').length))
 }

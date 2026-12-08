@@ -156,7 +156,7 @@ https://github.com/owner/repo/tree/main/skills/demo
 https://github.com/owner/repo/blob/main/skills/demo/SKILL.md
 ```
 
-仓库根目录的 `tree/main` 和根目录入口文件的 `blob/main/SKILL.md` 不包含 Skill 子目录，会被 URL 校验拒绝。解析和下载需要访问 GitHub。GitHub Loader 只读取文件，不返回空目录；此外，遍历 Skill 内容时会跳过名称以点开头的子目录，例如 `.config`，因此 `.config/settings.json` 等目录内资源也会被静默忽略。各入口的空目录差异见下方[各导入入口的空目录支持](#各导入入口的空目录支持)。若直接使用 Kit GitHub Loader，见 [GitHub 加载](../tools/skill.md#github-加载)。
+URL 必须在仓库真实分支、标签或 commit SHA 后继续包含 Skill 子目录；因此仓库根目录的 `tree/main` 和根目录入口文件的 `blob/main/SKILL.md` 会被拒绝。对于名称包含 `/` 的分支，分支名会整体作为 ref 匹配，不能把分支名剩余部分误当成 Skill 子目录。解析和下载需要访问 GitHub。GitHub Loader 只读取文件，不返回空目录；此外，遍历 Skill 内容时会跳过名称以点开头的子目录，例如 `.config`，因此 `.config/settings.json` 等目录内资源也会被静默忽略。各入口的空目录差异见下方[各导入入口的空目录支持](#各导入入口的空目录支持)。若直接使用 Kit GitHub Loader，见 [GitHub 加载](../tools/skill.md#github-加载)。
 
 <demo
   vue="../../demos/skill-import-form/github-import.vue"
@@ -172,7 +172,7 @@ https://github.com/owner/repo/blob/main/skills/demo/SKILL.md
 
 Kit 归档 Loader 支持 `.zip`、`.tar`、`.tar.gz` 和 `.tgz`。默认入口文件为 `SKILL.md`；直接使用 Kit Loader 时可通过 `entryFile` 指定其他入口文件（例如 `ENTRY.md`），根目录或唯一顶层目录的布局规则同样适用于配置后的入口文件。
 
-默认展开内容上限为 10 MiB、有效文件数上限为 10,000；归档总条目另有 10,000 项硬上限，压缩输入上限默认为展开内容上限加 10 MiB。`max-upload-size` 限制压缩输入大小，使用默认 resolver 时也作为展开内容上限。包含 `__MACOSX` 路径段的条目和 `.DS_Store` 元数据会被过滤。
+通过 `SkillImportForm` 导入时，`max-upload-size` 默认是 10 MiB，同时限制压缩包文件本身的大小；默认 Kit resolver 也将该值作为解压内容上限。因此表单默认最多接收 10 MiB 的压缩包，并将解压内容限制在 10 MiB。默认有效文件数上限为 10,000，归档总条目另有 10,000 项硬上限。只有直接调用 Kit `loadSkill({ source: 'archive', file })` 且未单独设置 `maxArchiveSize` 时，压缩输入上限才默认为 `maxUncompressedSize` 加 10 MiB（默认 `maxUncompressedSize` 为 10 MiB，因此压缩输入上限为 20 MiB）。包含 `__MACOSX` 路径段的条目和 `.DS_Store` 元数据会被过滤。
 
 归档目录可以直接在根目录包含入口文件，也可以只包一层目录：
 
