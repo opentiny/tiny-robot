@@ -214,7 +214,7 @@ try {
     process.execPath,
     [
       '-e',
-      "if ('resolveOverlayTarget' in require('@opentiny/tiny-robot-core')) throw new Error('DOM export in Core root');",
+      "if (Object.keys(require('@opentiny/tiny-robot-core')).length !== 0) throw new Error('Core root entry must have no runtime exports');",
     ],
     reactAppDir,
   )
@@ -223,7 +223,7 @@ try {
     [
       '--input-type=module',
       '-e',
-      "if ('resolveOverlayTarget' in await import('@opentiny/tiny-robot-core')) throw new Error('DOM export in Core root');",
+      "if (Object.keys(await import('@opentiny/tiny-robot-core')).length !== 0) throw new Error('Core root entry must have no runtime exports');",
     ],
     reactAppDir,
   )

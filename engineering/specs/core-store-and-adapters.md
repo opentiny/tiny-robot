@@ -23,7 +23,17 @@ decisions: [DEC-0001, DEC-0003, DEC-0004]
 
 ## 适配与 DOM 资源
 
-适配层连接框架的输入、事件和生命周期。需要在元素可用后执行的焦点、布局测量或浮层定位由适配层协调，并通过相关 DOM 工具完成。React 的渲染阶段派生与提交后配置同步遵循 DEC-0003。Angular 适配层按实例持有 Store，并在 Zoneless 环境验收。
+适配层连接框架的输入、事件和生命周期。需要在元素可用后执行的焦点、布局测量或浮层定位由适配层协调，并通过相关 DOM 工具完成。
+
+根据 [DEC-0003](../decisions/0003-native-react-concurrent-and-angular-zoneless-apf.md#decision)，接入 React 的 Store 须提供以下三个接口：
+
+- `getInternalSnapshot()` 供 `useSyncExternalStore` 在订阅 Store 时读取内部快照。
+- `deriveSnapshot(latestConfig)` 在渲染时根据最新配置计算快照，计算期间保持 Store 状态不变。
+- `syncConfig(latestConfig, { silentConfigOnly: true })` 在框架提交后静默同步最新配置。
+
+通用 Store 契约辅助函数按存在的接口和配置的场景执行检查。React 适配测试须验证这三个接口在渲染与提交阶段的协作。
+
+Angular 适配层按实例持有 Store，并在 Zoneless 环境验收。
 
 组件 Spec 须标明资源的创建者、释放时机与失效条件。组件接入外部持有的实例时，明确实例所有者与各订阅方的解绑责任。以 [浮层控制器](../../packages/core/src/dom/floating.ts)为例，调用方调用返回的清理函数解除监听和自动定位，控制器会丢弃清理后返回的定位结果。
 
