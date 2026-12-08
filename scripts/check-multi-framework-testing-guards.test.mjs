@@ -633,6 +633,26 @@ test('checkVisualSpecContent enforces visual harness usage and blocks unauthoriz
     ).some((v) => v.includes('does not match this assertion')),
   )
 
+  // Dynamic snapshot variable guarded by an unrelated equality condition must be rejected
+  const dynamicUnprovableSnapshot = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('visual scenarios', async ({ page }, testInfo) => {
+      const fixture = 'sender/default'
+      const snapshot = ['bubble', 'basic.png']
+      if (fixture === 'sender/default' && testInfo.project.name === 'angular') {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(snapshot, { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      dynamicUnprovableSnapshot,
+      'packages/test/visual/specs/chat-core.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
   // Detached file-top comment or unannotated second override must be rejected
   const detachedException = `
     // @allow-visual-exception(issue#999)

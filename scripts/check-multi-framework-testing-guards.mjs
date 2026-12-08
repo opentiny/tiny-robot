@@ -834,25 +834,6 @@ function extractStaticSnapshotPartsAst(argNode) {
   return null
 }
 
-function collectPositiveStringEqLiterals(expr, out) {
-  const unwrapped = unwrapExpr(expr)
-  if (!unwrapped || ts.isPrefixUnaryExpression(unwrapped)) return
-  if (ts.isBinaryExpression(unwrapped)) {
-    const op = unwrapped.operatorToken.kind
-    if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
-      collectPositiveStringEqLiterals(unwrapped.left, out)
-      collectPositiveStringEqLiterals(unwrapped.right, out)
-      return
-    }
-    if (op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsToken) {
-      const left = unwrapExpr(unwrapped.left)
-      const right = unwrapExpr(unwrapped.right)
-      if (ts.isStringLiteralLike(right)) out.add(right.text.toLowerCase())
-      if (ts.isStringLiteralLike(left)) out.add(left.text.toLowerCase())
-    }
-  }
-}
-
 function matchesRegisteredVisualScopeAst(scope, propNode, propName, fileLabel) {
   const callbackFn = findEnclosingTestCallback(propNode)
   const screenshotCall = findEnclosingScreenshotCallAst(propNode)
@@ -860,31 +841,22 @@ function matchesRegisteredVisualScopeAst(scope, propNode, propName, fileLabel) {
 
   if (scope.scenario && scope.scenario !== '*' && scope.scenario !== 'all') {
     const staticParts = extractStaticSnapshotPartsAst(screenshotCall?.arguments[0])
-    if (staticParts) {
-      const normalizedPath = normalizeSnapshotScenarioPath(staticParts.join('/'))
-      const slashIdx = normalizedPath.indexOf('/')
-      if (slashIdx !== -1) {
-        const targetComponent = normalizedPath.slice(0, slashIdx)
-        if (scope.scenarioName) {
-          if (normalizedPath !== `${scope.component}/${scope.scenarioName}`) return false
-        } else if (targetComponent !== scope.component && normalizedPath !== scope.component) {
-          return false
-        }
-      } else if (scope.scenarioName) {
-        if (normalizedPath !== scope.scenarioName) return false
-        if (!hasTokenMatch(fileLabel.toLowerCase(), scope.component)) return false
-      } else if (normalizedPath !== scope.component) {
+    if (!staticParts) return false
+
+    const normalizedPath = normalizeSnapshotScenarioPath(staticParts.join('/'))
+    const slashIdx = normalizedPath.indexOf('/')
+    if (slashIdx !== -1) {
+      const targetComponent = normalizedPath.slice(0, slashIdx)
+      if (scope.scenarioName) {
+        if (normalizedPath !== `${scope.component}/${scope.scenarioName}`) return false
+      } else if (targetComponent !== scope.component && normalizedPath !== scope.component) {
         return false
       }
-    } else {
-      const eqLiterals = new Set()
-      for (const { condition } of enclosingIfs) {
-        collectPositiveStringEqLiterals(condition, eqLiterals)
-      }
-      const matchedFull = eqLiterals.has(scope.scenario)
-      const matchedParts =
-        eqLiterals.has(scope.component) && (!scope.scenarioName || eqLiterals.has(scope.scenarioName))
-      if (!matchedFull && !matchedParts) return false
+    } else if (scope.scenarioName) {
+      if (normalizedPath !== scope.scenarioName) return false
+      if (!hasTokenMatch(fileLabel.toLowerCase(), scope.component)) return false
+    } else if (normalizedPath !== scope.component) {
+      return false
     }
   }
 
