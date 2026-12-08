@@ -1,4 +1,4 @@
-import { completionToTraceItems } from './completionTraceAdapter'
+import { completionToTraceItems, resolveCompletionChoiceIndex } from './completionTraceAdapter'
 import type {
   CompletionLike,
   CompletionTraceAdapterOptions,
@@ -68,19 +68,19 @@ function hasMeaningfulContent(value: unknown): boolean {
 }
 
 function hasMeaningfulChunk(chunk: CompletionLike, choiceIndex: number): boolean {
-  for (const choice of chunk.choices ?? []) {
-    if ((choice.index ?? 0) !== choiceIndex) continue
-    for (const part of [choice.delta, choice.message]) {
-      if (!part) continue
-      if (hasMeaningfulContent(part.content) || hasMeaningfulContent(part.reasoning_content)) return true
-      if (
-        part.tool_calls?.some((toolCall) => {
-          const args = toolCall.function?.arguments
-          return typeof args === 'string' ? args.length > 0 : args !== undefined && args !== null
-        })
-      ) {
-        return true
-      }
+  const choice = chunk.choices?.find((item) => (item.index ?? 0) === choiceIndex)
+  if (!choice) return false
+
+  for (const part of [choice.delta, choice.message]) {
+    if (!part) continue
+    if (hasMeaningfulContent(part.content) || hasMeaningfulContent(part.reasoning_content)) return true
+    if (
+      part.tool_calls?.some((toolCall) => {
+        const args = toolCall.function?.arguments
+        return typeof args === 'string' ? args.length > 0 : args !== undefined && args !== null
+      })
+    ) {
+      return true
     }
   }
   return false
@@ -288,7 +288,8 @@ export function createCompletionTraceCollector(
     pushChunk(chunk, requestId): void {
       const request = ensureRequest(requestId)
       request.chunks.push(snapshot(chunk))
-      if (request.firstTokenAt === undefined && hasMeaningfulChunk(chunk, adapterOptions.choiceIndex ?? 0)) {
+      const choiceIndex = resolveCompletionChoiceIndex(request.chunks, adapterOptions.choiceIndex)
+      if (request.firstTokenAt === undefined && hasMeaningfulChunk(chunk, choiceIndex)) {
         request.firstTokenAt = now()
       }
       notify()

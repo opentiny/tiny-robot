@@ -221,6 +221,49 @@ describe('createCompletionTraceCollector', () => {
     })
   })
 
+  it('uses the engine fallback choice for default first-token timing', () => {
+    let timestamp = 1_000
+    const collector = createCompletionTraceCollector({ now: () => timestamp })
+
+    collector.start({ requestId: 'fallback-choice' })
+    timestamp = 1_100
+    collector.pushChunk({ choices: [{ index: 2, delta: { role: 'assistant', content: '' } }] })
+    timestamp = 1_200
+    collector.pushChunk({ choices: [{ index: 0, delta: { content: 'other choice' } }] })
+    timestamp = 1_300
+    collector.pushChunk({ choices: [{ index: 2, delta: { content: 'selected fallback' } }] })
+    collector.complete()
+
+    expect(collector.getItems()[0]).toMatchObject({
+      details: { timing: { ttftMs: 300 } },
+    })
+    expect(collector.getItems().find((item) => item.type === 'message')).toMatchObject({
+      message: 'selected fallback',
+    })
+  })
+
+  it('records first-token timing from only the first matching choice', () => {
+    let timestamp = 1_000
+    const collector = createCompletionTraceCollector({ now: () => timestamp })
+
+    collector.start({ requestId: 'first-matching-choice' })
+    timestamp = 1_100
+    collector.pushChunk({
+      choices: [{ delta: { role: 'assistant', content: '' } }, { index: 0, delta: { content: 'unselected choice' } }],
+    })
+    timestamp = 1_200
+    collector.pushChunk({ choices: [{ delta: { content: 'selected answer' } }] })
+    timestamp = 1_300
+    collector.complete()
+
+    expect(collector.getItems()[0]).toMatchObject({
+      details: { timing: { ttftMs: 200 } },
+    })
+    expect(collector.getItems().some((item) => item.type === 'message' && item.message === 'selected answer')).toBe(
+      true,
+    )
+  })
+
   it('keeps previous turns when beginning a new turn', () => {
     let timestamp = 7_000
     const collector = createCompletionTraceCollector({ now: () => timestamp })

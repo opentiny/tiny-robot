@@ -42,11 +42,41 @@ describe('createCompletionTracePlugin', () => {
     )
   })
 
-  it('traces the sanitized request messages sent to the provider', async () => {
-    const trace = createCompletionTraceCollector({ now: () => 1_500 })
+  it('keeps the engine response and default trace on the same choice across chunks', async () => {
+    const trace = createCompletionTraceCollector({ now: () => 1_250 })
     const engine = createMessageEngine(createNativeMessageAdapter(), {
       trace,
-      requestMessageFieldsExclude: ['metadata'],
+      plugins: silentPlugins,
+      responseProvider: async function* () {
+        yield {
+          id: 'choice-stream',
+          object: 'chat.completion.chunk',
+          choices: [{ index: 2, delta: { role: 'assistant', content: 'selected' }, finish_reason: null }],
+        } as ChatCompletion
+        yield {
+          id: 'choice-stream',
+          object: 'chat.completion.chunk',
+          choices: [
+            { index: 0, delta: { content: 'wrong choice' }, finish_reason: 'stop' },
+            { index: 2, delta: { content: ' answer' }, finish_reason: 'stop' },
+          ],
+        } as ChatCompletion
+      },
+    })
+
+    await engine.sendMessage('which choice?')
+
+    expect(engine.getState().messages.at(-1)?.content).toBe('selected answer')
+    expect(trace.getItems().some((item) => item.type === 'message' && item.message === 'selected answer')).toBe(true)
+  })
+
+  it('traces the sanitized request messages sent to the provider', async () => {
+    const trace = createCompletionTraceCollector({ now: () => 1_500 })
+    const snapshots: Array<ReturnType<typeof trace.getItems>> = []
+    trace.subscribe((items) => snapshots.push(items))
+    const engine = createMessageEngine(createNativeMessageAdapter(), {
+      trace,
+      requestMessageFields: ['role', 'content'],
       plugins: silentPlugins,
       responseProvider: async () =>
         ({
@@ -60,6 +90,16 @@ describe('createCompletionTracePlugin', () => {
 
     const request = trace.getItems().find((item) => item.type === 'model_request')
     expect(request?.details?.request).toEqual([{ role: 'user', content: 'hello' }])
+    const publishedRequests = snapshots
+      .flat()
+      .filter((item) => item.type === 'model_request')
+      .map((item) => item.details?.request)
+      .filter((request) => request !== undefined)
+    expect(publishedRequests.length).toBeGreaterThan(0)
+    for (const publishedRequest of publishedRequests) {
+      expect(publishedRequest).toEqual([{ role: 'user', content: 'hello' }])
+    }
+    expect(JSON.stringify(snapshots)).not.toContain('internal')
   })
 
   it('automatically traces tool calls from the tool plugin', async () => {
@@ -153,6 +193,60 @@ describe('createCompletionTracePlugin', () => {
     expect(trace.getItems().find((item) => item.type === 'model_request')).toMatchObject({
       details: { status: 'cancelled' },
     })
+  })
+
+  it('settles cancellation before releasing turn state when an earlier abort hook is async', async () => {
+    let markStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    let markAbortHookStarted!: () => void
+    const abortHookStarted = new Promise<void>((resolve) => {
+      markAbortHookStarted = resolve
+    })
+    let releaseAbortHook!: () => void
+    const abortHookBlocked = new Promise<void>((resolve) => {
+      releaseAbortHook = resolve
+    })
+    const trace = createCompletionTraceCollector({ now: () => 3_250 })
+    const engine = createMessageEngine(createNativeMessageAdapter(), {
+      trace,
+      plugins: [
+        ...silentPlugins,
+        {
+          onTurnAbort: async () => {
+            markAbortHookStarted()
+            await abortHookBlocked
+          },
+        },
+      ],
+      responseProvider: (_request, signal) =>
+        new Promise<ChatCompletion>((_resolve, reject) => {
+          signal.addEventListener(
+            'abort',
+            () => {
+              const error = new Error('provider aborted')
+              error.name = 'AbortError'
+              reject(error)
+            },
+            { once: true },
+          )
+          markStarted()
+        }),
+    })
+
+    const send = engine.sendMessage('abort race')
+    await started
+    const abort = engine.abort()
+    await abortHookStarted
+    await send
+
+    expect(trace.getItems().find((item) => item.type === 'model_request')).toMatchObject({
+      details: { status: 'cancelled' },
+    })
+
+    releaseAbortHook()
+    await abort
   })
 
   it('flushes tool calls from the live turn when disposed before tool preparation completes', async () => {

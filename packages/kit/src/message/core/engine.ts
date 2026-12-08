@@ -630,6 +630,8 @@ export const createMessageEngine = (
     const chunks = normalizeToAsyncGenerator(result)
 
     let lastChoice: ChatCompletionChoice | undefined = undefined
+    // Keep one choice for the request so later chunks cannot switch the displayed response.
+    let selectedChoiceIndex: number | undefined
 
     for await (const chunk of chunks) {
       throwIfDisposed()
@@ -653,7 +655,12 @@ export const createMessageEngine = (
         throwIfDisposed()
       }
 
-      const choice = (chunk.choices || []).find((item) => item.index === 0) ?? chunk.choices?.[0]
+      const choices = chunk.choices || []
+      const choice =
+        selectedChoiceIndex === undefined
+          ? (choices.find((item) => (item.index ?? 0) === 0) ?? choices[0])
+          : choices.find((item) => (item.index ?? 0) === selectedChoiceIndex)
+      if (choice && selectedChoiceIndex === undefined) selectedChoiceIndex = choice.index ?? 0
 
       const usage = chunk.usage
       if (usage && typeof usage === 'object' && Object.keys(usage).length > 0) {
@@ -820,6 +827,7 @@ export const createMessageEngine = (
       metadata: { createdAt: now, updatedAt: now },
     })
 
+    if (disposed) return
     await runTurn()
   }
 
@@ -857,6 +865,7 @@ export const createMessageEngine = (
 
     appendMessages(...msgs)
 
+    if (disposed) return
     await runTurn()
   }
 
@@ -887,6 +896,7 @@ export const createMessageEngine = (
       draft.messages.splice(currentIndex + 1)
     })
 
+    if (disposed) return false
     await runTurnLifecycle()
     return true
   }

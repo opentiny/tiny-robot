@@ -938,6 +938,52 @@ describe('createMessageEngine', () => {
     expect(engine.getState().messages.at(-1)?.loading).toBeUndefined()
   })
 
+  it.each(['sendMessage', 'send'] as const)(
+    'does not start a turn when a subscriber disposes during %s user-message notification',
+    async (method) => {
+      const responseProvider = vi.fn<ResponseProvider>(async () => {
+        throw new Error('responseProvider should not run after disposal')
+      })
+      const engine = createTestMessageEngine({
+        plugins: silentDefaultPlugins,
+        responseProvider,
+      })
+
+      engine.subscribe('messages', ({ messages }) => {
+        if (messages.at(-1)?.role === 'user') engine.dispose()
+      })
+
+      if (method === 'sendMessage') await engine.sendMessage('dispose on user message')
+      else await engine.send({ role: 'user', content: 'dispose on user message' })
+
+      expect(responseProvider).not.toHaveBeenCalled()
+      expect(engine.getState().requestState).toBe('idle')
+    },
+  )
+
+  it('does not resume a rerun after a message subscriber disposes the engine', async () => {
+    const responseProvider = vi.fn<ResponseProvider>(async () => {
+      throw new Error('responseProvider should not run after disposal')
+    })
+    const engine = createTestMessageEngine({
+      initialMessages: [
+        { role: 'user', content: 'question' },
+        { role: 'assistant', content: 'answer' },
+      ],
+      plugins: silentDefaultPlugins,
+      responseProvider,
+    })
+    engine.subscribe('messages', ({ messages }) => {
+      if (messages.length === 1) engine.dispose()
+    })
+
+    const result = await engine.rerun(engine.getState().messages[0]!)
+
+    expect(result).toBe(false)
+    expect(responseProvider).not.toHaveBeenCalled()
+    expect(engine.getState().requestState).toBe('idle')
+  })
+
   it('stops chunk processing when a request-state subscriber disposes the engine', async () => {
     const responseProvider: ResponseProvider = async function* () {
       yield { choices: [{ index: 0, delta: { content: 'late content' }, finish_reason: 'stop' }] }

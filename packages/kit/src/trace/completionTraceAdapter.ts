@@ -23,6 +23,9 @@ const DEFAULT_TYPES: Record<CompletionTraceItemKind, string> = {
 }
 
 const EPOCH_SECONDS_THRESHOLD = 100_000_000_000
+const FALLBACK_TOOL_INDEX = Symbol('completion-trace-fallback-tool-index')
+
+type IndexedCompletionToolCall = CompletionToolCallLike & { [FALLBACK_TOOL_INDEX]?: boolean }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value))
@@ -160,26 +163,33 @@ function nextAvailableToolIndex(current: readonly CompletionToolCallLike[], pref
 function mergeChoiceToolCalls(
   messageToolCalls: readonly CompletionToolCallLike[] = [],
   deltaToolCalls: readonly CompletionToolCallLike[] = [],
+  fallbackIndexByPosition: Map<number, number>,
 ): CompletionToolCallLike[] {
   const merged = messageToolCalls.map((toolCall) => ({ ...toolCall }))
   for (const [position, incoming] of deltaToolCalls.entries()) {
-    const incomingIndex = typeof incoming.index === 'number' ? incoming.index : nextAvailableToolIndex(merged, position)
-    const existingIndex = findToolCallIndex(merged, incoming, incomingIndex)
+    const idMatchedCall = incoming.id ? merged.find((toolCall) => toolCall.id === incoming.id) : undefined
+    const incomingIndex =
+      typeof incoming.index === 'number'
+        ? incoming.index
+        : (idMatchedCall?.index ?? fallbackIndexByPosition.get(position) ?? nextAvailableToolIndex(merged, position))
+    if (typeof incoming.index === 'number' || !idMatchedCall) fallbackIndexByPosition.set(position, incomingIndex)
+    const indexedIncoming: IndexedCompletionToolCall =
+      typeof incoming.index === 'number' ? incoming : { ...incoming, index: incomingIndex, [FALLBACK_TOOL_INDEX]: true }
+    const existingIndex = findToolCallIndex(merged, indexedIncoming, incomingIndex)
     if (existingIndex < 0) {
-      merged.push(
-        typeof incoming.index === 'number' || !incoming.id ? { ...incoming, index: incomingIndex } : { ...incoming },
-      )
+      merged.push(indexedIncoming)
       continue
     }
 
     const existing = merged[existingIndex]!
     const existingFunction = existing.function ?? {}
-    const incomingFunction = incoming.function ?? {}
+    const incomingFunction = indexedIncoming.function ?? {}
     const argumentsValue = mergeToolArguments(existingFunction.arguments, incomingFunction.arguments)
     merged[existingIndex] = {
       ...existing,
-      ...incoming,
-      index: typeof incoming.index === 'number' ? incoming.index : (existing.index ?? incomingIndex),
+      ...indexedIncoming,
+      index:
+        typeof incoming.index === 'number' ? incoming.index : (idMatchedCall?.index ?? existing.index ?? incomingIndex),
       function: {
         ...existingFunction,
         ...incomingFunction,
@@ -190,7 +200,10 @@ function mergeChoiceToolCalls(
   return merged
 }
 
-function mergeChoicePart(choice: CompletionChoiceLike): CompletionMessageLike | undefined {
+function mergeChoicePart(
+  choice: CompletionChoiceLike,
+  fallbackIndexByPosition: Map<number, number>,
+): CompletionMessageLike | undefined {
   const delta = validChoicePart(choice.delta) ? choice.delta : undefined
   const message = validChoicePart(choice.message) ? choice.message : undefined
   if (!delta && !message) return undefined
@@ -202,7 +215,7 @@ function mergeChoicePart(choice: CompletionChoiceLike): CompletionMessageLike | 
     if (!hasMeaningfulValue(deltaValue) && messageValue !== undefined) merged[key] = messageValue
   }
   if (message?.tool_calls !== undefined || delta?.tool_calls !== undefined) {
-    merged.tool_calls = mergeChoiceToolCalls(message?.tool_calls, delta?.tool_calls)
+    merged.tool_calls = mergeChoiceToolCalls(message?.tool_calls, delta?.tool_calls, fallbackIndexByPosition)
   }
   return merged as CompletionMessageLike
 }
@@ -272,26 +285,48 @@ function completionList(input: CompletionTraceInput): CompletionLike[] {
   return isCompletionList(completion) ? [...completion] : [completion]
 }
 
+/** Resolve the engine's default choice once, then keep aggregating only that choice. */
+export function resolveCompletionChoiceIndex(completions: readonly CompletionLike[], requestedIndex?: number): number {
+  if (requestedIndex !== undefined) return requestedIndex
+  for (const completion of completions) {
+    const choices = completion.choices
+    if (!choices?.length) continue
+    const choice = choices.find((item) => item.index === 0) ?? choices[0]!
+    return choice.index ?? 0
+  }
+  return 0
+}
+
 function mergeToolCalls(
   current: CompletionToolCallLike[],
   incoming: readonly CompletionToolCallLike[] | undefined,
+  fallbackIndexByPosition: Map<number, number>,
 ): CompletionToolCallLike[] {
   if (!incoming?.length) return current
   for (const [position, toolCall] of incoming.entries()) {
-    const index = typeof toolCall.index === 'number' ? toolCall.index : position
-    const existingIndex = findToolCallIndex(current, toolCall, index, true)
+    const indexedToolCall = toolCall as IndexedCompletionToolCall
+    const hasFallbackIndex = indexedToolCall[FALLBACK_TOOL_INDEX] === true
+    const idMatchedIndex = toolCall.id ? current.findIndex((item) => item.id === toolCall.id) : -1
+    const idMatchedCall = idMatchedIndex < 0 ? undefined : current[idMatchedIndex]
+    const index =
+      hasFallbackIndex && idMatchedCall?.index !== undefined ? idMatchedCall.index : (toolCall.index ?? position)
+    if (hasFallbackIndex && idMatchedCall?.index !== undefined)
+      fallbackIndexByPosition.set(position, idMatchedCall.index)
+    const existingIndex = idMatchedIndex >= 0 ? idMatchedIndex : findToolCallIndex(current, toolCall, index, true)
+    const normalizedToolCall: IndexedCompletionToolCall = { ...indexedToolCall }
+    delete normalizedToolCall[FALLBACK_TOOL_INDEX]
     if (existingIndex < 0) {
-      current.push({ ...toolCall, index })
+      current.push({ ...normalizedToolCall, index })
       continue
     }
 
     const existing = current[existingIndex]!
     const existingFunction = existing.function ?? {}
-    const incomingFunction = toolCall.function ?? {}
+    const incomingFunction = normalizedToolCall.function ?? {}
     current[existingIndex] = {
       ...existing,
-      ...toolCall,
-      index: typeof toolCall.index === 'number' ? toolCall.index : (existing.index ?? index),
+      ...normalizedToolCall,
+      index: hasFallbackIndex ? (existing.index ?? index) : (toolCall.index ?? existing.index ?? index),
       function: {
         ...existingFunction,
         ...incomingFunction,
@@ -317,6 +352,7 @@ function aggregateCompletion(completions: readonly CompletionLike[], choiceIndex
   const result: AggregatedCompletion = {}
   const message: Record<string, unknown> = {}
   let toolCalls: CompletionToolCallLike[] = []
+  const fallbackIndexByPosition = new Map<number, number>()
 
   for (const completion of completions) {
     if (result.id === undefined && completion.id !== undefined) result.id = completion.id
@@ -327,7 +363,7 @@ function aggregateCompletion(completions: readonly CompletionLike[], choiceIndex
     const choice = completion.choices?.find((item) => (item.index ?? 0) === choiceIndex)
     if (!choice) continue
     if (choice.finish_reason !== undefined) result.finishReason = choice.finish_reason
-    const part = mergeChoicePart(choice)
+    const part = mergeChoicePart(choice, fallbackIndexByPosition)
     if (!part) continue
     for (const [key, value] of Object.entries(part)) {
       if (key === 'tool_calls') continue
@@ -338,7 +374,7 @@ function aggregateCompletion(completions: readonly CompletionLike[], choiceIndex
         message[key] = value
       }
     }
-    toolCalls = mergeToolCalls(toolCalls, part.tool_calls)
+    toolCalls = mergeToolCalls(toolCalls, part.tool_calls, fallbackIndexByPosition)
   }
 
   if (toolCalls.length) message.tool_calls = toolCalls
@@ -506,7 +542,7 @@ export function createCompletionTraceAdapter(options: CompletionTraceAdapterOpti
   return {
     convert(input): TraceItem[] {
       const completions = completionList(input)
-      const aggregate = aggregateCompletion(completions, options.choiceIndex ?? 0)
+      const aggregate = aggregateCompletion(completions, resolveCompletionChoiceIndex(completions, options.choiceIndex))
       const completionMessage = aggregate.message
       const messageContext = inferMessageContext(input.messages ?? [])
       const model = input.model ?? aggregate.model ?? messageContext.model

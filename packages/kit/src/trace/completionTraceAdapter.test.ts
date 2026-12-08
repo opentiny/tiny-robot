@@ -298,6 +298,18 @@ describe('completionToTraceItems', () => {
     expect(items.find((item) => item.type === 'message')).toMatchObject({ message: 'choice zero' })
   })
 
+  it('uses the engine fallback choice when the response has no index zero', () => {
+    const completion = {
+      choices: [{ index: 2, message: { role: 'assistant', content: 'visible answer' }, finish_reason: 'stop' }],
+    }
+
+    const items = completionToTraceItems({ completion })
+    const explicitlySelectedZero = completionToTraceItems({ completion }, { choiceIndex: 0 })
+
+    expect(items.find((item) => item.type === 'message')).toMatchObject({ message: 'visible answer' })
+    expect(explicitlySelectedZero.some((item) => item.type === 'message')).toBe(false)
+  })
+
   it('merges streamed tool calls by id when indexes are omitted', () => {
     const items = completionToTraceItems({
       completion: [
@@ -373,7 +385,7 @@ describe('completionToTraceItems', () => {
     })
   })
 
-  it('keeps id-less delta calls away from indexed message calls', () => {
+  it('keeps id-less delta calls away from indexed message calls with a stable fallback index', () => {
     const items = completionToTraceItems({
       completion: [
         {
@@ -381,22 +393,26 @@ describe('completionToTraceItems', () => {
             {
               message: {
                 role: 'assistant',
-                tool_calls: [{ id: 'message-call', index: 1, function: { name: 'message', arguments: '{}' } }],
+                tool_calls: [{ id: 'message-call', index: 0, function: { name: 'message', arguments: '{}' } }],
               },
-              delta: { tool_calls: [{ function: { name: 'delta', arguments: '{}' } }] },
+              delta: { tool_calls: [{ function: { name: 'delta', arguments: '{"q":' } }] },
             },
           ],
         },
-        { choices: [{ delta: { tool_calls: [{ function: { arguments: '' } }] } }] },
+        { choices: [{ delta: { tool_calls: [{ function: { arguments: '"docs"}' } }] } }] },
       ],
     })
 
     expect(items.filter((item) => item.type === 'tool_call')).toHaveLength(2)
-    expect(items.map((item) => item.details?.tool)).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ name: 'message' }),
-        expect.objectContaining({ name: 'delta' }),
-      ]),
+    const messageCall = items.find(
+      (item) => item.details && typeof item.details.tool === 'object' && item.details.tool.name === 'message',
     )
+    const deltaCall = items.find(
+      (item) => item.details && typeof item.details.tool === 'object' && item.details.tool.name === 'delta',
+    )
+    expect(messageCall?.details?.tool).toMatchObject({ input: {} })
+    expect(deltaCall?.details?.tool).toMatchObject({
+      input: { q: 'docs' },
+    })
   })
 })

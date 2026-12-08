@@ -1,4 +1,4 @@
-import type { MessageEnginePlugin, MessageRequestBody } from '../message/types'
+import type { MessageEnginePlugin } from '../message/types'
 import type { ToolCallTraceObserver } from '../message/plugins'
 import type {
   CompletionLike,
@@ -14,6 +14,7 @@ interface TurnTraceState {
   toolStarts: Map<string, number>
   pendingTools: Map<string, TracedToolCall>
   completedToolIds: Set<string>
+  cancelled: boolean
 }
 
 interface TracedToolCall {
@@ -63,13 +64,6 @@ function toolKey(turnId: string | null, toolCallId: string): string {
 
 function completedToolKey(requestId: string, toolCallId: string): string {
   return `${requestId}:${toolCallId}`
-}
-
-function requestMessages(
-  requestBody: MessageRequestBody,
-  currentTurn: readonly CompletionMessageLike[],
-): readonly CompletionMessageLike[] {
-  return Array.isArray(requestBody.messages) ? (requestBody.messages as readonly CompletionMessageLike[]) : currentTurn
 }
 
 function toolStatus(message: CompletionMessageLike, toolCallId: string): string | undefined {
@@ -170,9 +164,11 @@ export function createCompletionTracePlugin(collector: CompletionTraceCollector)
       toolStarts: new Map(),
       pendingTools: new Map(),
       completedToolIds: new Set(),
+      cancelled: false,
     }
     turns.set(turnKey(turnId), state)
-    collector.beginTurn({ requestId: state.requestId, messages: currentTurn })
+    // The request messages have not passed the engine's field filters yet.
+    collector.beginTurn({ requestId: state.requestId })
     return state
   }
 
@@ -242,6 +238,14 @@ export function createCompletionTracePlugin(collector: CompletionTraceCollector)
     }
   }
 
+  const cancelTurn = (state: TurnTraceState, messages: readonly CompletionMessageLike[], reason: string): void => {
+    if (state.cancelled) return
+    state.cancelled = true
+    const error = new Error(reason)
+    flushUnfinishedTools(state, messages, 'cancelled', error)
+    collector.cancel({ reason }, state.requestId)
+  }
+
   const plugin: MessageEnginePlugin = {
     name: 'completion-trace',
 
@@ -262,7 +266,6 @@ export function createCompletionTracePlugin(collector: CompletionTraceCollector)
       state.requestId = requestId(turnId, state.requestCount)
       const input = {
         requestId: state.requestId,
-        messages: requestMessages(requestBody, currentTurn as readonly CompletionMessageLike[]),
         ...(typeof requestBody.model === 'string' ? { model: requestBody.model } : {}),
       }
 
@@ -303,22 +306,25 @@ export function createCompletionTracePlugin(collector: CompletionTraceCollector)
     onTurnAbort({ currentTurn, turnId }) {
       const state = getTurn(turnId)
       if (state) {
-        const error = new Error('Turn aborted.')
         state.currentTurn = currentTurn as readonly CompletionMessageLike[]
-        flushUnfinishedTools(state, state.currentTurn, 'cancelled', error)
-        collector.cancel({ reason: 'turn aborted' }, state.requestId)
+        cancelTurn(state, state.currentTurn, 'Turn aborted.')
       }
     },
 
     onFinally({ getState, turnId }) {
-      if (getState().requestState !== 'paused') turns.delete(turnKey(turnId))
+      const state = getTurn(turnId)
+      const requestState = getState().requestState
+      if (state && requestState === 'aborted') {
+        // Provider abort can finish before an asynchronous onTurnAbort hook
+        // reaches this plugin. Settle the request before dropping its state.
+        cancelTurn(state, state.currentTurn, 'Turn aborted.')
+      }
+      if (requestState !== 'paused') turns.delete(turnKey(turnId))
     },
 
     onDispose() {
       for (const state of turns.values()) {
-        const error = new Error('Message engine disposed.')
-        flushUnfinishedTools(state, state.currentTurn, 'cancelled', error)
-        collector.cancel({ reason: 'engine disposed' }, state.requestId)
+        cancelTurn(state, state.currentTurn, 'Message engine disposed.')
       }
       detachObservers()
       turns.clear()
