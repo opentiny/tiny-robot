@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { TinyButton } from '@opentiny/vue'
 import { IconFile } from '@opentiny/tiny-robot-svgs'
+import { useEventListener } from '@vueuse/core'
 import { defineAsyncComponent, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { SkillResourceDescriptor } from '../skill-import-form/index.type'
 
@@ -85,8 +86,7 @@ const updateActionsLayout = (force = false) => {
 onMounted(() => {
   actionsLayoutObserver = new ResizeObserver(() => updateActionsLayout())
   if (viewerHeading.value) actionsLayoutObserver.observe(viewerHeading.value)
-  document.addEventListener('pointerdown', cancelPendingVisualEditorFocus, true)
-  document.addEventListener('keydown', cancelPendingVisualEditorFocus, true)
+  useEventListener(document, ['pointerdown', 'keydown'], cancelPendingVisualEditorFocus, { capture: true })
   updateActionsLayout(true)
 })
 
@@ -108,8 +108,6 @@ watch(
 
 onBeforeUnmount(() => {
   actionsLayoutObserver?.disconnect()
-  document.removeEventListener('pointerdown', cancelPendingVisualEditorFocus, true)
-  document.removeEventListener('keydown', cancelPendingVisualEditorFocus, true)
   if (layoutFrame !== undefined) cancelAnimationFrame(layoutFrame)
 })
 

@@ -223,6 +223,88 @@ test.describe('SkillExtensionDetail', () => {
     await expect(detail.locator('.tiptap[contenteditable="true"]')).toBeFocused()
   })
 
+  for (const scenario of ['dialog', 'blank area', 'keyboard activation', 'unmount'] as const) {
+    test(`handles pending visual editor autofocus after ${scenario}`, async ({ mount, page }) => {
+      const component = await mount(SkillExtensionDetailFixture)
+      const detail = component.getByTestId('editable-detail')
+      const visualEditor = detail.locator('.tiptap[contenteditable="true"]')
+      await detail.getByRole('button', { name: '编辑' }).click()
+      await expect(visualEditor).toBeFocused()
+      await detail.getByRole('tab', { name: '源码编辑' }).click()
+
+      const pendingFocus = await page.evaluateHandle(() => {
+        const requestFrame = window.requestAnimationFrame.bind(window)
+        const cancelFrame = window.cancelAnimationFrame.bind(window)
+        const callbacks = new Map<number, FrameRequestCallback>()
+        // Hold focus frames only so layout and dialog animations can continue.
+        window.requestAnimationFrame = (callback) => {
+          const id = requestFrame(() => {})
+          callbacks.set(id, callback)
+          return id
+        }
+        window.cancelAnimationFrame = (id) => {
+          callbacks.delete(id)
+          cancelFrame(id)
+        }
+        return {
+          callbacks,
+          restoreScheduling: () => {
+            window.requestAnimationFrame = requestFrame
+          },
+          release: () => {
+            window.requestAnimationFrame = requestFrame
+            window.cancelAnimationFrame = cancelFrame
+            return new Promise<void>((resolve) => {
+              requestFrame((time) => {
+                callbacks.forEach((callback) => callback(time))
+                callbacks.clear()
+                resolve()
+              })
+            })
+          },
+        }
+      })
+
+      const visualTab = detail.getByRole('tab', { name: '可视化编辑' })
+      await visualTab.focus()
+      await visualTab.press('Enter')
+      await expect(visualEditor).toBeVisible()
+      await expect.poll(() => pendingFocus.evaluate(({ callbacks }) => callbacks.size)).toBeGreaterThan(0)
+      await pendingFocus.evaluate(({ restoreScheduling }) => restoreScheduling())
+
+      if (scenario === 'dialog') {
+        await detail.getByRole('button', { name: 'references 操作' }).click()
+        await detail.getByRole('menuitem', { name: '新增文件', exact: true }).click()
+        const nameInput = page.getByRole('dialog').getByRole('textbox')
+        await nameInput.fill('draft')
+        await pendingFocus.evaluate(({ release }) => release())
+        await page.keyboard.type('.md')
+        await expect(nameInput).toHaveValue('draft.md')
+        await expect(nameInput).toBeFocused()
+        await expect(visualEditor).not.toContainText('.md')
+      } else if (scenario === 'blank area') {
+        await detail.locator('.skill-extension-detail__viewer-heading > span').click()
+        await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true)
+        await pendingFocus.evaluate(({ release }) => release())
+        await expect(visualEditor).not.toBeFocused()
+        await page.keyboard.type('unexpected')
+        await expect(visualEditor).not.toContainText('unexpected')
+      } else if (scenario === 'keyboard activation') {
+        await pendingFocus.evaluate(({ release }) => release())
+        await expect(visualEditor).toBeFocused()
+        await page.keyboard.type('hello-editor')
+        await expect(visualEditor).toContainText('hello-editor使用说明')
+      } else {
+        await detail.getByRole('tab', { name: '源码编辑' }).click()
+        await expect(visualEditor).toHaveCount(0)
+        await expect.poll(() => pendingFocus.evaluate(({ callbacks }) => callbacks.size)).toBe(0)
+        await pendingFocus.evaluate(({ release }) => release())
+        await expect(detail.getByRole('textbox', { name: '源码编辑 SKILL.md' })).toBeVisible()
+      }
+      await pendingFocus.dispose()
+    })
+  }
+
   test('keeps keyboard focus intent while the visual editor loads', async ({ mount, page }) => {
     let notifyEditorRequest = () => {}
     const editorRequestStarted = new Promise<void>((resolve) => {

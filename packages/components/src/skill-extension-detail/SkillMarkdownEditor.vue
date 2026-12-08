@@ -1,7 +1,9 @@
 <script setup lang="ts">
 /** Markdown 所见即所得编辑器：入参与出参均为 Markdown 文本。 */
 import type { Editor } from '@tiptap/core'
+import { Selection } from '@tiptap/pm/state'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
+import { useRafFn } from '@vueuse/core'
 import { reactive, watch } from 'vue'
 import { skillMarkdownExtensions, markdownToHtml, serializeMarkdown } from './markdown-editor'
 
@@ -47,6 +49,7 @@ const toggleHeading = (level: 1 | 2) => {
 }
 
 let lastEmitted = props.modelValue
+let pendingAutofocusRequestId = 0
 
 const editor = useEditor({
   content: markdownToHtml(props.modelValue),
@@ -59,13 +62,30 @@ const editor = useEditor({
   onCreate: ({ editor: instance }: { editor: Editor }) => {
     syncActive(instance)
     const requestId = props.autofocusRequestId
-    if (requestId && (document.activeElement === document.body || document.activeElement === props.autofocusTarget)) {
-      instance.commands.focus('start')
-      emit('autofocus-handled', requestId)
-    }
+    if (!requestId) return
+
+    pendingAutofocusRequestId = requestId
+    scheduleAutofocus()
   },
   onTransaction: ({ editor: instance }: { editor: Editor }) => syncActive(instance),
 })
+
+const { resume: scheduleAutofocus } = useRafFn(
+  () => {
+    const instance = editor.value
+    const requestId = pendingAutofocusRequestId
+    if (!instance || instance.isDestroyed || props.autofocusRequestId !== requestId) return
+    if (document.activeElement === document.body || document.activeElement === props.autofocusTarget) {
+      // Keep the intent check and actual focus together; Tiptap's focus command queues another frame.
+      const { state, view } = instance
+      view.dispatch(state.tr.setSelection(Selection.atStart(state.doc)))
+      view.focus()
+      instance.commands.scrollIntoView()
+    }
+    emit('autofocus-handled', requestId)
+  },
+  { immediate: false, once: true },
+)
 
 watch(
   () => props.modelValue,
