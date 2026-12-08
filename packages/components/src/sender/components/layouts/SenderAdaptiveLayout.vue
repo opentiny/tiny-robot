@@ -117,9 +117,16 @@ defineSlots<{
 
     :deep(.ProseMirror) {
       width: 100%;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+    }
+  }
+
+  &.is-single {
+    .tr-sender-content {
+      :deep(.ProseMirror) {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
     }
   }
 

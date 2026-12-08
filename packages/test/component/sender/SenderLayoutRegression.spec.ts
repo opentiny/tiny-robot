@@ -36,6 +36,42 @@ test.describe('Sender upstream layout regressions', () => {
       .toBe(true)
   })
 
+  test('单行省略样式仅应用于单行模式', async () => {
+    const editor = helper.getEditor()
+    const singleLineStyles = await editor.evaluate((element) => {
+      const computed = getComputedStyle(element)
+      return {
+        whiteSpace: computed.whiteSpace,
+        overflowY: computed.overflowY,
+        textOverflow: computed.textOverflow,
+      }
+    })
+
+    expect(singleLineStyles).toEqual({
+      whiteSpace: 'nowrap',
+      overflowY: 'hidden',
+      textOverflow: 'ellipsis',
+    })
+
+    await helper.toggleMode()
+    await helper.expectMode('multiple')
+
+    const multiLineStyles = await editor.evaluate((element) => {
+      const computed = getComputedStyle(element)
+      return {
+        whiteSpace: computed.whiteSpace,
+        overflowY: computed.overflowY,
+        textOverflow: computed.textOverflow,
+      }
+    })
+
+    expect(multiLineStyles).toEqual({
+      whiteSpace: 'pre-wrap',
+      overflowY: 'auto',
+      textOverflow: 'clip',
+    })
+  })
+
   test('Slots: input-prefix - 单行和多行均渲染，且多行只缩进首行', async () => {
     const inputPrefix = page.locator(helper.selectors.inputPrefix)
     await expect(inputPrefix).toBeVisible()
