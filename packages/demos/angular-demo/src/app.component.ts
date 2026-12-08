@@ -1,11 +1,10 @@
-import { DOCUMENT } from '@angular/common'
-import { Component, effect, inject, signal } from '@angular/core'
-import { TrSvgIconDirective } from '@opentiny/tiny-robot-angular'
-import { IconDeepseek } from '@opentiny/tiny-robot-svgs/raw'
+import { DOCUMENT, NgComponentOutlet } from '@angular/common'
+import { Component, type Type, effect, inject, signal } from '@angular/core'
+import { ANGULAR_SCENARIOS } from './scenarios'
 
 @Component({
   selector: 'app-root',
-  imports: [TrSvgIconDirective],
+  imports: [NgComponentOutlet],
   template: `
     <main
       class="demo-page"
@@ -24,13 +23,8 @@ import { IconDeepseek } from '@opentiny/tiny-robot-svgs/raw'
         </div>
       </header>
 
-      @if (activeScenario === 'infrastructure') {
-        <section class="demo-card">
-          <h2>Shared Styles &amp; Multi-Target SVG Icons</h2>
-          <div class="demo-row">
-            <svg class="demo-icon" data-testid="svg-icon" [trSvgIcon]="icon"></svg>
-          </div>
-        </section>
+      @if (activeScenarioComponent) {
+        <ng-container *ngComponentOutlet="activeScenarioComponent" />
       } @else {
         <section class="demo-card" data-testid="unknown-scenario">
           <h2>Unknown Scenario</h2>
@@ -43,12 +37,13 @@ import { IconDeepseek } from '@opentiny/tiny-robot-svgs/raw'
 export class AppComponent {
   private readonly document = inject(DOCUMENT)
   readonly activeScenario: string
+  readonly activeScenarioComponent: Type<unknown> | null
   readonly colorMode = signal<'light' | 'dark'>('light')
-  readonly icon = IconDeepseek
 
   constructor() {
     const params = new URLSearchParams(this.document.defaultView?.location.search ?? '')
     this.activeScenario = params.get('component')?.trim() || 'infrastructure'
+    this.activeScenarioComponent = ANGULAR_SCENARIOS[this.activeScenario] ?? null
     this.colorMode.set(params.get('theme') === 'dark' ? 'dark' : 'light')
 
     effect(() => {

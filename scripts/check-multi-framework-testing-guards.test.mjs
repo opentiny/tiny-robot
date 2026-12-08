@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { checkImportBoundaries, checkMultiFrameworkSpecContent } from './check-multi-framework-testing-guards.mjs'
+import {
+  checkImportBoundaries,
+  checkMultiFrameworkSpecContent,
+  checkPackageSubpathExports,
+} from './check-multi-framework-testing-guards.mjs'
 
 test('checkImportBoundaries rejects framework leakage, side-effect/template imports, string-delimiter tricks, Vue SFC blocks, and stylesheet @imports', () => {
   assert.ok(checkImportBoundaries("import { ref } from 'vue'", 'packages/core/src/a.ts').length > 0)
@@ -246,4 +250,37 @@ test('checkMultiFrameworkSpecContent scopes @allow-framework-diff to the annotat
   assert.equal(sameLineAboveViolations.length, 1)
   assert.ok(sameLineAboveViolations[0].includes(':6:'))
   assert.ok(sameLineAboveViolations[0].includes('ambiguous same-line framework branches'))
+})
+
+test('checkPackageSubpathExports enforces ESM/CJS export parity with src/*/index.ts entries', () => {
+  const validPkg = {
+    exports: {
+      '.': {
+        import: { types: './dist/index.d.ts', default: './dist/index.js' },
+        require: { types: './dist/index.d.cts', default: './dist/index.cjs' },
+      },
+      './dom': {
+        import: { types: './dist/dom/index.d.ts', default: './dist/dom/index.js' },
+        require: { types: './dist/dom/index.d.cts', default: './dist/dom/index.cjs' },
+      },
+    },
+  }
+  assert.deepEqual(checkPackageSubpathExports(validPkg, ['dom'], 'packages/core'), [])
+
+  const brokenPkg = {
+    exports: {
+      '.': {
+        import: { types: './dist/index.d.ts', default: './dist/index.js' },
+        require: { types: './dist/index.d.cts', default: './dist/index.cjs' },
+      },
+      './stale': {
+        import: { types: './dist/stale/index.d.ts', default: './dist/stale/index.js' },
+        require: { types: './dist/stale/index.d.cts', default: './dist/stale/index.cjs' },
+      },
+    },
+  }
+  const violations = checkPackageSubpathExports(brokenPkg, ['dom', 'welcome'], 'packages/core')
+  assert.ok(violations.some((v) => v.includes('missing subpath "./dom"')))
+  assert.ok(violations.some((v) => v.includes('missing subpath "./welcome"')))
+  assert.ok(violations.some((v) => v.includes('exports["./stale"] has no matching')))
 })

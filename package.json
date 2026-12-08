@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "pnpm build:components && concurrently --names \"playground,docs\" --prefix-colors \"cyan,green\" \"pnpm dev:playground\" \"pnpm -F docs dev\"",
     "build": "pnpm build:components",
+    "build:multi-framework": "pnpm build && pnpm -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular -F demo-vue -F demo-react -F demo-angular build",
     "dev:docs": "pnpm build:components && pnpm -F docs dev",
     "build:docs": "node scripts/build-docs.js",
     "postbuild:docs": "node scripts/copy-playground.js packages/playground/dist docs/dist/playground",

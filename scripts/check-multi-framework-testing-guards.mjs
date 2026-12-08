@@ -388,6 +388,63 @@ export function checkImportBoundaries(content, relPath) {
   return violations
 }
 
+/**
+ * Verifies that every `src/<subpath>/index.ts` entry in `packages/core` and `packages/react`
+ * has matching ESM + CJS `exports` in `package.json`, and every `./<subpath>` export points
+ * to an existing `src/<subpath>/index.ts` entry.
+ */
+export function checkPackageSubpathExports(pkgJson, srcSubpaths, pkgLabel) {
+  const violations = []
+  const exportsMap = pkgJson.exports ?? {}
+
+  const checkEntry = (key, distPrefix) => {
+    const entry = exportsMap[key]
+    if (!entry || typeof entry !== 'object') {
+      violations.push(`${pkgLabel}: package.json exports missing subpath "${key}"`)
+      return
+    }
+    const expectedImportJs = `./dist/${distPrefix}index.js`
+    const expectedImportDts = `./dist/${distPrefix}index.d.ts`
+    const expectedRequireCjs = `./dist/${distPrefix}index.cjs`
+    const expectedRequireDcts = `./dist/${distPrefix}index.d.cts`
+    if (entry.import?.default !== expectedImportJs || entry.import?.types !== expectedImportDts) {
+      violations.push(
+        `${pkgLabel}: exports["${key}"].import must map to { types: "${expectedImportDts}", default: "${expectedImportJs}" }`,
+      )
+    }
+    if (entry.require?.default !== expectedRequireCjs || entry.require?.types !== expectedRequireDcts) {
+      violations.push(
+        `${pkgLabel}: exports["${key}"].require must map to { types: "${expectedRequireDcts}", default: "${expectedRequireCjs}" }`,
+      )
+    }
+  }
+
+  checkEntry('.', '')
+  const subpathSet = new Set(srcSubpaths)
+  for (const name of srcSubpaths) {
+    checkEntry(`./${name}`, `${name}/`)
+  }
+
+  for (const key of Object.keys(exportsMap)) {
+    if (key === '.') continue
+    if (!key.startsWith('./')) continue
+    const subpathName = key.slice(2)
+    if (!subpathSet.has(subpathName)) {
+      violations.push(`${pkgLabel}: package.json exports["${key}"] has no matching src/${subpathName}/index.ts entry`)
+    }
+  }
+
+  return violations
+}
+
+function discoverSubpaths(srcDir) {
+  if (!existsSync(srcDir)) return []
+  return readdirSync(srcDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && existsSync(resolve(srcDir, entry.name, 'index.ts')))
+    .map((entry) => entry.name)
+    .sort()
+}
+
 export function runMultiFrameworkGuards(rootDir = defaultRootDir) {
   const violations = []
   const scanDirs = [
@@ -407,6 +464,15 @@ export function runMultiFrameworkGuards(rootDir = defaultRootDir) {
       if (relPath.startsWith('packages/test/multi-framework/') && relPath.endsWith('.spec.ts')) {
         violations.push(...checkMultiFrameworkSpecContent(content, relPath))
       }
+    }
+  }
+
+  for (const pkgRel of ['packages/core', 'packages/react']) {
+    const pkgPath = resolve(rootDir, pkgRel, 'package.json')
+    if (existsSync(pkgPath)) {
+      const pkgJson = JSON.parse(readFileSync(pkgPath, 'utf8'))
+      const srcSubpaths = discoverSubpaths(resolve(rootDir, pkgRel, 'src'))
+      violations.push(...checkPackageSubpathExports(pkgJson, srcSubpaths, pkgRel))
     }
   }
 

@@ -27,5 +27,9 @@ test.describe('Multi-Framework Infrastructure Smoke (Vue 3 / React 18 / Angular 
     await openScenario(page, 'non-existent-component', { theme: 'dark' })
     await expect(page.locator('main.demo-page')).toHaveAttribute('data-scenario', 'non-existent-component')
     await expect(page.getByTestId('unknown-scenario')).toContainText('non-existent-component')
+
+    await openScenario(page, '__proto__')
+    await expect(page.locator('main.demo-page')).toHaveAttribute('data-scenario', '__proto__')
+    await expect(page.getByTestId('unknown-scenario')).toContainText('__proto__')
   })
 })
