@@ -12,6 +12,7 @@ import { EditorView } from '@tiptap/pm/view'
 import { computed, provide, toRef, watch } from 'vue'
 import type { SenderEmits, StructuredData } from '../index.type'
 import type { SenderPropsWithDefaults } from '../index.vue'
+import { SENDER_INTERNAL_CONTEXT_KEY } from '../context/internal'
 import {
   MentionPluginKey,
   SuggestionPluginKey,
@@ -324,6 +325,7 @@ export function useSenderCore(props: SenderPropsWithDefaults, emit: SenderEmits)
 
   // 提供 Context
   provide(SENDER_CONTEXT_KEY, context)
+  provide(SENDER_INTERNAL_CONTEXT_KEY, { checkOverflow })
   setupSenderContentRegistration(registerContent)
 
   // ========================================

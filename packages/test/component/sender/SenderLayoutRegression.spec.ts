@@ -36,11 +36,90 @@ test.describe('Sender upstream layout regressions', () => {
       .toBe(true)
   })
 
-  test('Slots: input-prefix - 应该只作用于多行首行并支持交互', async () => {
-    await expect(page.locator(helper.selectors.inputPrefix)).toHaveCount(0)
+  test('单行省略样式仅应用于单行模式', async () => {
+    const editor = helper.getEditor()
+    const singleLineStyles = await editor.evaluate((element) => {
+      const computed = getComputedStyle(element)
+      return {
+        whiteSpace: computed.whiteSpace,
+        overflowY: computed.overflowY,
+        textOverflow: computed.textOverflow,
+      }
+    })
+
+    expect(singleLineStyles).toEqual({
+      whiteSpace: 'nowrap',
+      overflowY: 'hidden',
+      textOverflow: 'ellipsis',
+    })
 
     await helper.toggleMode()
-    await expect(page.locator(helper.selectors.inputPrefix)).toBeVisible()
+    await helper.expectMode('multiple')
+
+    const multiLineStyles = await editor.evaluate((element) => {
+      const computed = getComputedStyle(element)
+      return {
+        whiteSpace: computed.whiteSpace,
+        overflowY: computed.overflowY,
+        textOverflow: computed.textOverflow,
+      }
+    })
+
+    expect(multiLineStyles).toEqual({
+      whiteSpace: 'pre-wrap',
+      overflowY: 'auto',
+      textOverflow: 'clip',
+    })
+  })
+
+  test('Slots: input-prefix - 单行和多行均渲染，且多行只缩进首行', async () => {
+    const inputPrefix = page.locator(helper.selectors.inputPrefix)
+    await expect(inputPrefix).toBeVisible()
+    await expect(helper.getSender()).toHaveClass(/tr-sender--single/)
+
+    await helper.getSender().evaluate((sender) => sender.style.setProperty('--tr-sender-gap', 'initial'))
+    await helper.typeContent('单行内容')
+    await expect
+      .poll(async () => {
+        const metrics = await page.evaluate(() => {
+          const paragraph = document.querySelector('.tr-sender-editor-content p')
+          const prefix = document.querySelector('.tr-sender-input-prefix')
+          const scroll = document.querySelector('.tr-sender-editor-scroll')
+          if (!paragraph || !prefix || !scroll) return null
+
+          const rawGap = getComputedStyle(scroll).getPropertyValue('--tr-sender-gap').trim()
+          return {
+            indent: parseFloat(getComputedStyle(paragraph).textIndent),
+            prefixWidth: prefix.getBoundingClientRect().width,
+            gap: rawGap ? parseFloat(rawGap) : 8,
+          }
+        })
+        return metrics !== null && Math.abs(metrics.indent - metrics.prefixWidth - metrics.gap) < 1
+      })
+      .toBe(true)
+
+    await helper.getSender().evaluate((sender) => sender.style.setProperty('--tr-sender-gap', '0px'))
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const paragraph = document.querySelector('.tr-sender-editor-content p')
+          const prefix = document.querySelector('.tr-sender-input-prefix')
+          if (!paragraph || !prefix) return false
+
+          const indent = parseFloat(getComputedStyle(paragraph).textIndent)
+          return Math.abs(indent - prefix.getBoundingClientRect().width) < 1
+        }),
+      )
+      .toBe(true)
+
+    await inputPrefix.locator(helper.selectors.inputPrefixBtn).click()
+    await helper.expectResult('input-prefix 被点击')
+
+    await helper.toggleMode()
+    await expect(inputPrefix).toBeVisible()
+    await expect(helper.getSender()).toHaveClass(/tr-sender--multiple/)
+
+    await helper.clearContent()
 
     await helper.typeContent('第一行')
     await page.keyboard.press('Control+Enter')
@@ -54,7 +133,7 @@ test.describe('Sender upstream layout regressions', () => {
     expect(parseFloat(paragraphIndents[0])).toBeGreaterThan(0)
     expect(paragraphIndents[1]).toBe('0px')
 
-    await page.locator(helper.selectors.inputPrefixBtn).click()
+    await inputPrefix.locator(helper.selectors.inputPrefixBtn).click()
     await helper.expectResult('input-prefix 被点击')
 
     await helper.clearContent()
@@ -89,6 +168,31 @@ test.describe('Sender upstream layout regressions', () => {
     await expect
       .poll(() => page.locator(helper.selectors.inputPrefix).evaluate((element) => element.getBoundingClientRect().top))
       .toBeLessThan(prefixTopBeforeScroll)
+  })
+
+  test('Slots: input-prefix - 自动切换模式后持续渲染', async () => {
+    const inputPrefix = page.locator(helper.selectors.inputPrefix)
+    await expect(inputPrefix).toBeVisible()
+
+    await helper.toggleConstrainedWidth()
+    await helper.typeContent('自动切换测试内容'.repeat(10))
+    await expect(helper.getSender()).toHaveClass(/tr-sender--multiple/)
+    await expect(inputPrefix).toBeVisible()
+
+    await helper.clearContent()
+    await expect(helper.getSender()).toHaveClass(/tr-sender--single/)
+    await expect(inputPrefix).toBeVisible()
+  })
+
+  test('Slots: input-prefix 宽度变化后重新检测溢出', async () => {
+    await helper.typeContent('这段内容当前可以在单行中显示')
+    await expect(helper.getSender()).toHaveClass(/tr-sender--single/)
+
+    await page.locator(helper.selectors.inputPrefix).evaluate((element) => {
+      ;(element as HTMLElement).style.width = '1000px'
+    })
+
+    await expect(helper.getSender()).toHaveClass(/tr-sender--multiple/)
   })
 
   test('Slots: 单行操作切换多行后应显示在 footer-right', async () => {
