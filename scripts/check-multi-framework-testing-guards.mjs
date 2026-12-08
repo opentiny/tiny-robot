@@ -346,6 +346,72 @@ export function checkMultiFrameworkSpecContent(content, fileLabel) {
 }
 
 /**
+ * Parses registered tracking issue keys (e.g. `issue#123`) from the Markdown table in
+ * `packages/test/visual/exceptions/README.md`.
+ */
+export function parseRegisteredVisualExceptions(markdown) {
+  const registered = new Set()
+  for (const line of markdown.split(/\r?\n/)) {
+    const trimmed = line.trim()
+    if (!trimmed.startsWith('|') || /^\|[\s-|]+$/.test(trimmed)) continue
+    const cells = trimmed
+      .slice(1, trimmed.endsWith('|') ? -1 : undefined)
+      .split('|')
+      .map((cell) => cell.trim())
+    // Table columns: Component / Scenario | Framework | Tracking Issue | Reason | Reviewer | Mitigation
+    const issueCell = cells[2]
+    if (!issueCell || issueCell === 'Tracking Issue' || issueCell === '—' || issueCell === '-') continue
+    registered.add(issueCell)
+  }
+  return registered
+}
+
+/**
+ * Checks a Playwright visual regression spec file against baseline governance rules.
+ */
+export function checkVisualSpecContent(content, fileLabel, registeredExceptions = null) {
+  const violations = []
+  const exceptionMatches = [...content.matchAll(/\/\/\s*@allow-visual-exception\(([^)]+)\)/g)].map((m) => m[1].trim())
+  const executableCode = stripJsComments(content)
+
+  if (/\b(?:test|describe|it)\.only\s*\(/.test(executableCode)) {
+    violations.push(`${fileLabel}: must not contain .only() in visual specs`)
+  }
+
+  if (/\bwaitForTimeout\s*\(/.test(executableCode)) {
+    violations.push(`${fileLabel}: avoid fixed waitForTimeout(); rely on visualHarness readiness checks`)
+  }
+
+  const importsRawPlaywrightTest =
+    /import\s+(?:\{[^}]*\btest\b[^}]*\}|\*\s+as\s+\w+)\s+from\s+['"]@playwright\/test['"]/.test(executableCode)
+  if (importsRawPlaywrightTest) {
+    violations.push(
+      `${fileLabel}: must use '../helpers/visualHarness' instead of importing test directly from '@playwright/test'`,
+    )
+  }
+
+  const overridesTolerance =
+    /\b(?:maxDiffPixels|maxDiffPixelRatio|threshold)\s*:/.test(executableCode) || /\bmask\s*:/.test(executableCode)
+  if (overridesTolerance) {
+    if (exceptionMatches.length === 0) {
+      violations.push(
+        `${fileLabel}: must not weaken visual thresholds or add masks without // @allow-visual-exception(issue#...) registered in packages/test/visual/exceptions/README.md`,
+      )
+    } else if (registeredExceptions) {
+      for (const issueRef of exceptionMatches) {
+        if (!registeredExceptions.has(issueRef)) {
+          violations.push(
+            `${fileLabel}: visual exception "${issueRef}" is not registered in packages/test/visual/exceptions/README.md`,
+          )
+        }
+      }
+    }
+  }
+
+  return violations
+}
+
+/**
  * Checks a workspace file's imports for boundary and public-entry rules.
  */
 export function checkImportBoundaries(content, relPath) {
@@ -377,7 +443,11 @@ export function checkImportBoundaries(content, relPath) {
     }
   }
 
-  if (normalized.startsWith('packages/test/multi-framework/') || normalized.startsWith('packages/demos/')) {
+  if (
+    normalized.startsWith('packages/test/multi-framework/') ||
+    normalized.startsWith('packages/test/visual/') ||
+    normalized.startsWith('packages/demos/')
+  ) {
     for (const spec of specifiers) {
       if (/(?:^|\/)(?:components|core|react|angular|styles|svgs|chat|kit)\/src(?:\/|$)/.test(spec)) {
         violations.push(`${normalized}: must consume public package entrypoints instead of relative src path "${spec}"`)
@@ -453,7 +523,13 @@ export function runMultiFrameworkGuards(rootDir = defaultRootDir) {
     'packages/angular',
     'packages/demos',
     'packages/test/multi-framework',
+    'packages/test/visual',
   ]
+
+  const exceptionsReadmePath = resolve(rootDir, 'packages/test/visual/exceptions/README.md')
+  const registeredVisualExceptions = existsSync(exceptionsReadmePath)
+    ? parseRegisteredVisualExceptions(readFileSync(exceptionsReadmePath, 'utf8'))
+    : new Set()
 
   for (const dir of scanDirs) {
     for (const filePath of walkFiles(resolve(rootDir, dir))) {
@@ -463,6 +539,10 @@ export function runMultiFrameworkGuards(rootDir = defaultRootDir) {
 
       if (relPath.startsWith('packages/test/multi-framework/') && relPath.endsWith('.spec.ts')) {
         violations.push(...checkMultiFrameworkSpecContent(content, relPath))
+      }
+
+      if (relPath.startsWith('packages/test/visual/specs/') && relPath.endsWith('.spec.ts')) {
+        violations.push(...checkVisualSpecContent(content, relPath, registeredVisualExceptions))
       }
     }
   }

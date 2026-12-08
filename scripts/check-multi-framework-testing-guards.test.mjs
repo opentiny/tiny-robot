@@ -4,6 +4,8 @@ import {
   checkImportBoundaries,
   checkMultiFrameworkSpecContent,
   checkPackageSubpathExports,
+  checkVisualSpecContent,
+  parseRegisteredVisualExceptions,
 } from './check-multi-framework-testing-guards.mjs'
 
 test('checkImportBoundaries rejects framework leakage, side-effect/template imports, string-delimiter tricks, Vue SFC blocks, and stylesheet @imports', () => {
@@ -283,4 +285,54 @@ test('checkPackageSubpathExports enforces ESM/CJS export parity with src/*/index
   assert.ok(violations.some((v) => v.includes('missing subpath "./dom"')))
   assert.ok(violations.some((v) => v.includes('missing subpath "./welcome"')))
   assert.ok(violations.some((v) => v.includes('exports["./stale"] has no matching')))
+})
+
+test('checkVisualSpecContent enforces visual harness usage and blocks unauthorized threshold weakening', () => {
+  const validVisual = `
+    import { registerVisualGroup } from '../helpers/visualHarness'
+    registerVisualGroup('basic')
+  `
+  assert.deepEqual(checkVisualSpecContent(validVisual, 'packages/test/visual/specs/basic.visual.spec.ts'), [])
+
+  const badVisual = `
+    import { test, expect } from '@playwright/test'
+    test.only('weakened', async ({ page }) => {
+      await page.waitForTimeout(200)
+      await expect(page).toHaveScreenshot('x.png', { maxDiffPixels: 100, mask: [page.locator('div')] })
+    })
+  `
+  const violations = checkVisualSpecContent(badVisual, 'packages/test/visual/specs/bad.visual.spec.ts')
+  assert.ok(violations.some((v) => v.includes('.only()')))
+  assert.ok(violations.some((v) => v.includes('waitForTimeout')))
+  assert.ok(violations.some((v) => v.includes('visualHarness')))
+  assert.ok(violations.some((v) => v.includes('@allow-visual-exception')))
+
+  const approvedException = `
+    // @allow-visual-exception(issue#999)
+    import { expect, test } from '../helpers/visualHarness'
+    test('approved', async ({ page }) => {
+      await expect(page).toHaveScreenshot('x.png', { maxDiffPixels: 4 })
+    })
+  `
+  const emptyRegistry = parseRegisteredVisualExceptions(
+    '| Component / Scenario | Framework | Tracking Issue | Reason | Reviewer | Mitigation |\n| --- | --- | --- | --- | --- | --- |\n| *(none)* | — | — | — | — | — |',
+  )
+  assert.ok(
+    checkVisualSpecContent(approvedException, 'packages/test/visual/specs/approved.visual.spec.ts', emptyRegistry).some(
+      (v) => v.includes('is not registered'),
+    ),
+  )
+
+  const populatedRegistry = parseRegisteredVisualExceptions(
+    '| Component / Scenario | Framework | Tracking Issue | Reason | Reviewer | Mitigation |\n| --- | --- | --- | --- | --- | --- |\n| `sender/default` | angular | issue#999 | font glyph diff | @maintainer | maxDiffPixels: 4 |',
+  )
+  assert.deepEqual(
+    checkVisualSpecContent(approvedException, 'packages/test/visual/specs/approved.visual.spec.ts', populatedRegistry),
+    [],
+  )
+
+  assert.ok(
+    checkImportBoundaries("import x from '../../components/src/sender/index.ts'", 'packages/test/visual/scenarios.ts')
+      .length > 0,
+  )
 })
