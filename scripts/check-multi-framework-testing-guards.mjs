@@ -787,18 +787,19 @@ function extractStrictlyRestrictedFrameworks(rawExpr) {
     return intersected && intersected.size > 0 ? intersected : null
   }
 
-  const eqMatch =
-    /^(?:[a-z_$][\w$.]*\s*===?\s*['"`](vue|react|angular)['"`]|['"`](vue|react|angular)['"`]\s*===?\s*[a-z_$][\w$.]*)$/i.exec(
-      expr,
-    )
+  const activeProjectExpr = '(?:[a-z_$][\\w$]*\\.)?project\\.name'
+  const eqMatch = new RegExp(
+    `^(?:${activeProjectExpr}\\s*===?\\s*['"\`](vue|react|angular)['"\`]|['"\`](vue|react|angular)['"\`]\\s*===?\\s*${activeProjectExpr})$`,
+    'i',
+  ).exec(expr)
   if (eqMatch) {
     return new Set([(eqMatch[1] ?? eqMatch[2]).toLowerCase()])
   }
 
-  const arrIncludesMatch =
-    /^\[\s*((?:['"`](?:vue|react|angular)['"`]\s*(?:,\s*['"`](?:vue|react|angular)['"`]\s*)*))\]\s*\.\s*includes\(\s*[a-z_$][\w$.]*\s*\)$/i.exec(
-      expr,
-    )
+  const arrIncludesMatch = new RegExp(
+    `^\\[\\s*((?:['"\`](?:vue|react|angular)['"\`]\\s*(?:,\\s*['"\`](?:vue|react|angular)['"\`]\\s*)*))\\]\\s*\\.\\s*includes\\(\\s*${activeProjectExpr}\\s*\\)$`,
+    'i',
+  ).exec(expr)
   if (arrIncludesMatch) {
     const fws = [...arrIncludesMatch[1].matchAll(/['"`](vue|react|angular)['"`]/gi)].map((m) => m[1].toLowerCase())
     return fws.length > 0 ? new Set(fws) : null

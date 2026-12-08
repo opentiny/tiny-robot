@@ -516,6 +516,25 @@ test('checkVisualSpecContent enforces visual harness usage and blocks unauthoriz
     [],
   )
 
+  // Unrelated identifier (`targetFramework === 'angular'`) must NOT satisfy active Playwright project scope
+  const unrelatedIdentifierGuard = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default unrelated identifier', async ({ page }) => {
+      const targetFramework = 'angular'
+      if (targetFramework === 'angular') {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      unrelatedIdentifierGuard,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
   // Detached file-top comment or unannotated second override must be rejected
   const detachedException = `
     // @allow-visual-exception(issue#999)
