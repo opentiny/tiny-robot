@@ -1,22 +1,8 @@
-import type { ModelSelectorOption } from './index.type'
+import type {
+  ModelSelectorOptionGroup as CoreModelSelectorOptionGroup,
+  NormalizedModelSelectorOption as CoreNormalizedModelSelectorOption,
+} from '@opentiny/tiny-robot-core'
+import type { Component } from 'vue'
 
-export interface NormalizedModelSelectorOption {
-  key: string
-  index: number
-  id: string
-  label: string
-  description?: string
-  icon?: ModelSelectorOption['icon']
-  disabled: boolean
-  groupKey: string
-  searchText: string
-  raw: ModelSelectorOption
-}
-
-export interface ModelSelectorOptionGroup {
-  key: string
-  index: number
-  group: string
-  label: string
-  items: NormalizedModelSelectorOption[]
-}
+export type NormalizedModelSelectorOption = CoreNormalizedModelSelectorOption<Component>
+export type ModelSelectorOptionGroup = CoreModelSelectorOptionGroup<Component>
