@@ -2,9 +2,10 @@
 import { ref } from 'vue'
 import { TrSender as Sender } from '@opentiny/tiny-robot'
 
-const props = defineProps<{ kind: 'mention' | 'template' }>()
+const props = defineProps<{ kind: 'mention' | 'template'; maxLength?: number }>()
 const sender = ref<InstanceType<typeof Sender> | null>(null)
 const submitted = ref('')
+const submittedText = ref('')
 
 const nestedBlock = Sender.mention([]).extend({
   name: 'testBlockquote',
@@ -12,6 +13,7 @@ const nestedBlock = Sender.mention([]).extend({
   content: 'block+',
   inline: false,
   atom: false,
+  renderText: null,
   parseHTML() {
     return [{ tag: 'blockquote' }]
   },
@@ -31,6 +33,14 @@ const extensions = [
 function setNestedContent() {
   sender.value?.setContent('<blockquote><p>quoted</p></blockquote><p>tail</p>')
 }
+
+function setNestedQuoteOnly() {
+  sender.value?.setContent('<blockquote><p>quoted</p></blockquote>')
+}
+
+function setNestedEmptyParagraph() {
+  sender.value?.setContent('<blockquote><p></p><p>quoted</p></blockquote>')
+}
 </script>
 
 <template>
@@ -39,10 +49,21 @@ function setNestedContent() {
       ref="sender"
       mode="multiple"
       :extensions="extensions"
-      @submit="(_text, data) => (submitted = JSON.stringify(data))"
+      :max-length="props.maxLength"
+      @submit="
+        (text, data) => {
+          submittedText = text
+          submitted = JSON.stringify(data)
+        }
+      "
     />
+    <output data-testid="submitted-text">{{ submittedText }}</output>
     <output data-testid="submitted-data">{{ submitted }}</output>
     <button data-testid="set-nested-content" type="button" @click="setNestedContent">Set nested content</button>
+    <button data-testid="set-nested-quote-only" type="button" @click="setNestedQuoteOnly">Set nested quote only</button>
+    <button data-testid="set-nested-empty-paragraph" type="button" @click="setNestedEmptyParagraph">
+      Set nested empty paragraph
+    </button>
     <button data-testid="submit" type="button" @click="sender?.submit()">Submit</button>
   </div>
 </template>

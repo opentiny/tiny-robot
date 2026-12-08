@@ -135,5 +135,24 @@ for (const kind of ['mention', 'template'] as const) {
       content?: string
     }>
     expect(submittedData.map((item) => item.content ?? '').join('')).toBe('quoted\ntail')
+    await expect(component.getByTestId('submitted-text')).toHaveJSProperty('textContent', 'quoted\ntail')
+  })
+
+  test(`does not count a nested block boundary as an extra newline for ${kind}`, async ({ mount }) => {
+    const component = await mount(SenderNestedStructuredDataFixture, { props: { kind, maxLength: 6 } })
+
+    await component.getByTestId('set-nested-quote-only').click()
+    await component.getByTestId('submit').click()
+
+    await expect(component.getByTestId('submitted-text')).toHaveJSProperty('textContent', 'quoted')
+  })
+
+  test(`preserves nested empty paragraphs for ${kind}`, async ({ mount }) => {
+    const component = await mount(SenderNestedStructuredDataFixture, { props: { kind } })
+
+    await component.getByTestId('set-nested-empty-paragraph').click()
+    await component.getByTestId('submit').click()
+
+    await expect(component.getByTestId('submitted-text')).toHaveJSProperty('textContent', '\nquoted')
   })
 }

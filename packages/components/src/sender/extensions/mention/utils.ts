@@ -5,7 +5,7 @@
 import type { Editor } from '@tiptap/core'
 import type { MentionItem, MentionStructuredItem } from './types'
 import { NODE_TYPE_NAMES, USER_API_TYPES } from '../constants'
-import { forEachParagraph } from '../utils/paragraphs'
+import { forEachParagraph, getTextFromParagraphs } from '../utils/paragraphs'
 
 /**
  * 获取所有 mention 节点（辅助函数）
@@ -41,7 +41,7 @@ export function getMentions(editor: Editor): MentionItem[] {
  * // 如果配置了 char: '#'，则返回：#代码分析 hello world #文本分析 12315
  */
 export function getTextWithMentions(editor: Editor): string {
-  return editor.getText({ blockSeparator: '\n' })
+  return getTextFromParagraphs(editor)
 }
 
 /**

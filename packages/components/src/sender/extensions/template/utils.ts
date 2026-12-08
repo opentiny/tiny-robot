@@ -6,7 +6,7 @@ import type { Editor } from '@tiptap/core'
 import type { TemplateItem } from '../../index.type'
 import type { StructuredDataItem } from '../../types/base'
 import { NODE_TYPE_NAMES, USER_API_TYPES } from '../constants'
-import { forEachParagraph } from '../utils/paragraphs'
+import { forEachParagraph, getTextFromParagraphs } from '../utils/paragraphs'
 
 /**
  * 零宽字符常量
@@ -21,7 +21,7 @@ export const ZERO_WIDTH_CHAR = '\u200B'
  * 例如：请帮我分析 [模板内容1] 和 [模板内容2]
  */
 export function getTextWithTemplates(editor: Editor, includeMentions = false): string {
-  const text = editor.getText({
+  const text = getTextFromParagraphs(editor, {
     blockSeparator: '\n',
     textSerializers: includeMentions ? {} : { mention: () => '' },
   })
