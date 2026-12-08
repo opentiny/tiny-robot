@@ -35,6 +35,10 @@ pnpm dev
 
 - 多框架组件开发或迁移前，读取 [多框架组件开发技能](.agents/skills/multi-framework-component-dev/SKILL.md)，按其中的顺序编写组件规格、抽取共享逻辑和样式、回归 Vue 行为，再实现 React 与 Angular 视图。
 - 共享 Core 和 Styles 保持框架无关，React 与 Angular 的打包产物保持无 Vue 运行时依赖。迁移现有 Vue 组件时，保留公开 props、事件、插槽、组件别名、类型和辅助函数导出。
+- 视觉回归基线与样式契约约束：
+  - 修改组件样式、主题 Token 或跨框架移植组件后，必须执行 `pnpm -F @opentiny/tiny-robot-styles test` 与相关视觉测试（本地使用 `pnpm test:visual:docker` 在固定 Linux AMD64 容器中复现）。
+  - 视觉比对出现差异时默认优先修复组件实现、共享样式或 Fixture 稳定性；未经维护者批准，禁止更新、删除或覆盖 `packages/test/visual/baselines/` 下的正式基线，也禁止私自放宽 `maxDiffPixels` / `threshold` 或扩大 `mask` 绕过检查。
+  - 有意变更 UI 视觉时，说明变更原因与影响范围，通过受控 CI 工作流 `.github/workflows/visual-update.yml` 生成候选基线并经维护者审核后提交。
 - 修改公开入口时，核对对应包的源码出口、`package.json` 中的 `exports` 和构建产物。组件文档及示例遵循[组件文档规范](docs/component-documentation-standard.md)和[文档目录说明](docs/README.md)。
 - 提交和 PR 标题遵循[贡献指南](CONTRIBUTING_zh.md)的 Conventional Commits 约定。
 
@@ -49,16 +53,17 @@ pnpm dev
 
 以下命令从仓库根目录运行。
 
-| 改动                       | 验证命令                                                                                                                        |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Vue 组件                   | `pnpm type-check`，并运行受影响的 Playwright 组件测试和端到端测试                                                               |
-| Vanilla QuickAssist 或主题 | `pnpm -F @opentiny/tiny-robot test:vanilla-theme`，构建后执行 `pnpm test:quick-assist-package`，并运行受影响的端到端测试        |
-| Kit                        | `pnpm -F @opentiny/tiny-robot-kit test`、`pnpm -F @opentiny/tiny-robot-kit test:types`                                          |
-| Chat                       | `pnpm -F @opentiny/tiny-robot-chat test`、`pnpm -F @opentiny/tiny-robot-chat type-check`                                        |
-| Core、React 或 Angular     | 对受影响的包运行 `type-check` 和 `test`，并按开发技能验证三端行为                                                               |
-| CLI                        | `pnpm -F @opentiny/tiny-robot-cli test`                                                                                         |
-| 发布脚本或包入口           | `pnpm test:release-scripts`、`pnpm test:package-install`。多框架包构建后运行 `node scripts/verify-multi-framework-tarballs.mjs` |
-| 文档                       | 运行 `pnpm build` 后，执行 `pnpm -F docs build`                                                                                 |
+| 改动                       | 验证命令                                                                                                                                         |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Vue 组件                   | `pnpm type-check`，并运行受影响的 Playwright 组件测试和端到端测试                                                                                |
+| Vanilla QuickAssist 或主题 | `pnpm -F @opentiny/tiny-robot test:vanilla-theme`，构建后执行 `pnpm test:quick-assist-package`，并运行受影响的端到端测试                         |
+| Kit                        | `pnpm -F @opentiny/tiny-robot-kit test`、`pnpm -F @opentiny/tiny-robot-kit test:types`                                                           |
+| Chat                       | `pnpm -F @opentiny/tiny-robot-chat test`、`pnpm -F @opentiny/tiny-robot-chat type-check`                                                         |
+| Core、React 或 Angular     | 对受影响的包运行 `type-check` 和 `test`，并按开发技能验证三端行为                                                                                |
+| Styles 或视觉基线          | `pnpm -F @opentiny/tiny-robot-styles build && pnpm -F @opentiny/tiny-robot-styles test`、`pnpm test:multi-framework:tarballs`、`pnpm test:visual:docker` |
+| CLI                        | `pnpm -F @opentiny/tiny-robot-cli test`                                                                                                          |
+| 发布脚本或包入口           | `pnpm test:release-scripts`、`pnpm test:package-install`。多框架包构建后运行 `node scripts/verify-multi-framework-tarballs.mjs`                  |
+| 文档                       | 运行 `pnpm build` 后，执行 `pnpm -F docs build`                                                                                                  |
 
 React 单测会加载 SVG 构建产物，Angular 单测还会直接加载自身的 `dist`。运行对应单测前，用 `pnpm -r --filter '@opentiny/tiny-robot-react...' build` 或 `pnpm -r --filter '@opentiny/tiny-robot-angular...' build` 更新包及其工作区依赖的构建产物。
 

@@ -183,11 +183,59 @@ export class TrSvgIconDirective {
   private readonly el = inject(ElementRef<SVGSVGElement>)
   private readonly renderer = inject(Renderer2)
   private appliedAttrs: string[] = []
+  private static readonly styleRegistry = new WeakMap<
+    Document | ShadowRoot,
+    { styleEl: HTMLStyleElement; rules: Map<string, string>; nextId: number }
+  >()
 
   constructor() {
     effect(() => {
       this.renderIcon(this.trSvgIcon())
     })
+  }
+
+  private applyDefaultStyleRule(svgEl: SVGSVGElement, rawStyle: string): void {
+    const declarations: string[] = []
+    for (const declaration of rawStyle.split(';')) {
+      const colonIdx = declaration.indexOf(':')
+      if (colonIdx === -1) continue
+      const prop = declaration.slice(0, colonIdx).trim()
+      const propVal = declaration.slice(colonIdx + 1).trim()
+      if (!/^[a-z-]+$/i.test(prop) || !propVal || /[{}<>]|\/\*|\*\//.test(propVal)) continue
+      declarations.push(`${prop}:${propVal}`)
+    }
+    if (declarations.length === 0) return
+
+    const cssBody = declarations.join(';')
+    const doc = svgEl.ownerDocument
+    const rootNode = typeof svgEl.getRootNode === 'function' ? svgEl.getRootNode() : doc
+    const isShadowRoot = rootNode !== null && rootNode.nodeType === 11 && 'host' in rootNode
+    const container: Document | ShadowRoot = isShadowRoot ? (rootNode as ShadowRoot) : doc
+
+    let entry = TrSvgIconDirective.styleRegistry.get(container)
+    if (!entry) {
+      const styleEl = doc.createElement('style')
+      styleEl.setAttribute('data-tr-svg-icon-defaults', '')
+      const target =
+        container.nodeType === 9
+          ? ((container as Document).head ?? (container as Document).documentElement)
+          : (container as ShadowRoot)
+      target?.prepend(styleEl)
+      entry = { styleEl, rules: new Map(), nextId: 1 }
+      TrSvgIconDirective.styleRegistry.set(container, entry)
+    }
+
+    let styleId = entry.rules.get(cssBody)
+    if (!styleId) {
+      styleId = `s${entry.nextId++}`
+      entry.rules.set(cssBody, styleId)
+      entry.styleEl.textContent = `${entry.styleEl.textContent ?? ''}:where([data-tr-svg-style="${styleId}"]){${cssBody}}\n`
+    }
+
+    // Apply via zero-specificity :where([data-tr-svg-style=...]) cascade so host inline styles
+    // and [style.*] bindings always take precedence and are never clobbered on icon switch.
+    this.renderer.setAttribute(svgEl, 'data-tr-svg-style', styleId)
+    this.appliedAttrs.push('data-tr-svg-style')
   }
 
   private renderIcon(descriptor: RawSvgIconDescriptor): void {
@@ -204,6 +252,10 @@ export class TrSvgIconDirective {
 
     for (const [name, value] of Object.entries(descriptor.attrs)) {
       if (typeof value === 'string' && isSafeSvgAttribute('svg', name, value)) {
+        if (name.toLowerCase() === 'style') {
+          this.applyDefaultStyleRule(svgEl, value)
+          continue
+        }
         this.renderer.setAttribute(svgEl, name, value)
         this.appliedAttrs.push(name)
       }

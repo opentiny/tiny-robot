@@ -13,6 +13,8 @@
     "test:vanilla": "pnpm run test:vanilla:package && pnpm run type-check:vanilla",
     "test:vanilla:package": "node scripts/check-quick-assist-package.mjs",
     "test:multi-framework": "playwright test -c playwright-multi-framework.config.ts",
+    "test:visual": "playwright test -c playwright-visual.config.ts",
+    "test:visual:report": "playwright show-report visual/playwright-report",
     "type-check:ct": "vue-tsc --noEmit -p tsconfig.ct.json",
     "type-check:vanilla": "vue-tsc --noEmit -p tsconfig.vanilla.json",
     "test:ui": "playwright test --ui",

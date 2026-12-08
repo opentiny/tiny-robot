@@ -1,0 +1,24 @@
+/* Deterministic screenshot stabilization injected via Playwright toHaveScreenshot({ stylePath }) */
+*,
+*::before,
+*::after {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+  caret-color: transparent !important;
+}
+
+html,
+body {
+  font-kerning: normal;
+  text-rendering: geometricPrecision;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Keep scrollbars deterministic across Linux headless runs */
+* {
+  scrollbar-width: thin;
+}

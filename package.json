@@ -36,6 +36,9 @@
     "test:multi-framework:tarballs": "node scripts/verify-multi-framework-tarballs.mjs",
     "test:multi-framework:e2e": "pnpm -F tiny-robot-test test:multi-framework",
     "test:multi-framework": "pnpm test:multi-framework:guards && pnpm test:multi-framework:unit && pnpm test:multi-framework:tarballs && pnpm test:multi-framework:e2e",
+    "test:visual": "pnpm -F tiny-robot-test test:visual",
+    "test:visual:docker": "bash scripts/visual-test.sh",
+    "test:visual:report": "pnpm -F tiny-robot-test test:visual:report",
     "lint": "eslint . --fix",
     "prepare": "husky install"
   },
