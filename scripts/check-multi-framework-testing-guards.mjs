@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const defaultRootDir = resolve(__dirname, '..')
@@ -478,533 +479,9 @@ function findScopedVisualExceptionRefs(rawLines, execLines, annotationMap, overr
   return []
 }
 
-function splitTopLevelArgs(argSource) {
-  const args = []
-  let current = ''
-  let parenDepth = 0
-  let bracketDepth = 0
-  let braceDepth = 0
-  let quote = ''
+const KNOWN_FRAMEWORKS = new Set(['vue', 'react', 'angular'])
+const VISUAL_OVERRIDE_PROPS = new Set(['maxDiffPixels', 'maxDiffPixelRatio', 'threshold', 'mask'])
 
-  for (let i = 0; i < argSource.length; i += 1) {
-    const ch = argSource[i]
-    if (quote) {
-      current += ch
-      if (ch === '\\' && i + 1 < argSource.length) {
-        i += 1
-        current += argSource[i]
-      } else if (ch === quote) {
-        quote = ''
-      }
-      continue
-    }
-    if (ch === "'" || ch === '"' || ch === '`') {
-      quote = ch
-      current += ch
-    } else if (ch === '(') {
-      parenDepth += 1
-      current += ch
-    } else if (ch === ')') {
-      parenDepth = Math.max(0, parenDepth - 1)
-      current += ch
-    } else if (ch === '[') {
-      bracketDepth += 1
-      current += ch
-    } else if (ch === ']') {
-      bracketDepth = Math.max(0, bracketDepth - 1)
-      current += ch
-    } else if (ch === '{') {
-      braceDepth += 1
-      current += ch
-    } else if (ch === '}') {
-      braceDepth = Math.max(0, braceDepth - 1)
-      current += ch
-    } else if (ch === ',' && parenDepth === 0 && bracketDepth === 0 && braceDepth === 0) {
-      args.push(current.trim())
-      current = ''
-    } else {
-      current += ch
-    }
-  }
-  if (current.trim()) args.push(current.trim())
-  return args
-}
-
-function lineStartOffset(source, targetLine) {
-  let line = 0
-  for (let i = 0; i < source.length; i += 1) {
-    if (line === targetLine) return i
-    if (source[i] === '\n') line += 1
-  }
-  return source.length
-}
-
-function extractEnclosingScreenshotAssertion(executableCode, overrideOffset) {
-  const callRegex = /\btoHaveScreenshot\s*\(/g
-  let matched = null
-
-  for (const match of executableCode.matchAll(callRegex)) {
-    const callStart = match.index
-    const openParenIdx = callStart + match[0].length - 1
-    if (openParenIdx > overrideOffset) break
-
-    let depth = 1
-    let quote = ''
-    let i = openParenIdx + 1
-    while (i < executableCode.length && depth > 0) {
-      const ch = executableCode[i]
-      if (quote) {
-        if (ch === '\\' && i + 1 < executableCode.length) {
-          i += 2
-          continue
-        }
-        if (ch === quote) quote = ''
-      } else if (ch === "'" || ch === '"' || ch === '`') {
-        quote = ch
-      } else if (ch === '(') {
-        depth += 1
-      } else if (ch === ')') {
-        depth -= 1
-      }
-      i += 1
-    }
-
-    const callEnd = i
-    if (callStart <= overrideOffset && overrideOffset < callEnd) {
-      const innerArgs = executableCode.slice(openParenIdx + 1, callEnd - 1)
-      const args = splitTopLevelArgs(innerArgs)
-      matched = {
-        callStart,
-        snapshotArg: args[0] ?? '',
-        optionsArg: args.slice(1).join(', '),
-      }
-    }
-  }
-
-  return matched
-}
-
-function extractEnclosingIfConditions(executableCode, targetOffset) {
-  const blockStack = []
-  let i = 0
-  let quote = ''
-
-  while (i < targetOffset && i < executableCode.length) {
-    const ch = executableCode[i]
-    if (quote) {
-      if (ch === '\\' && i + 1 < executableCode.length) {
-        i += 2
-        continue
-      }
-      if (ch === quote) quote = ''
-      i += 1
-      continue
-    }
-
-    if (ch === "'" || ch === '"' || ch === '`') {
-      quote = ch
-      i += 1
-      continue
-    }
-
-    if (ch === '{') {
-      // Check whether this `{` immediately follows an `if (...)` header
-      let cursor = i - 1
-      while (cursor >= 0 && /\s/.test(executableCode[cursor])) cursor -= 1
-      let condition = null
-      if (cursor >= 0 && executableCode[cursor] === ')') {
-        let depth = 1
-        let j = cursor - 1
-        let revQuote = ''
-        while (j >= 0 && depth > 0) {
-          const c = executableCode[j]
-          if (revQuote) {
-            if (c === revQuote && executableCode[j - 1] !== '\\') revQuote = ''
-          } else if (c === "'" || c === '"' || c === '`') {
-            revQuote = c
-          } else if (c === ')') {
-            depth += 1
-          } else if (c === '(') {
-            depth -= 1
-          }
-          j -= 1
-        }
-        const openIdx = j + 1
-        const beforeParen = executableCode.slice(Math.max(0, openIdx - 32), openIdx)
-        if (/(?:^|[^\w$])if\s*$/.test(beforeParen)) {
-          condition = executableCode.slice(openIdx + 1, cursor)
-        }
-      }
-      blockStack.push(condition)
-      i += 1
-      continue
-    }
-
-    if (ch === '}') {
-      blockStack.pop()
-      i += 1
-      continue
-    }
-
-    i += 1
-  }
-
-  return blockStack.filter(Boolean)
-}
-
-function extractStringLiterals(expr) {
-  const literals = []
-  for (const match of expr.matchAll(/(['"`])((?:\\.|(?!\1)[^\\])*)\1/g)) {
-    literals.push(match[2])
-  }
-  return literals
-}
-
-function stripOuterParens(expr) {
-  let trimmed = expr.trim()
-  while (trimmed.startsWith('(') && trimmed.endsWith(')')) {
-    let depth = 0
-    let quote = ''
-    let wrapsEntire = true
-    for (let i = 0; i < trimmed.length; i += 1) {
-      const ch = trimmed[i]
-      if (quote) {
-        if (ch === '\\' && i + 1 < trimmed.length) {
-          i += 1
-          continue
-        }
-        if (ch === quote) quote = ''
-        continue
-      }
-      if (ch === "'" || ch === '"' || ch === '`') {
-        quote = ch
-      } else if (ch === '(') {
-        depth += 1
-      } else if (ch === ')') {
-        depth -= 1
-        if (depth === 0 && i < trimmed.length - 1) {
-          wrapsEntire = false
-          break
-        }
-      }
-    }
-    if (!wrapsEntire) break
-    trimmed = trimmed.slice(1, -1).trim()
-  }
-  return trimmed
-}
-
-function splitTopLevelLogical(expr, operator) {
-  const parts = []
-  let current = ''
-  let parenDepth = 0
-  let bracketDepth = 0
-  let braceDepth = 0
-  let quote = ''
-
-  for (let i = 0; i < expr.length; i += 1) {
-    const ch = expr[i]
-    if (quote) {
-      current += ch
-      if (ch === '\\' && i + 1 < expr.length) {
-        i += 1
-        current += expr[i]
-      } else if (ch === quote) {
-        quote = ''
-      }
-      continue
-    }
-    if (ch === "'" || ch === '"' || ch === '`') {
-      quote = ch
-      current += ch
-    } else if (ch === '(') {
-      parenDepth += 1
-      current += ch
-    } else if (ch === ')') {
-      parenDepth = Math.max(0, parenDepth - 1)
-      current += ch
-    } else if (ch === '[') {
-      bracketDepth += 1
-      current += ch
-    } else if (ch === ']') {
-      bracketDepth = Math.max(0, bracketDepth - 1)
-      current += ch
-    } else if (ch === '{') {
-      braceDepth += 1
-      current += ch
-    } else if (ch === '}') {
-      braceDepth = Math.max(0, braceDepth - 1)
-      current += ch
-    } else if (
-      parenDepth === 0 &&
-      bracketDepth === 0 &&
-      braceDepth === 0 &&
-      expr.slice(i, i + operator.length) === operator
-    ) {
-      parts.push(current.trim())
-      current = ''
-      i += operator.length - 1
-    } else {
-      current += ch
-    }
-  }
-  if (current.trim()) parts.push(current.trim())
-  return parts
-}
-
-/**
- * Parses the enclosing `test(...)` / `it(...)` callback's 2nd parameter (`TestInfo`)
- * and returns the exact list of valid unshadowed expressions that read the active
- * Playwright project name (e.g. `testInfo.project.name`, `project.name`, or a
- * destructured `project: { name: alias }` identifier).
- */
-function extractActiveProjectNameExprs(executableCode, targetOffset) {
-  const before = executableCode.slice(0, targetOffset)
-  const testCallRegex = /\b(?:test|it)\s*(?:\.\s*(?:skip|fixme|slow|fail)\s*)?\(/g
-  let lastTestCall = null
-  for (const match of before.matchAll(testCallRegex)) {
-    lastTestCall = match
-  }
-  if (!lastTestCall) return []
-
-  const callStart = lastTestCall.index
-  const openParenIdx = callStart + lastTestCall[0].length - 1
-  const afterOpen = executableCode.slice(openParenIdx + 1, targetOffset)
-  // Find the callback function parameter list inside `test(title, async (fixtures, testInfo) => { ... })`
-  // or `test(title, { ... }, async (fixtures, testInfo) => { ... })`
-  const callbackMatch = /(?:async\s+)?\(([^)]*)\)\s*=>\s*\{|function\s*(?:\w+\s*)?\(([^)]*)\)\s*\{/.exec(afterOpen)
-  if (!callbackMatch) return []
-
-  const rawParams = callbackMatch[1] ?? callbackMatch[2] ?? ''
-  const params = splitTopLevelArgs(rawParams)
-  if (params.length < 2) return []
-
-  const secondParam = params[1]
-    .replace(/\s*:\s*[^=]+(?==|$)/g, '') // strip TS type annotation on top-level param if simple
-    .replace(/=[\s\S]*$/, '') // strip default initializer
-    .trim()
-
-  const bodyStart = openParenIdx + 1 + callbackMatch.index + callbackMatch[0].length
-  const bodyBeforeTarget = executableCode.slice(bodyStart, targetOffset)
-  const isShadowed = (ident) =>
-    new RegExp(`\\b(?:const|let|var|function)\\s+${escapeRegExp(ident)}\\b`).test(bodyBeforeTarget) ||
-    new RegExp(`\\b(?:const|let|var)\\s*\\{[^}]*\\b${escapeRegExp(ident)}\\b[^}]*\\}`).test(bodyBeforeTarget) ||
-    new RegExp(`\\b${escapeRegExp(ident)}(?:\\.[a-z_$][\\w$]*)*\\s*=(?!=)`).test(bodyBeforeTarget)
-
-  // Case 1: Identifier parameter `testInfo` (possibly typed `testInfo: TestInfo`)
-  const identMatch = /^([a-z_$][\w$]*)(?:\s*:\s*[\s\S]+)?$/i.exec(params[1].trim())
-  if (identMatch) {
-    const infoIdent = identMatch[1]
-    return isShadowed(infoIdent) ? [] : [`${infoIdent}.project.name`]
-  }
-
-  // Case 2: Destructured TestInfo `{ project }`, `{ project: proj }`, or `{ project: { name } }`
-  if (secondParam.startsWith('{') && secondParam.endsWith('}')) {
-    const inner = secondParam.slice(1, -1)
-    const nestedNameMatch = /\bproject\s*:\s*\{\s*name(?:\s*:\s*([a-z_$][\w$]*))?\s*\}/i.exec(inner)
-    if (nestedNameMatch) {
-      const nameIdent = nestedNameMatch[1] ?? 'name'
-      return isShadowed(nameIdent) ? [] : [nameIdent]
-    }
-    const projectAliasMatch = /\bproject\s*:\s*([a-z_$][\w$]*)/i.exec(inner)
-    if (projectAliasMatch) {
-      const projIdent = projectAliasMatch[1]
-      return isShadowed(projIdent) ? [] : [`${projIdent}.name`]
-    }
-    if (/(?:^|,)\s*project(?:\s*,|\s*$)/i.test(inner)) {
-      return isShadowed('project') ? [] : ['project.name']
-    }
-  }
-
-  return []
-}
-
-/**
- * Extracts the exact set of frameworks (`vue` | `react` | `angular`) that a single
- * positive boolean expression strictly restricts execution to using one of the active
- * Playwright `projectNameExprs`, or `null` if the expression does not strictly restrict
- * to known frameworks (e.g. negated `!(...)`, `!==`, widened `||`, or unrelated identifiers).
- */
-function extractStrictlyRestrictedFrameworks(rawExpr, projectNameExprs) {
-  if (!projectNameExprs || projectNameExprs.length === 0) return null
-  const expr = stripOuterParens(rawExpr)
-  if (!expr || expr.startsWith('!')) return null
-
-  // Respect JS operator precedence: `||` binds looser than `&&`, so split `||` first.
-  const orParts = splitTopLevelLogical(expr, '||')
-  if (orParts.length > 1) {
-    const union = new Set()
-    for (const part of orParts) {
-      const restricted = extractStrictlyRestrictedFrameworks(part, projectNameExprs)
-      if (!restricted) return null
-      for (const fw of restricted) union.add(fw)
-    }
-    return union.size > 0 ? union : null
-  }
-
-  const andParts = splitTopLevelLogical(expr, '&&')
-  if (andParts.length > 1) {
-    let intersected = null
-    for (const part of andParts) {
-      const restricted = extractStrictlyRestrictedFrameworks(part, projectNameExprs)
-      if (!restricted) continue
-      intersected = intersected
-        ? new Set([...intersected].filter((fw) => restricted.has(fw)))
-        : new Set(restricted)
-    }
-    return intersected && intersected.size > 0 ? intersected : null
-  }
-
-  const activeProjectPattern = `(?:${projectNameExprs.map(escapeRegExp).join('|')})`
-  const eqMatch = new RegExp(
-    `^(?:${activeProjectPattern}\\s*===?\\s*['"\`](vue|react|angular)['"\`]|['"\`](vue|react|angular)['"\`]\\s*===?\\s*${activeProjectPattern})$`,
-    'i',
-  ).exec(expr)
-  if (eqMatch) {
-    return new Set([(eqMatch[1] ?? eqMatch[2]).toLowerCase()])
-  }
-
-  const arrIncludesMatch = new RegExp(
-    `^\\[\\s*((?:['"\`](?:vue|react|angular)['"\`]\\s*(?:,\\s*['"\`](?:vue|react|angular)['"\`]\\s*)*))\\]\\s*\\.\\s*includes\\(\\s*${activeProjectPattern}\\s*\\)$`,
-    'i',
-  ).exec(expr)
-  if (arrIncludesMatch) {
-    const fws = [...arrIncludesMatch[1].matchAll(/['"`](vue|react|angular)['"`]/gi)].map((m) => m[1].toLowerCase())
-    return fws.length > 0 ? new Set(fws) : null
-  }
-
-  return null
-}
-
-function extractOverridePropertyValue(optionsArg, propMatchIndex, matchLength) {
-  const start = propMatchIndex + matchLength
-  let parenDepth = 0
-  let bracketDepth = 0
-  let braceDepth = 0
-  let quote = ''
-
-  for (let i = start; i < optionsArg.length; i += 1) {
-    const ch = optionsArg[i]
-    if (quote) {
-      if (ch === '\\' && i + 1 < optionsArg.length) {
-        i += 1
-        continue
-      }
-      if (ch === quote) quote = ''
-      continue
-    }
-    if (ch === "'" || ch === '"' || ch === '`') {
-      quote = ch
-    } else if (ch === '(') {
-      parenDepth += 1
-    } else if (ch === ')') {
-      if (parenDepth === 0) return optionsArg.slice(start, i).trim()
-      parenDepth -= 1
-    } else if (ch === '[') {
-      bracketDepth += 1
-    } else if (ch === ']') {
-      if (bracketDepth === 0) return optionsArg.slice(start, i).trim()
-      bracketDepth -= 1
-    } else if (ch === '{') {
-      braceDepth += 1
-    } else if (ch === '}') {
-      if (braceDepth === 0) return optionsArg.slice(start, i).trim()
-      braceDepth -= 1
-    } else if (ch === ',' && parenDepth === 0 && bracketDepth === 0 && braceDepth === 0) {
-      return optionsArg.slice(start, i).trim()
-    }
-  }
-  return optionsArg.slice(start).trim()
-}
-
-function splitTopLevelTernary(expr) {
-  const trimmed = stripOuterParens(expr)
-  let parenDepth = 0
-  let bracketDepth = 0
-  let braceDepth = 0
-  let quote = ''
-  let qIdx = -1
-  let ternaryDepth = 0
-
-  for (let i = 0; i < trimmed.length; i += 1) {
-    const ch = trimmed[i]
-    const next = i + 1 < trimmed.length ? trimmed[i + 1] : ''
-    if (quote) {
-      if (ch === '\\' && i + 1 < trimmed.length) {
-        i += 1
-        continue
-      }
-      if (ch === quote) quote = ''
-      continue
-    }
-    if (ch === "'" || ch === '"' || ch === '`') {
-      quote = ch
-    } else if (ch === '(') {
-      parenDepth += 1
-    } else if (ch === ')') {
-      parenDepth = Math.max(0, parenDepth - 1)
-    } else if (ch === '[') {
-      bracketDepth += 1
-    } else if (ch === ']') {
-      bracketDepth = Math.max(0, bracketDepth - 1)
-    } else if (ch === '{') {
-      braceDepth += 1
-    } else if (ch === '}') {
-      braceDepth = Math.max(0, braceDepth - 1)
-    } else if (parenDepth === 0 && bracketDepth === 0 && braceDepth === 0) {
-      if (ch === '?' && next !== '.' && next !== '?') {
-        if (qIdx === -1) qIdx = i
-        ternaryDepth += 1
-      } else if (ch === ':' && ternaryDepth > 0) {
-        ternaryDepth -= 1
-        if (ternaryDepth === 0 && qIdx !== -1) {
-          return {
-            condition: trimmed.slice(0, qIdx).trim(),
-            whenTrue: trimmed.slice(qIdx + 1, i).trim(),
-            whenFalse: trimmed.slice(i + 1).trim(),
-          }
-        }
-      }
-    }
-  }
-  return null
-}
-
-function isNonWeakeningFallback(propName, branchExpr) {
-  const val = stripOuterParens(branchExpr)
-  if (val === 'undefined') return true
-  if (propName === 'maxDiffPixels' || propName === 'maxDiffPixelRatio') {
-    return val === '0'
-  }
-  if (propName === 'mask') {
-    return /^\[\s*\]$/.test(val)
-  }
-  return false
-}
-
-function extractInlineTernaryFrameworkRestriction(optionsArg, projectNameExprs) {
-  if (!optionsArg) return null
-  const propRegex = /\b(maxDiffPixels|maxDiffPixelRatio|threshold|mask)\s*:/g
-  const matches = [...optionsArg.matchAll(propRegex)]
-  if (matches.length === 0) return null
-
-  let combinedAllowed = null
-  for (const match of matches) {
-    const propName = match[1]
-    const valueExpr = extractOverridePropertyValue(optionsArg, match.index, match[0].length)
-    const ternary = splitTopLevelTernary(valueExpr)
-    if (!ternary) return null
-    const condFrameworks = extractStrictlyRestrictedFrameworks(ternary.condition, projectNameExprs)
-    if (!condFrameworks) return null
-    if (!isNonWeakeningFallback(propName, ternary.whenFalse)) return null
-    if (combinedAllowed === null) {
-      combinedAllowed = new Set(condFrameworks)
-    } else {
-      for (const fw of condFrameworks) combinedAllowed.add(fw)
-    }
-  }
-  return combinedAllowed
-}
 function normalizeSnapshotScenarioPath(rawPath) {
   return rawPath
     .replaceAll('\\', '/')
@@ -1013,69 +490,404 @@ function normalizeSnapshotScenarioPath(rawPath) {
     .toLowerCase()
 }
 
-function matchesDynamicScenarioCondition(enclosingConditions, scope) {
-  for (const cond of enclosingConditions) {
-    const stripped = stripOuterParens(cond)
-    if (!stripped || stripped.startsWith('!')) continue
-    if (splitTopLevelLogical(stripped, '||').length > 1) continue
-    const andParts = splitTopLevelLogical(stripped, '&&')
-    const hasExactLiteralEq = (val) =>
-      andParts.some((part) => {
-        const p = stripOuterParens(part)
-        if (p.startsWith('!')) return false
-        const escaped = escapeRegExp(val)
-        return new RegExp(
-          `^(?:[a-z_$][\\w$.]*\\s*===?\\s*['"\`]${escaped}['"\`]|['"\`]${escaped}['"\`]\\s*===?\\s*[a-z_$][\\w$.]*)$`,
-          'i',
-        ).test(p)
-      })
-    if (hasExactLiteralEq(scope.scenario)) return true
-    if (hasExactLiteralEq(scope.component) && (!scope.scenarioName || hasExactLiteralEq(scope.scenarioName))) {
-      return true
+function unwrapExpr(node) {
+  let current = node
+  while (current) {
+    if (
+      ts.isParenthesizedExpression(current) ||
+      ts.isAsExpression(current) ||
+      ts.isNonNullExpression(current) ||
+      ts.isSatisfiesExpression(current)
+    ) {
+      current = current.expression
+      continue
     }
+    break
+  }
+  return current
+}
+
+function collectBindingIdentifiers(bindingName, out) {
+  if (!bindingName) return
+  if (ts.isIdentifier(bindingName)) {
+    out.add(bindingName.text)
+  } else if (ts.isObjectBindingPattern(bindingName) || ts.isArrayBindingPattern(bindingName)) {
+    for (const el of bindingName.elements) {
+      if (ts.isBindingElement(el)) {
+        collectBindingIdentifiers(el.name, out)
+      }
+    }
+  }
+}
+
+function isFunctionLikeNode(node) {
+  return (
+    ts.isArrowFunction(node) ||
+    ts.isFunctionExpression(node) ||
+    ts.isFunctionDeclaration(node) ||
+    ts.isMethodDeclaration(node) ||
+    ts.isGetAccessorDeclaration(node) ||
+    ts.isSetAccessorDeclaration(node)
+  )
+}
+
+function isPlaywrightTestCall(node) {
+  if (!ts.isCallExpression(node)) return false
+  const expr = node.expression
+  if (ts.isIdentifier(expr) && (expr.text === 'test' || expr.text === 'it')) return true
+  if (
+    ts.isPropertyAccessExpression(expr) &&
+    ts.isIdentifier(expr.expression) &&
+    (expr.expression.text === 'test' || expr.expression.text === 'it') &&
+    ['skip', 'fixme', 'slow', 'fail', 'only'].includes(expr.name.text)
+  ) {
+    return true
   }
   return false
 }
 
-function matchesRegisteredVisualScope(scope, assertionInfo) {
-  const { snapshotArg, optionsArg, enclosingConditions, projectNameExprs, fileLabel } = assertionInfo
+function findEnclosingTestCallback(node) {
+  let cursor = node
+  while (cursor) {
+    if (
+      (ts.isArrowFunction(cursor) || ts.isFunctionExpression(cursor)) &&
+      cursor.parent &&
+      isPlaywrightTestCall(cursor.parent)
+    ) {
+      return cursor
+    }
+    cursor = cursor.parent
+  }
+  return null
+}
 
-  // 1. Scenario scope check — exact match against the affected assertion's snapshot target
-  //    (stripping `.dark`/`.mobile`/`.png` suffixes), or exact equality inside enclosing `if`
-  //    guards when the snapshot argument is dynamic.
-  if (scope.scenario && scope.scenario !== '*' && scope.scenario !== 'all') {
-    const snapshotLiterals = extractStringLiterals(snapshotArg)
-    if (snapshotLiterals.length > 0) {
-      const normalizedPath = normalizeSnapshotScenarioPath(snapshotLiterals.join('/'))
-      const slashIdx = normalizedPath.indexOf('/')
-      if (slashIdx !== -1) {
-        const targetComponent = normalizedPath.slice(0, slashIdx)
-        const targetScenario = normalizedPath.slice(slashIdx + 1)
-        const expectedExact = scope.scenarioName ? `${scope.component}/${scope.scenarioName}` : scope.component
-        if (scope.scenarioName) {
-          if (normalizedPath !== expectedExact) return false
-        } else if (targetComponent !== scope.component && normalizedPath !== scope.component) {
-          return false
+function extractTestInfoBinding(callbackFn) {
+  if (!callbackFn || callbackFn.parameters.length < 2) return null
+  if (callbackFn.parameters[1].initializer) return null
+  const paramName = callbackFn.parameters[1].name
+  if (ts.isIdentifier(paramName)) {
+    return { kind: 'testInfo', ident: paramName.text }
+  }
+  if (ts.isObjectBindingPattern(paramName)) {
+    for (const el of paramName.elements) {
+      if (!ts.isBindingElement(el)) continue
+      const propName = el.propertyName
+        ? ts.isIdentifier(el.propertyName) || ts.isStringLiteral(el.propertyName)
+          ? el.propertyName.text
+          : null
+        : ts.isIdentifier(el.name)
+          ? el.name.text
+          : null
+      if (propName !== 'project') continue
+      if (ts.isIdentifier(el.name)) {
+        return { kind: 'project', ident: el.name.text }
+      }
+      if (ts.isObjectBindingPattern(el.name)) {
+        for (const subEl of el.name.elements) {
+          if (!ts.isBindingElement(subEl)) continue
+          const subPropName = subEl.propertyName
+            ? ts.isIdentifier(subEl.propertyName) || ts.isStringLiteral(subEl.propertyName)
+              ? subEl.propertyName.text
+              : null
+            : ts.isIdentifier(subEl.name)
+              ? subEl.name.text
+              : null
+          if (subPropName === 'name' && ts.isIdentifier(subEl.name)) {
+            return { kind: 'projectName', ident: subEl.name.text }
+          }
         }
-        void targetScenario
-      } else {
-        // Bare filename without component directory (e.g. `'default.png'`): match scenario exactly
-        // and require the spec filename itself to match the component.
-        if (scope.scenarioName) {
-          if (normalizedPath !== scope.scenarioName) return false
-          if (!hasTokenMatch(fileLabel.toLowerCase(), scope.component)) return false
-        } else if (normalizedPath !== scope.component) {
+      }
+    }
+  }
+  return null
+}
+
+function getRootIdentifierText(expr) {
+  let cursor = unwrapExpr(expr)
+  while (cursor && (ts.isPropertyAccessExpression(cursor) || ts.isElementAccessExpression(cursor))) {
+    cursor = unwrapExpr(cursor.expression)
+  }
+  return cursor && ts.isIdentifier(cursor) ? cursor.text : null
+}
+
+function isAssignmentOperator(kind) {
+  return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment
+}
+
+/**
+ * Verifies that `ident` (from `callbackFn`'s 2nd TestInfo parameter) is neither
+ * shadowed in any enclosing scope between `callbackFn` and `targetNode` nor
+ * mutated anywhere inside `callbackFn`.
+ */
+function isTestInfoBindingIntact(callbackFn, targetNode, ident) {
+  let cursor = targetNode
+  while (cursor && cursor !== callbackFn) {
+    if (isFunctionLikeNode(cursor)) {
+      const params = new Set()
+      for (const p of cursor.parameters) collectBindingIdentifiers(p.name, params)
+      if (params.has(ident)) return false
+    }
+    if (ts.isCatchClause(cursor) && cursor.variableDeclaration) {
+      const bound = new Set()
+      collectBindingIdentifiers(cursor.variableDeclaration.name, bound)
+      if (bound.has(ident)) return false
+    }
+    if (ts.isForStatement(cursor) && cursor.initializer && ts.isVariableDeclarationList(cursor.initializer)) {
+      const bound = new Set()
+      for (const decl of cursor.initializer.declarations) collectBindingIdentifiers(decl.name, bound)
+      if (bound.has(ident)) return false
+    }
+    if (
+      (ts.isForOfStatement(cursor) || ts.isForInStatement(cursor)) &&
+      ts.isVariableDeclarationList(cursor.initializer)
+    ) {
+      const bound = new Set()
+      for (const decl of cursor.initializer.declarations) collectBindingIdentifiers(decl.name, bound)
+      if (bound.has(ident)) return false
+    }
+    if (ts.isBlock(cursor)) {
+      for (const stmt of cursor.statements) {
+        if (ts.isVariableStatement(stmt)) {
+          const bound = new Set()
+          for (const decl of stmt.declarationList.declarations) collectBindingIdentifiers(decl.name, bound)
+          if (bound.has(ident)) return false
+        } else if ((ts.isFunctionDeclaration(stmt) || ts.isClassDeclaration(stmt)) && stmt.name?.text === ident) {
           return false
         }
       }
-    } else if (!matchesDynamicScenarioCondition(enclosingConditions, scope)) {
-      return false
+    }
+    cursor = cursor.parent
+  }
+
+  let mutated = false
+  const scanMutations = (node) => {
+    if (mutated) return
+    if (ts.isBinaryExpression(node) && isAssignmentOperator(node.operatorToken.kind)) {
+      if (getRootIdentifierText(node.left) === ident) {
+        mutated = true
+        return
+      }
+    }
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === 'Object' &&
+      node.expression.name.text === 'assign' &&
+      node.arguments.length > 0 &&
+      getRootIdentifierText(node.arguments[0]) === ident
+    ) {
+      mutated = true
+      return
+    }
+    ts.forEachChild(node, scanMutations)
+  }
+  if (callbackFn.body) scanMutations(callbackFn.body)
+  return !mutated
+}
+
+function isActiveProjectNameNode(node, binding) {
+  if (!binding) return false
+  const expr = unwrapExpr(node)
+  if (!expr) return false
+  if (binding.kind === 'projectName') {
+    return ts.isIdentifier(expr) && expr.text === binding.ident
+  }
+  if (binding.kind === 'project') {
+    if (!ts.isPropertyAccessExpression(expr) || expr.name.text !== 'name') return false
+    const base = unwrapExpr(expr.expression)
+    return ts.isIdentifier(base) && base.text === binding.ident
+  }
+  if (binding.kind === 'testInfo') {
+    if (!ts.isPropertyAccessExpression(expr) || expr.name.text !== 'name') return false
+    const proj = unwrapExpr(expr.expression)
+    if (!ts.isPropertyAccessExpression(proj) || proj.name.text !== 'project') return false
+    const info = unwrapExpr(proj.expression)
+    return ts.isIdentifier(info) && info.text === binding.ident
+  }
+  return false
+}
+
+function extractFrameworkLiteral(node) {
+  const expr = unwrapExpr(node)
+  if (!expr || !ts.isStringLiteralLike(expr)) return null
+  const val = expr.text.toLowerCase()
+  return KNOWN_FRAMEWORKS.has(val) ? val : null
+}
+
+function extractStrictlyRestrictedFrameworksAst(node, binding) {
+  if (!binding) return null
+  const expr = unwrapExpr(node)
+  if (!expr) return null
+
+  if (ts.isPrefixUnaryExpression(expr)) return null
+
+  if (ts.isBinaryExpression(expr)) {
+    const op = expr.operatorToken.kind
+    if (op === ts.SyntaxKind.BarBarToken) {
+      const left = extractStrictlyRestrictedFrameworksAst(expr.left, binding)
+      const right = extractStrictlyRestrictedFrameworksAst(expr.right, binding)
+      if (!left || !right) return null
+      return new Set([...left, ...right])
+    }
+    if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+      const left = extractStrictlyRestrictedFrameworksAst(expr.left, binding)
+      const right = extractStrictlyRestrictedFrameworksAst(expr.right, binding)
+      if (left && right) {
+        const intersected = new Set([...left].filter((fw) => right.has(fw)))
+        return intersected.size > 0 ? intersected : null
+      }
+      return left ?? right
+    }
+    if (op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsToken) {
+      if (isActiveProjectNameNode(expr.left, binding)) {
+        const fw = extractFrameworkLiteral(expr.right)
+        return fw ? new Set([fw]) : null
+      }
+      if (isActiveProjectNameNode(expr.right, binding)) {
+        const fw = extractFrameworkLiteral(expr.left)
+        return fw ? new Set([fw]) : null
+      }
+      return null
+    }
+    return null
+  }
+
+  if (
+    ts.isCallExpression(expr) &&
+    ts.isPropertyAccessExpression(expr.expression) &&
+    expr.expression.name.text === 'includes' &&
+    expr.arguments.length === 1 &&
+    isActiveProjectNameNode(expr.arguments[0], binding)
+  ) {
+    const arr = unwrapExpr(expr.expression.expression)
+    if (ts.isArrayLiteralExpression(arr) && arr.elements.length > 0) {
+      const fws = new Set()
+      for (const el of arr.elements) {
+        const fw = extractFrameworkLiteral(el)
+        if (!fw) return null
+        fws.add(fw)
+      }
+      return fws
     }
   }
 
-  // 2. Framework scope check — require an unnegated enclosing `if (...)` guard (or positive
-  //    ternary condition on the override option itself) that strictly restricts execution
-  //    to a subset of the registered allowed frameworks.
+  return null
+}
+
+function isNonWeakeningAstFallback(propName, node) {
+  const expr = unwrapExpr(node)
+  if (!expr) return false
+  if (ts.isIdentifier(expr) && expr.text === 'undefined') return true
+  if (propName === 'maxDiffPixels' || propName === 'maxDiffPixelRatio') {
+    return ts.isNumericLiteral(expr) && Number(expr.text) === 0
+  }
+  if (propName === 'mask') {
+    return ts.isArrayLiteralExpression(expr) && expr.elements.length === 0
+  }
+  return false
+}
+
+function collectEnclosingIfConditionsAst(node, stopNode) {
+  const conditions = []
+  let child = node
+  let parent = node.parent
+  while (parent && parent !== stopNode) {
+    if (ts.isIfStatement(parent) && parent.thenStatement === child) {
+      conditions.push({ ifStmt: parent, condition: parent.expression })
+    }
+    child = parent
+    parent = parent.parent
+  }
+  return conditions
+}
+
+function findEnclosingScreenshotCallAst(node) {
+  let cursor = node.parent
+  while (cursor) {
+    if (
+      ts.isCallExpression(cursor) &&
+      ts.isPropertyAccessExpression(cursor.expression) &&
+      cursor.expression.name.text === 'toHaveScreenshot'
+    ) {
+      return cursor
+    }
+    if (isFunctionLikeNode(cursor)) break
+    cursor = cursor.parent
+  }
+  return null
+}
+
+function extractStaticSnapshotPartsAst(argNode) {
+  if (!argNode) return null
+  const expr = unwrapExpr(argNode)
+  if (ts.isStringLiteralLike(expr)) return [expr.text]
+  if (ts.isArrayLiteralExpression(expr) && expr.elements.length > 0) {
+    const parts = []
+    for (const el of expr.elements) {
+      const item = unwrapExpr(el)
+      if (!ts.isStringLiteralLike(item)) return null
+      parts.push(item.text)
+    }
+    return parts
+  }
+  return null
+}
+
+function collectPositiveStringEqLiterals(expr, out) {
+  const unwrapped = unwrapExpr(expr)
+  if (!unwrapped || ts.isPrefixUnaryExpression(unwrapped)) return
+  if (ts.isBinaryExpression(unwrapped)) {
+    const op = unwrapped.operatorToken.kind
+    if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+      collectPositiveStringEqLiterals(unwrapped.left, out)
+      collectPositiveStringEqLiterals(unwrapped.right, out)
+      return
+    }
+    if (op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsToken) {
+      const left = unwrapExpr(unwrapped.left)
+      const right = unwrapExpr(unwrapped.right)
+      if (ts.isStringLiteralLike(right)) out.add(right.text.toLowerCase())
+      if (ts.isStringLiteralLike(left)) out.add(left.text.toLowerCase())
+    }
+  }
+}
+
+function matchesRegisteredVisualScopeAst(scope, propNode, propName, fileLabel) {
+  const callbackFn = findEnclosingTestCallback(propNode)
+  const screenshotCall = findEnclosingScreenshotCallAst(propNode)
+  const enclosingIfs = collectEnclosingIfConditionsAst(propNode, callbackFn)
+
+  if (scope.scenario && scope.scenario !== '*' && scope.scenario !== 'all') {
+    const staticParts = extractStaticSnapshotPartsAst(screenshotCall?.arguments[0])
+    if (staticParts) {
+      const normalizedPath = normalizeSnapshotScenarioPath(staticParts.join('/'))
+      const slashIdx = normalizedPath.indexOf('/')
+      if (slashIdx !== -1) {
+        const targetComponent = normalizedPath.slice(0, slashIdx)
+        if (scope.scenarioName) {
+          if (normalizedPath !== `${scope.component}/${scope.scenarioName}`) return false
+        } else if (targetComponent !== scope.component && normalizedPath !== scope.component) {
+          return false
+        }
+      } else if (scope.scenarioName) {
+        if (normalizedPath !== scope.scenarioName) return false
+        if (!hasTokenMatch(fileLabel.toLowerCase(), scope.component)) return false
+      } else if (normalizedPath !== scope.component) {
+        return false
+      }
+    } else {
+      const eqLiterals = new Set()
+      for (const { condition } of enclosingIfs) {
+        collectPositiveStringEqLiterals(condition, eqLiterals)
+      }
+      const matchedFull = eqLiterals.has(scope.scenario)
+      const matchedParts =
+        eqLiterals.has(scope.component) && (!scope.scenarioName || eqLiterals.has(scope.scenarioName))
+      if (!matchedFull && !matchedParts) return false
+    }
+  }
+
   if (scope.framework && !['all', '*', '—', '-'].includes(scope.framework)) {
     const allowedFrameworks = new Set(
       scope.framework
@@ -1084,27 +896,33 @@ function matchesRegisteredVisualScope(scope, assertionInfo) {
         .filter(Boolean),
     )
 
+    const binding = extractTestInfoBinding(callbackFn)
+    if (!binding) return false
+
     let restricted = null
-    for (const cond of enclosingConditions) {
-      const condRestricted = extractStrictlyRestrictedFrameworks(cond, projectNameExprs)
+    for (const { ifStmt, condition } of enclosingIfs) {
+      if (!isTestInfoBindingIntact(callbackFn, ifStmt, binding.ident)) continue
+      const condRestricted = extractStrictlyRestrictedFrameworksAst(condition, binding)
       if (!condRestricted) continue
       restricted = restricted
         ? new Set([...restricted].filter((fw) => condRestricted.has(fw)))
         : new Set(condRestricted)
     }
 
-    // Also allow inline positive ternary directly on every override option, e.g.
-    // `{ maxDiffPixels: testInfo.project.name === 'angular' ? 4 : 0 }` (fallback must be non-weakening).
-    if (!restricted && optionsArg) {
-      restricted = extractInlineTernaryFrameworkRestriction(optionsArg, projectNameExprs)
+    if (!restricted && ts.isPropertyAssignment(propNode)) {
+      const initExpr = unwrapExpr(propNode.initializer)
+      if (
+        initExpr &&
+        ts.isConditionalExpression(initExpr) &&
+        isTestInfoBindingIntact(callbackFn, propNode, binding.ident) &&
+        isNonWeakeningAstFallback(propName, initExpr.whenFalse)
+      ) {
+        restricted = extractStrictlyRestrictedFrameworksAst(initExpr.condition, binding)
+      }
     }
 
-    if (!restricted || restricted.size === 0) {
-      return false
-    }
-    if (![...restricted].every((fw) => allowedFrameworks.has(fw))) {
-      return false
-    }
+    if (!restricted || restricted.size === 0) return false
+    if (![...restricted].every((fw) => allowedFrameworks.has(fw))) return false
   }
 
   return true
@@ -1137,10 +955,25 @@ export function checkVisualSpecContent(content, fileLabel, registeredExceptions 
   const execLines = executableCode.split(/\r?\n/)
   const annotationMap = extractAllowVisualExceptionLines(content)
 
-  const overridePattern = /\b(?:maxDiffPixels|maxDiffPixelRatio|threshold|mask)\s*:/
-  for (let lineIdx = 0; lineIdx < execLines.length; lineIdx += 1) {
-    if (!overridePattern.test(execLines[lineIdx])) continue
+  const sourceFile = ts.createSourceFile(fileLabel, content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const overrideNodes = []
 
+  const collectOverrides = (node) => {
+    if (ts.isPropertyAssignment(node)) {
+      const propName =
+        ts.isIdentifier(node.name) || ts.isStringLiteral(node.name) ? node.name.text : null
+      if (propName && VISUAL_OVERRIDE_PROPS.has(propName)) {
+        overrideNodes.push({ propNode: node, propName })
+      }
+    } else if (ts.isShorthandPropertyAssignment(node) && VISUAL_OVERRIDE_PROPS.has(node.name.text)) {
+      overrideNodes.push({ propNode: node, propName: node.name.text })
+    }
+    ts.forEachChild(node, collectOverrides)
+  }
+  collectOverrides(sourceFile)
+
+  for (const { propNode, propName } of overrideNodes) {
+    const lineIdx = sourceFile.getLineAndCharacterOfPosition(propNode.getStart(sourceFile)).line
     const lineNumber = lineIdx + 1
     const exceptionRefs = findScopedVisualExceptionRefs(rawLines, execLines, annotationMap, lineIdx)
     if (exceptionRefs.length === 0) {
@@ -1151,17 +984,6 @@ export function checkVisualSpecContent(content, fileLabel, registeredExceptions 
     }
 
     if (registeredExceptions) {
-      const overrideCol = execLines[lineIdx].search(overridePattern)
-      const overrideOffset = lineStartOffset(executableCode, lineIdx) + Math.max(0, overrideCol)
-      const screenshotCall = extractEnclosingScreenshotAssertion(executableCode, overrideOffset)
-      const targetOffset = screenshotCall ? screenshotCall.callStart : overrideOffset
-      const assertionInfo = {
-        snapshotArg: screenshotCall?.snapshotArg ?? '',
-        optionsArg: screenshotCall?.optionsArg ?? execLines[lineIdx],
-        enclosingConditions: extractEnclosingIfConditions(executableCode, targetOffset),
-        projectNameExprs: extractActiveProjectNameExprs(executableCode, targetOffset),
-        fileLabel,
-      }
       for (const issueRef of exceptionRefs) {
         if (registeredExceptions instanceof Map) {
           const scopes = registeredExceptions.get(issueRef)
@@ -1171,7 +993,7 @@ export function checkVisualSpecContent(content, fileLabel, registeredExceptions 
             )
             continue
           }
-          if (!scopes.some((scope) => matchesRegisteredVisualScope(scope, assertionInfo))) {
+          if (!scopes.some((scope) => matchesRegisteredVisualScopeAst(scope, propNode, propName, fileLabel))) {
             const registeredSummary = scopes.map((s) => `${s.scenario} (${s.framework})`).join(', ')
             violations.push(
               `${fileLabel}:${lineNumber}: visual exception "${issueRef}" is registered for [${registeredSummary}] and does not match this assertion's scenario/framework scope`,
@@ -1188,6 +1010,7 @@ export function checkVisualSpecContent(content, fileLabel, registeredExceptions 
 
   return violations
 }
+
 
 /**
  * Checks a workspace file's imports for boundary and public-entry rules.

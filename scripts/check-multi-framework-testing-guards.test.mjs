@@ -573,6 +573,66 @@ test('checkVisualSpecContent enforces visual harness usage and blocks unauthoriz
     [],
   )
 
+  // Nested callback parameter shadowing `testInfo` must be rejected
+  const nestedShadowedTestInfo = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default nested callback shadows testInfo', async ({ page }, testInfo) => {
+      void testInfo
+      await (async (testInfo) => {
+        if (testInfo.project.name === 'angular') {
+          // @allow-visual-exception(issue#999)
+          await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+        }
+      })({ project: { name: 'angular' } })
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      nestedShadowedTestInfo,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
+  // Nested destructuring `{ project: { name } }` with TS type annotation is bound to active project -> MUST accept
+  const nestedDestructuredProjectName = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default nested destructured project name', async ({ page }, { project: { name } }: { project: { name: string } }) => {
+      if (name === 'angular') {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.deepEqual(
+    checkVisualSpecContent(
+      nestedDestructuredProjectName,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ),
+    [],
+  )
+
+  // `else` branch of `if (testInfo.project.name === 'angular')` must be rejected
+  const elseBranchOverride = `
+    import { expect, test } from '../helpers/visualHarness'
+    test('sender/default else branch runs on non-angular', async ({ page }, testInfo) => {
+      if (testInfo.project.name === 'angular') {
+        void page
+      } else {
+        // @allow-visual-exception(issue#999)
+        await expect(page).toHaveScreenshot(['sender', 'default.png'], { maxDiffPixels: 4 })
+      }
+    })
+  `
+  assert.ok(
+    checkVisualSpecContent(
+      elseBranchOverride,
+      'packages/test/visual/specs/sender.visual.spec.ts',
+      populatedRegistry,
+    ).some((v) => v.includes('does not match this assertion')),
+  )
+
   // Detached file-top comment or unannotated second override must be rejected
   const detachedException = `
     // @allow-visual-exception(issue#999)
