@@ -152,12 +152,12 @@ export function useModeSwitch(
       }
       if (prefixFocusedElement?.isConnected) {
         const currentActiveElement = getActiveElement()
-        const focusWasNotMovedOutside =
+        const focusWasNotMovedToAnotherControl =
           !currentActiveElement ||
           currentActiveElement === editor.value?.view.dom.ownerDocument.body ||
-          Boolean(editorRef.value?.contains(currentActiveElement))
+          currentActiveElement === prefixFocusedElement
 
-        if (focusWasNotMovedOutside) {
+        if (focusWasNotMovedToAnotherControl) {
           prefixFocusedElement.focus()
           if (prefixSelection && isTextSelectionControl(prefixFocusedElement)) {
             prefixFocusedElement.setSelectionRange(

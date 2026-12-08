@@ -39,6 +39,23 @@ test.describe('Sender input-prefix review regressions', () => {
     await expect(externalFocusTarget).toBeFocused()
   })
 
+  test('preserves focus moved to another prefix control during a mode switch', async ({ mount, page }) => {
+    const component = await mount(SenderInputPrefixReviewFixture)
+    const firstPrefixInput = component.getByTestId('prefix-input')
+    const secondPrefixInput = component.getByTestId('second-prefix-input')
+
+    await firstPrefixInput.fill('initial filter')
+    await component.getByTestId('switch-mode-focus-second-prefix').click()
+
+    await expect(component.locator('.tr-sender')).toHaveClass(/tr-sender--multiple/)
+    await expect(secondPrefixInput).toBeFocused()
+    await page.keyboard.type('more')
+
+    await expect(firstPrefixInput).toHaveValue('initial filter')
+    await expect(secondPrefixInput).toHaveValue('more')
+    await expect(component.getByTestId('draft-value')).toHaveText('Draft message')
+  })
+
   test('keeps focus in the prefix control when resizing switches to multiple mode', async ({ mount, page }) => {
     const component = await mount(SenderInputPrefixReviewFixture)
     const sender = component.locator('.tr-sender')
