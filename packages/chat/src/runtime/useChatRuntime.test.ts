@@ -374,6 +374,33 @@ describe('useChatRuntime MCP composition', () => {
     expect(refresh).toHaveBeenCalledOnce()
   })
 
+  it.each(['refreshServer', 'refresh'] as const)('propagates an unreported custom adapter %s failure', async (hook) => {
+    const refreshError = new Error('custom adapter failed')
+    const responseProvider = vi.fn(async () => ({}) as ChatCompletion)
+    const adapter: UseChatRuntimeMcpAdapter = {
+      runtime: {
+        servers: computed(() => [{ id: 'custom', name: 'Custom', installed: true, enabled: true }]),
+        tools: computed(() => ({ custom: [{ id: 'echo', name: 'echo', enabled: true }] })),
+        addServer: () => undefined,
+        removeServer: () => undefined,
+        setServerEnabled: () => undefined,
+        setToolEnabled: () => undefined,
+      },
+      listTools: async () => [],
+      callTool: async () => 'ok',
+      [hook]: () => {
+        throw refreshError
+      },
+    }
+    const runtime = useChatRuntime({
+      mcp: { adapters: [adapter] },
+      conversation: { storage: createMemoryStorage(), useMessageOptions: { responseProvider } },
+    })
+
+    await expect(runtime.actions.send({ text: 'hello' })).rejects.toBe(refreshError)
+    expect(responseProvider).not.toHaveBeenCalled()
+  })
+
   it('refreshes dynamic WebMCP tools before a follow-up request in the same turn', async () => {
     let tools = [{ name: 'navigate' }]
     const listeners = new Set<() => void>()

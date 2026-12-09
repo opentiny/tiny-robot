@@ -56,6 +56,33 @@ function hasMcpRegistration(adapter: ChatMcpAdapter) {
   return Boolean(adapter.runtime.registerMcpServer ?? adapter.registerMcpServer)
 }
 
+async function refreshMcpServers(adapters: readonly ChatMcpAdapter[], serverIds: readonly string[]) {
+  async function refresh(adapter: ChatMcpAdapter, ids: readonly string[], task: () => Promise<void> | void) {
+    try {
+      await task()
+    } catch (error) {
+      // Adapters report discovery failures by disabling the affected server and setting its error.
+      // Wait for the other refreshes so this request can use all remaining available tools.
+      const reported = ids.every((id) => {
+        const server = adapter.runtime.servers.value.find((item) => item.id === id)
+        return server && !server.enabled && server.error !== undefined
+      })
+      if (!reported) throw error
+    }
+  }
+
+  await Promise.all(
+    adapters.flatMap((adapter) => {
+      const ids = serverIds.filter((id) => adapter.runtime.servers.value.some((server) => server.id === id))
+      if (!ids.length) return []
+      if (adapter.refreshServer) {
+        return ids.map((id) => refresh(adapter, [id], () => adapter.refreshServer!(id)))
+      }
+      return [refresh(adapter, ids, () => adapter.refresh?.())]
+    }),
+  )
+}
+
 export function useChatRuntime(options: UseChatRuntimeOptions) {
   const conversationOptions: NonNullable<UseChatRuntimeOptions['conversation']> = options.conversation ?? {}
   const resolveTitle = options.titleGenerator ?? createDefaultChatTitle
@@ -102,18 +129,7 @@ export function useChatRuntime(options: UseChatRuntimeOptions) {
   if (resolvedMcp) {
     builtInPlugins.push(
       createMcpToolPlugin(resolvedMcp.listTools, resolvedMcp.callTool, {
-        refresh: async (serverIds) => {
-          if ('refreshServers' in resolvedMcp && typeof resolvedMcp.refreshServers === 'function') {
-            await resolvedMcp.refreshServers(serverIds)
-            return
-          }
-
-          if (resolvedMcp.refreshServer) {
-            await Promise.all(serverIds.map((serverId) => resolvedMcp.refreshServer!(serverId)))
-          } else {
-            await resolvedMcp.refresh?.()
-          }
-        },
+        refresh: (serverIds) => refreshMcpServers(mcpAdapters, serverIds),
         resolveRunConfig: (runConfig) => {
           if (!runConfig?.mcp) return runConfig
           const mcp = resolveMcpRunConfig(resolvedMcp.runtime)

@@ -4,7 +4,7 @@ import { createWebMcpAdapter } from '@opentiny/tiny-robot'
 import { TrChat, useChatRuntime, type ChatRuntimeActionErrorPayload } from '@opentiny/tiny-robot-chat'
 import '@opentiny/tiny-robot-chat/dist/style.css'
 import { createSdkPageTools } from './sdk-page-tools'
-import { modelProviders } from '../../chat/shared/modelProviders'
+import { modelProviders } from './model-providers'
 
 const pageTools = createSdkPageTools()
 const webmcpAdapter = createWebMcpAdapter({
