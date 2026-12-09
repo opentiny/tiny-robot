@@ -94,6 +94,25 @@ test.describe('SkillExtensionDetail', () => {
     await expect(sourceEditor).toHaveValue(draft)
   })
 
+  test('shows a fallback when the visual editor fails to load', async ({ mount, page }) => {
+    await page.route('**/*', (route) =>
+      route.request().url().includes('SkillMarkdownEditor') ? route.abort() : route.continue(),
+    )
+    const component = await mount(SkillExtensionDetailFixture)
+    const detail = component.getByTestId('editable-detail')
+
+    await detail.getByRole('button', { name: '编辑' }).click()
+    await expect(detail.getByRole('alert')).toContainText('可视化编辑器加载失败')
+
+    await detail.getByRole('tab', { name: '源码编辑' }).click()
+    const sourceEditor = detail.getByRole('textbox', { name: '源码编辑 SKILL.md' })
+    await expect(sourceEditor).toHaveValue(/^# 使用说明\n\n/)
+    await sourceEditor.fill('# Saved from source mode')
+    await detail.getByRole('button', { name: '保存' }).click()
+
+    await expect(detail.getByRole('heading', { name: 'Saved from source mode' })).toBeVisible()
+  })
+
   test('edits Markdown in visual mode and shares its draft with source mode', async ({ mount }) => {
     const component = await mount(SkillExtensionDetailFixture)
     const detail = component.getByTestId('editable-detail')
@@ -119,6 +138,173 @@ test.describe('SkillExtensionDetail', () => {
     await detail.getByRole('button', { name: '保存' }).click()
 
     await expect(detail).toContainText('Edited visually')
+  })
+
+  test('does not steal focus from the new-file dialog while the visual editor loads', async ({ mount, page }) => {
+    let notifyEditorRequest = () => {}
+    const editorRequestStarted = new Promise<void>((resolve) => {
+      notifyEditorRequest = resolve
+    })
+    let releaseEditorRequest = () => {}
+    const editorRequestGate = new Promise<void>((resolve) => {
+      releaseEditorRequest = resolve
+    })
+    await page.route('**/*', async (route) => {
+      if (route.request().url().includes('SkillMarkdownEditor')) {
+        notifyEditorRequest()
+        await editorRequestGate
+      }
+      await route.continue()
+    })
+
+    const component = await mount(SkillExtensionDetailFixture)
+    const detail = component.getByTestId('editable-detail')
+    await detail.getByRole('button', { name: '编辑' }).click()
+    await editorRequestStarted
+
+    await detail.getByRole('button', { name: 'references 操作' }).click()
+    await detail.getByRole('menuitem', { name: '新增文件', exact: true }).click()
+    const nameInput = page.getByRole('dialog').getByRole('textbox')
+    await nameInput.fill('draft')
+
+    releaseEditorRequest()
+    await expect(detail.locator('.tiptap[contenteditable="true"]')).toBeVisible()
+    await page.keyboard.type('.md')
+
+    await expect(nameInput).toHaveValue('draft.md')
+    await expect(detail.locator('.tiptap[contenteditable="true"]')).not.toContainText('.md')
+  })
+
+  test('does not autofocus after the user clicks a non-focusable area while the visual editor loads', async ({
+    mount,
+    page,
+  }) => {
+    let notifyEditorRequest = () => {}
+    const editorRequestStarted = new Promise<void>((resolve) => {
+      notifyEditorRequest = resolve
+    })
+    let releaseEditorRequest = () => {}
+    const editorRequestGate = new Promise<void>((resolve) => {
+      releaseEditorRequest = resolve
+    })
+    await page.route('**/*', async (route) => {
+      if (route.request().url().includes('SkillMarkdownEditor')) {
+        notifyEditorRequest()
+        await editorRequestGate
+      }
+      await route.continue()
+    })
+
+    const component = await mount(SkillExtensionDetailFixture)
+    const detail = component.getByTestId('editable-detail')
+    await detail.getByRole('button', { name: '编辑' }).click()
+    await editorRequestStarted
+    await detail.locator('.skill-extension-detail__visual-editor').click()
+
+    releaseEditorRequest()
+    const editor = detail.locator('.tiptap[contenteditable="true"]')
+    await expect(editor).toBeVisible()
+
+    await expect(editor).not.toBeFocused()
+    await page.keyboard.type('unexpected')
+    await expect(editor).not.toContainText('unexpected')
+  })
+
+  test('moves keyboard focus into the visual editor when switching back from source mode', async ({ mount }) => {
+    const component = await mount(SkillExtensionDetailFixture)
+    const detail = component.getByTestId('editable-detail')
+
+    await detail.getByRole('button', { name: '编辑' }).click()
+    await detail.getByRole('tab', { name: '源码编辑' }).click()
+    const visualTab = detail.getByRole('tab', { name: '可视化编辑' })
+    await visualTab.focus()
+    await visualTab.press('Enter')
+
+    await expect(detail.locator('.tiptap[contenteditable="true"]')).toBeFocused()
+  })
+
+  for (const scenario of ['dialog', 'blank area', 'keyboard activation', 'unmount'] as const) {
+    test(`handles pending visual editor autofocus after ${scenario}`, async ({ mount, page }) => {
+      const component = await mount(SkillExtensionDetailFixture)
+      const detail = component.getByTestId('editable-detail')
+      const visualEditor = detail.locator('.tiptap[contenteditable="true"]')
+      await detail.getByRole('button', { name: '编辑' }).click()
+      await expect(visualEditor).toBeFocused()
+      await detail.getByRole('tab', { name: '源码编辑' }).click()
+
+      await component.getByTestId('hold-editor-focus').dispatchEvent('click')
+      const pendingFocus = component.getByTestId('pending-editor-focus')
+      const releaseFocus = async () => {
+        await component.getByTestId('release-editor-focus').dispatchEvent('click')
+        await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+      }
+
+      const visualTab = detail.getByRole('tab', { name: '可视化编辑' })
+      await visualTab.focus()
+      await visualTab.press('Enter')
+      await expect(visualEditor).toBeVisible()
+      await expect(pendingFocus).toHaveText('1')
+
+      if (scenario === 'dialog') {
+        await detail.getByRole('button', { name: 'references 操作' }).click()
+        await detail.getByRole('menuitem', { name: '新增文件', exact: true }).click()
+        const nameInput = page.getByRole('dialog').getByRole('textbox')
+        await nameInput.fill('draft')
+        await releaseFocus()
+        await page.keyboard.type('.md')
+        await expect(nameInput).toHaveValue('draft.md')
+        await expect(nameInput).toBeFocused()
+        await expect(visualEditor).not.toContainText('.md')
+      } else if (scenario === 'blank area') {
+        await detail.locator('.skill-extension-detail__viewer-heading > span').click()
+        await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true)
+        await releaseFocus()
+        await expect(visualEditor).not.toBeFocused()
+        await page.keyboard.type('unexpected')
+        await expect(visualEditor).not.toContainText('unexpected')
+      } else if (scenario === 'keyboard activation') {
+        await releaseFocus()
+        await expect(visualEditor).toBeFocused()
+        await page.keyboard.type('hello-editor')
+        await expect(visualEditor).toContainText('hello-editor使用说明')
+      } else {
+        await detail.getByRole('tab', { name: '源码编辑' }).click()
+        await expect(visualEditor).toHaveCount(0)
+        await expect(pendingFocus).toHaveText('0')
+        await releaseFocus()
+        await expect(detail.getByRole('textbox', { name: '源码编辑 SKILL.md' })).toBeVisible()
+      }
+    })
+  }
+
+  test('keeps keyboard focus intent while the visual editor loads', async ({ mount, page }) => {
+    let notifyEditorRequest = () => {}
+    const editorRequestStarted = new Promise<void>((resolve) => {
+      notifyEditorRequest = resolve
+    })
+    let releaseEditorRequest = () => {}
+    const editorRequestGate = new Promise<void>((resolve) => {
+      releaseEditorRequest = resolve
+    })
+    await page.route('**/*', async (route) => {
+      if (route.request().url().includes('SkillMarkdownEditor')) {
+        notifyEditorRequest()
+        await editorRequestGate
+      }
+      await route.continue()
+    })
+
+    const component = await mount(SkillExtensionDetailFixture)
+    const detail = component.getByTestId('editable-detail')
+    await detail.getByRole('button', { name: '编辑' }).click()
+    await editorRequestStarted
+    await detail.getByRole('tab', { name: '源码编辑' }).click()
+    const visualTab = detail.getByRole('tab', { name: '可视化编辑' })
+    await visualTab.focus()
+    await visualTab.press('Enter')
+
+    releaseEditorRequest()
+    await expect(detail.locator('.tiptap[contenteditable="true"]')).toBeFocused()
   })
 
   test('keeps edit actions visible and naturally wraps them when needed', async ({ mount, page }) => {
