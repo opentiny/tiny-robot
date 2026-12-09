@@ -4,8 +4,9 @@ import type { Editor } from '@tiptap/core'
 import { Selection } from '@tiptap/pm/state'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import { useRafFn } from '@vueuse/core'
-import { reactive, watch } from 'vue'
+import { inject, reactive, watch } from 'vue'
 import { skillMarkdownExtensions, markdownToHtml, serializeMarkdown } from './markdown-editor'
+import { editorFocusWindowKey } from './editor-focus'
 
 const props = defineProps<{
   modelValue: string
@@ -84,7 +85,7 @@ const { resume: scheduleAutofocus } = useRafFn(
     }
     emit('autofocus-handled', requestId)
   },
-  { immediate: false, once: true },
+  { immediate: false, once: true, window: inject(editorFocusWindowKey, undefined) },
 )
 
 watch(

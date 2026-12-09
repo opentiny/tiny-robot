@@ -232,58 +232,25 @@ test.describe('SkillExtensionDetail', () => {
       await expect(visualEditor).toBeFocused()
       await detail.getByRole('tab', { name: '源码编辑' }).click()
 
-      const pendingFocus = await page.evaluateHandle(() => {
-        const requestFrame = window.requestAnimationFrame.bind(window)
-        const cancelFrame = window.cancelAnimationFrame.bind(window)
-        const callbacks = new Map<number, FrameRequestCallback>()
-        const focusFrames = new Set<number>()
-        // Hold focus frames only so layout and dialog animations can continue.
-        window.requestAnimationFrame = (callback) => {
-          if (!new Error().stack?.includes('SkillMarkdownEditor')) return requestFrame(callback)
-
-          const id = requestFrame(() => {})
-          callbacks.set(id, callback)
-          focusFrames.add(id)
-          return id
-        }
-        window.cancelAnimationFrame = (id) => {
-          callbacks.delete(id)
-          focusFrames.delete(id)
-          cancelFrame(id)
-        }
-        return {
-          callbacks,
-          focusFrames,
-          restoreScheduling: () => {
-            window.requestAnimationFrame = requestFrame
-          },
-          release: () => {
-            window.requestAnimationFrame = requestFrame
-            window.cancelAnimationFrame = cancelFrame
-            return new Promise<void>((resolve) => {
-              requestFrame((time) => {
-                callbacks.forEach((callback) => callback(time))
-                callbacks.clear()
-                resolve()
-              })
-            })
-          },
-        }
-      })
+      await component.getByTestId('hold-editor-focus').dispatchEvent('click')
+      const pendingFocus = component.getByTestId('pending-editor-focus')
+      const releaseFocus = async () => {
+        await component.getByTestId('release-editor-focus').dispatchEvent('click')
+        await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+      }
 
       const visualTab = detail.getByRole('tab', { name: '可视化编辑' })
       await visualTab.focus()
       await visualTab.press('Enter')
       await expect(visualEditor).toBeVisible()
-      await expect.poll(() => pendingFocus.evaluate(({ focusFrames }) => focusFrames.size)).toBeGreaterThan(0)
-      await pendingFocus.evaluate(({ restoreScheduling }) => restoreScheduling())
+      await expect(pendingFocus).toHaveText('1')
 
       if (scenario === 'dialog') {
         await detail.getByRole('button', { name: 'references 操作' }).click()
         await detail.getByRole('menuitem', { name: '新增文件', exact: true }).click()
         const nameInput = page.getByRole('dialog').getByRole('textbox')
         await nameInput.fill('draft')
-        await pendingFocus.evaluate(({ release }) => release())
+        await releaseFocus()
         await page.keyboard.type('.md')
         await expect(nameInput).toHaveValue('draft.md')
         await expect(nameInput).toBeFocused()
@@ -291,23 +258,22 @@ test.describe('SkillExtensionDetail', () => {
       } else if (scenario === 'blank area') {
         await detail.locator('.skill-extension-detail__viewer-heading > span').click()
         await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true)
-        await pendingFocus.evaluate(({ release }) => release())
+        await releaseFocus()
         await expect(visualEditor).not.toBeFocused()
         await page.keyboard.type('unexpected')
         await expect(visualEditor).not.toContainText('unexpected')
       } else if (scenario === 'keyboard activation') {
-        await pendingFocus.evaluate(({ release }) => release())
+        await releaseFocus()
         await expect(visualEditor).toBeFocused()
         await page.keyboard.type('hello-editor')
         await expect(visualEditor).toContainText('hello-editor使用说明')
       } else {
         await detail.getByRole('tab', { name: '源码编辑' }).click()
         await expect(visualEditor).toHaveCount(0)
-        await expect.poll(() => pendingFocus.evaluate(({ focusFrames }) => focusFrames.size)).toBe(0)
-        await pendingFocus.evaluate(({ release }) => release())
+        await expect(pendingFocus).toHaveText('0')
+        await releaseFocus()
         await expect(detail.getByRole('textbox', { name: '源码编辑 SKILL.md' })).toBeVisible()
       }
-      await pendingFocus.dispose()
     })
   }
 
