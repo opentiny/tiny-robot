@@ -13,6 +13,10 @@ decisions: [DEC-0001, DEC-0003, DEC-0004]
 
 本文适用于采用共享 Store 的组件，定义 Core 与框架适配层之间的行为和验收要求。当前 Core 源码提供 DOM 工具。采用 Store 的组件各自提供实例实现，并用契约测试辅助函数检查通用约束。包的分工和框架接入策略见 [DEC-0001](../decisions/0001-headless-core-and-single-source-styles.md)、[DEC-0003](../decisions/0003-native-react-concurrent-and-angular-zoneless-apf.md)。
 
+## 包入口
+
+`@opentiny/tiny-robot-core` 根入口只导出与平台无关的 API，其依赖链不得包含 Core DOM 模块或 `@floating-ui/dom`。适配层通过 `@opentiny/tiny-robot-core/dom` 使用公开的共享 DOM 工具。
+
 ## Store 状态与订阅
 
 - **快照**。快照所表示的状态保持原值时，`getSnapshot()` 须返回同一引用。提供 `getInternalSnapshot()` 时同样保持其引用稳定。快照所表示的状态发生变化时发布新快照，历史快照及其已发布的嵌套数据保持不可变。
@@ -24,6 +28,8 @@ decisions: [DEC-0001, DEC-0003, DEC-0004]
 ## 适配与 DOM 资源
 
 适配层连接框架的输入、事件和生命周期。需要在元素可用后执行的焦点、布局测量或浮层定位由适配层协调，并通过相关 DOM 工具完成。
+
+Vue 适配层按组件实例创建自有 Store，按组件 Spec 同步外部输入，在卸载时解除该实例建立的订阅并释放它持有的 DOM 资源。迁移既有组件时，保留公开 props、事件、插槽、实例方法、组件别名、类型及辅助函数导出。
 
 根据 [DEC-0003](../decisions/0003-native-react-concurrent-and-angular-zoneless-apf.md#decision)，接入 React 的 Store 须提供以下三个接口：
 
@@ -39,8 +45,8 @@ Angular 适配层按实例持有 Store，并在 Zoneless 环境验收。
 
 ## 验收依据
 
-| 验收对象                      | 上游证据与用法                                                                                                                                                                                                             |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Store 快照、订阅、受控拒绝    | 复用 [Store 契约辅助函数](../../packages/core/tests/helpers/storeContract.ts)。[参考 Store 和反例](../../packages/core/tests/store-contract.test.ts)验证该辅助函数的覆盖范围。组件特有的事件顺序与重入行为由组件测试验收。 |
-| DOM 资源与框架行为            | [Core DOM 测试](../../packages/core/tests/dom.test.ts)覆盖浮层清理幂等、观察器和焦点边界。组件的真实挂载、交互与卸载按 [DEC-0004](../decisions/0004-layered-cross-framework-testing-and-public-entry-guards.md)验收。      |
-| 无 DOM 导入、服务端渲染和水合 | 分别记录验证环境与覆盖范围。[Tarball 检查](../../scripts/verify-multi-framework-tarballs.mjs)包含 Core 根入口独立加载、无 DOM 入口检查和 React SVG 的服务端渲染。组件级 SSR 或水合需要对应组件的测试结果。                 |
+| 验收对象                      | 上游证据与用法                                                                                                                                                                                                                                             |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Store 快照、订阅、受控拒绝    | 复用 [Store 契约辅助函数](../../packages/core/tests/helpers/storeContract.ts)。[参考 Store 和反例](../../packages/core/tests/store-contract.test.ts)验证该辅助函数的覆盖范围。组件特有的事件顺序与重入行为由组件测试验收。                                 |
+| DOM 资源与框架行为            | [Core DOM 测试](../../packages/core/tests/dom.test.ts)覆盖浮层清理幂等、观察器和焦点边界。组件的真实挂载、交互与卸载按 [DEC-0004](../decisions/0004-layered-cross-framework-testing-and-public-entry-guards.md)验收。                                      |
+| 无 DOM 导入、服务端渲染和水合 | 分别记录验证环境与覆盖范围。[Tarball 检查](../../scripts/verify-multi-framework-tarballs.mjs)验证 Core 根入口在无 DOM 环境下独立加载，检查根入口与 `/dom` 的运行时导出名是否重叠，并验证 React SVG 的服务端渲染。组件级 SSR 或水合需要对应组件的测试结果。 |

@@ -97,6 +97,12 @@ try {
   const coreSpecifiers = verifyDualFormatExports('@opentiny/tiny-robot-core', corePkg, unpacked.core, {
     forbidVue: true,
   })
+  const coreRootExport = corePkg.exports['.']
+  assert(coreRootExport, 'core root export missing')
+  for (const { default: rel } of [coreRootExport.import, coreRootExport.require]) {
+    const bundleText = fs.readFileSync(path.join(unpacked.core, rel), 'utf8')
+    assert(!/['"]@floating-ui\/dom(?:\/[^'"]+)?['"]/.test(bundleText), `core: ${rel} must not import @floating-ui/dom`)
+  }
 
   // 2. Styles checks (data-driven across all CSS exports)
   const stylesPkg = readPkg('styles')
@@ -209,22 +215,13 @@ try {
   const reactNm = path.join(reactAppDir, 'node_modules')
   fs.mkdirSync(reactNm, { recursive: true })
   copyPackage(reactNm, '@opentiny/tiny-robot-core', unpacked.core)
-  // Check the root entry before installing dependencies used by the DOM subpath.
+  // Load the root entry in Node before making the DOM dependencies available.
+  const assertNoDom =
+    "if (typeof globalThis.window !== 'undefined' || typeof globalThis.document !== 'undefined') throw new Error('Expected no-DOM Node environment');"
+  run(process.execPath, ['-e', `${assertNoDom} require('@opentiny/tiny-robot-core');`], reactAppDir)
   run(
     process.execPath,
-    [
-      '-e',
-      "if (Object.keys(require('@opentiny/tiny-robot-core')).length !== 0) throw new Error('Core root entry must have no runtime exports');",
-    ],
-    reactAppDir,
-  )
-  run(
-    process.execPath,
-    [
-      '--input-type=module',
-      '-e',
-      "if (Object.keys(await import('@opentiny/tiny-robot-core')).length !== 0) throw new Error('Core root entry must have no runtime exports');",
-    ],
+    ['--input-type=module', '-e', `${assertNoDom} await import('@opentiny/tiny-robot-core');`],
     reactAppDir,
   )
   copyPackage(reactNm, '@opentiny/tiny-robot-styles', unpacked.styles)
@@ -330,8 +327,12 @@ export const check = [
     `[verify-tarballs] Isolated Node16 ESM (.mts) & CommonJS (.cts) declaration check (${allDualSpecifiers.length} entrypoints) PASSED!`,
   )
 
-  // The Core root is checked separately above and is reserved for future headless exports.
+  // The Core root may be empty until it has platform-independent exports.
   const nonemptySpecifiers = allDualSpecifiers.filter((specifier) => specifier !== '@opentiny/tiny-robot-core')
+  const assertDisjointCoreExports = [
+    'const overlappingExports = Object.keys(coreDom).filter((name) => Object.hasOwn(coreRoot, name));',
+    "if (overlappingExports.length > 0) throw new Error('Core root and /dom share exports: ' + overlappingExports.join(', '));",
+  ].join(' ')
 
   // 6a-runtime. Real Node CJS require() & No-DOM ESM import() + React SSR renderToString smoke
   run(
@@ -345,7 +346,9 @@ export const check = [
         '  const mod = req(spec);',
         "  if (!mod || typeof mod !== 'object' || Object.keys(mod).length === 0) throw new Error('Empty CJS export: ' + spec);",
         '}',
+        "const coreRoot = req('@opentiny/tiny-robot-core');",
         "const coreDom = req('@opentiny/tiny-robot-core/dom');",
+        assertDisjointCoreExports,
         "const reactPkg = req('@opentiny/tiny-robot-react');",
         "const svgsRaw = req('@opentiny/tiny-robot-svgs/raw');",
         "if (typeof coreDom.resolveOverlayTarget !== 'function') throw new Error('CJS resolveOverlayTarget missing');",
@@ -361,14 +364,16 @@ export const check = [
       '--input-type=module',
       '-e',
       [
-        "if (typeof globalThis.window !== 'undefined' || typeof globalThis.document !== 'undefined') throw new Error('Expected no-DOM Node SSR environment');",
+        assertNoDom,
         "const React = (await import('react')).default;",
         "const { renderToString } = await import('react-dom/server');",
         `for (const spec of ${JSON.stringify(nonemptySpecifiers)}) {`,
         '  const mod = await import(spec);',
         "  if (!mod || Object.keys(mod).length === 0) throw new Error('Empty ESM export: ' + spec);",
         '}',
+        "const coreRoot = await import('@opentiny/tiny-robot-core');",
         "const coreDom = await import('@opentiny/tiny-robot-core/dom');",
+        assertDisjointCoreExports,
         "const svgsReact = await import('@opentiny/tiny-robot-svgs/react');",
         "const svgsRaw = await import('@opentiny/tiny-robot-svgs/raw');",
         "if (coreDom.resolveOverlayTarget(null) !== null) throw new Error('SSR resolveOverlayTarget(null) must return null without DOM');",
