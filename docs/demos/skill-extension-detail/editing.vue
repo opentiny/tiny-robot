@@ -55,8 +55,8 @@ void storage.add(definition.value)
 <template>
   <div class="skill-editing-demo">
     <p class="skill-editing-demo__hint">
-      默认会选中入口文件。修改正文并保存，再用文件树新建一个空目录；保存后点击“从 Storage
-      重新读取”，确认正文和空目录都能恢复。
+      默认会选中入口文件。修改正文并保存，再用文件树新建一个空目录；确认新建文件夹后，点击“从 Storage
+      重新读取”，确认修改后的正文和新建目录仍在。
     </p>
     <button type="button" class="skill-editing-demo__reload" @click="reload">从 Storage 重新读取</button>
     <TrSkillExtensionDetail mode="edit" :definition="definition" @save="handleSave" @file-action="handleFileAction" />

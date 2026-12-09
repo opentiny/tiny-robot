@@ -80,7 +80,7 @@ npm install @opentiny/tiny-robot @opentiny/tiny-robot-kit
 
 1. 点击正文右侧“编辑”，修改内容并点击“保存”；等待“已保存到当前示例 Storage”的提示。
 2. 在文件树中选择一个目录，打开操作菜单并选择“新增文件夹”；输入名称并点击“确定”。确认新建文件夹时组件会发出 `save`，Demo 会自动保存更新后的定义，不需要再点正文编辑器里的“保存”。
-3. 等待保存成功提示，再点击“从 Storage 重新读取”；确认修改后的正文和新建目录仍在。
+3. 确认新建文件夹后，点击“从 Storage 重新读取”，确认修改后的正文和新建目录仍在。
 
 示例使用 Memory Storage，刷新整页会重置；真实应用应替换为自己的持久化实现。Demo 也展示了如何处理保存和读取失败，以及如何监听 `file-action`。
 
@@ -103,8 +103,6 @@ Loader 和 Storage 的完整闭环见 [导入和保存 Skill](../tools/skill.md#
 `source="local"` 接受包含根目录 `SKILL.md` 的文件夹。可以选择或拖入文件夹；解析成功后点击“确定”才触发 `submit`。默认文件总大小上限为 10 MB，可通过 `max-upload-size` 调整。
 
 本地表单的选择和拖放都只提供文件列表，因此空目录不会导入。
-
-若需保留显式空目录，可使用 Kit 的浏览器 `directoryHandle`（见[浏览器加载](../tools/skill.md#浏览器加载）；Node Loader 可保留可见空目录，但会跳过点开头目录（如 `.config`，见 [Node.js 加载和存储](../tools/skill.md#node-js-加载和存储)）。
 
 可准备下面的目录体验 Demo。选择或拖入 `example-skill`，等待校验成功后点击“确定”；详情文件树应出现 `SKILL.md` 和 `references/style.md`，打开两项分别查看正文和资源。
 
