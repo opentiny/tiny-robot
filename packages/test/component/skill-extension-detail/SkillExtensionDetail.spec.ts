@@ -423,7 +423,10 @@ test.describe('SkillExtensionDetail', () => {
     await expect(toolbar.getByRole('button', { name: '重做' })).toBeVisible()
   })
 
-  test('keeps the unsaved switch dialog and actions inside a narrow viewport', async ({ mount, page }) => {
+  test('keeps the unsaved switch dialog inside a narrow viewport and preserves the draft when closed', async ({
+    mount,
+    page,
+  }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     const component = await mount(SkillExtensionDetailFixture)
     const detail = component.getByTestId('editable-detail')
@@ -443,6 +446,12 @@ test.describe('SkillExtensionDetail', () => {
     await expect(dialog.getByRole('button', { name: '取消' })).toHaveCount(0)
     await expect(dialog.getByRole('button', { name: '放弃修改' })).toBeVisible()
     await expect(dialog.getByRole('button', { name: '保存并切换' })).toBeVisible()
+
+    await dialog.getByRole('img', { name: 'Close' }).click()
+
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(detail.getByRole('button', { name: 'SKILL.md' })).toHaveAttribute('aria-current', 'page')
+    await expect(detail.getByRole('textbox', { name: '源码编辑 SKILL.md' })).toHaveValue('Unsaved content')
   })
 
   test('creates a new list item when pressing Enter in visual mode', async ({ mount }) => {
