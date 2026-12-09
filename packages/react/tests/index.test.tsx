@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { isFocusInsideElement } from '@opentiny/tiny-robot-core'
+import { isFocusInsideElement } from '@opentiny/tiny-robot-core/dom'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/react'
 import { useIsomorphicLayoutEffect } from '../src'
 

@@ -27,6 +27,8 @@ export interface StoreContractSpec<
   sameConfig?: TConfig
   /** Optional controlled-mode rejected-update verification. */
   controlled?: {
+    /** Silently apply lockedConfig to a store initialized with a different controlled value. */
+    syncConfigBeforeAttempt?: boolean
     createControlled: () => {
       store: TStore
       lockedConfig: TConfig
@@ -156,6 +158,30 @@ export function assertCoreStoreInvariants<
       expectedLockedValue,
       getCallbackCount,
     } = spec.controlled.createControlled()
+
+    if (spec.controlled.syncConfigBeforeAttempt) {
+      if (!controlledStore.syncConfig) {
+        throw new Error('Controlled silent sync verification requires syncConfig')
+      }
+      let syncNotifications = 0
+      const unsubscribe = controlledStore.subscribe(() => {
+        syncNotifications += 1
+      })
+      controlledStore.syncConfig(lockedConfig, { silentConfigOnly: true })
+      unsubscribe()
+      expect(
+        spec.readValue(controlledStore.getSnapshot()),
+        'Changed silent config must update the public snapshot',
+      ).toEqual(expectedLockedValue)
+      if (controlledStore.deriveSnapshot) {
+        expect(
+          spec.readValue(controlledStore.deriveSnapshot(lockedConfig)),
+          'Changed silent config must agree with the derived snapshot',
+        ).toEqual(expectedLockedValue)
+      }
+      expect(syncNotifications, 'Changed silent config must not notify subscribers').toBe(0)
+    }
+
     const beforeSnapshot = controlledStore.getSnapshot()
     const beforeInternal = controlledStore.getInternalSnapshot?.()
     const beforeInternalCopy = beforeInternal !== undefined ? cloneValue(beforeInternal) : undefined

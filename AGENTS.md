@@ -46,7 +46,7 @@ pnpm dev
 
 - 内部工程知识的入口见 [engineering/README.md](engineering/README.md)，与面向外部用户的 `docs/` 严格分离。
 - **决策记录**：位于 [engineering/decisions/](engineering/decisions/README.md)。满足准入条件（高迁移成本/难以逆转、关键方案权衡、反直觉约束或破坏性契约变更）时，按模板新增记录并同步更新索引；旧决策变更时标记 `Superseded` 并保留原始理由。
-- **权威规格**：组件规格就近维护在 `packages/core/src/<component>/SPEC.md`（模板见 [组件 Spec 模板](engineering/specs/_component-spec-template.md)），跨包系统级规格按需放在 [engineering/specs/](engineering/specs/README.md)。公开行为、DOM/ARIA 契约或系统不变量变化时必须同步更新对应 Spec 与测试。
+- **权威规格**：按[规格编写规范](engineering/specs/README.md)记录行为和验收条件。组件规格就近维护在 `packages/core/src/<component>/SPEC.md`（见[组件 Spec 模板](engineering/specs/_component-spec-template.md)），跨包系统级规格按需放在 `engineering/specs/`。公开行为、DOM/ARIA 契约或系统不变量变化时必须同步更新对应 Spec 与测试。
 - **执行纪律**：改动前先读取相关 Spec 和 `Accepted` 决策；合并前评估长期知识影响（见 PR 模板中的 `Knowledge Impact`）。不得静默修改已确认的 Spec 来迁就实现，也不得为了过检而凑无价值的空文档。
 
 ## 按改动范围验证

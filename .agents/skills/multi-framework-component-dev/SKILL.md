@@ -42,14 +42,15 @@ Define before writing implementation code:
 
 ### 2. Extract Headless Core (`packages/core/src/<component>/`)
 
-- Move pure data transforms, validation, state machine (`create<Component>Store`), and component-specific DOM helpers into `packages/core/src/<component>/`.
-- Reuse shared DOM primitives in `packages/core/src/dom/` (`createFloatingController`, `resolveOverlayTarget`, `getFloatingOverlayHost`, `observeLayoutMode`, `eventTargetsElement`, `isComposingKeyboardEvent`, `getDeepActiveElement`, `isFocusInsideElement`, `observeMaxElementWidth`).
+- Move pure data transforms, validation, and the state machine (`create<Component>Store`) into `packages/core/src/<component>/`. Component-specific DOM helpers may live in separate files next to the Store.
+- In framework adapters, import shared DOM primitives such as `createFloatingController`, `getDeepActiveElement`, and `isComposingKeyboardEvent` from `@opentiny/tiny-robot-core/dom`.
 - Enforce store invariants:
   - `Object.is` snapshot stability (`getSnapshot` / `getInternalSnapshot`)
   - Frozen historical snapshots (past emitted snapshots must remain immutable)
   - Explicit domain commands only (no generic `setState` escape hatches)
   - Controlled/uncontrolled state semantics with rejected-update fidelity
-- Export the module from `packages/core/src/index.ts` and register `./<component>` in `packages/core/package.json` `exports` (`packages/core/tsup.config.ts` auto-discovers `src/*/index.ts`, and `test:multi-framework:guards` enforces `exports` parity).
+- Re-export only platform-independent APIs from `packages/core/src/index.ts`. When the root re-exports a component barrel, keep DOM helpers out of that barrel and its dependency chain. Follow the [Core package entry contract](../../../engineering/specs/core-store-and-adapters.md#包入口).
+- Register each public `./<component>` entry in `packages/core/package.json` `exports` (`packages/core/tsup.config.ts` auto-discovers `src/*/index.ts`, and `test:multi-framework:guards` enforces `exports` parity).
 - Add Vitest unit tests in `packages/core/tests/` using `assertCoreStoreInvariants` (`packages/core/tests/helpers/storeContract.ts`) verifying snapshot stability, historical immutability, duplicate subscribe/unsubscribe, controlled/uncontrolled rejection, and IME guards, meeting the ≥ 85% coverage gate (`pnpm -F @opentiny/tiny-robot-core test:coverage`).
 
 ### 3. Extract Single-Source Styles (`packages/styles/src/`)
