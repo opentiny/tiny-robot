@@ -72,6 +72,34 @@ const assistantCompletion = (content: string, finishReason: 'stop' | 'length' = 
 })
 
 describe('toolPlugin', () => {
+  it.each(['sync', 'async'] as const)(
+    'preserves approval and resume after a %s pending notification failure',
+    async (mode) => {
+      let requestCount = 0
+      const notifications: string[] = []
+      const plugin = toolPlugin({
+        getTools: () => [{ type: 'function', function: { name: 'lookup' } }],
+        callTool: () => 'approved result',
+        shouldPauseToolCall: () => true,
+        onToolCallPending(_tool, context) {
+          notifications.push(context.getState().processingState ?? '')
+          if (mode === 'async') return Promise.reject(new Error('notification failed'))
+          throw new Error('notification failed')
+        },
+      })
+      const engine = createTestMessageEngine({
+        plugins: [...silentDefaultPlugins, plugin],
+        responseProvider: async () =>
+          requestCount++ === 0 ? toolCallCompletion('approval') : assistantCompletion('done'),
+      })
+      await engine.sendMessage('lookup')
+      expect(engine.getState().requestState).toBe('paused')
+      expect(notifications).toHaveLength(1)
+      await engine.dispatchCommand(TOOL_RESUME_COMMAND, { toolCallId: 'approval' })
+      expect(engine.getState().requestState).toBe('completed')
+      expect(engine.getState().messages.find((message) => message.role === 'tool')?.content).toBe('approved result')
+    },
+  )
   it.each([
     { name: undefined, leadingDisabled: true, sourceDisabled: false, result: 'anonymous result' },
     { name: undefined, leadingDisabled: false, sourceDisabled: true, result: 'Tool call disabled.' },

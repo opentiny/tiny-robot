@@ -329,7 +329,7 @@ function mergeChoicePart(
   if (!delta && !message) return undefined
 
   const merged: Record<string, unknown> = { ...(message ?? {}), ...(delta ?? {}) }
-  for (const key of ['content', 'reasoning_content']) {
+  for (const key of ['content', 'reasoning_content'] as const) {
     const deltaValue = delta?.[key]
     const messageValue = message?.[key]
     if (!hasMeaningfulValue(deltaValue) && messageValue !== undefined) merged[key] = messageValue

@@ -5,6 +5,8 @@ import {
   AfterRequestContext as CoreAfterRequestContext,
   BasePluginContext as CoreBasePluginContext,
   BeforeRequestContext as CoreBeforeRequestContext,
+  RequestPreparedContext as CoreRequestPreparedContext,
+  DeepReadonly,
   ChatMessage as CoreChatMessage,
   ChatResponseChunk,
   MessageEngineInitContext as CoreMessageEngineInitContext,
@@ -184,10 +186,10 @@ export const useMessage = (options: UseMessageOptions): UseMessageReturn => {
     }
 
     if (onRequestPrepared) {
-      corePlugin.onRequestPrepared = (context: CoreBeforeRequestContext) =>
+      corePlugin.onRequestPrepared = (context: CoreRequestPreparedContext) =>
         onRequestPrepared({
           ...createVueBaseContext(context),
-          requestBody: context.requestBody as MessageRequestBody,
+          requestBody: context.requestBody as DeepReadonly<MessageRequestBody>,
         })
     }
 

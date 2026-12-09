@@ -7,7 +7,7 @@ import {
   ChatCompletionMessageToolCall,
 } from 'openai/resources'
 import type { AsyncStreamableResult, MaybePromise } from '../types'
-import type { CompletionTraceCollector } from '../trace/completionTraceTypes'
+import type { TraceSink } from '../trace/completionTraceTypes'
 import type { ChatTokenUsage } from './usage'
 
 export type { ChatTokenUsage }
@@ -195,6 +195,11 @@ export interface BeforeRequestContext extends BasePluginContext {
   requestBody: MessageRequestBody
 }
 
+export interface RequestPreparedContext extends BasePluginContext {
+  /** An isolated request snapshot; mutations cannot affect other observers or the Provider. */
+  readonly requestBody: DeepReadonly<MessageRequestBody>
+}
+
 export interface AfterRequestContext extends BasePluginContext {
   currentMessage: DeepReadonly<ChatMessage>
   lastChoice?: ChatResponseChoice
@@ -234,8 +239,8 @@ export interface MessageEnginePlugin {
   disabled?: boolean | ((context: BasePluginContext) => boolean)
   /** 引擎创建时初始化插件拥有的运行时状态。 */
   onInit?: (context: MessageEngineInitContext) => void
-  /** Called when the owning message engine is permanently disposed. */
-  onDispose?: () => void
+  /** Starts cleanup on permanent disposal. Async failures are caught; dispose() does not await cleanup. */
+  onDispose?: () => MaybePromise<void>
   /** 一次回合离开暂停状态、继续执行前触发。 */
   onTurnResume?: (context: BasePluginContext) => MaybePromise<void>
   /** 一次回合进入暂停状态后触发。 */
@@ -263,7 +268,7 @@ export interface MessageEnginePlugin {
    */
   onBeforeRequest?: (context: BeforeRequestContext) => MaybePromise<void>
   /** 请求体完成 finalizer 和字段清洗后的生命周期钩子。 */
-  onRequestPrepared?: (context: BeforeRequestContext) => MaybePromise<void>
+  onRequestPrepared?: (context: RequestPreparedContext) => MaybePromise<void>
   /**
    * 请求完成后的生命周期钩子。
    * 触发时机：本次请求（含流式）结束后。
@@ -297,8 +302,8 @@ export interface CreateMessageEngineOptions {
    */
   requestMessageFieldsExclude?: string[]
   responseProvider?: ResponseProvider
-  /** Optional collector for automatic completion and tool lifecycle tracing. */
-  trace?: CompletionTraceCollector
+  /** Optional event sink for automatic completion and tool lifecycle tracing. */
+  trace?: TraceSink
   /**
    * 全局的数据块处理钩子，按选定 choice 的分片顺序触发。
    * 选定前暂存的分片会先重放；每次调用的 choice 和 chunk 均对应同一原始分片。

@@ -1,14 +1,22 @@
 import type { MessageEnginePlugin } from '../message/types'
 import type { ToolCallTraceObserver } from '../message/plugins'
-import { hasMeaningfulCompletionChoice } from './completionTraceAdapter'
+import { hasMeaningfulCompletionChoice, selectCompletionChoice } from './completionTraceAdapter'
+import { snapshot } from './snapshot'
 import type {
   CompletionLike,
   CompletionMessageLike,
+  CompletionChoiceLike,
   CompletionToolCallLike,
-  CompletionTraceCollector,
+  TraceSink,
+  TraceEvent,
+  TraceEventContext,
 } from './completionTraceTypes'
 
 interface TurnTraceState {
+  turnId: string
+  startedAt: number
+  firstTokenAt?: number
+  requestEnded: boolean
   requestCount: number
   requestId: string
   currentTurn: readonly CompletionMessageLike[]
@@ -18,6 +26,12 @@ interface TurnTraceState {
   cancelled: boolean
   response?: { message: CompletionMessageLike; choiceIndex: number }
 }
+
+type TraceEventData = TraceEvent extends infer Event
+  ? Event extends TraceEventContext
+    ? Omit<Event, keyof TraceEventContext>
+    : never
+  : never
 
 /** Internal engine handoff, available before chunk observers or cancellation hooks run. */
 export const completionTraceResponse = Symbol('completion-trace-response')
@@ -87,9 +101,44 @@ function isTerminalToolStatus(status: string | undefined): boolean {
   return status === 'success' || status === 'failed' || status === 'cancelled' || status === 'denied'
 }
 
-export function createCompletionTracePlugin(collector: CompletionTraceCollector): CompletionTracePlugin {
+export function createCompletionTracePlugin(sink: TraceSink): CompletionTracePlugin {
   const turns = new Map<string, TurnTraceState>()
   const observerCleanups: Array<() => void> = []
+
+  const emit = (state: TurnTraceState, event: TraceEventData, timestamp = Date.now()): void => {
+    try {
+      const result = sink.record(snapshot({ ...event, turnId: state.turnId, requestId: state.requestId, timestamp }))
+      if (result) void Promise.resolve(result).catch(() => {})
+    } catch {
+      // Telemetry failures must not affect requests, tools, or cleanup.
+    }
+  }
+
+  const endRequest = (
+    state: TurnTraceState,
+    status: 'success' | 'error' | 'cancelled',
+    error?: unknown,
+    completion?: CompletionLike,
+  ): void => {
+    if (state.requestEnded) return
+    state.requestEnded = true
+    const completedAt = Date.now()
+    emit(
+      state,
+      {
+        type: 'request.ended',
+        status,
+        startedAt: state.startedAt,
+        completedAt,
+        durationMs: Math.max(0, completedAt - state.startedAt),
+        firstTokenAt: state.firstTokenAt,
+        choiceIndex: state.response?.choiceIndex,
+        error,
+        completion,
+      },
+      completedAt,
+    )
+  }
 
   const detachObservers = (): void => {
     for (const cleanup of observerCleanups) cleanup()
@@ -107,18 +156,17 @@ export function createCompletionTracePlugin(collector: CompletionTraceCollector)
           name: toolName(toolCall),
           input: toolArguments(toolCall),
         })
-        collector.recordToolCall({
-          id: toolCall.id,
+        emit(state, {
+          type: 'tool.pending',
+          toolCallId: toolCall.id,
           name: toolName(toolCall),
           input: toolArguments(toolCall),
-          status: 'pending',
-          meta: { traceRequestId: state.requestId },
         })
       },
       onToolCallStart: (toolCall, context) => {
         const state = turns.get(turnKey(context.turnId))
         if (!state) return
-        const startedAt = collector.getTimestamp()
+        const startedAt = Date.now()
         state.toolStarts.set(toolKey(context.turnId, toolCall.id), startedAt)
         state.pendingTools.set(toolKey(context.turnId, toolCall.id), {
           id: toolCall.id,
@@ -126,34 +174,34 @@ export function createCompletionTracePlugin(collector: CompletionTraceCollector)
           input: toolArguments(toolCall),
           startedAt,
         })
-        collector.recordToolCall({
-          id: toolCall.id,
+        emit(state, {
+          type: 'tool.started',
+          toolCallId: toolCall.id,
           name: toolName(toolCall),
           input: toolArguments(toolCall),
           startedAt,
-          status: 'running',
-          meta: { traceRequestId: state.requestId },
         })
       },
       onToolCallEnd: (toolCall, context) => {
         const state = turns.get(turnKey(context.turnId))
         if (!state) return
-        const completedAt = collector.getTimestamp()
+        const completedAt = Date.now()
         const key = toolKey(context.turnId, toolCall.id)
         const startedAt = state.toolStarts.get(key) ?? completedAt
         state.toolStarts.delete(key)
         state.pendingTools.delete(key)
         state.completedToolIds.add(completedToolKey(state.requestId, toolCall.id))
-        collector.recordToolResult({
-          id: toolCall.id,
+        emit(state, {
+          type: 'tool.ended',
+          toolCallId: toolCall.id,
           name: toolName(toolCall),
           input: toolArguments(toolCall),
           output: context.toolMessage.content,
           startedAt,
           completedAt,
+          durationMs: Math.max(0, completedAt - startedAt),
           status: context.status,
           error: context.error,
-          meta: { traceRequestId: state.requestId },
         })
       },
     }
@@ -167,6 +215,9 @@ export function createCompletionTracePlugin(collector: CompletionTraceCollector)
 
   const beginTurn = (turnId: string | null, currentTurn: readonly CompletionMessageLike[]): TurnTraceState => {
     const state: TurnTraceState = {
+      turnId: turnKey(turnId),
+      startedAt: Date.now(),
+      requestEnded: false,
       requestCount: 0,
       requestId: requestId(turnId, 1),
       currentTurn,
@@ -177,7 +228,8 @@ export function createCompletionTracePlugin(collector: CompletionTraceCollector)
     }
     turns.set(turnKey(turnId), state)
     // The request messages have not passed the engine's field filters yet.
-    collector.beginTurn({ requestId: state.requestId })
+    emit(state, { type: 'turn.started' }, state.startedAt)
+    emit(state, { type: 'request.started', startedAt: state.startedAt }, state.startedAt)
     return state
   }
 
@@ -189,19 +241,20 @@ export function createCompletionTracePlugin(collector: CompletionTraceCollector)
     status: 'failed' | 'cancelled',
     error: unknown,
   ): void => {
-    const completedAt = collector.getTimestamp()
+    const completedAt = Date.now()
     const handledToolIds = new Set<string>()
     for (const [key, tool] of state.pendingTools) {
       const startedAt = tool.startedAt ?? completedAt
-      collector.recordToolResult({
-        id: tool.id,
+      emit(state, {
+        type: 'tool.ended',
+        toolCallId: tool.id,
         name: tool.name,
         input: tool.input,
         startedAt,
         completedAt,
+        durationMs: Math.max(0, completedAt - startedAt),
         status,
         error,
-        meta: { traceRequestId: state.requestId },
       })
       handledToolIds.add(tool.id)
       state.pendingTools.delete(key)
@@ -224,23 +277,23 @@ export function createCompletionTracePlugin(collector: CompletionTraceCollector)
 
         const name = toolName(toolCall)
         const input = toolArguments(toolCall)
-        collector.recordToolCall({
-          id,
+        emit(state, {
+          type: 'tool.started',
+          toolCallId: id,
           name,
           input,
           startedAt: completedAt,
-          status: 'running',
-          meta: { traceRequestId: state.requestId },
         })
-        collector.recordToolResult({
-          id,
+        emit(state, {
+          type: 'tool.ended',
+          toolCallId: id,
           name,
           input,
           startedAt: completedAt,
           completedAt,
+          durationMs: 0,
           status,
           error,
-          meta: { traceRequestId: state.requestId },
         })
         state.completedToolIds.add(completedToolKey(state.requestId, id))
       }
@@ -269,7 +322,15 @@ export function createCompletionTracePlugin(collector: CompletionTraceCollector)
         ],
       }
     }
-    collector.cancel({ reason }, state.requestId, completion)
+    if (
+      completion &&
+      state.firstTokenAt === undefined &&
+      hasMeaningfulCompletionChoice(selectCompletionChoice(completion.choices ?? []))
+    ) {
+      state.firstTokenAt = Date.now()
+    }
+    endRequest(state, 'cancelled', { reason }, completion)
+    emit(state, { type: 'turn.ended', status: 'cancelled' })
   }
 
   const plugin: CompletionTracePlugin = {
@@ -296,34 +357,45 @@ export function createCompletionTracePlugin(collector: CompletionTraceCollector)
       state.response = undefined
       state.requestCount += 1
       state.requestId = requestId(turnId, state.requestCount)
-      const input = {
-        requestId: state.requestId,
-        ...(typeof requestBody.model === 'string' ? { model: requestBody.model } : {}),
+      if (state.requestCount > 1) {
+        state.startedAt = Date.now()
+        state.firstTokenAt = undefined
+        state.requestEnded = false
+        emit(
+          state,
+          {
+            type: 'request.started',
+            startedAt: state.startedAt,
+            ...(typeof requestBody.model === 'string' ? { model: requestBody.model } : {}),
+          },
+          state.startedAt,
+        )
       }
-
-      if (state.requestCount === 1) collector.updateRequest(input)
-      else collector.startRequest(input)
     },
 
     onRequestPrepared({ turnId, requestBody }) {
       const state = getTurn(turnId)
       if (!state) return
-      collector.updateRequest({
-        requestId: state.requestId,
-        messages: requestBody.messages as readonly CompletionMessageLike[],
-        ...(typeof requestBody.model === 'string' ? { model: requestBody.model } : {}),
-      })
+      emit(state, { type: 'request.prepared', request: requestBody })
     },
 
     onCompletionChunk({ chunk, turnId }) {
       const state = getTurn(turnId)
       if (!state) return
-      collector.pushChunk(chunk as unknown as CompletionLike, state.requestId)
+      const timestamp = Date.now()
+      if (
+        state.firstTokenAt === undefined &&
+        hasMeaningfulCompletionChoice(
+          selectCompletionChoice<CompletionChoiceLike>(chunk.choices ?? [], state.response?.choiceIndex),
+        )
+      )
+        state.firstTokenAt = timestamp
+      emit(state, { type: 'request.chunk', chunk, firstTokenAt: state.firstTokenAt }, timestamp)
     },
 
     onAfterRequest({ turnId }) {
       const state = getTurn(turnId)
-      if (state) collector.complete(undefined, state.requestId)
+      if (state) endRequest(state, 'success')
     },
 
     onError({ error, currentTurn, turnId }) {
@@ -331,7 +403,7 @@ export function createCompletionTracePlugin(collector: CompletionTraceCollector)
       if (state) {
         state.currentTurn = currentTurn as readonly CompletionMessageLike[]
         flushUnfinishedTools(state, state.currentTurn, 'failed', error)
-        collector.fail(error, state.requestId)
+        endRequest(state, 'error', error)
       }
     },
 
@@ -352,6 +424,19 @@ export function createCompletionTracePlugin(collector: CompletionTraceCollector)
         cancelTurn(state, state.currentTurn, 'Turn aborted.')
       }
       if (requestState !== 'paused') turns.delete(turnKey(turnId))
+      if (state && requestState !== 'paused' && !state.cancelled) {
+        emit(state, { type: 'turn.ended', status: requestState === 'error' ? 'error' : 'success' })
+      }
+    },
+
+    onTurnPause({ turnId }) {
+      const state = getTurn(turnId)
+      if (state) emit(state, { type: 'turn.paused' })
+    },
+
+    onTurnResume({ turnId }) {
+      const state = getTurn(turnId)
+      if (state) emit(state, { type: 'turn.resumed' })
     },
 
     onDispose() {

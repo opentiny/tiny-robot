@@ -2,6 +2,64 @@ import { describe, expect, it } from 'vitest'
 import { createCompletionTraceCollector } from './completionTraceCollector'
 
 describe('createCompletionTraceCollector', () => {
+  it('isolates writable nested data between subscribers and reads', () => {
+    const collector = createCompletionTraceCollector()
+    const ids: unknown[] = []
+    collector.subscribe((items) => {
+      if (!items[0]?.meta) return
+      ;(items[0].meta as Record<string, unknown>).traceRequestId = 'modified'
+      const messages = items[0].details?.request as Array<{ content: string }>
+      messages[0].content = 'modified'
+    })
+    collector.subscribe((items) => {
+      if (items[0]) ids.push(items[0].meta?.traceRequestId)
+    })
+    collector.start({ requestId: 'original', messages: [{ role: 'user', content: 'original' }] })
+    const items = collector.getItems()
+    expect(ids).toEqual(['original'])
+    expect(items[0].meta?.traceRequestId).toBe('original')
+    expect(items[0].details?.request).toEqual([{ role: 'user', content: 'original' }])
+    ;(items[0].meta as Record<string, unknown>).traceRequestId = 'modified again'
+    expect(collector.getItems()[0].meta?.traceRequestId).toBe('original')
+  })
+
+  it('clears completed history without losing active request content or timing', () => {
+    let timestamp = 1_000
+    const collector = createCompletionTraceCollector({ now: () => timestamp })
+    collector.beginTurn({ requestId: 'old:request-1' })
+    collector.pushChunk({ choices: [{ index: 0, delta: { content: 'old' } }] })
+    collector.complete()
+    timestamp = 2_000
+    collector.beginTurn({ requestId: 'active:request-1', messages: [{ role: 'user', content: 'question' }] })
+    timestamp = 2_100
+    collector.pushChunk({ choices: [{ index: 0, delta: { content: 'first ' } }] })
+    collector.clearHistory()
+    timestamp = 2_200
+    collector.pushChunk({ choices: [{ index: 0, delta: { content: 'second' } }] }, 'active:request-1')
+    collector.complete(undefined, 'active:request-1')
+    expect(collector.getItems().some((item) => item.message === 'old')).toBe(false)
+    expect(collector.getItems().find((item) => item.type === 'model_request')).toMatchObject({
+      startTime: 2_000,
+      details: { timing: { ttftMs: 100 } },
+    })
+    expect(collector.getItems().some((item) => item.message === 'first second')).toBe(true)
+    expect(collector.getItems().some((item) => item.message === 'question')).toBe(true)
+    collector.clearHistory()
+    expect(collector.getItems()).toEqual([])
+  })
+
+  it('retains earlier requests of an active manually recorded turn without relying on request ID formats', () => {
+    const collector = createCompletionTraceCollector()
+    collector.beginTurn({ requestId: 'first' })
+    collector.pushChunk({ choices: [{ index: 0, delta: { content: 'first answer' } }] })
+    collector.complete()
+    collector.startRequest({ requestId: 'second' })
+    collector.clearHistory()
+    expect(collector.getItems().some((item) => item.message === 'first answer')).toBe(true)
+    collector.complete()
+    collector.clearHistory()
+    expect(collector.getItems()).toEqual([])
+  })
   it('publishes lifecycle updates for a streaming completion and tool execution', () => {
     let timestamp = 1_000
     const collector = createCompletionTraceCollector({ now: () => timestamp, idPrefix: 'turn-1' })
@@ -88,7 +146,7 @@ describe('createCompletionTraceCollector', () => {
       endTime: 2_100,
       details: { status: 'error' },
     })
-    expect(collector.getItems()[0]?.details?.error).toBe(error)
+    expect(collector.getItems()[0]?.details?.error).toEqual(error)
 
     collector.reset()
     expect(collector.getItems()).toEqual([])

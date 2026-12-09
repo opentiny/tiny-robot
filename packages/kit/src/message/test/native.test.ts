@@ -8,6 +8,7 @@ import type {
   ChatTokenUsage,
   CreateMessageEngineOptions,
   PublicMessageState,
+  MessageRequestBody,
   RequestProcessingState,
   RequestState,
   ResponseProvider,
@@ -22,6 +23,71 @@ const createTestMessageEngine = (options: CreateMessageEngineOptions) =>
 
 describe('createMessageEngine', () => {
   afterEach(() => vi.restoreAllMocks())
+
+  it('isolates prepared request snapshots from other observers and the Provider', async () => {
+    let observed: unknown
+    let provided: unknown
+    const engine = createTestMessageEngine({
+      plugins: [
+        ...silentDefaultPlugins,
+        {
+          onBeforeRequest({ requestBody }) {
+            requestBody.model = 'original'
+            requestBody.extra = { timestamp: new Date(0) }
+          },
+          onRequestPrepared({ requestBody }) {
+            const writable = requestBody as unknown as MessageRequestBody
+            writable.model = 'modified'
+            writable.messages[0].content = 'modified'
+            writable.extra.timestamp.setTime(1)
+          },
+        },
+        {
+          onRequestPrepared({ requestBody }) {
+            observed = requestBody
+          },
+        },
+      ],
+      responseProvider: async (requestBody) => {
+        provided = requestBody
+        return { id: 'prepared', object: 'chat.completion', created: 1, model: 'mock', choices: [] }
+      },
+    })
+    await engine.sendMessage('original')
+    expect(observed).toMatchObject({
+      model: 'original',
+      messages: [{ content: 'original' }],
+      extra: { timestamp: new Date(0) },
+    })
+    expect(provided).toMatchObject({
+      model: 'original',
+      messages: [{ content: 'original' }],
+      extra: { timestamp: new Date(0) },
+    })
+    expect(observed).not.toBe(provided)
+  })
+
+  it('reports async disposal failures without waiting or skipping other cleanup', async () => {
+    const error = new Error('async cleanup failed')
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const cleanup = vi.fn()
+    const engine = createTestMessageEngine({
+      plugins: [
+        {
+          name: 'async-cleanup',
+          async onDispose() {
+            throw error
+          },
+        },
+        { onDispose: cleanup },
+      ],
+    })
+    expect(engine.dispose()).toBeUndefined()
+    engine.dispose()
+    await Promise.resolve()
+    expect(cleanup).toHaveBeenCalledOnce()
+    expect(report).toHaveBeenCalledWith('Error in onDispose hook for plugin [async-cleanup]:', error)
+  })
 
   it.each(['content', 'usage-only', 'mixed'] as const)(
     'preserves defined usage fields across %s chunks and accepts zero updates',

@@ -60,7 +60,7 @@ export interface TraceItem {
   readonly color?: string
   readonly textColor?: string
   readonly details?: TraceDetails
-  readonly meta?: Record<string, unknown>
+  readonly meta?: Readonly<Record<string, unknown>>
 }
 
 export interface CompletionMessageLike {
@@ -72,7 +72,8 @@ export interface CompletionMessageLike {
   readonly tool_call_id?: string
   readonly name?: string
   readonly metadata?: Record<string, unknown>
-  readonly [key: string]: unknown
+  readonly state?: unknown
+  readonly loading?: boolean
 }
 
 export interface CompletionToolCallLike {
@@ -82,10 +83,8 @@ export interface CompletionToolCallLike {
   readonly function?: {
     readonly name?: string
     readonly arguments?: unknown
-    readonly [key: string]: unknown
   }
   readonly result?: unknown
-  readonly [key: string]: unknown
 }
 
 export interface CompletionChoiceLike {
@@ -93,7 +92,6 @@ export interface CompletionChoiceLike {
   readonly message?: CompletionMessageLike
   readonly delta?: CompletionMessageLike
   readonly finish_reason?: string | null
-  readonly [key: string]: unknown
 }
 
 /** A structural Chat Completions response accepted by the adapter. */
@@ -104,8 +102,7 @@ export interface CompletionLike {
   readonly created?: number
   readonly model?: string
   readonly choices?: readonly CompletionChoiceLike[]
-  readonly usage?: Record<string, unknown> | null
-  readonly [key: string]: unknown
+  readonly usage?: object | null
 }
 
 export interface CompletionTraceInput {
@@ -161,7 +158,65 @@ export interface CompletionTraceToolEvent {
   readonly meta?: Record<string, unknown>
 }
 
-export interface CompletionTraceCollector {
+export interface TraceEventContext {
+  readonly turnId: string
+  readonly requestId: string
+  /** Runtime timestamp in milliseconds. */
+  readonly timestamp: number
+}
+
+export type TraceEvent = TraceEventContext &
+  (
+    | { readonly type: 'turn.started' | 'turn.paused' | 'turn.resumed' }
+    | { readonly type: 'turn.ended'; readonly status: 'success' | 'error' | 'cancelled' }
+    | { readonly type: 'request.started'; readonly startedAt: number; readonly model?: string }
+    | {
+        readonly type: 'request.prepared'
+        readonly request: {
+          readonly messages: readonly CompletionMessageLike[]
+          readonly model?: unknown
+          readonly [key: string]: unknown
+        }
+      }
+    | { readonly type: 'request.chunk'; readonly chunk: CompletionLike; readonly firstTokenAt?: number }
+    | {
+        readonly type: 'request.ended'
+        readonly status: 'success' | 'error' | 'cancelled'
+        readonly startedAt: number
+        readonly completedAt: number
+        readonly durationMs: number
+        readonly firstTokenAt?: number
+        readonly completion?: CompletionLike
+        readonly choiceIndex?: number
+        readonly error?: unknown
+      }
+    | {
+        readonly type: 'tool.pending' | 'tool.started'
+        readonly toolCallId: string
+        readonly name: string
+        readonly input?: unknown
+        readonly startedAt?: number
+      }
+    | {
+        readonly type: 'tool.ended'
+        readonly toolCallId: string
+        readonly name: string
+        readonly input?: unknown
+        readonly output?: unknown
+        readonly startedAt: number
+        readonly completedAt: number
+        readonly durationMs: number
+        readonly status: 'success' | 'failed' | 'cancelled' | 'denied'
+        readonly error?: unknown
+      }
+  )
+
+/** Receives runtime events without depending on storage or presentation APIs. */
+export interface TraceSink {
+  readonly record: (event: TraceEvent) => void | Promise<void>
+}
+
+export interface CompletionTraceCollector extends TraceSink {
   readonly getItems: () => readonly TraceItem[]
   /** Returns the timestamp used by the collector, in milliseconds. */
   readonly getTimestamp: () => number
@@ -182,4 +237,6 @@ export interface CompletionTraceCollector {
   /** Cancels a running request, optionally retaining its last committed response snapshot. */
   readonly cancel: (reason?: unknown, requestId?: string, completion?: CompletionLike) => void
   readonly reset: () => void
+  /** Removes completed turns while retaining streaming and paused turns. */
+  readonly clearHistory: () => void
 }

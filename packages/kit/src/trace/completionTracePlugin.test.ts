@@ -1,5 +1,5 @@
 import type { ChatCompletion } from 'openai/resources'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createNativeMessageAdapter } from '../message/adapters/native'
 import { createMessageEngine } from '../message/core/engine'
 import { lengthPlugin, thinkingPlugin, toolPlugin } from '../message/plugins'
@@ -10,6 +10,7 @@ import { createCompletionTracePlugin } from './completionTracePlugin'
 const silentPlugins = [thinkingPlugin({ disabled: true }), lengthPlugin({ disabled: true })]
 
 describe('createCompletionTracePlugin', () => {
+  afterEach(() => vi.restoreAllMocks())
   it('automatically traces model requests when passed to the message engine', async () => {
     const trace = createCompletionTraceCollector({ now: () => 1_000 })
     const engine = createMessageEngine(createNativeMessageAdapter(), {
@@ -412,6 +413,7 @@ describe('createCompletionTracePlugin', () => {
     { mode: 'manual', index: 2, prefix: 'visible ' },
   ])('retains committed output when $mode stops choice $index', async ({ mode, index, prefix }) => {
     let timestamp = 1_000
+    vi.spyOn(Date, 'now').mockImplementation(() => timestamp)
     const trace = createCompletionTraceCollector({ now: () => timestamp })
     let abortTask: Promise<void> | undefined
     let stopped = false

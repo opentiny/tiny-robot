@@ -4,10 +4,11 @@ import type {
   BasePluginContext as CoreBasePluginContext,
   MessageEngine,
   MutateMessageStateFn,
+  DeepReadonly,
 } from '../../message/types'
 import type { AsyncStreamableResult, ChatMessage, MaybePromise, ToolCall } from '../../types'
 import type { ChatTokenUsage } from '../../message/types'
-import type { CompletionTraceCollector } from '../../trace/completionTraceTypes'
+import type { TraceSink } from '../../trace/completionTraceTypes'
 export type { ChatTokenUsage }
 
 export interface Tool {
@@ -112,8 +113,8 @@ export interface UseMessageOptions {
   requestMessageFieldsExclude?: string[]
   plugins?: UseMessagePlugin[]
   responseProvider: ResponseProvider
-  /** Optional collector for automatic completion and tool lifecycle tracing. */
-  trace?: CompletionTraceCollector
+  /** Optional event sink for automatic completion and tool lifecycle tracing. */
+  trace?: TraceSink
   /**
    * 全局的数据块处理钩子，在接收到每个响应数据块时触发。
    * 注意：此钩子与插件中的 onCompletionChunk 有区别。
@@ -206,7 +207,8 @@ export interface UseMessagePlugin {
    */
   disabled?: boolean | ((context: BasePluginContext) => boolean)
   onInit?: (context: UseMessagePluginInitContext) => void
-  onDispose?: () => void
+  /** Starts cleanup; dispose() catches asynchronous failures without awaiting completion. */
+  onDispose?: () => MaybePromise<void>
   onTurnResume?: (context: BasePluginContext) => MaybePromise<void>
   onTurnPause?: (context: BasePluginContext) => MaybePromise<void>
   /**
@@ -238,7 +240,7 @@ export interface UseMessagePlugin {
   ) => MaybePromise<void>
   onRequestPrepared?: (
     context: BasePluginContext & {
-      requestBody: MessageRequestBody
+      readonly requestBody: DeepReadonly<MessageRequestBody>
     },
   ) => MaybePromise<void>
   /**

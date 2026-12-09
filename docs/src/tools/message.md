@@ -131,16 +131,16 @@ const message = useMessage(options: UseMessageOptions): UseMessageReturn
 
 ### 配置
 
-| 配置项                        | 类型                            | 必填 | 默认值                             | 说明                                                                                                    |
-| ----------------------------- | ------------------------------- | ---- | ---------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `responseProvider`            | `ResponseProvider`              | 是   | —                                  | 接收清洗后的请求体与 `AbortSignal`，返回完整或流式响应。初始化后也可通过返回对象中的同名 Ref 动态替换。 |
-| `initialMessages`             | `ChatMessage[]`                 | 否   | `[]`                               | 创建引擎时读取并转为响应式消息；后续替换原数组不会同步。                                                |
+| 配置项                        | 类型                            | 必填 | 默认值                             | 说明                                                                                                     |
+| ----------------------------- | ------------------------------- | ---- | ---------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `responseProvider`            | `ResponseProvider`              | 是   | —                                  | 接收清洗后的请求体与 `AbortSignal`，返回完整或流式响应。初始化后也可通过返回对象中的同名 Ref 动态替换。  |
+| `initialMessages`             | `ChatMessage[]`                 | 否   | `[]`                               | 创建引擎时读取并转为响应式消息；后续替换原数组不会同步。                                                 |
 | `autoDispose`                 | `boolean`                       | 否   | `true`                             | 是否在当前 Vue scope 销毁时自动释放引擎。由 `useConversation` 创建的会话引擎由 conversation owner 管理。 |
-| `requestMessageFields`        | `string[]`                      | 否   | `[]`（保留所有字段）               | 请求消息字段白名单。非空时先选择这些字段。                                                              |
-| `requestMessageFieldsExclude` | `string[]`                      | 否   | `['state', 'metadata', 'loading']` | 在白名单处理后排除字段，避免把界面状态发给模型。                                                        |
-| `plugins`                     | `UseMessagePlugin[]`            | 否   | `[]`                               | 在默认插件之后安装的插件。配置只在初始化时读取；同名插件以后者覆盖前者。                                |
-| `trace`                       | `CompletionTraceCollector`      | 否   | —                                  | 自动收集模型请求、流式响应、工具调用、错误和取消事件；通过 `getItems()` 或 `subscribe()` 读取轨迹数据。 |
-| `onCompletionChunk`           | `(context, runDefault) => void` | 否   | —                                  | 顶层响应块处理入口；提供后不会自动执行默认合并。                                                        |
+| `requestMessageFields`        | `string[]`                      | 否   | `[]`（保留所有字段）               | 请求消息字段白名单。非空时先选择这些字段。                                                               |
+| `requestMessageFieldsExclude` | `string[]`                      | 否   | `['state', 'metadata', 'loading']` | 在白名单处理后排除字段，避免把界面状态发给模型。                                                         |
+| `plugins`                     | `UseMessagePlugin[]`            | 否   | `[]`                               | 在默认插件之后安装的插件。配置只在初始化时读取；同名插件以后者覆盖前者。                                 |
+| `trace`                       | `TraceSink`                     | 否   | —                                  | 接收模型请求与工具运行事件；默认采集器同时提供 `getItems()`、`subscribe()` 和 `clearHistory()`。         |
+| `onCompletionChunk`           | `(context, runDefault) => void` | 否   | —                                  | 顶层响应块处理入口；提供后不会自动执行默认合并。                                                         |
 
 #### ResponseProvider
 
@@ -159,23 +159,30 @@ type ResponseProvider<T = ChatCompletion> = (
 
 ```typescript
 import { createCompletionTraceCollector, useMessage } from '@opentiny/tiny-robot-kit'
+import { onScopeDispose, shallowRef } from 'vue'
 
 const trace = createCompletionTraceCollector()
 const message = useMessage({ responseProvider, trace })
 
-trace.subscribe((items) => {
-  // 保存到应用自己的观测系统，或交给应用的渲染逻辑。
-  console.log(items)
-})
+const items = shallowRef(trace.getItems())
+onScopeDispose(
+  trace.subscribe((snapshot) => {
+    items.value = snapshot
+  }),
+)
 
-const items = trace.getItems()
+function clearTraceHistory() {
+  trace.clearHistory()
+}
 ```
 
-`trace` 会自动收集当前消息引擎的模型请求、流式响应、错误和取消状态。注册 `toolPlugin` 后，工具调用、等待确认、工具结果和工具失败也会自动收集。
+在 `<script setup>` 或其他 Vue effect scope 中使用上述示例，调试面板可绑定 `items`。`trace` 接收消息引擎与工具运行时产生的类型化事件，开始时间、结束状态和耗时由运行时记录。注册 `toolPlugin` 后，工具调用、等待确认、工具结果和工具失败也会自动收集。
 
 本节示例展示轨迹数据的订阅和读取。当前 `@opentiny/tiny-robot/vanilla` 入口尚未导出 `createTrace`；Trace 渲染组件的接入示例、公开入口和最低依赖版本将在组件发布后补充。
 
-每个回合使用 `beginTurn()` 保留此前回合的数据；`complete()`、`fail()` 和 `cancel()` 分别结束模型请求。引擎销毁时，未结束的模型请求和工具调用会被标记为 `cancelled`。工具准备阶段抛错时，会生成对应的失败工具结果。
+默认采集器实现 `TraceSink`，同时提供快照与订阅；每次读取和各订阅者收到的数据互相隔离，条目及其 `meta` 字段在类型上只读。`clearHistory()` 只清除已结束的轮次，保留流式请求、工具执行及等待确认的整个回合，后续事件继续归入原请求并保留开始时间。`reset()` 则清空全部状态，不用于清理活跃回合的历史。
+
+引擎销毁时，未结束的模型请求和工具调用会被标记为 `cancelled`。工具准备阶段抛错时，会生成对应的失败工具结果。自定义接收端或订阅者的同步异常、异步拒绝不会中断消息发送及工具执行。
 
 直接使用 `@opentiny/tiny-robot-kit/core` 的消息引擎时，可以通过 `trace` 选项接入同一套自动追踪：
 
@@ -192,6 +199,40 @@ const engine = createMessageEngine(createNativeMessageAdapter(), {
   trace,
 })
 ```
+
+接入应用已有的 `telemetryQueue` 时，只需实现 `record(event)`，Core 和 Vue 使用相同的 `TraceSink` 接口：
+
+```typescript
+const engine = createMessageEngine(createNativeMessageAdapter(), {
+  responseProvider,
+  trace: {
+    record(event) {
+      if (event.type === 'request.ended') {
+        telemetryQueue.enqueue({
+          turnId: event.turnId,
+          requestId: event.requestId,
+          status: event.status,
+          durationMs: event.durationMs,
+        })
+      }
+    },
+  },
+})
+```
+
+上传与持久化由应用负责。所有事件携带 `turnId`、`requestId` 和毫秒时间戳；`request.ended`、`tool.ended` 额外提供结束状态、开始时间、结束时间与 `durationMs`。`request.chunk` 对应进入 Trace 处理阶段的原始响应块，取消时不保证收到 Provider 的全部产出。
+
+`record()` 可以返回 Promise，引擎会捕获拒绝但不会等待完成。需要异步上传时，接收端应自行保持事件队列的顺序。
+
+已有的完整响应或有序分片数组可以直接转换为展示项：
+
+```typescript
+import { completionToTraceItems } from '@opentiny/tiny-robot-kit'
+
+const items = completionToTraceItems({ completion: savedCompletion })
+```
+
+转换器接受 OpenAI SDK、Kit Core 和 Vue 的响应类型。转换可恢复模型回复和工具调用意图；实际工具执行的状态和耗时来自运行时事件。
 
 ### 状态
 
@@ -212,13 +253,13 @@ const engine = createMessageEngine(createNativeMessageAdapter(), {
 
 ### 动作
 
-| 动作              | 签名                                                              | 短路、错误与副作用                                                                                                       |
-| ----------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `sendMessage`     | `(content: string) => Promise<void>`                              | 去除首尾空白后追加一条 user 消息并运行回合。空文本或 `canStartTurn === false` 时警告并直接完成；请求错误会拒绝 Promise。 |
-| `send`            | `(...messages: ChatMessage[]) => Promise<void>`                   | 原样追加一组消息并运行回合。当前不能开始回合时警告并直接完成；请求错误会拒绝 Promise。                                   |
-| `abortRequest`    | `() => Promise<void>`                                             | 取消正在处理的 Provider 并等待回合离开 processing；暂停时执行插件清理并转为 aborted；没有活动回合时直接完成。            |
-| `dispatchCommand` | `<Result>(command: string, payload?: unknown) => Promise<Result>` | 调用注册该命令的插件。未知、禁用或当前状态不允许的命令会拒绝 Promise；命令可以追加消息、恢复暂停回合或请求下一轮。       |
-| `dispose`         | `() => void`                                                       | 永久销毁消息引擎并释放插件资源。`useMessage` 在 Vue effect scope 销毁时会自动调用；手动创建或提前移除引擎时应显式调用。 |
+| 动作              | 签名                                                              | 短路、错误与副作用                                                                                                                      |
+| ----------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `sendMessage`     | `(content: string) => Promise<void>`                              | 去除首尾空白后追加一条 user 消息并运行回合。空文本或 `canStartTurn === false` 时警告并直接完成；请求错误会拒绝 Promise。                |
+| `send`            | `(...messages: ChatMessage[]) => Promise<void>`                   | 原样追加一组消息并运行回合。当前不能开始回合时警告并直接完成；请求错误会拒绝 Promise。                                                  |
+| `abortRequest`    | `() => Promise<void>`                                             | 取消正在处理的 Provider 并等待回合离开 processing；暂停时执行插件清理并转为 aborted；没有活动回合时直接完成。                           |
+| `dispatchCommand` | `<Result>(command: string, payload?: unknown) => Promise<Result>` | 调用注册该命令的插件。未知、禁用或当前状态不允许的命令会拒绝 Promise；命令可以追加消息、恢复暂停回合或请求下一轮。                      |
+| `dispose`         | `() => void`                                                      | 永久停止消息引擎并发起插件清理；同步返回，不等待异步清理完成，清理失败会被捕获并记录。`useMessage` 在 Vue effect scope 销毁时自动调用。 |
 
 ### 请求状态
 
@@ -244,20 +285,21 @@ const engine = createMessageEngine(createNativeMessageAdapter(), {
 
 #### 生命周期
 
-| 钩子                           | 时机与执行规则                                                                            |
-| ------------------------------ | ----------------------------------------------------------------------------------------- |
-| `onInit`                       | 引擎创建时同步执行；必须通过初始化上下文的 setter 修改状态，不能返回 Promise 或其他值。   |
-| `onTurnStart`                  | 新用户回合开始后、首个请求前，按插件顺序等待执行。恢复暂停回合时不重复调用。              |
-| `onBeforeRequest`              | 每次请求发送前按插件顺序等待执行，包括插件触发的后续请求。                                |
-| `onRequestPrepared`            | 请求 finalizer 和消息字段清洗完成后、Provider 调用前按插件顺序等待执行。                 |
-| `onCompletionChunk`            | 顶层响应块处理完成后同步调用；是否已经执行默认合并取决于顶层处理是否调用 `runDefault()`。 |
-| `onAfterRequest`               | 一次 Provider 响应消费完成后并行执行；可以追加消息或请求下一轮。                          |
-| `onTurnPause` / `onTurnResume` | 回合进入暂停状态后 / 从暂停状态恢复请求前，按插件顺序等待执行。                           |
-| `onTurnAbort`                  | 处理或暂停回合被外部取消时按插件顺序等待执行。                                            |
-| `onTurnEnd`                    | 回合正常完成后按插件顺序等待执行。取消回合不调用。                                        |
-| `onError`                      | 回合出错后按插件顺序等待执行；钩子错误会记录但不替换原始错误。                            |
-| `onFinally`                    | 每次回合结束时同步执行；钩子错误只记录。                                                  |
-| `commands`                     | 注册供 `dispatchCommand` 调用的命令。命令名全局重复会在初始化时抛错。                     |
+| 钩子                           | 时机与执行规则                                                                             |
+| ------------------------------ | ------------------------------------------------------------------------------------------ |
+| `onInit`                       | 引擎创建时同步执行；必须通过初始化上下文的 setter 修改状态，不能返回 Promise 或其他值。    |
+| `onTurnStart`                  | 新用户回合开始后、首个请求前，按插件顺序等待执行。恢复暂停回合时不重复调用。               |
+| `onBeforeRequest`              | 每次请求发送前按插件顺序等待执行，包括插件触发的后续请求。                                 |
+| `onRequestPrepared`            | 请求 finalizer 和消息字段清洗完成后、Provider 调用前执行；每个钩子接收独立的只读请求快照。 |
+| `onCompletionChunk`            | 顶层响应块处理完成后同步调用；是否已经执行默认合并取决于顶层处理是否调用 `runDefault()`。  |
+| `onAfterRequest`               | 一次 Provider 响应消费完成后并行执行；可以追加消息或请求下一轮。                           |
+| `onTurnPause` / `onTurnResume` | 回合进入暂停状态后 / 从暂停状态恢复请求前，按插件顺序等待执行。                            |
+| `onTurnAbort`                  | 处理或暂停回合被外部取消时按插件顺序等待执行。                                             |
+| `onTurnEnd`                    | 回合正常完成后按插件顺序等待执行。取消回合不调用。                                         |
+| `onError`                      | 回合出错后按插件顺序等待执行；钩子错误会记录但不替换原始错误。                             |
+| `onFinally`                    | 每次回合结束时同步执行；钩子错误只记录。                                                   |
+| `onDispose`                    | 永久销毁时调用一次，可返回 Promise；同步异常和异步拒绝会记录，`dispose()` 不等待清理完成。 |
+| `commands`                     | 注册供 `dispatchCommand` 调用的命令。命令名全局重复会在初始化时抛错。                      |
 
 `BasePluginContext` 提供当前消息、回合 ID、请求状态、`AbortSignal`、插件列表和 `customContext`。`customContext` 只在当前回合内共享；新回合会重置，暂停与恢复期间保留。
 
@@ -280,6 +322,8 @@ const engine = createMessageEngine(createNativeMessageAdapter(), {
 #### toolPlugin
 
 `toolPlugin` 需要显式传入 `plugins`。`getTools` 提供工具 schema，`callTool` 执行没有本地 handler 的 function tool。会话级 `skillPlugin` 可提供 `load_skills` 和资源工具。
+
+`onToolCallPending` 在工具标记为等待确认后、回合实际暂停前触发。它是观察通知，同步抛错或异步拒绝不会中断暂停与后续审批流程；需要在回合暂停后执行逻辑时，使用 `onTurnPause`。
 
 | 配置项                            | 类型                                                                              | 必填 | 默认值                               | 说明                                                                                       |
 | --------------------------------- | --------------------------------------------------------------------------------- | ---- | ------------------------------------ | ------------------------------------------------------------------------------------------ |
@@ -381,34 +425,35 @@ Vue 的 `useMessage` 通过 `toolPlugin` 的 `getTools` 和 `callTool` 接入应
 
 ### Types
 
-| 类型名                                                  | 类别 / 用途 | 说明                                                  |
-| ------------------------------------------------------- | ----------- | ----------------------------------------------------- |
-| `UseMessageOptions`                                     | 配置        | `useMessage` 初始化配置。                             |
-| `UseMessageReturn`                                      | 返回值      | 响应式状态、派生状态和动作。                          |
-| `CompletionTraceCollector`                              | Trace 状态  | 收集模型请求、流式响应、工具调用和生命周期结果。      |
-| `TraceItem`                                              | Trace 数据  | 用于订阅、持久化和应用渲染的轨迹数据结构。             |
-| `createCompletionTracePlugin`                            | Trace 工厂  | 创建将 MessageEngine 模型与工具生命周期写入 collector 的插件。 |
-| `ResponseProvider<T>`                                   | 回调        | 完整或流式响应提供者。                                |
-| `MessageRequestBody`                                    | 请求模型    | 至少包含 `messages`，并允许 Provider 所需的其他字段。 |
-| `ChatMessage`                                           | 数据模型    | 消息对象；包含角色、内容、元数据和可选工具字段。      |
-| `ChatCompletion` / `CompletionChoice`                   | 响应模型    | Provider 返回的完整或增量响应结构。                   |
-| `RequestState` / `RequestProcessingState`               | 状态        | 回合状态和处理子状态。                                |
-| `UseMessagePlugin`                                      | 扩展接口    | Vue 消息引擎插件及生命周期。                          |
-| `UseMessagePluginCommandHandler`                        | 扩展接口    | 插件命令处理函数。                                    |
-| `BasePluginContext`                                     | 插件上下文  | 插件读取状态、共享回合数据和响应取消信号的上下文。    |
-| `UseMessagePluginInitContext`                           | 插件上下文  | `onInit` 专用的同步初始化上下文。                     |
-| `UseMessageErrorContext`                                | 插件上下文  | `onError` 上下文，额外提供错误和追加消息动作。        |
-| `UseMessageToolActionContext`                           | 工具上下文  | 批量工具执行前的上下文，包含 assistant 消息。         |
-| `UseMessageCallToolContext`                             | 工具上下文  | `callTool` 上下文，额外包含 tool 消息和工具来源。     |
-| `UseMessageToolLimitExceededContext`                    | 工具上下文  | 工具轮次超限上下文。                                  |
-| `UseMessageToolCallContext`                             | 工具上下文  | 单个工具开始、结束与暂停判断的上下文。                |
-| `ToolCallCommandPayload` / `ToolCallCommandResult`      | 命令        | 工具确认和拒绝命令的参数与结果。                      |
-| `UseMessageSkillPluginOptions`                          | Skill 配置  | Vue 按轮 Skill 配置，保留 interface 扩展能力。        |
-| `UseMessageSessionSkillPluginOptions`                   | Skill 配置  | Vue 会话级 Skill 配置。                               |
-| `SkillRequestContext` / `SkillSelection`                | Skill 状态  | 当前请求的 Skill 解析结果和选择模式。                 |
-| `Tool` / `ToolCall`                                     | 工具模型    | 请求工具定义和消息中的工具调用结构。                  |
-| `Choice` / `DeltaChoice` / `Usage`                      | 响应模型    | 完整选择、增量选择和 token 使用量。                   |
-| `AsyncStreamableResult<T>` / `MaybeStreamableResult<T>` | 工具类型    | 描述 Promise、AsyncGenerator 和同步工具结果。         |
+| 类型名                                                  | 类别 / 用途 | 说明                                                           |
+| ------------------------------------------------------- | ----------- | -------------------------------------------------------------- |
+| `UseMessageOptions`                                     | 配置        | `useMessage` 初始化配置。                                      |
+| `UseMessageReturn`                                      | 返回值      | 响应式状态、派生状态和动作。                                   |
+| `CompletionTraceCollector`                              | Trace 状态  | 收集模型请求、流式响应、工具调用和生命周期结果。               |
+| `TraceSink` / `TraceEvent`                              | Trace 事件  | 运行事件接收接口与带有关联标识、时间信息的类型化事件。         |
+| `TraceItem`                                             | Trace 数据  | 用于订阅、持久化和应用渲染的轨迹数据结构。                     |
+| `createCompletionTracePlugin`                           | Trace 工厂  | 创建将 MessageEngine 模型与工具生命周期写入 TraceSink 的插件。 |
+| `ResponseProvider<T>`                                   | 回调        | 完整或流式响应提供者。                                         |
+| `MessageRequestBody`                                    | 请求模型    | 至少包含 `messages`，并允许 Provider 所需的其他字段。          |
+| `ChatMessage`                                           | 数据模型    | 消息对象；包含角色、内容、元数据和可选工具字段。               |
+| `ChatCompletion` / `CompletionChoice`                   | 响应模型    | Provider 返回的完整或增量响应结构。                            |
+| `RequestState` / `RequestProcessingState`               | 状态        | 回合状态和处理子状态。                                         |
+| `UseMessagePlugin`                                      | 扩展接口    | Vue 消息引擎插件及生命周期。                                   |
+| `UseMessagePluginCommandHandler`                        | 扩展接口    | 插件命令处理函数。                                             |
+| `BasePluginContext`                                     | 插件上下文  | 插件读取状态、共享回合数据和响应取消信号的上下文。             |
+| `UseMessagePluginInitContext`                           | 插件上下文  | `onInit` 专用的同步初始化上下文。                              |
+| `UseMessageErrorContext`                                | 插件上下文  | `onError` 上下文，额外提供错误和追加消息动作。                 |
+| `UseMessageToolActionContext`                           | 工具上下文  | 批量工具执行前的上下文，包含 assistant 消息。                  |
+| `UseMessageCallToolContext`                             | 工具上下文  | `callTool` 上下文，额外包含 tool 消息和工具来源。              |
+| `UseMessageToolLimitExceededContext`                    | 工具上下文  | 工具轮次超限上下文。                                           |
+| `UseMessageToolCallContext`                             | 工具上下文  | 单个工具开始、结束与暂停判断的上下文。                         |
+| `ToolCallCommandPayload` / `ToolCallCommandResult`      | 命令        | 工具确认和拒绝命令的参数与结果。                               |
+| `UseMessageSkillPluginOptions`                          | Skill 配置  | Vue 按轮 Skill 配置，保留 interface 扩展能力。                 |
+| `UseMessageSessionSkillPluginOptions`                   | Skill 配置  | Vue 会话级 Skill 配置。                                        |
+| `SkillRequestContext` / `SkillSelection`                | Skill 状态  | 当前请求的 Skill 解析结果和选择模式。                          |
+| `Tool` / `ToolCall`                                     | 工具模型    | 请求工具定义和消息中的工具调用结构。                           |
+| `Choice` / `DeltaChoice` / `Usage`                      | 响应模型    | 完整选择、增量选择和 token 使用量。                            |
+| `AsyncStreamableResult<T>` / `MaybeStreamableResult<T>` | 工具类型    | 描述 Promise、AsyncGenerator 和同步工具结果。                  |
 
 `toolPlugin` 的工具项与工具来源当前没有从包根导出独立的命名类型；调用 `toolPlugin` 时应依靠参数推断。插件只为 function tool 建立名称去重、来源记录和 runtime handler 路由。OpenAI `custom` tool 可以保留在请求体中，但不会进入这套本地执行流程。
 

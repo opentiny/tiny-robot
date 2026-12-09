@@ -343,7 +343,8 @@ export const toolPlugin = (
      * @param context - 插件上下文，包含当前工具消息
      */
     onToolCallStart?: (toolCall: ChatCompletionMessageToolCall, context: ToolCallContext) => void
-    onToolCallPending?: (toolCall: ChatCompletionMessageToolCall, context: ToolCallContext) => void
+    /** Observation after marking the tool as awaiting approval, before the turn pauses. Failures are isolated. */
+    onToolCallPending?: (toolCall: ChatCompletionMessageToolCall, context: ToolCallContext) => MaybePromise<void>
     /**
      * 工具调用结束时的回调函数。
      * 触发时机：工具调用完成（成功、失败或取消）时触发。
@@ -447,7 +448,10 @@ export const toolPlugin = (
 
   const toolCallPending = (...args: Parameters<NonNullable<typeof onToolCallPending>>) => {
     try {
-      onToolCallPending?.(...args)
+      const notification = onToolCallPending?.(...args)
+      if (notification) void Promise.resolve(notification).catch(() => {})
+    } catch {
+      // Approval notifications must not prevent the turn from pausing.
     } finally {
       notifyToolCallPending(...args)
     }
@@ -1047,7 +1051,7 @@ export const toolPlugin = (
     ...restOptions,
     onDispose: () => {
       toolCallTraceObservers.clear()
-      restOptions.onDispose?.()
+      return restOptions.onDispose?.()
     },
     onInit: (context) => {
       restOptions.onInit?.(context)

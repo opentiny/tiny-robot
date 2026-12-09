@@ -542,7 +542,13 @@ describe('useConversation lifecycle', () => {
             markStarted()
             release = resolve
           }),
-        plugins: [{ onDispose: () => disposeCount++ }],
+        plugins: [
+          {
+            onDispose: () => {
+              disposeCount++
+            },
+          },
+        ],
       },
     })
     api.createConversation({ id: 'running' })
@@ -696,7 +702,13 @@ describe('useConversation lifecycle', () => {
         },
         useMessageOptions: {
           responseProvider,
-          plugins: [{ onDispose: () => disposeCount++ }],
+          plugins: [
+            {
+              onDispose: () => {
+                disposeCount++
+              },
+            },
+          ],
         },
       })
     })

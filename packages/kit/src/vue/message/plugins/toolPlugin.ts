@@ -82,9 +82,9 @@ export const toolPlugin = (
     onToolCallStart?: (toolCall: ToolCall, context: UseMessageToolCallContext) => void
     /**
      * 工具调用进入等待确认状态时的回调函数。
-     * 触发时机：shouldPauseToolCall 返回 true，工具尚未真正执行。
+     * 工具已标记为等待确认、回合尚未暂停时触发。通知失败不会中断暂停流程。
      */
-    onToolCallPending?: (toolCall: ToolCall, context: UseMessageToolCallContext) => void
+    onToolCallPending?: (toolCall: ToolCall, context: UseMessageToolCallContext) => MaybePromise<void>
     /**
      * 工具调用结束时的回调函数。
      * 触发时机：工具调用完成（成功、失败或取消）时触发。
@@ -252,7 +252,7 @@ export const toolPlugin = (
               const assistantMessage = runtime.resolveReactiveMessage(context.assistantMessage as ChatMessage)
               const toolMessage = runtime.resolveReactiveMessage(context.toolMessage as ChatMessage)
 
-              onToolCallPending(toolCall as unknown as ToolCall, {
+              return onToolCallPending(toolCall as unknown as ToolCall, {
                 ...runtime.createVueBaseContext(context),
                 assistantMessage,
                 primaryMessage: assistantMessage,
@@ -297,7 +297,7 @@ export const toolPlugin = (
           cleanups.delete(corePlugin)
         }
         corePlugins.delete(corePlugin)
-        disposeCorePlugin?.()
+        return disposeCorePlugin?.()
       }
       return corePlugin
     },

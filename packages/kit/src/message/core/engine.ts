@@ -33,6 +33,7 @@ import { isChatTokenUsage } from '../usage'
 import { completionTraceResponse, createCompletionTracePlugin } from '../../trace/completionTracePlugin'
 import type { CompletionMessageLike } from '../../trace/completionTraceTypes'
 import { createCompletionChoiceBuffer } from '../../trace/completionTraceAdapter'
+import { snapshot } from '../../trace/snapshot'
 
 type ChatCompletionChoice = ChatResponseChoice
 
@@ -624,7 +625,7 @@ export const createMessageEngine = (
 
     const preparedContext = getBaseContext(abortSignal)
     for (const plugin of plugins.filter((plugin) => !isPluginDisabled(plugin, preparedContext))) {
-      await plugin.onRequestPrepared?.({ ...preparedContext, requestBody })
+      await plugin.onRequestPrepared?.({ ...preparedContext, requestBody: snapshot(requestBody) })
       throwIfStopped()
     }
 
@@ -873,10 +874,14 @@ export const createMessageEngine = (
     runtime.currentTurn = []
     runtime.turnId = null
     for (const plugin of plugins) {
-      try {
-        plugin.onDispose?.()
-      } catch (error) {
+      const reportCleanupError = (error: unknown) => {
         console.error(`Error in onDispose hook for plugin [${plugin.name || 'Anonymous'}]:`, error)
+      }
+      try {
+        const cleanup = plugin.onDispose?.()
+        if (cleanup) void Promise.resolve(cleanup).catch(reportCleanupError)
+      } catch (error) {
+        reportCleanupError(error)
       }
     }
   }
