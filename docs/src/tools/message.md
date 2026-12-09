@@ -101,11 +101,13 @@ outline: [1, 4]
 
 取消或销毁引擎后，会停止分片重放和消息合并；取消后到达的延迟分片也会被忽略。取消前已写入消息的正文、推理内容和工具调用会保留在 Trace 中，并以取消状态结束正在进行的模型请求。
 
+下方示例统计本回合已处理的选定 choice 分片数，包含首次选定时重放的暂存分片；`choices: []` 的用量分片不会触发顶层钩子。若需统计 Provider 返回的原始响应块数，应使用插件中的 `onCompletionChunk`。
+
 <demo
   vue="../../demos/tools/message/CustomChunk.vue"
   :vueFiles="['../../demos/tools/message/CustomChunk.ts', '../../demos/tools/message/CustomChunk.vue']"
   title="自定义响应块处理"
-  description="统计响应块，并继续执行默认消息合并。"
+  description="统计已处理的选定 choice 分片数，并继续执行默认消息合并。"
 />
 
 ### 执行工具调用
