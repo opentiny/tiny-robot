@@ -59,7 +59,7 @@ test('checkImportBoundaries rejects framework leakage, side-effect/template impo
 
   assert.deepEqual(
     checkImportBoundaries(
-      "import { resolveOverlayTarget } from '@opentiny/tiny-robot-core'",
+      "import { resolveOverlayTarget } from '@opentiny/tiny-robot-core/dom'",
       'packages/react/src/a.tsx',
     ),
     [],
