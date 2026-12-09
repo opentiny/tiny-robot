@@ -2,6 +2,51 @@ import { expect, test } from '@playwright/experimental-ct-vue'
 import SenderNewlinesFixture from './SenderNewlines.fixture.vue'
 import SenderNestedStructuredDataFixture from './SenderNestedStructuredData.fixture.vue'
 
+test('copies custom textblocks without renderText', async ({ mount, page }) => {
+  const component = await mount(SenderNestedStructuredDataFixture, { props: { kind: 'plain' } })
+  await component.getByTestId('set-heading-content').click()
+  const editor = component.locator('.tiptap')
+  await editor.click()
+  await editor.press('ControlOrMeta+A')
+  await page.evaluate(() => {
+    window.addEventListener(
+      'copy',
+      (event) => {
+        ;(window as typeof window & { copiedText?: string }).copiedText =
+          event.clipboardData?.getData('text/plain') ?? ''
+      },
+      { once: true },
+    )
+  })
+  await editor.press('ControlOrMeta+C')
+  expect(await page.evaluate(() => (window as typeof window & { copiedText?: string }).copiedText)).toBe(
+    'head\ntitle\ntail',
+  )
+  await component.getByTestId('read').click()
+  await expect(component.getByTestId('saved-text')).toHaveJSProperty('textContent', 'head\ntitle\ntail')
+  await expect(component.getByTestId('model-text')).toHaveJSProperty('textContent', 'head\ntitle\ntail')
+  await editor.evaluate((element) => {
+    const range = document.createRange()
+    range.setStart(element.querySelector('h2')!.firstChild!, 1)
+    range.setEnd(element.querySelectorAll('p')[1].firstChild!, 2)
+    const selection = window.getSelection()!
+    selection.removeAllRanges()
+    selection.addRange(range)
+  })
+  await page.evaluate(() => {
+    window.addEventListener(
+      'copy',
+      (event) => {
+        ;(window as typeof window & { copiedText?: string }).copiedText =
+          event.clipboardData?.getData('text/plain') ?? ''
+      },
+      { once: true },
+    )
+  })
+  await editor.press('ControlOrMeta+C')
+  expect(await page.evaluate(() => (window as typeof window & { copiedText?: string }).copiedText)).toBe('itle\nta')
+})
+
 test('copies nested paragraphs using the selected boundaries', async ({ mount, page }) => {
   const component = await mount(SenderNestedStructuredDataFixture, { props: { kind: 'plain' } })
   await component.getByTestId('set-copy-content').click()

@@ -52,6 +52,18 @@ const leafBlock = Sender.mention([]).extend({
 
 const extensions = [
   nestedBlock,
+  Sender.mention([]).extend({
+    name: 'testHeading',
+    group: 'block',
+    content: 'inline*',
+    inline: false,
+    atom: false,
+    renderText: null,
+    addNodeView: null,
+    addProseMirrorPlugins: () => [],
+    parseHTML: () => [{ tag: 'h2' }],
+    renderHTML: () => ['h2', 0],
+  }),
   ...(props.serializeLeafBlock ? [leafBlock] : []),
   ...(props.kind === 'mention' ? [Sender.mention([])] : []),
   ...(props.kind === 'template' ? [Sender.Template.configure({ items: [] })] : []),
@@ -63,6 +75,10 @@ function setNestedContent() {
 
 function setCopyContent() {
   sender.value?.setContent('<p>head</p><blockquote><p>quoted</p></blockquote><p>tail</p>')
+}
+
+function setHeadingContent() {
+  sender.value?.setContent('<p>head</p><h2>title</h2><p>tail</p>')
 }
 
 function setNestedQuoteOnly() {
@@ -108,6 +124,7 @@ function setMentionContent() {
     <button data-testid="read" type="button" @click="savedText = sender?.getContent() ?? ''">Read</button>
     <button data-testid="set-nested-content" type="button" @click="setNestedContent">Set nested content</button>
     <button data-testid="set-copy-content" type="button" @click="setCopyContent">Set copy content</button>
+    <button data-testid="set-heading-content" type="button" @click="setHeadingContent">Set heading content</button>
     <button data-testid="set-nested-quote-only" type="button" @click="setNestedQuoteOnly">Set nested quote only</button>
     <button data-testid="set-nested-empty-paragraph" type="button" @click="setNestedEmptyParagraph">
       Set nested empty paragraph

@@ -33,7 +33,7 @@ export function getTextFromParagraphs(editor: Editor, options: ParagraphTextOpti
   const visit = (node: ProseMirrorNode, position: number) => {
     if (position >= range.to || position + node.nodeSize <= range.from) return
     const hasTextSerializer = node.isBlock && textSerializers[node.type.name]
-    if (node.type.name === NODE_TYPE_NAMES.PARAGRAPH || hasTextSerializer) {
+    if (node.isTextblock || hasTextSerializer) {
       textBlocks.push(
         getTextBetween(
           editor.state.doc,
