@@ -5,6 +5,7 @@ import { NODE_TYPE_NAMES } from '../constants'
 interface ParagraphTextOptions {
   blockSeparator?: string
   textSerializers?: Record<string, TextSerializer>
+  range?: { from: number; to: number }
 }
 
 export function forEachParagraph(
@@ -27,14 +28,16 @@ export function getTextFromParagraphs(editor: Editor, options: ParagraphTextOpti
     ...options.textSerializers,
   }
   const textBlocks: string[] = []
+  const range = options.range ?? { from: 0, to: editor.state.doc.content.size }
 
   const visit = (node: ProseMirrorNode, position: number) => {
+    if (position >= range.to || position + node.nodeSize <= range.from) return
     const hasTextSerializer = node.isBlock && textSerializers[node.type.name]
     if (node.type.name === NODE_TYPE_NAMES.PARAGRAPH || hasTextSerializer) {
       textBlocks.push(
         getTextBetween(
           editor.state.doc,
-          { from: position, to: position + node.nodeSize },
+          { from: Math.max(position, range.from), to: Math.min(position + node.nodeSize, range.to) },
           { blockSeparator, textSerializers },
         ),
       )

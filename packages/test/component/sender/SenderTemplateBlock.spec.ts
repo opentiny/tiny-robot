@@ -185,4 +185,27 @@ test.describe('Sender TemplateBlock', () => {
     const copiedText = await page.evaluate(() => (window as typeof window & { copiedText?: string }).copiedText)
     expect(copiedText).toBe('张')
   })
+
+  test('preserves TemplateBlock boundary text when copying', async ({ mount, page }) => {
+    const component = await mount(SenderExtensionsFixture, {
+      props: { kind: 'template', templateScenario: 'only-block' },
+    })
+    const editor = component.getByTestId('sender-root').locator('.ProseMirror')
+    await editor.click()
+    await editor.press('ControlOrMeta+A')
+    await page.evaluate(() => {
+      window.addEventListener(
+        'copy',
+        (event) => {
+          ;(window as typeof window & { copiedText?: string }).copiedText =
+            event.clipboardData?.getData('text/plain') ?? ''
+        },
+        { once: true },
+      )
+    })
+    await editor.press('ControlOrMeta+C')
+    expect(await page.evaluate(() => (window as typeof window & { copiedText?: string }).copiedText)).toBe(
+      '\u200Ba\u200B',
+    )
+  })
 })

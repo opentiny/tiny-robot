@@ -86,6 +86,15 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
       },
     },
     editorProps: {
+      clipboardTextSerializer: (_slice, view) => {
+        const ranges = view.state.selection.ranges
+        return getTextFromParagraphs(editor.value!, {
+          range: {
+            from: Math.min(...ranges.map(({ $from }) => $from.pos)),
+            to: Math.max(...ranges.map(({ $to }) => $to.pos)),
+          },
+        })
+      },
       attributes: {
         class: 'tr-sender-editor',
         enterkeyhint: props.enterkeyhint,

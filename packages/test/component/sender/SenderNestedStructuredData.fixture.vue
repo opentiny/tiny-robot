@@ -61,6 +61,10 @@ function setNestedContent() {
   sender.value?.setContent('<blockquote><p>quoted</p></blockquote><p>tail</p>')
 }
 
+function setCopyContent() {
+  sender.value?.setContent('<p>head</p><blockquote><p>quoted</p></blockquote><p>tail</p>')
+}
+
 function setNestedQuoteOnly() {
   sender.value?.setContent('<blockquote><p>quoted</p></blockquote>')
 }
@@ -75,6 +79,10 @@ function setNestedSerializedContent() {
 
 function setSerializedLeafContent() {
   sender.value?.setContent('<p>head</p><div data-text-card></div><p>tail</p>')
+}
+
+function setMentionContent() {
+  sender.value?.setContent('<p>hello <span data-mention data-id="1" data-label="Ada"></span>!</p>')
 }
 </script>
 
@@ -99,6 +107,7 @@ function setSerializedLeafContent() {
     <output data-testid="saved-text">{{ savedText }}</output>
     <button data-testid="read" type="button" @click="savedText = sender?.getContent() ?? ''">Read</button>
     <button data-testid="set-nested-content" type="button" @click="setNestedContent">Set nested content</button>
+    <button data-testid="set-copy-content" type="button" @click="setCopyContent">Set copy content</button>
     <button data-testid="set-nested-quote-only" type="button" @click="setNestedQuoteOnly">Set nested quote only</button>
     <button data-testid="set-nested-empty-paragraph" type="button" @click="setNestedEmptyParagraph">
       Set nested empty paragraph
@@ -109,6 +118,7 @@ function setSerializedLeafContent() {
     <button data-testid="set-serialized-leaf-content" type="button" @click="setSerializedLeafContent">
       Set serialized leaf content
     </button>
+    <button data-testid="set-mention-content" type="button" @click="setMentionContent">Set mention content</button>
     <button data-testid="submit" type="button" @click="sender?.submit()">Submit</button>
   </div>
 </template>
