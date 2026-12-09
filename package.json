@@ -40,6 +40,7 @@
     "test:visual:docker": "bash scripts/visual-test.sh",
     "test:visual:report": "pnpm -F tiny-robot-test test:visual:report",
     "lint": "eslint . --fix",
+    "postinstall": "node scripts/setup-claude-skills.mjs --from-install",
     "prepare": "husky install"
   },
   "devDependencies": {
