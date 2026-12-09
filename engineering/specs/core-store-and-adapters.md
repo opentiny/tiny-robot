@@ -29,7 +29,7 @@ decisions: [DEC-0001, DEC-0003, DEC-0004]
 
 - `getInternalSnapshot()` 供 `useSyncExternalStore` 在订阅 Store 时读取内部快照。
 - `deriveSnapshot(latestConfig)` 在渲染时根据最新配置计算快照，计算期间保持 Store 状态不变。
-- `syncConfig(latestConfig, { silentConfigOnly: true })` 在框架提交后静默同步最新配置。
+- `syncConfig(latestConfig, { silentConfigOnly: true })` 在框架提交后静默同步最新配置。受控值变化后，`getSnapshot()` 读取新值。此同步不触发订阅通知。
 
 通用 Store 契约辅助函数按存在的接口和配置的场景执行检查。React 适配测试须验证这三个接口在渲染与提交阶段的协作。
 

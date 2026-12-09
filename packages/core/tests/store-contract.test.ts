@@ -28,7 +28,7 @@ function createReferenceToggleStore(initialConfig: ToggleConfig): ToggleStore {
 
   const getEffectiveOpen = (cfg: ToggleConfig) => (cfg.open !== undefined ? cfg.open : internalOpen)
 
-  const emit = () => {
+  const updateSnapshot = (notifySubscribers = true) => {
     const nextOpen = getEffectiveOpen(config)
     if (nextOpen === internalSnapshot.open) {
       return
@@ -37,6 +37,8 @@ function createReferenceToggleStore(initialConfig: ToggleConfig): ToggleStore {
       open: nextOpen,
       history: Object.freeze([...internalSnapshot.history, nextOpen]),
     })
+    if (!notifySubscribers) return
+
     for (const listener of Array.from(listeners)) {
       listener()
     }
@@ -49,7 +51,7 @@ function createReferenceToggleStore(initialConfig: ToggleConfig): ToggleStore {
     }
     if (config.open === undefined) {
       internalOpen = next
-      emit()
+      updateSnapshot()
     }
     config.onOpenChange?.(next)
   }
@@ -65,9 +67,7 @@ function createReferenceToggleStore(initialConfig: ToggleConfig): ToggleStore {
     },
     syncConfig: (latestConfig, options) => {
       config = { ...latestConfig }
-      if (!options?.silentConfigOnly) {
-        emit()
-      }
+      updateSnapshot(!options?.silentConfigOnly)
     },
     subscribe: (listener) => {
       listeners.add(listener)
@@ -81,34 +81,55 @@ function createReferenceToggleStore(initialConfig: ToggleConfig): ToggleStore {
 }
 
 describe('assertCoreStoreInvariants helper', () => {
-  it('passes for a spec-compliant headless store', () => {
-    assertCoreStoreInvariants<ToggleSnapshot, ToggleStore, ToggleConfig>({
-      createUncontrolled: () => createReferenceToggleStore({ defaultOpen: false }),
-      triggerNoop: (store) => store.close(),
-      triggerChange: (store) => store.open(),
-      triggerSecondChange: (store) => store.close(),
-      readValue: (snapshot) => snapshot.history,
-      sameConfig: { defaultOpen: false },
-      controlled: {
-        createControlled: () => {
-          let calls = 0
-          const lockedConfig: ToggleConfig = {
-            open: false,
-            onOpenChange: () => {
-              calls += 1
-            },
-          }
-          return {
-            store: createReferenceToggleStore(lockedConfig),
-            lockedConfig,
-            expectedLockedValue: [false],
-            getCallbackCount: () => calls,
-          }
+  it.each([
+    {
+      scenario: 'the initial controlled value',
+      lockedOpen: false,
+      expectedLockedValue: [false],
+      readValue: (snapshot: ToggleSnapshot) => snapshot.history,
+      syncConfigBeforeAttempt: false,
+      attempt: 'open' as const,
+    },
+    {
+      scenario: 'a changed, silently synced controlled value',
+      lockedOpen: true,
+      expectedLockedValue: true,
+      readValue: (snapshot: ToggleSnapshot) => snapshot.open,
+      syncConfigBeforeAttempt: true,
+      attempt: 'close' as const,
+    },
+  ])(
+    'passes for a spec-compliant headless store using $scenario',
+    ({ lockedOpen, expectedLockedValue, readValue, syncConfigBeforeAttempt, attempt }) => {
+      assertCoreStoreInvariants<ToggleSnapshot, ToggleStore, ToggleConfig>({
+        createUncontrolled: () => createReferenceToggleStore({ defaultOpen: false }),
+        triggerNoop: (store) => store.close(),
+        triggerChange: (store) => store.open(),
+        triggerSecondChange: (store) => store.close(),
+        readValue,
+        sameConfig: { defaultOpen: false },
+        controlled: {
+          syncConfigBeforeAttempt,
+          createControlled: () => {
+            let calls = 0
+            const lockedConfig: ToggleConfig = {
+              open: lockedOpen,
+              onOpenChange: () => {
+                calls += 1
+              },
+            }
+            return {
+              store: createReferenceToggleStore({ ...lockedConfig, open: false }),
+              lockedConfig,
+              expectedLockedValue,
+              getCallbackCount: () => calls,
+            }
+          },
+          triggerAttemptedChange: (store) => store[attempt](),
         },
-        triggerAttemptedChange: (store) => store.open(),
-      },
-    })
-  })
+      })
+    },
+  )
 
   it('fails when a store breaks Object.is snapshot stability on no-op', () => {
     expect(() => {
