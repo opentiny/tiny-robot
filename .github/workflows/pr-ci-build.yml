@@ -44,6 +44,8 @@ jobs:
         run: pnpm test:release-scripts
 
       - name: Test kit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: pnpm -F @opentiny/tiny-robot-kit test
 
       - name: Test Kit types
@@ -67,6 +69,23 @@ jobs:
       - name: Type check component tests
         run: pnpm -F tiny-robot-test type-check:ct
 
+      - name: Build multi-framework adapters and demos
+        run: |
+          pnpm -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular build
+          pnpm -F demo-vue -F demo-react -F demo-angular build
+          test -f packages/demos/angular-demo/dist/demo-angular/browser/index.html
+
+      - name: Check multi-framework testing guardrails
+        run: pnpm test:multi-framework:guards
+
+      - name: Type-check and test multi-framework packages
+        run: |
+          pnpm -F @opentiny/tiny-robot-core -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular type-check
+          pnpm test:multi-framework:unit
+
+      - name: Verify multi-framework tarballs and Vue-free isolation
+        run: node scripts/verify-multi-framework-tarballs.mjs
+
       - name: Test npm and pnpm package installation
         run: pnpm test:package-install
 
@@ -82,10 +101,17 @@ jobs:
         with:
           name: build-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
+            packages/core/dist
+            packages/styles/dist
             packages/components/dist
             packages/chat/dist
             packages/kit/dist
             packages/svgs/dist
+            packages/react/dist
+            packages/angular/dist
+            packages/demos/vue-demo/dist
+            packages/demos/react-demo/dist
+            packages/demos/angular-demo/dist
             docs/dist
             pr_number.txt
           retention-days: 1

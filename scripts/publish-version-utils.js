@@ -3,6 +3,8 @@ import path from 'node:path'
 
 export const PUBLISH_PACKAGES = Object.freeze([
   ['@opentiny/tiny-robot-cli', 'packages/cli/package.json'],
+  ['@opentiny/tiny-robot-core', 'packages/core/package.json'],
+  ['@opentiny/tiny-robot-styles', 'packages/styles/package.json'],
   ['@opentiny/tiny-robot', 'packages/components/package.json'],
   ['@opentiny/tiny-robot-chat', 'packages/chat/package.json'],
   ['@opentiny/tiny-robot-kit', 'packages/kit/package.json'],

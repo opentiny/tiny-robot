@@ -1,0 +1,59 @@
+import { defineConfig, devices } from '@playwright/test'
+
+export default defineConfig({
+  testDir: './multi-framework',
+  testMatch: '**/*.spec.ts',
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  workers: 3,
+  outputDir: 'multi-framework/test-results',
+  reporter: [['list'], ['html', { open: 'never', outputFolder: 'multi-framework/playwright-report' }]],
+  use: {
+    trace: 'on-first-retry',
+    screenshot: 'only-on-failure',
+  },
+  projects: [
+    {
+      name: 'vue',
+      use: {
+        ...devices['Desktop Chrome'],
+        baseURL: 'http://127.0.0.1:4101',
+      },
+    },
+    {
+      name: 'react',
+      use: {
+        ...devices['Desktop Chrome'],
+        baseURL: 'http://127.0.0.1:4102',
+      },
+    },
+    {
+      name: 'angular',
+      use: {
+        ...devices['Desktop Chrome'],
+        baseURL: 'http://127.0.0.1:4103',
+      },
+    },
+  ],
+  webServer: [
+    {
+      command: 'pnpm --filter demo-vue preview --host 127.0.0.1',
+      url: 'http://127.0.0.1:4101',
+      reuseExistingServer: !process.env.CI,
+      timeout: 60_000,
+    },
+    {
+      command: 'pnpm --filter demo-react preview --host 127.0.0.1',
+      url: 'http://127.0.0.1:4102',
+      reuseExistingServer: !process.env.CI,
+      timeout: 60_000,
+    },
+    {
+      command: 'node scripts/serve-angular-demo.mjs',
+      url: 'http://127.0.0.1:4103',
+      reuseExistingServer: !process.env.CI,
+      timeout: 60_000,
+    },
+  ],
+})

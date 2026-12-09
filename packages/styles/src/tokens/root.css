@@ -1,0 +1,11 @@
+button[class^='tr-'] {
+  border: none;
+}
+
+[data-tr-color-mode='light'] {
+  color-scheme: light;
+}
+
+[data-tr-color-mode='dark'] {
+  color-scheme: dark;
+}
