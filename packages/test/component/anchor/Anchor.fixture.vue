@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import Anchor from '../../../components/src/anchor/index.vue'
-import type { AnchorPlacement } from '../../../components/src/anchor/index.type'
+import { Anchor } from '@opentiny/tiny-robot'
+import type { AnchorPlacement, AnchorSearchMatcher } from '@opentiny/tiny-robot'
 
 const props = withDefaults(
   defineProps<{
@@ -10,6 +10,7 @@ const props = withDefaults(
     placement?: AnchorPlacement
     manual?: boolean
     search?: boolean
+    reactiveMatcher?: boolean
     activeIndex?: number
   }>(),
   { count: 22, height: 300, placement: 'right' },
@@ -18,6 +19,11 @@ const container = ref<HTMLElement | null>(null)
 const active = ref('item-0')
 const expanded = ref(false)
 const selected = ref('')
+const onlyFirst = ref(false)
+const filter: AnchorSearchMatcher = (item, query) =>
+  item.label.toLowerCase().includes(query.toLowerCase()) && (!onlyFirst.value || item.id === 'item-0')
+    ? [{ text: item.label, highlighted: false }]
+    : false
 const items = computed(() =>
   Array.from({ length: props.count }, (_, index) => ({
     id: `item-${index}`,
@@ -29,6 +35,7 @@ const items = computed(() =>
 <template>
   <main>
     <button data-testid="toggle" @click="expanded = !expanded">Toggle</button>
+    <button v-if="reactiveMatcher" @click="onlyFirst = !onlyFirst">Limit match to first item</button>
     <button data-testid="activate-last" @click="active = `item-${count - 1}`">Activate last</button>
     <output data-testid="selected">{{ selected }}</output>
     <div data-testid="frame" class="anchor-frame" :style="{ height: `${height}px` }">
@@ -42,7 +49,7 @@ const items = computed(() =>
         :placement="placement"
         :expand-trigger="manual ? 'manual' : 'hover'"
         :expanded="expanded"
-        :search-options="search ? {} : undefined"
+        :search-options="reactiveMatcher ? { matcher: filter } : search ? {} : undefined"
         @select="selected = $event.id"
       />
     </div>

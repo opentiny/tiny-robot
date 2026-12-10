@@ -265,7 +265,9 @@ try {
     path.join(reactAppDir, 'main.tsx'),
     `import React from 'react'
 import { resolveOverlayTarget } from '@opentiny/tiny-robot-core/dom'
-import { useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
+import { createAnchorStore } from '@opentiny/tiny-robot-core/anchor'
+import { Anchor, useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
+import { Anchor as AnchorSubpath } from '@opentiny/tiny-robot-react/anchor'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/react'
 
 export function App() {
@@ -311,7 +313,9 @@ export function App() {
   const node16Imports = allDualSpecifiers.map((spec, idx) => `import * as m${idx} from '${spec}'`).join('\n')
   const node16Probe = `${node16Imports}
 import { createFloatingController, resolveOverlayTarget } from '@opentiny/tiny-robot-core/dom'
-import { useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
+import { createAnchorStore } from '@opentiny/tiny-robot-core/anchor'
+import { Anchor, useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
+import { Anchor as AnchorSubpath } from '@opentiny/tiny-robot-react/anchor'
 import { IconDeepseek as ReactIcon } from '@opentiny/tiny-robot-svgs/react'
 import { IconDeepseek as RawIcon } from '@opentiny/tiny-robot-svgs/raw'
 
@@ -320,6 +324,9 @@ export const check = [
   resolveOverlayTarget,
   createFloatingController,
   useIsomorphicLayoutEffect,
+  createAnchorStore,
+  Anchor,
+  AnchorSubpath,
   ReactIcon,
   RawIcon,
 ]
@@ -335,8 +342,6 @@ export const check = [
     `[verify-tarballs] Isolated Node16 ESM (.mts) & CommonJS (.cts) declaration check (${allDualSpecifiers.length} entrypoints) PASSED!`,
   )
 
-  // The Core root may be empty until it has platform-independent exports.
-  const nonemptySpecifiers = allDualSpecifiers.filter((specifier) => specifier !== '@opentiny/tiny-robot-core')
   const assertDisjointCoreExports = [
     'const overlappingExports = Object.keys(coreDom).filter((name) => Object.hasOwn(coreRoot, name));',
     "if (overlappingExports.length > 0) throw new Error('Core root and /dom share exports: ' + overlappingExports.join(', '));",
@@ -350,10 +355,13 @@ export const check = [
       [
         "const { createRequire } = require('node:module');",
         "const req = createRequire(process.cwd() + '/package.json');",
-        `for (const spec of ${JSON.stringify(nonemptySpecifiers)}) {`,
+        `for (const spec of ${JSON.stringify(allDualSpecifiers)}) {`,
         '  const mod = req(spec);',
         "  if (!mod || typeof mod !== 'object' || Object.keys(mod).length === 0) throw new Error('Empty CJS export: ' + spec);",
         '}',
+        "const { createAnchorStore } = req('@opentiny/tiny-robot-core/anchor');",
+        "if (createAnchorStore({ items: [] }).getSnapshot().expanded) throw new Error('CJS Anchor initial state invalid');",
+        "if (typeof req('@opentiny/tiny-robot-react/anchor').Anchor !== 'function') throw new Error('CJS Anchor export missing');",
         "const coreRoot = req('@opentiny/tiny-robot-core');",
         "const coreDom = req('@opentiny/tiny-robot-core/dom');",
         assertDisjointCoreExports,
@@ -375,7 +383,7 @@ export const check = [
         assertNoDom,
         "const React = (await import('react')).default;",
         "const { renderToString } = await import('react-dom/server');",
-        `for (const spec of ${JSON.stringify(nonemptySpecifiers)}) {`,
+        `for (const spec of ${JSON.stringify(allDualSpecifiers)}) {`,
         '  const mod = await import(spec);',
         "  if (!mod || Object.keys(mod).length === 0) throw new Error('Empty ESM export: ' + spec);",
         '}',
@@ -388,6 +396,9 @@ export const check = [
         "if (svgsRaw.IconDeepseek[Symbol.for('@opentiny/tiny-robot-svgs/raw-icon')] !== true) throw new Error('ESM raw SVG brand missing');",
         "const ssrErrors = []; const origError = console.error; console.error = (...a) => ssrErrors.push(a.join(' '));",
         "const html = renderToString(React.createElement(svgsReact.IconDeepseek, { 'aria-label': 'Deepseek' }));",
+        "const { Anchor } = await import('@opentiny/tiny-robot-react/anchor');",
+        "const anchor = renderToString(React.createElement(Anchor, { items: [{ id: 'intro', label: 'Introduction' }], activeId: 'intro' }));",
+        "if (!anchor.includes('Content navigation') || !anchor.includes('aria-current')) throw new Error('Anchor SSR markup missing');",
         'console.error = origError;',
         "if (ssrErrors.length > 0) throw new Error('React SSR emitted console.error warnings: ' + ssrErrors.join(' | '));",
         "if (!html.includes('<svg') || !html.includes('aria-label=\"Deepseek\"')) throw new Error('React SSR renderToString failed: ' + html);",
@@ -440,15 +451,24 @@ export const check = [
   fs.writeFileSync(
     path.join(ngAppDir, 'app.ts'),
     `import { Component } from '@angular/core'
-import { TrSvgIconDirective, isRawSvgIconDescriptor } from '@opentiny/tiny-robot-angular'
+import { TrAnchorComponent, TrAnchorItemDirective, TrAnchorSearchDirective, TrSvgIconDirective, isRawSvgIconDescriptor } from '@opentiny/tiny-robot-angular'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/raw'
 
 @Component({
   selector: 'app-smoke',
-  imports: [TrSvgIconDirective],
-  template: \`<svg [trSvgIcon]="icon"></svg>\`,
+  imports: [TrAnchorComponent, TrAnchorItemDirective, TrAnchorSearchDirective, TrSvgIconDirective],
+  template: \`
+    <svg [trSvgIcon]="icon"></svg>
+    <tr-anchor [items]="items" [expanded]="true" expandTrigger="manual" [searchOptions]="{}">
+      <ng-template trAnchorItem let-item="item">{{ item.label.toUpperCase() }}</ng-template>
+      <ng-template trAnchorSearch let-query="searchQuery" let-setQuery="setSearchQuery">
+        <button (click)="setQuery(query.trim())">Search</button>
+      </ng-template>
+    </tr-anchor>
+  \`,
 })
 export class SmokeComponent {
+  readonly items = [{ id: 'intro', label: 'Introduction' }]
   readonly icon = IconDeepseek
   readonly trusted = isRawSvgIconDescriptor(IconDeepseek)
 }

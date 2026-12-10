@@ -27,6 +27,16 @@
         "types": "./dist/dom/index.d.cts",
         "default": "./dist/dom/index.cjs"
       }
+    },
+    "./anchor": {
+      "import": {
+        "types": "./dist/anchor/index.d.ts",
+        "default": "./dist/anchor/index.js"
+      },
+      "require": {
+        "types": "./dist/anchor/index.d.cts",
+        "default": "./dist/anchor/index.cjs"
+      }
     }
   },
   "files": [
@@ -45,6 +55,7 @@
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^4.1.12",
+    "jsdom": "^26.1.0",
     "tsup": "^8.0.1",
     "typescript": "^5.8.2",
     "vitest": "^4.1.4"

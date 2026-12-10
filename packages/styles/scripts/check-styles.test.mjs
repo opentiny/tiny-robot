@@ -19,6 +19,17 @@ test('validateTokensCss passes when :root, light, and dark tokens match (includi
   assert.deepEqual(validateTokensCss(css), [])
 })
 
+test('validates root aliases against the actual root cascade, including shared light declarations', () => {
+  const css = `
+    :root, [data-tr-color-mode='light'] { --tr-color-primary: #1476ff; }
+    [data-tr-color-mode='dark'] { --tr-color-primary: #5291ff; }
+    :root, [data-tr-theme], [data-tr-color-mode] { --tr-anchor-highlight-color: var(--tr-color-primary); }
+  `
+  assert.deepEqual(validateTokensCss(css), [])
+  const darkOnly = css.replace(":root, [data-tr-color-mode='light']", "[data-tr-color-mode='light']")
+  assert.ok(validateTokensCss(darkOnly).some((v) => v.includes('[root]') && v.includes('--tr-anchor-highlight-color')))
+})
+
 test('validateTokensCss rejects :root pollution, empty color modes, non-color theme asymmetry, and local-only dark tokens', () => {
   const polluted = `
     :root { --tr-spacing-sm: 8px; font-size: 16px; }

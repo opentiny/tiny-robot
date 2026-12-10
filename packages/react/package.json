@@ -18,6 +18,16 @@
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
       }
+    },
+    "./anchor": {
+      "import": {
+        "types": "./dist/anchor/index.d.ts",
+        "default": "./dist/anchor/index.js"
+      },
+      "require": {
+        "types": "./dist/anchor/index.d.cts",
+        "default": "./dist/anchor/index.cjs"
+      }
     }
   },
   "files": [

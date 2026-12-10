@@ -1,5 +1,6 @@
 import type { Type } from '@angular/core'
 import { InfrastructureScenarioComponent } from './infrastructure-scenario.component'
+import { AnchorScenarioComponent } from './anchor-scenario.component'
 
 /**
  * Component harness scenario registry (`/?component=<name>`).
@@ -8,4 +9,5 @@ import { InfrastructureScenarioComponent } from './infrastructure-scenario.compo
  */
 export const ANGULAR_SCENARIOS: Record<string, Type<unknown>> = Object.assign(Object.create(null), {
   infrastructure: InfrastructureScenarioComponent,
+  anchor: AnchorScenarioComponent,
 })
