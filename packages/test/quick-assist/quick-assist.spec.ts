@@ -1458,6 +1458,147 @@ test('scroll closes trigger and detached anchor closes popover', async ({ page }
   await expect(page.locator(popover)).toHaveCount(0)
 })
 
+test('selection popover closes when its anchor scrolls out of the container but remains in the viewport', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.evaluate(() => window.resetQuickAssist({ selection: { maxTextLength: 6 } }))
+  await open(page, '#scroll-term')
+
+  const scrollBox = page.locator('#scroll-box')
+  const panel = page.locator(popover)
+  const initialY = (await panel.boundingBox())!.y
+  const scrollSelection = (scrollTop: number | 'partial') =>
+    scrollBox.evaluate((box, top) => {
+      const range = document.createRange()
+      range.selectNodeContents(box.querySelector('#scroll-term')!)
+      const clipTop = box.getBoundingClientRect().top + box.clientTop
+      if (top === 'partial') {
+        const { top: selectionTop, height } = range.getBoundingClientRect()
+        box.scrollTop += Math.round(selectionTop + height / 2 - clipTop)
+      } else {
+        box.scrollTop = top
+      }
+      const rect = range.getBoundingClientRect()
+      return { top: rect.top, bottom: rect.bottom, clipTop }
+    }, scrollTop)
+
+  const partial = await scrollSelection('partial')
+  expect(partial.top).toBeLessThan(partial.clipTop)
+  expect(partial.bottom).toBeGreaterThan(partial.clipTop)
+  await expect.poll(async () => (await panel.boundingBox())?.y).toBeLessThan(initialY)
+
+  const clipped = await scrollSelection(300)
+  expect(clipped.top).toBeGreaterThan(0)
+  expect(clipped.bottom).toBeLessThan(clipped.clipTop)
+  await expect(panel).toHaveCount(0)
+  expect(await page.evaluate(() => window.qaEvents.at(-1))).toMatchObject({ type: 'close', reason: 'anchor-invalid' })
+
+  await scrollSelection(0)
+  await open(page, '#scroll-term')
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+
+  await select(page, '#scroll-term')
+  await expect(page.locator(trigger)).toBeVisible()
+  await scrollSelection(300)
+  await expect(page.locator(trigger)).toHaveCount(0)
+  expect(await page.evaluate(() => window.qaEvents.at(-1))).toMatchObject({ type: 'close', reason: 'scroll' })
+})
+
+for (const origin of ['padding-box', 'content-box']) {
+  test(`selection popover stays open inside the overflow clip margin from the ${origin}`, async ({ page }) => {
+    const box = page.locator('#scroll-box')
+    await box.evaluate((element, clipOrigin) => {
+      element.parentElement!.prepend(element)
+      Object.assign(element.style, {
+        height: '100px',
+        marginTop: '160px',
+        border: clipOrigin === 'content-box' ? '4px solid' : '0',
+        paddingBottom: clipOrigin === 'content-box' ? '12px' : '0',
+        display: 'flow-root',
+        position: 'relative',
+        zIndex: '1',
+        overflow: 'clip',
+        overflowClipMargin: clipOrigin === 'content-box' ? 'content-box 60px' : '60px',
+      })
+      element.querySelector<HTMLElement>('#scroll-term')!.style.marginTop =
+        clipOrigin === 'content-box' ? '120px' : '110px'
+    }, origin)
+    const term = page.locator('#scroll-term')
+    const initial = await term.evaluate((element) => {
+      const rect = element.getBoundingClientRect()
+      return {
+        top: rect.top,
+        bottomEdge: element.parentElement!.getBoundingClientRect().bottom,
+        visible: document.elementFromPoint(rect.left + 5, rect.top + rect.height / 2) === element,
+      }
+    })
+    expect(initial.top).toBeGreaterThan(initial.bottomEdge)
+    expect(initial.visible).toBe(true)
+    await open(page, '#scroll-term')
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
+    expect(await page.evaluate(() => window.qaEvents.some((event) => event.type === 'close'))).toBe(false)
+
+    await term.evaluate((element) => {
+      element.style.marginTop = '165px'
+      window.dispatchEvent(new Event('resize'))
+    })
+    await expect(page.locator(popover)).toHaveCount(0)
+  })
+}
+
+test('selection popover respects clipping through a positioned display contents wrapper', async ({ page }) => {
+  const box = page.locator('#scroll-box')
+  await box.evaluate((element) => {
+    element.parentElement!.prepend(element)
+    element.style.marginTop = '260px'
+    const term = element.querySelector('#scroll-term')!
+    const wrapper = document.createElement('div')
+    Object.assign(wrapper.style, { display: 'contents', position: 'absolute' })
+    term.before(wrapper)
+    wrapper.append(term)
+  })
+  await open(page, '#scroll-term')
+
+  const clipped = await box.evaluate((element) => {
+    element.scrollTop = 70
+    const rect = element.querySelector('#scroll-term')!.getBoundingClientRect()
+    return { top: rect.top, bottom: rect.bottom, clipTop: element.getBoundingClientRect().top }
+  })
+  expect(clipped.top).toBeGreaterThan(0)
+  expect(clipped.bottom).toBeLessThan(clipped.clipTop)
+  await expect(page.locator(popover)).toHaveCount(0)
+  expect(await page.evaluate(() => window.qaEvents.at(-1))).toMatchObject({ type: 'close', reason: 'anchor-invalid' })
+})
+
+for (const containment of ['body layout containment', 'root content visibility']) {
+  test(`selection popover closes when body scrolls independently with ${containment}`, async ({ page }) => {
+    await page.locator('body').evaluate((body, value) => {
+      Object.assign(body.style, { overflow: 'auto', height: '120px', marginTop: '240px' })
+      if (value === 'body layout containment') {
+        body.style.contain = 'layout'
+      } else {
+        document.documentElement.style.contentVisibility = 'auto'
+      }
+    }, containment)
+    await select(page)
+    await page.locator(trigger).evaluate((button: HTMLButtonElement) => button.click())
+    await expect(page.locator(popover)).toHaveCount(1)
+
+    const clipped = await page.locator('body').evaluate((body) => {
+      body.scrollTop = 60
+      const rect = body.querySelector('#term')!.getBoundingClientRect()
+      return { top: rect.top, bottom: rect.bottom, bodyTop: body.getBoundingClientRect().top }
+    })
+    expect(clipped.top).toBeGreaterThan(0)
+    expect(clipped.bottom).toBeLessThan(clipped.bodyTop)
+    await expect(page.locator(popover)).toHaveCount(0)
+  })
+}
+
 test('reselecting the same range after scroll reopens the trigger', async ({ page }) => {
   await page.locator('#term').evaluate((element) => {
     const target = element as HTMLElement
