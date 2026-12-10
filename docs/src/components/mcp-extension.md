@@ -354,6 +354,8 @@ interface McpAdapter {
 
 `refreshServer` 用于请求范围内的单 Server 刷新。一个 Adapter 管理多个 Server 时应实现它；没有该方法时，组合 Adapter 会退回调用该 Adapter 的整体 `refresh`。
 
+`useChatRuntime` 在请求模型前刷新已启用的 Server。若发现某个 Server 不可用，Adapter 应将其设为 `enabled: false`，把原始异常存入该 Server 的 `error`，并重抛同一个异常。Chat 会排除故障 Server 并继续使用其他可用工具，整体 `refresh` 也遵循此约定。若 Adapter 随后抛出独立的清理异常，或抛出的异常未记录在故障 Server 上，Chat 仍会向调用方抛出该异常。
+
 ### `McpRuntime`
 
 ```ts
