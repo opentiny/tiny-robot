@@ -61,11 +61,10 @@ async function refreshMcpServers(adapters: readonly ChatMcpAdapter[], serverIds:
     try {
       await task()
     } catch (error) {
-      // Adapters report discovery failures by disabling the affected server and setting its error.
-      // Wait for the other refreshes so this request can use all remaining available tools.
-      const reported = ids.every((id) => {
+      // Only suppress the error reported by a disabled server. A bulk refresh may leave other servers healthy.
+      const reported = ids.some((id) => {
         const server = adapter.runtime.servers.value.find((item) => item.id === id)
-        return server && !server.enabled && server.error !== undefined
+        return server && !server.enabled && server.error !== undefined && Object.is(server.error, error)
       })
       if (!reported) throw error
     }

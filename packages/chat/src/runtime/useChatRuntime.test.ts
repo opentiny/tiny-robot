@@ -1,4 +1,4 @@
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 import type {
   ChatCompletion,
@@ -399,6 +399,105 @@ describe('useChatRuntime MCP composition', () => {
 
     await expect(runtime.actions.send({ text: 'hello' })).rejects.toBe(refreshError)
     expect(responseProvider).not.toHaveBeenCalled()
+  })
+
+  it.each(['refreshServer', 'refresh'] as const)(
+    'propagates an independent %s failure after recording a server discovery error',
+    async (hook) => {
+      const discoveryError = new Error('remote discovery failed')
+      const cleanupError = new Error('adapter cleanup failed')
+      const servers = ref<ChatMcpRuntime['servers']['value']>([
+        { id: 'custom', name: 'Custom', installed: true, enabled: true },
+      ])
+      const responseProvider = vi.fn(async () => ({}) as ChatCompletion)
+      const adapter: UseChatRuntimeMcpAdapter = {
+        runtime: {
+          servers,
+          tools: computed(() => ({ custom: [{ id: 'echo', name: 'echo', enabled: true }] })),
+          addServer: () => undefined,
+          removeServer: () => undefined,
+          setServerEnabled: () => undefined,
+          setToolEnabled: () => undefined,
+        },
+        listTools: async () => [],
+        callTool: async () => 'ok',
+        [hook]: () => {
+          servers.value = [{ ...servers.value[0], enabled: false, error: discoveryError }]
+          throw cleanupError
+        },
+      }
+      const runtime = useChatRuntime({
+        mcp: { adapters: [adapter] },
+        conversation: { storage: createMemoryStorage(), useMessageOptions: { responseProvider } },
+      })
+
+      await expect(runtime.actions.send({ text: 'hello' })).rejects.toBe(cleanupError)
+      expect(responseProvider).not.toHaveBeenCalled()
+      expect(runtime.composer.mcp?.servers.value[0].error).toBe(discoveryError)
+    },
+  )
+
+  it('keeps healthy tools when a custom adapter refresh reports one server discovery failure', async () => {
+    const discoveryError = new Error('remote discovery failed')
+    const servers = ref<ChatMcpRuntime['servers']['value']>(
+      ['offline', 'healthy'].map((id) => ({ id, name: id, installed: true, enabled: true })),
+    )
+    const listTools = vi.fn(
+      async (serverIds: readonly string[], selectedToolIds: Readonly<Record<string, readonly string[]>>) =>
+        serverIds.flatMap((serverId) =>
+          selectedToolIds[serverId].map((id) => ({ serverId, id, name: `${serverId}__${id}`, originalName: id })),
+        ),
+    )
+    const refresh = vi.fn(() => {
+      servers.value = servers.value.map((server) =>
+        server.id === 'offline' ? { ...server, enabled: false, error: discoveryError } : server,
+      )
+      throw discoveryError
+    })
+    const adapter: UseChatRuntimeMcpAdapter = {
+      runtime: {
+        servers,
+        tools: computed(() =>
+          Object.fromEntries(servers.value.map(({ id }) => [id, [{ id: 'echo', name: 'echo', enabled: true }]])),
+        ),
+        addServer: () => undefined,
+        removeServer: () => undefined,
+        setServerEnabled: () => undefined,
+        setToolEnabled: () => undefined,
+      },
+      listTools,
+      callTool: async () => 'ok',
+      refresh,
+    }
+    const requestToolNames: string[][] = []
+    const runtime = useChatRuntime({
+      mcp: { adapters: [adapter] },
+      conversation: {
+        storage: createMemoryStorage(),
+        useMessageOptions: {
+          responseProvider: async (requestBody) => {
+            requestToolNames.push(
+              (requestBody.tools ?? []).flatMap((tool: { type: string; function?: { name: string } }) =>
+                tool.type === 'function' ? [tool.function?.name ?? ''] : [],
+              ),
+            )
+            return {
+              id: 'healthy-chat',
+              object: 'chat.completion',
+              created: 0,
+              model: 'test',
+              choices: [{ index: 0, message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
+            } as ChatCompletion
+          },
+        },
+      },
+    })
+
+    await expect(runtime.actions.send({ text: 'use healthy tools' })).resolves.toBe(true)
+    expect(requestToolNames).toEqual([['healthy__echo']])
+    expect(listTools).toHaveBeenCalledWith(['healthy'], { healthy: ['echo'] })
+    expect(refresh).toHaveBeenCalledOnce()
+    expect(runtime.composer.mcp?.servers.value[0]).toMatchObject({ enabled: false, error: discoveryError })
   })
 
   it('refreshes dynamic WebMCP tools before a follow-up request in the same turn', async () => {
