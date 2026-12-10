@@ -1,24 +1,26 @@
 import {
-  MODEL_SELECTOR_DEFAULTS,
   createFloatingController,
+  isFocusInsideElement,
+  observeLayoutMode,
+  resolveOverlayTarget,
+} from '@opentiny/tiny-robot-core/dom'
+import {
+  MODEL_SELECTOR_DEFAULTS,
   focusTriggerInRoot,
   handleListboxKeydown,
   handlePanelKeydown,
   handleSearchKeydown,
   handleTriggerKeydown,
-  isFocusInsideElement,
   normalizeModelFields,
   normalizePanelClass,
-  observeLayoutMode,
   observePanelMinWidth,
-  resolveOverlayTarget,
   scrollOptionIntoView,
   type ModelSelectorDerivedState,
   type ModelSelectorFeatureValue,
   type ModelSelectorFeatureValues,
   type ModelSelectorField,
   type ModelSelectorStore,
-} from '@opentiny/tiny-robot-core'
+} from '@opentiny/tiny-robot-core/model-selector'
 import { IconArrowDown, IconCheck, IconNoData, IconSearch } from '@opentiny/tiny-robot-svgs/react'
 import {
   cloneElement,

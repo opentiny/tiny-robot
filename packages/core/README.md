@@ -9,5 +9,6 @@ positioning, focus, and IME detection.
 import { resolveOverlayTarget } from '@opentiny/tiny-robot-core/dom'
 ```
 
-The root entry is reserved for platform-independent APIs. It currently exports
-no runtime APIs and loads independently of the DOM subpath.
+The root entry exports only platform-independent APIs (such as headless stores,
+types, and pure transforms) and loads independently of the DOM subpath without
+requiring `@floating-ui/dom`.

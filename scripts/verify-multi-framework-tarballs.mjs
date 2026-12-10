@@ -226,10 +226,21 @@ try {
   // Load the root entry in Node before making the DOM dependencies available.
   const assertNoDom =
     "if (typeof globalThis.window !== 'undefined' || typeof globalThis.document !== 'undefined') throw new Error('Expected no-DOM Node environment');"
-  run(process.execPath, ['-e', `${assertNoDom} require('@opentiny/tiny-robot-core');`], reactAppDir)
   run(
     process.execPath,
-    ['--input-type=module', '-e', `${assertNoDom} await import('@opentiny/tiny-robot-core');`],
+    [
+      '-e',
+      `${assertNoDom} const core = require('@opentiny/tiny-robot-core'); if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root CJS missing createModelSelectorStore'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root CJS store snapshot mismatch');`,
+    ],
+    reactAppDir,
+  )
+  run(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `${assertNoDom} const core = await import('@opentiny/tiny-robot-core'); if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root ESM missing createModelSelectorStore'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root ESM store snapshot mismatch');`,
+    ],
     reactAppDir,
   )
   copyPackage(reactNm, '@opentiny/tiny-robot-styles', unpacked.styles)
@@ -324,6 +335,7 @@ export function App() {
   ]
   const node16Imports = allDualSpecifiers.map((spec, idx) => `import * as m${idx} from '${spec}'`).join('\n')
   const node16Probe = `${node16Imports}
+import { createModelSelectorStore as createRootModelSelectorStore } from '@opentiny/tiny-robot-core'
 import { createFloatingController, resolveOverlayTarget } from '@opentiny/tiny-robot-core/dom'
 import { createModelSelectorStore } from '@opentiny/tiny-robot-core/model-selector'
 import { TrModelSelector, useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
@@ -333,6 +345,7 @@ import { IconDeepseek as RawIcon } from '@opentiny/tiny-robot-svgs/raw'
 
 export const check = [
   ${allDualSpecifiers.map((_, idx) => `m${idx}`).join(', ')},
+  createRootModelSelectorStore,
   resolveOverlayTarget,
   createFloatingController,
   createModelSelectorStore,

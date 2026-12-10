@@ -1,3 +1,4 @@
+import type { Placement } from '@opentiny/tiny-robot-core/dom'
 import type {
   ModelSelectorEmptyContext,
   ModelSelectorFeatureValue,
@@ -15,8 +16,7 @@ import type {
   ModelSelectorTriggerContext,
   ModelSelectorTriggerTextContext as CoreModelSelectorTriggerTextContext,
   ModelSelectorVariant,
-  Placement,
-} from '@opentiny/tiny-robot-core'
+} from '@opentiny/tiny-robot-core/model-selector'
 import type { ComponentType, HTMLAttributes, ReactNode, SVGProps } from 'react'
 
 export type {

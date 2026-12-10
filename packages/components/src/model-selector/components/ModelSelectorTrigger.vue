@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { handleTriggerKeydown } from '@opentiny/tiny-robot-core'
+import { handleTriggerKeydown } from '@opentiny/tiny-robot-core/model-selector'
 import { IconArrowDown } from '@opentiny/tiny-robot-svgs'
 import { type Component, type VNode } from 'vue'
 import type { ModelSelectorSize, ModelSelectorVariant } from '../index.type'

@@ -1,6 +1,4 @@
-import { getDeepActiveElement, isComposingKeyboardEvent, isFocusInsideElement, observeMaxElementWidth } from '../dom'
-
-export { getDeepActiveElement, isComposingKeyboardEvent, isFocusInsideElement }
+import { isComposingKeyboardEvent, observeMaxElementWidth } from '../dom/interaction'
 
 export function focusTriggerInRoot(root: HTMLElement | null | undefined): void {
   root?.querySelector<HTMLButtonElement>('.tr-model-selector__trigger')?.focus({ preventScroll: true })
