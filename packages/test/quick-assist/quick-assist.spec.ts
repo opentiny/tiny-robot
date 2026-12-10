@@ -1589,6 +1589,13 @@ for (const rotation of ['rotate', 'transform']) {
       window.dispatchEvent(new Event('resize'))
     })
     await expect(page.locator(popover)).toHaveCount(0)
+    expect(await page.evaluate(() => window.qaEvents.at(-1))).toMatchObject({ type: 'close', reason: 'anchor-invalid' })
+    expect(
+      await page.locator('#rotated-term').evaluate((term) => {
+        const rect = term.getBoundingClientRect()
+        return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === term
+      }),
+    ).toBe(false)
   })
 }
 

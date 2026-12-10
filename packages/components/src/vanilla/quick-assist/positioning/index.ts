@@ -203,7 +203,7 @@ function getOverflowClipBounds(element: HTMLElement, style: CSSStyleDeclaration)
   const right = outset(style.borderRightWidth, style.paddingRight)
   const top = outset(style.borderTopWidth, style.paddingTop)
   const bottom = outset(style.borderBottomWidth, style.paddingBottom)
-  // Use the largest outset on every side so asymmetric boxes cannot cause early closure after rotation.
+  // Transforms can reflect or swap clip edges; use the largest outset on every side to avoid early closure.
   const expansion = Math.max(0, left, right, top, bottom)
   const scale = Math.max(
     element.offsetWidth ? box.width / element.offsetWidth : 1,
