@@ -23,12 +23,18 @@ export function forEachParagraph(
 
 export function getTextFromParagraphs(editor: Editor, options: ParagraphTextOptions = {}): string {
   const blockSeparator = options.blockSeparator ?? '\n'
-  const textSerializers = {
+  const range = options.range ?? { from: 0, to: editor.state.doc.content.size }
+  const schemaTextSerializers = {
     ...getTextSerializersFromSchema(editor.schema),
     ...options.textSerializers,
   }
+  const textSerializers: Record<string, TextSerializer> = Object.fromEntries(
+    Object.entries(schemaTextSerializers).map(([name, serializer]) => [
+      name,
+      (props: Parameters<TextSerializer>[0]) => serializer({ ...props, range }),
+    ]),
+  )
   const textBlocks: string[] = []
-  const range = options.range ?? { from: 0, to: editor.state.doc.content.size }
 
   const visit = (node: ProseMirrorNode, position: number) => {
     if (position >= range.to || position + node.nodeSize <= range.from) return

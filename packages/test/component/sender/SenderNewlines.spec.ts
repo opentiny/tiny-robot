@@ -47,6 +47,57 @@ test('copies custom textblocks without renderText', async ({ mount, page }) => {
   expect(await page.evaluate(() => (window as typeof window & { copiedText?: string }).copiedText)).toBe('itle\nta')
 })
 
+test('allows extension clipboard serializers to override the Sender default', async ({ mount, page }) => {
+  const component = await mount(SenderNestedStructuredDataFixture, {
+    props: { kind: 'plain', overrideClipboardSerializer: true },
+  })
+  await component.getByTestId('set-copy-content').click()
+  const editor = component.locator('.tiptap')
+  await editor.click()
+  await editor.press('ControlOrMeta+A')
+  await page.evaluate(() => {
+    window.addEventListener(
+      'copy',
+      (event) => {
+        ;(window as typeof window & { copiedText?: string }).copiedText =
+          event.clipboardData?.getData('text/plain') ?? ''
+      },
+      { once: true },
+    )
+  })
+  await editor.press('ControlOrMeta+C')
+  expect(await page.evaluate(() => (window as typeof window & { copiedText?: string }).copiedText)).toBe('[已脱敏]')
+})
+
+test('passes the full copy range to custom renderText serializers', async ({ mount, page }) => {
+  const component = await mount(SenderNestedStructuredDataFixture, {
+    props: { kind: 'plain', serializeLeafBlock: true, selectionAwareLeafBlock: true },
+  })
+  await component.getByTestId('set-serialized-leaf-content').click()
+  const editor = component.locator('.tiptap')
+  const copy = async () => {
+    await page.evaluate(() => {
+      window.addEventListener(
+        'copy',
+        (event) => {
+          ;(window as typeof window & { copiedText?: string }).copiedText =
+            event.clipboardData?.getData('text/plain') ?? ''
+        },
+        { once: true },
+      )
+    })
+    await editor.press('ControlOrMeta+C')
+    return page.evaluate(() => (window as typeof window & { copiedText?: string }).copiedText)
+  }
+
+  await editor.click()
+  await editor.press('ControlOrMeta+A')
+  expect(await copy()).toBe('head\nCard title\ntail')
+
+  await component.getByTestId('select-leaf-block').click()
+  expect(await copy()).toBe('[[card:42]]')
+})
+
 test('copies nested paragraphs using the selected boundaries', async ({ mount, page }) => {
   const component = await mount(SenderNestedStructuredDataFixture, { props: { kind: 'plain' } })
   await component.getByTestId('set-copy-content').click()
