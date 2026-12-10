@@ -44,6 +44,8 @@ jobs:
         run: pnpm test:release-scripts
 
       - name: Test kit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: pnpm -F @opentiny/tiny-robot-kit test
 
       - name: Test Kit types
