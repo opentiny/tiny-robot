@@ -57,11 +57,57 @@ describe('createCompletionTraceCollector', () => {
     expect(firstRead[0].content).not.toBe(secondRead[0].content)
   })
 
-  it('reuses immutable completed items while notifying about later stream chunks', () => {
+  it.each([
+    {
+      name: 'Map',
+      create: () => new Map([['value', 'original']]),
+      mutate: (value: unknown) => Map.prototype.set.call(value, 'value', 'modified'),
+      read: (value: unknown) => (value as Map<string, string>).get('value'),
+      expected: 'original',
+    },
+    {
+      name: 'Set',
+      create: () => new Set(['original']),
+      mutate: (value: unknown) => Set.prototype.add.call(value, 'modified'),
+      read: (value: unknown) => [...(value as Set<string>)],
+      expected: ['original'],
+    },
+    {
+      name: 'Date',
+      create: () => new Date(1_000),
+      mutate: (value: unknown) => Date.prototype.setTime.call(value, 9_000),
+      read: (value: unknown) => (value as Date).getTime(),
+      expected: 1_000,
+    },
+  ])('isolates $name internal state between subscribers and reads', ({ create, mutate, read, expected }) => {
+    const collector = createCompletionTraceCollector()
+    const getOutput = (items: readonly TraceItem[]) =>
+      (items.find((item) => item.type === 'tool_call_output')?.details?.output as { value: unknown } | undefined)?.value
+    let secondSubscriberValue: unknown
+    collector.subscribe((items) => {
+      const output = getOutput(items)
+      if (output) mutate(output)
+    })
+    collector.subscribe((items) => {
+      const output = getOutput(items)
+      if (output) secondSubscriberValue = read(output)
+    })
+    collector.start({ requestId: 'mutable-output' })
+    collector.recordToolResult({ id: 'tool', name: 'lookup', output: { value: create() } })
+
+    expect(secondSubscriberValue).toEqual(expected)
+    const firstRead = getOutput(collector.getItems())
+    expect(read(firstRead)).toEqual(expected)
+    mutate(firstRead)
+    expect(read(getOutput(collector.getItems()))).toEqual(expected)
+  })
+
+  it('reuses immutable completed items alongside mutable outputs during stream updates', () => {
     const collector = createCompletionTraceCollector()
     collector.beginTurn({ requestId: 'history' })
     collector.pushChunk({ choices: [{ index: 0, delta: { content: 'x'.repeat(512 * 1024) } }] })
     collector.complete()
+    collector.recordToolResult({ id: 'binary', name: 'download', output: new Uint8Array([1]) })
     const historicalItem = collector.getItems().find((item) => item.type === 'message')!
     let historyReused = true
     collector.subscribe((items) => {
@@ -76,6 +122,44 @@ describe('createCompletionTraceCollector', () => {
 
     expect(historyReused).toBe(true)
   })
+
+  it.each(['call', 'result'] as const)(
+    'refreshes same-turn history deduplication after recording a late tool %s',
+    (kind) => {
+      const collector = createCompletionTraceCollector()
+      collector.beginTurn({ requestId: 'history:request-1' })
+      collector.pushChunk({ choices: [{ delta: { content: 'unrelated history' } }] })
+      collector.complete()
+      const historicalItem = collector.getItems().find((item) => item.message === 'unrelated history')!
+      collector.beginTurn({ requestId: 'turn:request-1' })
+      collector.complete()
+      collector.startRequest({
+        requestId: 'turn:request-2',
+        messages:
+          kind === 'call'
+            ? [{ role: 'assistant', tool_calls: [{ id: 'lookup', function: { name: 'lookup', arguments: '{}' } }] }]
+            : [{ role: 'tool', tool_call_id: 'lookup', content: 'historical result' }],
+      })
+      const unsubscribe = collector.subscribe(() => {})
+      const type = kind === 'call' ? 'tool_call' : 'tool_call_output'
+      expect(collector.getItems().filter((item) => item.type === type)).toHaveLength(1)
+
+      const event = {
+        id: 'lookup',
+        name: 'lookup',
+        output: 'runtime result',
+        meta: { traceRequestId: 'turn:request-1' },
+      }
+      if (kind === 'call') collector.recordToolCall(event)
+      else collector.recordToolResult(event)
+
+      const toolItems = collector.getItems().filter((item) => item.type === type)
+      expect(toolItems).toHaveLength(1)
+      expect(toolItems[0].meta?.traceRequestId).toBe('turn:request-1')
+      expect(collector.getItems().find((item) => item.id === historicalItem.id)).toBe(historicalItem)
+      unsubscribe()
+    },
+  )
 
   it('clears completed history without losing active request content or timing', () => {
     let timestamp = 1_000

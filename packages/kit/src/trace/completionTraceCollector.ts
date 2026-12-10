@@ -134,15 +134,19 @@ export function createCompletionTraceCollector(
   let currentRequest: RequestRecord | undefined
   let toolItems: TraceItem[] = []
   let cachedItems: readonly TraceItem[] = []
-  let cachedItemsShareable = true
   let itemsDirty = false
   let requestCount = 0
   let turnCount = 0
   let currentTurnId: string | undefined
 
+  const readItems = (items: readonly TraceItem[]): readonly TraceItem[] => {
+    if (items.every(isShareableSnapshot)) return items
+    return Object.freeze(items.map((item) => (isShareableSnapshot(item) ? item : snapshot(item))))
+  }
+
   const deliver = (listener: (items: readonly TraceItem[]) => void, items: readonly TraceItem[]): void => {
     try {
-      const result = listener(cachedItemsShareable ? items : snapshot(items)) as void | Promise<void>
+      const result = listener(readItems(items)) as void | Promise<void>
       if (result) void Promise.resolve(result).catch(() => {})
     } catch {
       // A consumer update must not interrupt the model/tool lifecycle.
@@ -198,7 +202,6 @@ export function createCompletionTraceCollector(
       return requestItems
     })
     const result = sortItems([...items, ...(adapterOptions.includeToolCalls === false ? [] : toolItems)])
-    cachedItemsShareable = result.every(isShareableSnapshot)
     return Object.freeze(result)
   }
 
@@ -221,6 +224,9 @@ export function createCompletionTraceCollector(
       deliver(listener, cachedItems)
     }
   }
+
+  const requestsInSameTurn = (requestKey: string): readonly RequestRecord[] =>
+    requests.filter((request) => traceTurnKey(request.input.requestId ?? '') === traceTurnKey(requestKey))
 
   const startRequest = (nextInput: CompletionTraceStartInput = {}): void => {
     requestCount += 1
@@ -368,8 +374,7 @@ export function createCompletionTraceCollector(
     },
 
     getItems(): readonly TraceItem[] {
-      const items = getItems()
-      return cachedItemsShareable ? items : snapshot(items)
+      return readItems(getItems())
     },
 
     getTimestamp(): number {
@@ -421,7 +426,7 @@ export function createCompletionTraceCollector(
       const type = adapterOptions.typeMap?.toolCall ?? 'tool_call'
       if (typeof event.meta?.turnId === 'string') request.turnId = event.meta.turnId
       toolItems = mergeToolEvent(toolItems, immutableSnapshot(eventItem('call', event, now, requestKey, type)))
-      notify([request])
+      notify(requestsInSameTurn(requestKey))
     },
 
     recordToolResult(event): void {
@@ -431,8 +436,30 @@ export function createCompletionTraceCollector(
       const requestKey = request.input.requestId ?? `request-${requests.indexOf(request) + 1}`
       const type = adapterOptions.typeMap?.toolResult ?? 'tool_call_output'
       if (typeof event.meta?.turnId === 'string') request.turnId = event.meta.turnId
-      toolItems = mergeToolEvent(toolItems, immutableSnapshot(eventItem('result', event, now, requestKey, type)))
-      notify([request])
+      const result = immutableSnapshot(eventItem('result', event, now, requestKey, type))
+      toolItems = toolItems.map((item) => {
+        if (
+          item.details?.status !== 'pending' ||
+          item.meta?.toolCallId !== event.id ||
+          item.meta?.traceRequestId === requestKey ||
+          traceTurnKey(String(item.meta?.traceRequestId ?? '')) !== traceTurnKey(requestKey)
+        )
+          return item
+        // A restored approval may finish under the new engine's request ID.
+        const endTime = ensureEnd(Number(item.startTime), Number(result.endTime))
+        return immutableSnapshot({
+          ...item,
+          endTime,
+          details: {
+            ...item.details,
+            status: result.details?.status,
+            ...(event.error === undefined ? {} : { error: event.error }),
+            timing: { ...item.details.timing, totalMs: endTime - Number(item.startTime) },
+          },
+        })
+      })
+      toolItems = mergeToolEvent(toolItems, result)
+      notify(requestsInSameTurn(requestKey))
     },
 
     complete(finalCompletion, requestId): void {

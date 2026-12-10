@@ -78,10 +78,6 @@ function turnKey(turnId: string | null): string {
   return turnId ?? 'trace-turn'
 }
 
-function requestId(turnId: string | null, requestCount: number): string {
-  return `${turnKey(turnId)}:request-${requestCount}`
-}
-
 function toolKey(turnId: string | null, toolCallId: string): string {
   return `${turnKey(turnId)}:${toolCallId}`
 }
@@ -105,6 +101,11 @@ function isTerminalToolStatus(status: string | undefined): boolean {
 export function createCompletionTracePlugin(sink: TraceSink): CompletionTracePlugin {
   const turns = new Map<string, TurnTraceState>()
   const observerCleanups: Array<() => void> = []
+  // A restored turn keeps its turn ID, but belongs to a new engine instance.
+  const requestScope =
+    globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+  const requestId = (turnId: string | null, count: number): string =>
+    `${turnKey(turnId)}:request-${requestScope}-${count}`
 
   const emit = (state: TurnTraceState, event: TraceEventData, timestamp = Date.now()): void => {
     try {

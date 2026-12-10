@@ -802,8 +802,8 @@ export function createCompletionTraceAdapter(options: CompletionTraceAdapterOpti
                 startedAt: start,
                 ...(explicitFirstToken === undefined ? {} : { firstTokenAt: explicitFirstToken }),
                 // The runtime metadata contract stores epoch seconds, while this
-                // synthetic response message is already normalized to milliseconds.
-                completedAt: new Date(end),
+                // synthetic response uses an immutable ISO timestamp to retain milliseconds.
+                completedAt: new Date(end).toISOString(),
               },
             },
           ],

@@ -2535,7 +2535,7 @@ describe('toolPlugin', () => {
     })
   })
 
-  it('persists paused turn metadata and restores it from reloaded conversation messages', async () => {
+  it.each([false, true])('restores persisted approvals with a shared trace sink: %s', async (sharedTrace) => {
     const values = new Map<string, string>()
     vi.stubGlobal('localStorage', {
       getItem: (key: string) => values.get(key) ?? null,
@@ -2559,7 +2559,7 @@ describe('toolPlugin', () => {
               index: 0,
               message: {
                 role: 'assistant',
-                content: '',
+                content: 'first answer',
                 tool_calls: [
                   {
                     id: 'call-persisted',
@@ -2593,7 +2593,7 @@ describe('toolPlugin', () => {
             index: 0,
             message: {
               role: 'assistant',
-              content: 'restored and completed',
+              content: 'second answer',
             },
             finish_reason: 'stop',
           },
@@ -2623,8 +2623,17 @@ describe('toolPlugin', () => {
         responseProvider,
       })
 
+    const traceEvents: TraceEvent[] = []
+    const traceCollector = createCompletionTraceCollector()
+    const trace: TraceSink = {
+      record(event) {
+        traceEvents.push(event)
+        traceCollector.record(event)
+      },
+    }
+
     try {
-      const firstEngine = createPausedEngine()
+      const firstEngine = createPausedEngine([], sharedTrace ? trace : undefined)
       await firstEngine.sendMessage('persist this turn')
 
       expect(firstEngine.getState()).toMatchObject({ requestState: 'paused', isPaused: true })
@@ -2634,15 +2643,7 @@ describe('toolPlugin', () => {
       shouldPause = false
       const persistedMessages = JSON.parse(JSON.stringify(firstEngine.getState().messages)) as ChatMessage[]
 
-      const traceEvents: TraceEvent[] = []
-      const traceCollector = createCompletionTraceCollector()
-      const restoredTrace: TraceSink = {
-        record(event) {
-          traceEvents.push(event)
-          traceCollector.record(event)
-        },
-      }
-      const restoredEngine = createPausedEngine(persistedMessages, restoredTrace)
+      const restoredEngine = createPausedEngine(persistedMessages, trace)
       expect(restoredEngine.getState()).toMatchObject({
         requestState: 'paused',
         isPaused: true,
@@ -2688,12 +2689,35 @@ describe('toolPlugin', () => {
           .getItems()
           .filter((item) => item.type === 'model_request' && item.meta?.traceRequestId === startedToolEvent?.requestId),
       ).toHaveLength(1)
+      const requestStarts = traceEvents.filter((event) => event.type === 'request.started')
+      expect(requestStarts).toHaveLength(sharedTrace ? 2 : 1)
+      expect(new Set(requestStarts.map((event) => event.requestId)).size).toBe(requestStarts.length)
+      expect(new Set(requestStarts.map((event) => event.turnId)).size).toBe(1)
+      expect(traceCollector.getItems().filter((item) => item.type === 'model_request')).toHaveLength(
+        requestStarts.length,
+      )
+      for (const [index, request] of requestStarts.entries()) {
+        const answer = sharedTrace && index === 0 ? 'first answer' : 'second answer'
+        expect(
+          traceCollector
+            .getItems()
+            .filter(
+              (item) =>
+                item.label === 'assistant' &&
+                item.meta?.traceRequestId === request.requestId &&
+                item.message === answer,
+            ),
+        ).toHaveLength(1)
+      }
       expect(restoredEngine.getState()).toMatchObject({ requestState: 'completed' })
       expect(restoredEngine.getState().messages.at(-1)).toMatchObject({
         role: 'assistant',
-        content: 'restored and completed',
+        content: 'second answer',
       })
       expect(values.has('__tiny-robot-turn')).toBe(false)
+      expect(traceCollector.getItems().some((item) => item.details?.status === 'pending')).toBe(false)
+      traceCollector.clearHistory()
+      expect(traceCollector.getItems()).toEqual([])
     } finally {
       vi.unstubAllGlobals()
     }
