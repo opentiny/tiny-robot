@@ -184,7 +184,29 @@ function hasContainment(style: CSSStyleDeclaration): boolean {
   return style.containerType?.split(' ').some((type) => type === 'size' || type === 'inline-size') === true
 }
 
-function getOverflowClipBounds(element: HTMLElement, style: CSSStyleDeclaration) {
+function getClipAxisReflections(element: HTMLElement, view: Window & typeof globalThis) {
+  let mirrorX = false
+  let mirrorY = false
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    const style = view.getComputedStyle(node)
+    if (style.display === 'contents' || style.display === 'inline') continue
+    if (style.transform && style.transform !== 'none') {
+      const matrix = new view.DOMMatrixReadOnly(style.transform)
+      if (matrix.is2D && matrix.b === 0 && matrix.c === 0) {
+        if (matrix.a < 0) mirrorX = !mirrorX
+        if (matrix.d < 0) mirrorY = !mirrorY
+      }
+    }
+    if (style.scale && style.scale !== 'none') {
+      const [x, y = x] = style.scale.split(/\s+/)
+      if (Number.parseFloat(x) < 0) mirrorX = !mirrorX
+      if (Number.parseFloat(y) < 0) mirrorY = !mirrorY
+    }
+  }
+  return { mirrorX, mirrorY }
+}
+
+function getOverflowClipBounds(element: HTMLElement, style: CSSStyleDeclaration, view: Window & typeof globalThis) {
   const box = element.getBoundingClientRect()
   const clipX = style.overflowX === 'clip'
   const clipY = style.overflowY === 'clip'
@@ -199,14 +221,22 @@ function getOverflowClipBounds(element: HTMLElement, style: CSSStyleDeclaration)
   const outset = (border: string, padding: string) =>
     margin - (fromBorder ? 0 : Number.parseFloat(border)) - (fromContent ? Number.parseFloat(padding) : 0)
 
-  // Keep the viewport-aligned approximation, including axis-aligned scaling of the margin.
+  const left = outset(style.borderLeftWidth, style.paddingLeft)
+  const right = outset(style.borderRightWidth, style.paddingRight)
+  const top = outset(style.borderTopWidth, style.paddingTop)
+  const bottom = outset(style.borderBottomWidth, style.paddingBottom)
+  // Symmetric outsets are unchanged by reflection.
+  const { mirrorX, mirrorY } =
+    (clipX && left !== right) || (clipY && top !== bottom)
+      ? getClipAxisReflections(element, view)
+      : { mirrorX: false, mirrorY: false }
   const scaleX = clipX && element.offsetWidth ? box.width / element.offsetWidth : 0
   const scaleY = clipY && element.offsetHeight ? box.height / element.offsetHeight : 0
   return {
-    left: box.left - outset(style.borderLeftWidth, style.paddingLeft) * scaleX,
-    right: box.right + outset(style.borderRightWidth, style.paddingRight) * scaleX,
-    top: box.top - outset(style.borderTopWidth, style.paddingTop) * scaleY,
-    bottom: box.bottom + outset(style.borderBottomWidth, style.paddingBottom) * scaleY,
+    left: box.left - (mirrorX ? right : left) * scaleX,
+    right: box.right + (mirrorX ? left : right) * scaleX,
+    top: box.top - (mirrorY ? bottom : top) * scaleY,
+    bottom: box.bottom + (mirrorY ? top : bottom) * scaleY,
   }
 }
 
@@ -242,7 +272,7 @@ function hasVisibleSelectionText(snapshot: SelectionSnapshot, viewport: { width:
         !hasContainment(rootStyle) &&
         !hasContainment(style)
       if (!propagatesToViewport) {
-        const box = htmlElement ? getOverflowClipBounds(htmlElement, style) : element.getBoundingClientRect()
+        const box = htmlElement ? getOverflowClipBounds(htmlElement, style, view) : element.getBoundingClientRect()
         bounds = {
           left: clipsX ? Math.max(bounds.left, box.left) : bounds.left,
           right: clipsX ? Math.min(bounds.right, box.right) : bounds.right,

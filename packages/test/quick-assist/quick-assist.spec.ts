@@ -1550,6 +1550,62 @@ for (const origin of ['padding-box', 'content-box']) {
   })
 }
 
+for (const axis of ['x', 'y']) {
+  test(`selection popover follows the overflow clip margin on a mirrored ${axis} axis`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    const term = page.locator('#scroll-term')
+    await term.evaluate((element, mirrorAxis) => {
+      const box = element.parentElement!
+      box.parentElement!.prepend(box)
+      Object.assign(box.style, {
+        width: '100px',
+        height: '100px',
+        margin: '400px 0 0 240px',
+        border: '0',
+        display: 'flow-root',
+        position: 'relative',
+        zIndex: '1',
+        overflow: 'clip',
+        overflowClipMargin: 'content-box 60px',
+      })
+      if (mirrorAxis === 'x') {
+        box.style.paddingLeft = '80px'
+        const wrapper = document.createElement('div')
+        Object.assign(wrapper.style, { width: 'fit-content', scale: '-1 1' })
+        box.before(wrapper)
+        wrapper.append(box)
+        box.style.marginLeft = '0'
+        wrapper.style.marginLeft = '240px'
+      } else {
+        box.style.paddingTop = '80px'
+        box.style.transform = 'scaleY(-1)'
+      }
+      Object.assign(element.style, { margin: '0', position: 'relative', top: mirrorAxis === 'y' ? '145px' : '0' })
+      element.style.left = mirrorAxis === 'x' ? '105px' : '0'
+    }, axis)
+    const hitSelectedText = async () =>
+      term.evaluate((element) => {
+        const range = document.createRange()
+        range.selectNodeContents(element)
+        const rect = range.getBoundingClientRect()
+        return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === element
+      })
+    expect(await hitSelectedText()).toBe(true)
+    await open(page, '#scroll-term')
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
+    expect(await page.evaluate(() => window.qaEvents.some((event) => event.type === 'close'))).toBe(false)
+
+    await term.evaluate((element, mirrorAxis) => {
+      element.style[mirrorAxis === 'x' ? 'left' : 'top'] = '185px'
+      window.dispatchEvent(new Event('resize'))
+    }, axis)
+    expect(await hitSelectedText()).toBe(false)
+    await expect(page.locator(popover)).toHaveCount(0)
+  })
+}
+
 test('selection popover respects clipping through a positioned display contents wrapper', async ({ page }) => {
   const box = page.locator('#scroll-box')
   await box.evaluate((element) => {
