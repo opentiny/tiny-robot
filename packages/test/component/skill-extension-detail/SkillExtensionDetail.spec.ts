@@ -51,6 +51,28 @@ test.describe('SkillExtensionDetail', () => {
     await expect(detail.getByRole('button', { name: 'renamed-schema.md 操作' })).toBeVisible()
   })
 
+  for (const name of ['schema.md', 'references']) {
+    test(`focuses and selects the name when renaming ${name}`, async ({ mount, page }) => {
+      const errors: Error[] = []
+      page.on('pageerror', (error) => errors.push(error))
+      const component = await mount(SkillExtensionDetailFixture)
+      const detail = component.getByTestId('editable-detail')
+
+      await detail.getByRole('button', { name: `${name} 操作`, exact: true }).click()
+      await detail.getByRole('menuitem', { name: '重命名' }).click()
+      const input = detail.getByRole('textbox', { name: `重命名 ${name}` })
+      await expect(input).toBeFocused()
+      await expect
+        .poll(() => input.evaluate((element: HTMLInputElement) => [element.selectionStart, element.selectionEnd]))
+        .toEqual([0, name.length])
+      await page.keyboard.insertText('new-name')
+      await expect(input).toHaveValue('new-name')
+      await input.press('Escape')
+      await expect(input).toHaveCount(0)
+      expect(errors).toEqual([])
+    })
+  }
+
   test('renders useful defaults when description and resources are empty', async ({ mount }) => {
     const component = await mount(SkillExtensionDetailFixture)
     const detail = component.getByTestId('empty-detail')
