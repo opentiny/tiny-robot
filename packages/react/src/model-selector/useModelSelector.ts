@@ -4,7 +4,7 @@ import {
   type ModelSelectorCoreConfig,
   type ModelSelectorDerivedState,
   type ModelSelectorStore,
-} from '@opentiny/tiny-robot-core'
+} from '@opentiny/tiny-robot-core/model-selector'
 import { useMemo, useRef, useSyncExternalStore } from 'react'
 import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect'
 import type { ModelSelectorProps, ReactModelSelectorIcon } from './types'
@@ -105,7 +105,7 @@ export function useModelSelector(props: ModelSelectorProps): UseModelSelectorRes
     [store, latestConfig, internalSnapshot],
   )
 
-  // Keep imperative store config aligned after commit; notify subscribers only if internal state normalized.
+  // Keep imperative store config aligned after commit without notifying subscribers.
   useIsomorphicLayoutEffect(() => {
     store.syncConfig(latestConfig, { silentConfigOnly: true })
   }, [store, latestConfig])

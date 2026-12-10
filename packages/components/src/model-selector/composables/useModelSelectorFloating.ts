@@ -1,4 +1,4 @@
-import { createFloatingController, type Placement } from '@opentiny/tiny-robot-core'
+import { createFloatingController, type Placement } from '@opentiny/tiny-robot-core/dom'
 import { nextTick, onScopeDispose, shallowRef, watch, type Ref } from 'vue'
 
 interface UseModelSelectorFloatingOptions {

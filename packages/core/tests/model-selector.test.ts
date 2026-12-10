@@ -1,18 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
+import { getDeepActiveElement, isComposingKeyboardEvent, isFocusInsideElement } from '../src/dom'
 import {
   canSetModelFieldValue,
   createModelSelectorStore,
   filterModelOptions,
   focusTriggerInRoot,
-  getDeepActiveElement,
   getDuplicateModelIds,
   groupModelOptions,
   handleListboxKeydown,
   handlePanelKeydown,
   handleSearchKeydown,
   handleTriggerKeydown,
-  isComposingKeyboardEvent,
-  isFocusInsideElement,
   isModelFieldValue,
   normalizeModelFields,
   normalizeModelOptions,
@@ -115,6 +113,7 @@ describe('createModelSelectorStore — shared Core store contract', () => {
       }),
       sameConfig: baseConfig,
       controlled: {
+        syncConfigBeforeAttempt: true,
         createControlled: () => {
           const onOpenChange = vi.fn()
           const lockedConfig: ModelSelectorCoreConfig = {
@@ -124,7 +123,7 @@ describe('createModelSelectorStore — shared Core store contract', () => {
             onOpenChange,
           }
           return {
-            store: createModelSelectorStore(lockedConfig),
+            store: createModelSelectorStore({ ...lockedConfig, open: true }),
             lockedConfig,
             expectedLockedValue: {
               isOpen: false,
@@ -161,6 +160,7 @@ describe('createModelSelectorStore — shared Core store contract', () => {
       readValue: (snapshot) => snapshot.selectedValue,
       sameConfig: baseConfig,
       controlled: {
+        syncConfigBeforeAttempt: true,
         createControlled: () => {
           const onValueChange = vi.fn()
           const lockedConfig: ModelSelectorCoreConfig = {
@@ -169,7 +169,7 @@ describe('createModelSelectorStore — shared Core store contract', () => {
             onValueChange,
           }
           return {
-            store: createModelSelectorStore(lockedConfig),
+            store: createModelSelectorStore({ ...lockedConfig, value: 'beta' }),
             lockedConfig,
             expectedLockedValue: 'alpha',
             getCallbackCount: () => onValueChange.mock.calls.length,
@@ -180,6 +180,39 @@ describe('createModelSelectorStore — shared Core store contract', () => {
         },
       },
     })
+  })
+
+  it('notifies snapshot subscribers before semantic callbacks and supports re-entrant commands', () => {
+    const events: string[] = []
+    const store: ModelSelectorStore = createModelSelectorStore({
+      models: SAMPLE_MODELS,
+      defaultValue: 'alpha',
+      defaultOpen: true,
+      onValueChange: (val) => {
+        events.push(`onValueChange:${val}:snap=${store.getSnapshot().selectedValue}`)
+      },
+      onChange: (current) => {
+        events.push(`onChange:${current.modelId}:open=${store.getSnapshot().isOpen}`)
+        // Re-entrant command inside semantic callback must observe latest state and fire cleanly.
+        store.requestClose()
+      },
+      onOpenChange: (open) => {
+        events.push(`onOpenChange:${open}:open=${store.getSnapshot().isOpen}`)
+      },
+    })
+
+    store.subscribe(() => {
+      events.push(`subscriber:val=${store.getSnapshot().selectedValue}:open=${store.getSnapshot().isOpen}`)
+    })
+
+    store.selectOption('beta')
+    expect(events).toEqual([
+      'subscriber:val=beta:open=true',
+      'onValueChange:beta:snap=beta',
+      'onChange:beta:open=true',
+      'subscriber:val=beta:open=false',
+      'onOpenChange:false:open=false',
+    ])
   })
 })
 

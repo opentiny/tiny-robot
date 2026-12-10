@@ -429,7 +429,7 @@ export function createModelSelectorStore<TIcon = unknown>(
 
     if (configChanged || internalMutated) {
       cachedSnapshot = null
-      const shouldNotify = options?.silentConfigOnly ? internalMutated : !options?.silent
+      const shouldNotify = !options?.silent && !options?.silentConfigOnly
       if (shouldNotify) {
         notify()
       }

@@ -32,12 +32,22 @@ decisions:
   - 模型数据：`models`（按 `id` 去重，开发模式对重复 `id` 输出一次告警）、`filterMethod`、`renderTriggerText`。
   - 状态控制：`value` / `defaultValue`、`open` / `defaultOpen`、`featureValues` / `defaultFeatureValues`。
   - 交互与展示：`closeOnSelect`（默认 `true`）、`disabled`（默认 `false`）、`searchable`（默认 `false`）、`placeholder`（默认 `'选择模型'`）、`searchPlaceholder`（默认 `'搜索模型'`）、`emptyText`（默认 `'暂无可用模型'`）、`variant`（`'outline' | 'ghost' | 'muted'`）、`size`（`'small' | 'normal' | 'large'`）、`placement`（默认 `'bottom-start'`）、`offset`（默认 `8`）、`appendTo`、`panelClass`。
-- **受控 / 非受控与拒绝更新语义**：
-  - `value`、`open`、`featureValues` 的受控标志在实例创建时锁定（不支持运行期在受控与非受控之间切换，开发模式输出告警）。
-  - 非受控模式由 Store 维护内部状态并同步触发变更回调；`defaultOpen` 初始化打开不触发 `onOpenChange`。
-  - 受控模式下，用户交互仍会触发对应的变更回调（`onValueChange` / `onOpenChange` / `onChange`），但若父级未更新受控值（拒绝更新），`getSnapshot()`、`getInternalSnapshot()` 与 `deriveSnapshot(latestConfig)` 均严格保持与父级受控值一致，不发生状态漂移或假切换。
-  - 当 `disabled` 从 `false` 变为 `true` 且面板处于打开态时，关闭面板并通知 `onOpenChange(false)`。
+- **状态归属、初值与生效时机**：
+  - **仅用于初始化的值（Init-only）**：`defaultValue`（默认 `null`）、`defaultOpen`（默认 `false`，当初始 `disabled: true` 时收敛为 `false`）、`defaultFeatureValues`（默认 `{}`）。仅在实例创建时读取，后续 `syncConfig` 变更不覆盖已建立的非受控内部态，且初始化过程不发出 `onValueChange` / `onOpenChange` / `onChange`。
+  - **持续生效的配置（Live Config）**：`models`、`disabled`、`searchable`、`closeOnSelect`、`placeholder`、`searchPlaceholder`、`emptyText`、`filterMethod`、`renderTriggerText`、`variant`、`size`、`placement`、`offset`、`appendTo`、`panelClass`。在每次 `syncConfig`（或 React 渲染期 `deriveSnapshot(latestConfig)`）即时生效。
+  - **应用持有的受控值与省略/空值语义**：
+    - `value`、`open`、`featureValues` 的受控标志在实例创建时按是否传入 `!== undefined`（或显式 `*Controlled`）锁定；运行期不支持在受控与非受控间切换（开发模式输出告警一次）。
+    - 省略 `value`（`undefined`）表示非受控；显式传入 `value: null` 表示受控且当前“未选中任何模型”，显示 `placeholder` 并将 `currentFields` / `currentValues` 置为空对象。
+    - 外部 `syncConfig` 更新受控值（如 `value` 或 `open`）只同步展示与内部追踪态，不回发 `onValueChange` / `onChange` / `onOpenChange`；唯一例外是 `disabled` 从 `false` 变为 `true` 且面板处于打开态时，关闭面板并通知 `onOpenChange(false)`。
+  - **受控拒绝更新、事件载荷与重入顺序**：
+    - 受控模式下，用户交互仍会触发语义变更回调（`onValueChange` / `onOpenChange` / `onChange`），此时回调载荷表达**变更请求（候选值）**；若应用未更新受控值（拒绝更新），`getSnapshot()`、`getInternalSnapshot()` 与 `deriveSnapshot(latestConfig)` 严格保持应用已生效的受控值，不发生状态漂移或假切换。
+    - 非受控模式下，Store **先**提交新快照并通知所有 `subscribe` 订阅者，**再**按 `onValueChange` → `onChange`（或 `onOpenChange`）顺序交付语义回调；回调内部调用 `getSnapshot()` 可读到最新已提交状态，允许重入调用领域命令（如在 `onChange` 中调用 `requestClose()`），重入命令按标准顺序更新快照并继续交付后续事件。
+    - `syncConfig(latestConfig, { silentConfigOnly: true })` 供 React 提交后静默同步最新配置：更新内部追踪态并使 `getSnapshot()` 对齐受控值，但**绝不触发** `subscribe` 订阅通知（遵循 [Core Store 与框架适配契约](../../../../engineering/specs/core-store-and-adapters.md)）。
   - 模型级参数 `features` 在切换模型时按新模型字段定义与合法值回退解析（`resolveModelFeatureValues`），忽略重复 `key`、非法值及禁用选项。
+- **包入口约定**：
+  - `@opentiny/tiny-robot-core` 根入口仅导出平台无关的 Store、类型与纯转换函数，其依赖链不包含 `src/dom/*` 或 `@floating-ui/dom`；
+  - `@opentiny/tiny-robot-core/model-selector` 导出完整 ModelSelector Core API 及组件专属 DOM 辅助函数；
+  - 三端适配层统一从 `@opentiny/tiny-robot-core/dom` 导入共享 DOM 原语（`createFloatingController`、`resolveOverlayTarget`、`observeLayoutMode`、`isFocusInsideElement`、`Placement`）。
 - **领域命令（Domain Commands）**：
   - `requestOpen()`、`requestClose()`、`setOpen(nextOpen)`、`toggleOpen()`
   - `selectOption(optionId)`、`selectHighlightedOption()`
@@ -75,11 +85,21 @@ decisions:
 
 ## 4. Interaction, Keyboard & IME
 
-- **打开与关闭**：点击触发器切换开闭；触发器聚焦时按 `Enter` 请求打开；点击外部指针（捕获阶段 `pointerdown`）关闭且不恢复触发器焦点；面板关闭时重置临时搜索词与高亮态。
-- **高亮与选择**：
-  - 打开时默认高亮当前已选且未禁用项，否则高亮首个可选（非禁用）项。
-  - 鼠标悬停非禁用选项更新高亮；选项 `mousedown` 阻止默认焦点转移避免搜索框失焦。
-  - 点击或确认禁用选项不触发选择、不关闭面板、不触发 `change` 回调。
+- **核心交互流转表**：
+
+| 当前状态 | 动作                          | 条件                                        | 下一状态                                                          | 事件 / 回调                                                                             |
+| -------- | ----------------------------- | ------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| 关闭态   | `toggleOpen` / 触发回车       | `disabled: false`，非受控                   | 打开态，高亮已选或首可用项                                        | `onOpenChange(true)`                                                                    |
+| 关闭态   | `toggleOpen` / 触发回车       | `disabled: false`，受控（应用拒绝更新）     | 保持关闭态（内部/公开/派生快照均不变）                            | `onOpenChange(true)`                                                                    |
+| 关闭态   | `toggleOpen` / `setOpen`      | `disabled: true`                            | 保持关闭态                                                        | 无                                                                                      |
+| 打开态   | `selectOption(id)`            | 目标可用且 `id !== selectedValue`，非受控   | 更新选中项与解析后的 `featureValues`；`closeOnSelect` 真则关闭    | `onValueChange(id)` → `onChange(current, previous)`（关闭时附 `onOpenChange(false)`）   |
+| 打开态   | `selectOption(id)`            | 目标可用且 `id !== selectedValue`，受控拒绝 | 选中态保持原受控值；`closeOnSelect` 按 `open` 受控语义请求关闭    | `onValueChange(id)` → `onChange(candidate, previous)`（关闭时附 `onOpenChange(false)`） |
+| 打开态   | `selectOption(id)`            | 目标项 `disabled: true` 或不存在            | 保持原状态不变                                                    | 无                                                                                      |
+| 打开态   | `setFeatureValue(k, v)`       | 字段有效且值变更，非受控                    | 更新 `currentValues[k] = v`                                       | `onChange(current, previous)`                                                           |
+| 打开态   | `setFeatureValue(k, v)`       | 字段有效且值变更，受控拒绝                  | 保持原受控 `featureValues`                                        | `onChange(candidate, previous)`                                                         |
+| 打开态   | `syncConfig({disabled:true})` | `disabled` 从 `false` → `true`              | 非受控关闭并清空临时搜索/高亮；受控展示收敛为关闭                 | `onOpenChange(false)`                                                                   |
+| 打开态   | `Escape` / 外部点击           | 面板处于打开态                              | 关闭并重置 `query` / `highlightedKey`；仅 `Escape` 恢复触发器焦点 | `onOpenChange(false)`                                                                   |
+
 - **键盘快捷键表**：
 
 | 焦点所在区域   | 按键                    | 行为                                           |
@@ -109,6 +129,10 @@ decisions:
 | Empty   | `#empty`   | `renderEmpty`     | `trModelSelectorEmpty`   | `{ query }`                                                   | 无数据图标 + `emptyText`        |
 | Footer  | `#footer`  | `renderFooter`    | `trModelSelectorFooter`  | `{ option, query, close, values, setFeatureValue, disabled }` | 当 `fields.length > 0` 渲染字段 |
 
+- **自定义结构权责边界**：
+  - **组件负责**：维护外层 `<button role="button" aria-haspopup="listbox" aria-expanded aria-controls>`、`role="listbox"`、`role="option"`（含 `aria-selected`、`aria-disabled`、`data-model-selector-option-key`）、选项 `click`/`mousedown`/`mouseenter` 监听、浮层定位、外部点击关闭及焦点流转。
+  - **应用（自定义渲染器）负责**：仅替换容器内部视觉内容；不得在 `#trigger` 或 `#item` 内部嵌套可聚焦交互按钮导致嵌套 `<button>` 违背无障碍规范；`#header` / `#footer` 中新增交互控件需自行提供可访问名称，并通过上下文提供的 `setFeatureValue` / `close` 回调驱动领域命令而非直接修改外部内部态。
+  - 当使用自定义 `#item` 渲染器时，组件不再额外绑定 `aria-describedby` 指向默认描述节点，由自定义内容提供完整语义文本。
 - **图标渲染契约**：
   - URL 字符串在三端统一渲染为 `<img alt="" aria-hidden="true">`；
   - Vue 支持组件对象（使用 `toRaw` 避免响应式包装开销）；React 支持组件类型（含 `forwardRef`/`memo`/`lazy`）与 `ReactNode`；Angular 仅通过 `TrSvgIconDirective` 渲染带品牌标记的 `@opentiny/tiny-robot-svgs/raw` 描述符或 `TemplateRef`，禁止直接注入未净化 SVG HTML。
@@ -120,19 +144,39 @@ decisions:
 3. **多实例隔离**：每个组件实例独立持有 Headless Store、唯一 `idPrefix` 与浮层生命周期，严禁模块级共享状态。
 4. **React 并发与 StrictMode 安全**：render 阶段只调用纯函数 `store.deriveSnapshot(latestConfig)`，提交后通过 `useIsomorphicLayoutEffect` 执行 `syncConfig(..., { silentConfigOnly: true })`；在纯 Node 无 DOM 环境下可安全 `import()` 与 `renderToString`。
 5. **Angular Zoneless & 宿主兼容**：Angular 组件宿主应用 `display: contents`，样式不依赖跨自定义宿主边界的 `>` 选择器；在 `provideZonelessChangeDetection()` 与 `strictTemplates: true` 下完整运行。
-6. **边界条件与卸载清理**：
+6. **边界条件、资源所有者与异步失效规则**：
    - 重复模型 `id` 仅保留首项；禁用或无效功能字段值被忽略；快速连续开关不遗留定位态浮层。
-   - 卸载或关闭面板时必须断开 `autoUpdate`、`ResizeObserver`、`MutationObserver`、捕获阶段 `pointerdown` / `focusin` 监听、延时重置计时器，并彻底移除 Portal 浮层节点，不产生未捕获异常。
+   - 各 DOM 与异步资源的生命周期归属如下：
+
+| 资源                                       | 创建与所有者       | 释放时机                     | 失效保护规则                                          |
+| ------------------------------------------ | ------------------ | ---------------------------- | ----------------------------------------------------- |
+| `FloatingController`（`autoUpdate`）       | 框架适配层实例     | 面板关闭、宿主变化或组件卸载 | 清理后丢弃所有在途 `computePosition` 异步定位结果     |
+| `observePanelMinWidth`（`ResizeObserver`） | 框架适配层面板实例 | 面板关闭或组件卸载           | 卸载时 `disconnect()` 并重置最小宽度缓存              |
+| `observeLayoutMode`（`MutationObserver`）  | 框架适配层实例     | 组件卸载                     | 卸载时 `disconnect()`，停止监听布局模式属性变更       |
+| 捕获阶段 `pointerdown` / `focusin` 监听    | 框架适配层实例     | 面板关闭或组件卸载           | 清理后解绑文档与 ShadowRoot 级监听器，无残留回调      |
+| Portal / Teleport 浮层容器                 | 框架适配层实例     | 面板关闭或组件卸载           | 卸载时彻底移除浮层 DOM 节点，无悬空节点或 `pageerror` |
 
 ## 7. Verification & References
 
+- **核心验收条件矩阵**：
+
+| 验收项                     | 前提                               | 操作                                                                                                          | 可观察结果                                                                                                                      | 适用环境 / 覆盖范围                     | 对应测试                                                                                                                               |
+| -------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Store 契约与静默同步       | 初始化 Core Store                  | 执行无变化命令、状态切换、`silentConfigOnly` 同步及受控拒绝                                                   | `Object.is` 快照稳定、历史快照冻结、静默同步不通知订阅者、受控值锁定                                                            | Node（Vitest + V8 ≥ 85%）               | `packages/core/tests/model-selector.test.ts`                                                                                           |
+| 订阅与语义回调顺序及重入   | 非受控 Store 已订阅                | `selectOption` 并在 `onChange` 中调用 `requestClose`                                                          | 先通知 `subscribe`，再触发 `onValueChange` → `onChange` → 重入关闭                                                              | Node（Vitest）                          | `packages/core/tests/model-selector.test.ts`                                                                                           |
+| 三端黑盒行为等价性         | 挂载 3 个独立消费 Demo             | 展开、搜索、分组选择、受控拒绝、自定义渲染器、主题切换与卸载                                                  | Vue 3 / React 18 / Angular 20 产生一致的 DOM/ARIA、焦点与清理结果                                                               | Chromium（Playwright 共享契约）         | `packages/test/multi-framework/model-selector.e2e.spec.ts`                                                                             |
+| 键盘与 IME 组合态保护      | 面板打开，焦点在搜索框/列表        | 触发 `compositionstart` / `isComposing: true` 期间按方向键与 `Enter`                                          | 忽略快捷键不误选不关闭；组合结束后正常响应（真机原生输入法需人工/实机复核）                                                     | Node 单元 + Chromium 合成事件           | `packages/core/tests/model-selector.test.ts`、`model-selector.e2e.spec.ts`                                                             |
+| 框架专属并发/Zoneless/安全 | 分别挂载三端适配层                 | React `StrictMode` + Node SSR；Angular `provideZonelessChangeDetection` 双实例 + SVG 净化；Vue CT & 类型回归  | 零告警、多实例隔离、恶意 SVG 净化、Vue 100% 向后兼容                                                                            | Node / jsdom / Chromium                 | `packages/react/tests/ModelSelector*.tsx`、`packages/angular/tests/model-selector.test.mjs`、`packages/test/component/model-selector/` |
+| 样式 Token、对比度与视觉   | 构建 `@opentiny/tiny-robot-styles` | 运行样式契约检查与视觉回归                                                                                    | 亮/暗 Token 对称、无悬空/循环 `var()`、WCAG 对比度达标；视觉基线见 `packages/test/visual/scenarios.ts`（需 Linux AMD64 Docker） | Node（样式） + Linux Docker（视觉基线） | `packages/styles/scripts/check-styles.mjs`、`packages/test/visual/scenarios.ts`                                                        |
+| 产物隔离与无 DOM 根入口    | `pnpm pack` 打包 5 个包            | 在无 `vue` 独立环境检验根入口无 `@floating-ui/dom` 加载、Node16 `.mts`/`.cts`、SSR 与 `ngc --strictTemplates` | 零 `vue` 依赖、Core 根入口与 `/dom` 导出零重叠、全部类型与运行时冒烟通过                                                        | Node 22 + 独立临时 `node_modules`       | `scripts/verify-multi-framework-tarballs.mjs`                                                                                          |
+
 - Core Types & Store: [`./types.ts`](./types.ts), [`./store.ts`](./store.ts), [`./options.ts`](./options.ts), [`./featureFields.ts`](./featureFields.ts), [`./dom.ts`](./dom.ts)
-- Core Unit Tests (L1): `packages/core/tests/model-selector.test.ts`（含 `assertCoreStoreInvariants`）
+- Core Unit Tests (L1): `packages/core/tests/model-selector.test.ts`（含 `assertCoreStoreInvariants` + `syncConfigBeforeAttempt`）
 - Adapter Tests (L2):
   - Vue: `packages/components/src/model-selector/index.type.test.ts`、`packages/test/component/model-selector/*.spec.ts`
-  - React: `packages/react/tests/ModelSelector.test.tsx`
+  - React: `packages/react/tests/ModelSelector.test.tsx`、`packages/react/tests/ModelSelector.ssr.test.tsx`
   - Angular: `packages/angular/tests/model-selector.test.mjs`
-- Shared Styles (L4): `packages/styles/src/tokens/model-selector-vars.less`、`packages/styles/src/components/model-selector.less`
+- Shared Styles & Visual (L4): `packages/styles/src/tokens/model-selector-vars.less`、`packages/styles/src/components/model-selector.less`、`packages/test/visual/scenarios.ts`
 - Cross-Framework E2E (L3): `packages/test/multi-framework/model-selector.e2e.spec.ts`
 - Tarball & Isolation (L5): `scripts/verify-multi-framework-tarballs.mjs`
-- Related Guides & PRs: [Multi-Framework Component Dev Skill](../../../../.agents/skills/multi-framework-component-dev/SKILL.md), [Testing Standard](../../../../.agents/skills/multi-framework-component-dev/references/testing-standard.md), PR #534, PR #538, PR #544
+- Related Contracts & Decisions: [Core Store 与框架适配契约](../../../../engineering/specs/core-store-and-adapters.md), [DEC-0001](../../../../engineering/decisions/0001-headless-core-and-single-source-styles.md), [DEC-0002](../../../../engineering/decisions/0002-zero-vue-isolation-and-multi-target-svgs.md), [DEC-0003](../../../../engineering/decisions/0003-native-react-concurrent-and-angular-zoneless-apf.md), [DEC-0004](../../../../engineering/decisions/0004-layered-cross-framework-testing-and-public-entry-guards.md)

@@ -1,6 +1,16 @@
-import type { Placement } from '@floating-ui/dom'
-
-export type { Placement }
+export type ModelSelectorPlacement =
+  | 'top'
+  | 'top-start'
+  | 'top-end'
+  | 'right'
+  | 'right-start'
+  | 'right-end'
+  | 'bottom'
+  | 'bottom-start'
+  | 'bottom-end'
+  | 'left'
+  | 'left-start'
+  | 'left-end'
 
 export type ModelSelectorVariant = 'outline' | 'ghost' | 'muted'
 export type ModelSelectorSize = 'small' | 'normal' | 'large'
@@ -139,7 +149,7 @@ export const MODEL_SELECTOR_DEFAULTS = Object.freeze({
   emptyText: '暂无可用模型',
   variant: 'outline' as ModelSelectorVariant,
   size: 'normal' as ModelSelectorSize,
-  placement: 'bottom-start' as Placement,
+  placement: 'bottom-start' as ModelSelectorPlacement,
   offset: 8,
 })
 

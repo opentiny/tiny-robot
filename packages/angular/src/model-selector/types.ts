@@ -1,4 +1,5 @@
 import type { TemplateRef } from '@angular/core'
+import type { Placement } from '@opentiny/tiny-robot-core/dom'
 import type {
   ModelSelectorEmptyContext,
   ModelSelectorFeatureValue,
@@ -16,8 +17,7 @@ import type {
   ModelSelectorTriggerContext,
   ModelSelectorTriggerTextContext,
   ModelSelectorVariant,
-  Placement,
-} from '@opentiny/tiny-robot-core'
+} from '@opentiny/tiny-robot-core/model-selector'
 import type { RawSvgIconDescriptor } from '@opentiny/tiny-robot-svgs/raw'
 
 export type {

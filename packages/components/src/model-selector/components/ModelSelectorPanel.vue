@@ -5,7 +5,7 @@ import {
   handleSearchKeydown,
   observePanelMinWidth,
   scrollOptionIntoView,
-} from '@opentiny/tiny-robot-core'
+} from '@opentiny/tiny-robot-core/model-selector'
 import { IconNoData, IconSearch } from '@opentiny/tiny-robot-svgs'
 import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, watch, type VNode } from 'vue'
 import type {

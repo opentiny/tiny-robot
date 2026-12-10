@@ -20,19 +20,22 @@ import {
   viewChild,
 } from '@angular/core'
 import {
-  MODEL_SELECTOR_DEFAULTS,
   createFloatingController,
+  isFocusInsideElement,
+  observeLayoutMode,
+  resolveOverlayTarget,
+  type Placement,
+} from '@opentiny/tiny-robot-core/dom'
+import {
+  MODEL_SELECTOR_DEFAULTS,
   createModelSelectorStore,
   focusTriggerInRoot,
   handleListboxKeydown,
   handlePanelKeydown,
   handleSearchKeydown,
   handleTriggerKeydown,
-  isFocusInsideElement,
   normalizePanelClass,
-  observeLayoutMode,
   observePanelMinWidth,
-  resolveOverlayTarget,
   scrollOptionIntoView,
   type ModelSelectorCoreConfig,
   type ModelSelectorDerivedState,
@@ -42,8 +45,7 @@ import {
   type ModelSelectorSize,
   type ModelSelectorStore,
   type ModelSelectorVariant,
-  type Placement,
-} from '@opentiny/tiny-robot-core'
+} from '@opentiny/tiny-robot-core/model-selector'
 import {
   IconArrowDown,
   IconCheck,
@@ -422,6 +424,8 @@ export class TrModelSelectorComponent implements OnInit {
   private focusInsideFloating = false
   private prevOpen = false
   private prevSearchable: boolean | null = null
+  private needsInitialFocus = false
+  private pendingFocusFrame: { window: Window; id: number } | null = null
 
   private readonly coreConfig = computed<ModelSelectorCoreConfig<AngularModelSelectorIcon>>(() => ({
     models: this.models(),
@@ -727,8 +731,8 @@ export class TrModelSelectorComponent implements OnInit {
       })
     }
 
+    this.needsInitialFocus = true
     this.restartFloatingController(referenceEl, placement, offset)
-    this.focusPrimaryInPortal()
   }
 
   private restartFloatingController(referenceEl: HTMLElement, placement: Placement, offset: number): void {
@@ -747,6 +751,11 @@ export class TrModelSelectorComponent implements OnInit {
       cssVarPrefix: '--tr-model-selector',
       onPositionedChange: (positioned) => {
         this.isPositioned.set(positioned)
+        if (positioned && this.needsInitialFocus && this.portalRootEl) {
+          this.needsInitialFocus = false
+          this.portalView?.detectChanges()
+          this.focusPrimaryInPortal()
+        }
       },
       onOutsidePointerDown: () => {
         this.requestClose(false)
@@ -754,7 +763,16 @@ export class TrModelSelectorComponent implements OnInit {
     })
   }
 
+  private clearPendingFocusFrame(): void {
+    if (this.pendingFocusFrame) {
+      this.pendingFocusFrame.window.cancelAnimationFrame(this.pendingFocusFrame.id)
+      this.pendingFocusFrame = null
+    }
+  }
+
   private unmountPortal(): void {
+    this.clearPendingFocusFrame()
+    this.needsInitialFocus = false
     this.stopFloating?.()
     this.stopFloating = null
     this.stopMinWidth?.()
@@ -781,7 +799,9 @@ export class TrModelSelectorComponent implements OnInit {
     if (!root) {
       return
     }
+    this.clearPendingFocusFrame()
     const focusNow = () => {
+      this.pendingFocusFrame = null
       if (!this.portalRootEl) return
       const target = this.searchable()
         ? this.portalRootEl.querySelector<HTMLInputElement>('[data-model-selector-search-input]')
@@ -791,7 +811,10 @@ export class TrModelSelectorComponent implements OnInit {
 
     const ownerWindow = root.ownerDocument.defaultView
     if (ownerWindow && typeof ownerWindow.requestAnimationFrame === 'function') {
-      ownerWindow.requestAnimationFrame(focusNow)
+      this.pendingFocusFrame = {
+        window: ownerWindow,
+        id: ownerWindow.requestAnimationFrame(focusNow),
+      }
     } else {
       focusNow()
     }

@@ -1,12 +1,10 @@
 <script setup lang="ts">
+import { isFocusInsideElement, observeLayoutMode, resolveOverlayTarget } from '@opentiny/tiny-robot-core/dom'
 import {
   createModelSelectorStore,
   focusTriggerInRoot,
-  isFocusInsideElement,
-  observeLayoutMode,
-  resolveOverlayTarget,
   type ModelSelectorCoreConfig,
-} from '@opentiny/tiny-robot-core'
+} from '@opentiny/tiny-robot-core/model-selector'
 import {
   computed,
   getCurrentInstance,
