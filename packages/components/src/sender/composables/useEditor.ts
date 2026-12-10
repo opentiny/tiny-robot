@@ -10,7 +10,8 @@ import Text from '@tiptap/extension-text'
 import History from '@tiptap/extension-history'
 import Placeholder from '@tiptap/extension-placeholder'
 import CharacterCount from '@tiptap/extension-character-count'
-import type { AnyExtension, JSONContent } from '@tiptap/core'
+import { Extension, type AnyExtension, type JSONContent } from '@tiptap/core'
+import { Plugin } from '@tiptap/pm/state'
 import type { SenderEmits, UseEditorReturn } from '../index.type'
 import type { SenderPropsWithDefaults } from '../index.vue'
 import { countGraphemes } from '../utils/countGraphemes'
@@ -61,6 +62,28 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
       extensions.push(...props.extensions)
     }
 
+    extensions.push(
+      Extension.create({
+        name: 'senderClipboardTextSerializer',
+        priority: Number.MIN_SAFE_INTEGER,
+        addProseMirrorPlugins: () => [
+          new Plugin({
+            props: {
+              clipboardTextSerializer: (_slice, view) => {
+                const ranges = view.state.selection.ranges
+                return getTextFromParagraphs(editor.value!, {
+                  range: {
+                    from: Math.min(...ranges.map(({ $from }) => $from.pos)),
+                    to: Math.max(...ranges.map(({ $to }) => $to.pos)),
+                  },
+                })
+              },
+            },
+          }),
+        ],
+      }),
+    )
+
     return extensions
   }
 
@@ -80,11 +103,7 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
     content: createDocumentFromText(props.modelValue ?? props.defaultValue ?? ''),
     extensions: buildExtensions(),
     autofocus: props.autofocus ? 'end' : false,
-    coreExtensionOptions: {
-      clipboardTextSerializer: {
-        blockSeparator: '\n',
-      },
-    },
+    enableCoreExtensions: { clipboardTextSerializer: false },
     editorProps: {
       attributes: {
         class: 'tr-sender-editor',

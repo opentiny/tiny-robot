@@ -2,6 +2,198 @@ import { expect, test } from '@playwright/experimental-ct-vue'
 import SenderNewlinesFixture from './SenderNewlines.fixture.vue'
 import SenderNestedStructuredDataFixture from './SenderNestedStructuredData.fixture.vue'
 
+test('copies custom textblocks without renderText', async ({ mount, page }) => {
+  const component = await mount(SenderNestedStructuredDataFixture, { props: { kind: 'plain' } })
+  await component.getByTestId('set-heading-content').click()
+  const editor = component.locator('.tiptap')
+  await editor.click()
+  await editor.press('ControlOrMeta+A')
+  await page.evaluate(() => {
+    window.addEventListener(
+      'copy',
+      (event) => {
+        ;(window as typeof window & { copiedText?: string }).copiedText =
+          event.clipboardData?.getData('text/plain') ?? ''
+      },
+      { once: true },
+    )
+  })
+  await editor.press('ControlOrMeta+C')
+  expect(await page.evaluate(() => (window as typeof window & { copiedText?: string }).copiedText)).toBe(
+    'head\ntitle\ntail',
+  )
+  await component.getByTestId('read').click()
+  await expect(component.getByTestId('saved-text')).toHaveJSProperty('textContent', 'head\ntitle\ntail')
+  await expect(component.getByTestId('model-text')).toHaveJSProperty('textContent', 'head\ntitle\ntail')
+  await editor.evaluate((element) => {
+    const range = document.createRange()
+    range.setStart(element.querySelector('h2')!.firstChild!, 1)
+    range.setEnd(element.querySelectorAll('p')[1].firstChild!, 2)
+    const selection = window.getSelection()!
+    selection.removeAllRanges()
+    selection.addRange(range)
+  })
+  await page.evaluate(() => {
+    window.addEventListener(
+      'copy',
+      (event) => {
+        ;(window as typeof window & { copiedText?: string }).copiedText =
+          event.clipboardData?.getData('text/plain') ?? ''
+      },
+      { once: true },
+    )
+  })
+  await editor.press('ControlOrMeta+C')
+  expect(await page.evaluate(() => (window as typeof window & { copiedText?: string }).copiedText)).toBe('itle\nta')
+})
+
+test('allows extension clipboard serializers to override the Sender default', async ({ mount, page }) => {
+  const component = await mount(SenderNestedStructuredDataFixture, {
+    props: { kind: 'plain', overrideClipboardSerializer: true },
+  })
+  await component.getByTestId('set-copy-content').click()
+  const editor = component.locator('.tiptap')
+  await editor.click()
+  await editor.press('ControlOrMeta+A')
+  await page.evaluate(() => {
+    window.addEventListener(
+      'copy',
+      (event) => {
+        ;(window as typeof window & { copiedText?: string }).copiedText =
+          event.clipboardData?.getData('text/plain') ?? ''
+      },
+      { once: true },
+    )
+  })
+  await editor.press('ControlOrMeta+C')
+  expect(await page.evaluate(() => (window as typeof window & { copiedText?: string }).copiedText)).toBe('[已脱敏]')
+})
+
+test('passes the full copy range to custom renderText serializers', async ({ mount, page }) => {
+  const component = await mount(SenderNestedStructuredDataFixture, {
+    props: { kind: 'plain', serializeLeafBlock: true, selectionAwareLeafBlock: true },
+  })
+  await component.getByTestId('set-serialized-leaf-content').click()
+  const editor = component.locator('.tiptap')
+  const copy = async () => {
+    await page.evaluate(() => {
+      window.addEventListener(
+        'copy',
+        (event) => {
+          ;(window as typeof window & { copiedText?: string }).copiedText =
+            event.clipboardData?.getData('text/plain') ?? ''
+        },
+        { once: true },
+      )
+    })
+    await editor.press('ControlOrMeta+C')
+    return page.evaluate(() => (window as typeof window & { copiedText?: string }).copiedText)
+  }
+
+  await editor.click()
+  await editor.press('ControlOrMeta+A')
+  expect(await copy()).toBe('head\nCard title\ntail')
+
+  await component.getByTestId('select-leaf-block').click()
+  expect(await copy()).toBe('[[card:42]]')
+})
+
+test('copies nested paragraphs using the selected boundaries', async ({ mount, page }) => {
+  const component = await mount(SenderNestedStructuredDataFixture, { props: { kind: 'plain' } })
+  await component.getByTestId('set-copy-content').click()
+  await component.getByTestId('read').click()
+  await expect(component.getByTestId('saved-text')).toHaveJSProperty('textContent', 'head\nquoted\ntail')
+  await expect(component.getByTestId('model-text')).toHaveJSProperty('textContent', 'head\nquoted\ntail')
+  const editor = component.locator('.tiptap')
+
+  const copy = async () => {
+    await page.evaluate(() => {
+      window.addEventListener(
+        'copy',
+        (event) => {
+          ;(window as typeof window & { copiedText?: string }).copiedText =
+            event.clipboardData?.getData('text/plain') ?? ''
+        },
+        { once: true },
+      )
+    })
+    await editor.press('ControlOrMeta+C')
+    return page.evaluate(() => (window as typeof window & { copiedText?: string }).copiedText)
+  }
+
+  await editor.click()
+  await editor.press('ControlOrMeta+A')
+  expect(await copy()).toBe('head\nquoted\ntail')
+
+  await editor.evaluate((element) => {
+    const paragraphs = element.querySelectorAll('p')
+    const range = document.createRange()
+    range.setStart(paragraphs[0].firstChild!, 2)
+    range.setEnd(paragraphs[1].firstChild!, 3)
+    const selection = window.getSelection()!
+    selection.removeAllRanges()
+    selection.addRange(range)
+  })
+  expect(await copy()).toBe('ad\nquo')
+
+  await editor.evaluate((element) => {
+    const text = element.querySelector('blockquote p')!.firstChild!
+    const range = document.createRange()
+    range.setStart(text, 1)
+    range.setEnd(text, 4)
+    window.getSelection()!.removeAllRanges()
+    window.getSelection()!.addRange(range)
+  })
+  expect(await copy()).toBe('uot')
+})
+
+for (const [action, expected, props] of [
+  ['set-nested-empty-paragraph', '\nquoted', {}],
+  ['set-nested-serialized-content', 'head\nab\ntail', { serializeNestedBlock: true }],
+  ['set-serialized-leaf-content', 'head\n[card]\ntail', { serializeLeafBlock: true }],
+  ['set-mention-content', 'hello @Ada!', { kind: 'mention' }],
+] as const) {
+  test(`copies ${action} with schema serialization`, async ({ mount, page }) => {
+    const component = await mount(SenderNestedStructuredDataFixture, { props: { kind: 'plain', ...props } })
+    await component.getByTestId(action).click()
+    const editor = component.locator('.tiptap')
+    await editor.click()
+    await editor.press('ControlOrMeta+A')
+    await page.evaluate(() => {
+      window.addEventListener(
+        'copy',
+        (event) => {
+          ;(window as typeof window & { copiedText?: string }).copiedText =
+            event.clipboardData?.getData('text/plain') ?? ''
+        },
+        { once: true },
+      )
+    })
+    await editor.press('ControlOrMeta+C')
+    expect(await page.evaluate(() => (window as typeof window & { copiedText?: string }).copiedText)).toBe(expected)
+  })
+}
+
+test('copies leading and trailing empty paragraphs and ordinary U+200B', async ({ mount, page }) => {
+  const value = '\n\na\u200Bb\n\n'
+  const component = await mount(SenderNewlinesFixture, { props: { modelValue: value } })
+  const editor = component.locator('.tiptap')
+  await editor.click()
+  await editor.press('ControlOrMeta+A')
+  await page.evaluate(() => {
+    window.addEventListener(
+      'copy',
+      (event) => {
+        ;(window as typeof window & { copiedText?: string }).copiedText =
+          event.clipboardData?.getData('text/plain') ?? ''
+      },
+      { once: true },
+    )
+  })
+  await editor.press('ControlOrMeta+C')
+  expect(await page.evaluate(() => (window as typeof window & { copiedText?: string }).copiedText)).toBe(value)
+})
+
 test('uses one newline per Enter in model, getContent, submit, and copied text', async ({ mount, page }) => {
   const component = await mount(SenderNewlinesFixture)
   const editor = component.locator('.tiptap')

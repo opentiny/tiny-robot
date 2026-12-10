@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { NodeSelection, Plugin } from '@tiptap/pm/state'
 import { TrSender as Sender } from '@opentiny/tiny-robot'
 
 const props = defineProps<{
@@ -7,6 +8,8 @@ const props = defineProps<{
   maxLength?: number
   serializeNestedBlock?: boolean
   serializeLeafBlock?: boolean
+  selectionAwareLeafBlock?: boolean
+  overrideClipboardSerializer?: boolean
 }>()
 const sender = ref<InstanceType<typeof Sender> | null>(null)
 const submitted = ref('')
@@ -38,7 +41,14 @@ const leafBlock = Sender.mention([]).extend({
   group: 'block',
   inline: false,
   atom: true,
-  renderText: () => '[card]',
+  addNodeView: null,
+  renderText: props.selectionAwareLeafBlock
+    ? (context) => {
+        const { node, pos } = context
+        const { range } = context as typeof context & { range: { from: number; to: number } }
+        return range.from === pos && range.to === pos + node.nodeSize ? '[[card:42]]' : 'Card title'
+      }
+    : () => '[card]',
   parseHTML() {
     return [{ tag: 'div[data-text-card]' }]
   },
@@ -52,6 +62,36 @@ const leafBlock = Sender.mention([]).extend({
 
 const extensions = [
   nestedBlock,
+  Sender.mention([]).extend({
+    name: 'testHeading',
+    group: 'block',
+    content: 'inline*',
+    inline: false,
+    atom: false,
+    renderText: null,
+    addNodeView: null,
+    addProseMirrorPlugins: () => [],
+    parseHTML: () => [{ tag: 'h2' }],
+    renderHTML: () => ['h2', 0],
+  }),
+  ...(props.overrideClipboardSerializer
+    ? [
+        Sender.mention([]).extend({
+          name: 'testClipboardTextSerializer',
+          group: 'inline',
+          inline: true,
+          atom: true,
+          priority: 1000,
+          addProseMirrorPlugins: () => [
+            new Plugin({
+              props: {
+                clipboardTextSerializer: () => '[已脱敏]',
+              },
+            }),
+          ],
+        }),
+      ]
+    : []),
   ...(props.serializeLeafBlock ? [leafBlock] : []),
   ...(props.kind === 'mention' ? [Sender.mention([])] : []),
   ...(props.kind === 'template' ? [Sender.Template.configure({ items: [] })] : []),
@@ -59,6 +99,14 @@ const extensions = [
 
 function setNestedContent() {
   sender.value?.setContent('<blockquote><p>quoted</p></blockquote><p>tail</p>')
+}
+
+function setCopyContent() {
+  sender.value?.setContent('<p>head</p><blockquote><p>quoted</p></blockquote><p>tail</p>')
+}
+
+function setHeadingContent() {
+  sender.value?.setContent('<p>head</p><h2>title</h2><p>tail</p>')
 }
 
 function setNestedQuoteOnly() {
@@ -75,6 +123,26 @@ function setNestedSerializedContent() {
 
 function setSerializedLeafContent() {
   sender.value?.setContent('<p>head</p><div data-text-card></div><p>tail</p>')
+}
+
+function selectLeafBlock() {
+  const editor = sender.value?.editor
+  if (!editor) return
+
+  let leafPosition = -1
+  editor.state.doc.descendants((node, pos) => {
+    if (node.type.name === 'testTextCard') {
+      leafPosition = pos
+      return false
+    }
+  })
+  if (leafPosition >= 0) {
+    editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, leafPosition)))
+  }
+}
+
+function setMentionContent() {
+  sender.value?.setContent('<p>hello <span data-mention data-id="1" data-label="Ada"></span>!</p>')
 }
 </script>
 
@@ -99,6 +167,8 @@ function setSerializedLeafContent() {
     <output data-testid="saved-text">{{ savedText }}</output>
     <button data-testid="read" type="button" @click="savedText = sender?.getContent() ?? ''">Read</button>
     <button data-testid="set-nested-content" type="button" @click="setNestedContent">Set nested content</button>
+    <button data-testid="set-copy-content" type="button" @click="setCopyContent">Set copy content</button>
+    <button data-testid="set-heading-content" type="button" @click="setHeadingContent">Set heading content</button>
     <button data-testid="set-nested-quote-only" type="button" @click="setNestedQuoteOnly">Set nested quote only</button>
     <button data-testid="set-nested-empty-paragraph" type="button" @click="setNestedEmptyParagraph">
       Set nested empty paragraph
@@ -109,6 +179,8 @@ function setSerializedLeafContent() {
     <button data-testid="set-serialized-leaf-content" type="button" @click="setSerializedLeafContent">
       Set serialized leaf content
     </button>
+    <button data-testid="select-leaf-block" type="button" @click="selectLeafBlock">Select leaf block</button>
+    <button data-testid="set-mention-content" type="button" @click="setMentionContent">Set mention content</button>
     <button data-testid="submit" type="button" @click="sender?.submit()">Submit</button>
   </div>
 </template>
