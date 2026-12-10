@@ -368,3 +368,16 @@ test('expands after a 300ms hover and cancels when the pointer leaves early', as
   await page.clock.runFor(1)
   await expect(anchor).toHaveClass(/is-expanded/)
 })
+
+test('updates a Vue matcher when reactive dependencies change without a new query or matcher', async ({ mount }) => {
+  const component = await mount(AnchorFixture, { props: { count: 4, manual: true, reactiveMatcher: true } })
+  await component.getByTestId('toggle').click()
+  const search = component.getByRole('searchbox', { name: 'Search content navigation' })
+  await search.fill('question')
+  const directory = component.getByRole('navigation', { name: 'Content navigation' })
+  await expect(directory.getByRole('button')).toHaveCount(4)
+  await component.getByRole('button', { name: 'Limit match to first item' }).click()
+  await expect(directory.getByRole('button')).toHaveCount(1)
+  await expect(directory.getByRole('button', { name: /^Question 1:/ })).toBeVisible()
+  await expect(search).toHaveValue('question')
+})

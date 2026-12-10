@@ -1,0 +1,107 @@
+@if (items().length) {
+  @let state = snapshot();
+  @let side = 'is-' + placement();
+  <div #host [class]="'tr-anchor ' + side" [class.is-expanded]="state.expanded">
+    <div #overlay class="tr-anchor__overlay" data-testid="anchor-overlay">
+      @if (state.expanded && searchOptions(); as options) {
+        <div class="tr-anchor__search-cap">
+          @if (searchTemplate(); as search) {
+            <ng-container
+              [ngTemplateOutlet]="search.template"
+              [ngTemplateOutletContext]="{
+                searchQuery: state.searchQuery,
+                searchOptions: options,
+                setSearchQuery: setSearchQuery,
+              }"
+            />
+          } @else {
+            <input
+              class="tr-anchor__search"
+              type="search"
+              [value]="state.searchQuery"
+              [placeholder]="options.placeholder ?? 'Search'"
+              [attr.aria-label]="options.placeholder?.trim() || 'Search content navigation'"
+              data-testid="anchor-search"
+              (input)="handleSearch($event)"
+            />
+          }
+        </div>
+      }
+      <div class="tr-anchor__surface">
+        <nav #nav class="tr-anchor__panel" aria-label="Content navigation">
+          <ul class="tr-anchor__list" role="list">
+            @if (state.expanded && !state.filteredItems.length) {
+              <li class="tr-anchor__empty" aria-live="polite">
+                @if (emptyTemplate(); as empty) {
+                  <ng-container [ngTemplateOutlet]="empty.template" />
+                } @else {
+                  {{ emptyText() }}
+                }
+              </li>
+            }
+            @for (entry of state.filteredItems; track entry.item.id) {
+              @let item = entry.item;
+              @let active = state.activeId === item.id;
+              @let highlighted = state.highlightedId === item.id;
+              @let hovered = view().hoveredId === item.id;
+              <li
+                [class]="'tr-anchor__list-item ' + side"
+                [class.is-active]="active"
+                [class.is-expanded]="state.expanded"
+                [class.is-highlighted]="highlighted"
+                [class.is-hovered]="hovered"
+              >
+                <button
+                  type="button"
+                  class="tr-anchor__item"
+                  [attr.data-item-id]="item.id"
+                  [attr.aria-current]="active ? 'location' : null"
+                  [attr.aria-label]="item.label"
+                  [tabIndex]="highlighted ? 0 : -1"
+                >
+                  <span class="tr-anchor__marker-slot">
+                    @if (markerTemplate(); as marker) {
+                      <ng-container
+                        [ngTemplateOutlet]="marker.template"
+                        [ngTemplateOutletContext]="{ item: item, active: active }"
+                      />
+                    } @else {
+                      <span class="tr-anchor__marker"></span>
+                    }
+                  </span>
+                  <span class="tr-anchor__item-content">
+                    @if (itemTemplate(); as row) {
+                      <ng-container
+                        [ngTemplateOutlet]="row.template"
+                        [ngTemplateOutletContext]="{
+                          item: item,
+                          segments: toRenderSegments(entry.segments),
+                          active: active,
+                          expanded: state.expanded,
+                          highlighted: highlighted || hovered,
+                        }"
+                      />
+                    } @else {
+                      <span class="tr-anchor__item-label">
+                        @for (segment of entry.segments; track $index) {
+                          @if (segment.highlighted) {
+                            <mark class="tr-anchor__highlight">{{ segment.text }}</mark>
+                          } @else {
+                            {{ segment.text }}
+                          }
+                        }
+                      </span>
+                    }
+                  </span>
+                </button>
+              </li>
+            }
+          </ul>
+        </nav>
+      </div>
+      @if (view().tooltip; as tooltip) {
+        <div role="tooltip" [class]="'tr-anchor__tooltip ' + side" [style.top.px]="tooltip.top">{{ tooltip.text }}</div>
+      }
+    </div>
+  </div>
+}

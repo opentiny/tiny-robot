@@ -569,6 +569,7 @@ export function validateTokenReferences(rawCss, knownTokens, fileLabel = 'styles
 export function extractTokenMaps(tokensCss) {
   const rules = extractTopLevelRules(tokensCss)
   const rootTokens = new Map()
+  const defaultTokens = new Map()
   const lightTokens = new Map()
   const darkTokens = new Map()
   let hasRootBlock = false
@@ -594,13 +595,14 @@ export function extractTokenMaps(tokensCss) {
       if (isDark) {
         darkTokens.set(prop, value)
       }
+      if (isRoot) defaultTokens.set(prop, value)
       if (isRoot && !isLight && !isDark) {
         rootTokens.set(prop, value)
       }
     }
   }
 
-  return { rootTokens, lightTokens, darkTokens, hasRootBlock, hasLightBlock, hasDarkBlock }
+  return { rootTokens, defaultTokens, lightTokens, darkTokens, hasRootBlock, hasLightBlock, hasDarkBlock }
 }
 
 export function validateTokensCss(tokensCss, fileLabel = 'dist/tokens.css', options = {}) {
@@ -609,7 +611,8 @@ export function validateTokensCss(tokensCss, fileLabel = 'dist/tokens.css', opti
   const rules = extractTopLevelRules(tokensCss)
   collectRuleViolations(rules, fileLabel, violations)
 
-  const { rootTokens, lightTokens, darkTokens, hasRootBlock, hasLightBlock, hasDarkBlock } = extractTokenMaps(tokensCss)
+  const { rootTokens, defaultTokens, lightTokens, darkTokens, hasRootBlock, hasLightBlock, hasDarkBlock } =
+    extractTokenMaps(tokensCss)
 
   const lightColorTokens = [...lightTokens.keys()].filter((k) => k.startsWith('--tr-color-'))
   const darkColorTokens = [...darkTokens.keys()].filter((k) => k.startsWith('--tr-color-'))
@@ -638,7 +641,7 @@ export function validateTokensCss(tokensCss, fileLabel = 'dist/tokens.css', opti
 
   // Empty values & cyclic/dangling var() reference checks across all modes (including calc() and fallbacks).
   for (const [modeLabel, map] of [
-    ['root', rootTokens],
+    ['root', defaultTokens],
     ['light', lightTokens],
     ['dark', darkTokens],
   ]) {

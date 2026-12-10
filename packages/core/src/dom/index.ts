@@ -1,3 +1,5 @@
 export * from './overlayHost'
 export * from './floating'
 export * from './interaction'
+export { connectAnchor } from './anchor/controller'
+export type { AnchorDomOptions, AnchorViewState } from './anchor/controller'
