@@ -55,11 +55,14 @@ export const BUBBLE_ERROR_RENDERER_KEY: InjectionKey<
   MaybeRefOrGetter<Component<BubbleErrorRendererProps> | null | undefined>
 > = Symbol('bubble-error-renderer')
 
-/**
- * Bubble list 上下文的注入键
- * 用于标识 Bubble 组件是否在 BubbleList 下
- */
-export const BUBBLE_LIST_CONTEXT_KEY: InjectionKey<boolean> = Symbol('bubble-list-context')
+export const BUBBLE_LIST_CONTEXT_KEY: InjectionKey<{
+  isRequestProcessing: (group: BubbleMessageGroup | undefined) => boolean | undefined
+}> = Symbol('bubble-list-context')
+
+// Shared privately with ChatMessages across the two packages.
+export const CHAT_REQUEST_PROCESSING_KEY: InjectionKey<() => boolean | undefined> = Symbol.for(
+  '@opentiny/tiny-robot/chat-request-processing',
+)
 
 /**
  * 气泡渲染器匹配优先级常量

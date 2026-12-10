@@ -1,4 +1,4 @@
-import type { Component, ComputedRef, MaybeRefOrGetter } from 'vue'
+import type { Component, ComputedRef, InjectionKey, MaybeRefOrGetter } from 'vue'
 import { computed, inject, provide, toValue } from 'vue'
 import {
   BUBBLE_CONTENT_ATTRIBUTES_KEY,
@@ -14,6 +14,16 @@ import type {
 } from '../index.type'
 import { defaultContentRendererMatches, defaultFallbackContentRenderer } from '../renderers/defaultRenderers'
 import { useContentResolver } from './useContentResolver'
+
+const HIDE_TOOL_CARDS_KEY: InjectionKey<() => boolean> = Symbol('hide-tool-cards')
+
+export function setupBubbleHideToolCards(hideToolCards: () => boolean) {
+  provide(HIDE_TOOL_CARDS_KEY, hideToolCards)
+}
+
+export function useBubbleHideToolCards() {
+  return inject(HIDE_TOOL_CARDS_KEY, () => false)
+}
 
 export function setupBubbleContentRenderer(renderers: {
   contentRendererMatches?: MaybeRefOrGetter<Array<BubbleContentRendererMatch>>

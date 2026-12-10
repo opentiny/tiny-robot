@@ -322,6 +322,8 @@ Bubble 组件采用渲染器架构，支持灵活的内容渲染和自定义扩�
 
 工具描述超过一行时会自动截断，鼠标悬停在描述上可以通过原生提示查看完整内容。
 
+连续的 Skill 调用使用 [Skill 卡片](#skill-activity) 展示。
+
 #### 实现自定义渲染器
 
 **Content 渲染器**
@@ -466,11 +468,10 @@ const message = useMessage({
 })
 ```
 
-当 `shouldPauseToolCall` 返回 `true` 时，kit 会将工具状态设置为 `awaiting-approval`，Bubble 的 Tool 渲染器会显示“允许”和“拒绝”按钮。应用监听 `bubble-event` 后，将对应的 `toolCallId` 转发给 kit：
+当 `shouldPauseToolCall` 返回 `true` 时，Kit 会将工具状态设置为 `awaiting-approval`，普通工具卡片和 Skill 卡片都会显示「允许」和「拒绝」。应用通过 `bubble-event` 接收用户决定，再将对应的命令和 `toolCallId` 转发给 Kit。
 
-- 当工具状态为 `awaiting-approval` 且存在有效的工具调用 ID 时，点击“允许”会让 Tool 渲染器触发 `tool-call:resume`，payload 为 `{ toolCallId: string }`；Bubble 不会执行工具，也不会自行修改工具状态。
-- 当工具状态为 `awaiting-approval` 且存在有效的工具调用 ID 时，点击“拒绝”会让 Tool 渲染器触发 `tool-call:reject`，payload 同样为 `{ toolCallId: string }`；Bubble 不会自行拒绝工具调用。
-- 应用必须把 `toolCallId` 和对应命令传给 `message.dispatchCommand`（或当前会话的 `engine.dispatchCommand`）。kit 随后负责执行工具或标记为 `denied`，更新 tool 消息，并继续当前回合。
+- 有效调用等待确认时，点击「允许」触发 `tool-call:resume`，点击「拒绝」触发 `tool-call:reject`。两个事件的 payload 都是 `{ toolCallId: string }`。
+- 应用将 `toolCallId` 和对应命令传给 `message.dispatchCommand` 或当前会话的 `engine.dispatchCommand`。Kit 随后负责执行工具或标记为 `denied`，更新 tool 消息，并继续当前回合。
 - 应用负责处理命令的异步错误，并根据需要展示处理中、成功或失败状态。
 
 ```ts
@@ -497,6 +498,8 @@ await message.dispatchCommand(command, { toolCallId })
 ```ts
 await activeConversation.value?.engine.dispatchCommand(command, { toolCallId })
 ```
+
+`BubbleProvider` 的 `store.toolCallDefaultStatus` 只为未显式设置状态的工具调用提供显示默认值。Kit 根据 `shouldPauseToolCall` 决定是否暂停执行。
 
 更详细的 `toolPlugin` 配置和命令说明，请参考 [工具插件 API](../tools/message)。
 
@@ -556,6 +559,30 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
   title="接入 Kit 与提前提交"
   description="真实模拟工具调用暂停、提前结束 AskUser、恢复工具和模型后续回复。"
 />
+
+### Skill 卡片 {#skill-activity}
+
+`BubbleList` 把同一气泡内连续的 Skill 调用和中间的思考折叠成一张卡片。普通工具按原顺序显示，并分隔前后的 Skill 卡片。
+
+选择场景后点击「播放」，再展开卡片查看步骤。示例在浏览器内模拟 SSE 响应。
+
+- **连续调用**展示从加载 Skill、查找文件到读完 `references/guide.md` 的过程。最终摘要为「已读取 1 个文件」。
+- **混合工具**展示同一条助手消息包含思考、正文、Skill 调用和普通工具时的展示顺序。
+
+<demo vue="../../demos/bubble/skill-activity.vue" title="Skill 调用与普通工具的展示" />
+
+- 标题优先使用工具参数中的 Skill 名称，缺省时从工具结果补充。进行中显示最近一个，结束后按首次出现的顺序去重，用「·」分隔。过长的名称渐隐，悬停可滚动查看。
+- 卡片内的思考默认只显示一行，点击可展开全文。思考进行时，右侧显示「正在思考」。
+
+卡片从 `role: 'assistant'` 消息的 `tool_calls` 中识别 `select_skills`、`load_skills`、`list_skill_files` 和 `read_skill_file`。
+
+用 `Bubble` 展示单条助手消息，用 `BubbleList` 合并同组内的调用。`role: 'tool'` 消息通过 `tool_call_id` 关联到对应调用。
+
+在独立的 `BubbleList` 中，工具结果可以先更新摘要。展示静态记录时，每次调用的 `state.toolCall[toolCallId].status` 都为 `success`、`failed`、`cancelled` 或 `denied`，卡片便会结束。
+
+Kit 流式消息会等待后续正文或整轮完成信号。Chat 还会用当前请求状态判断最后一组是否结束。
+
+Skill 调用默认不需要审批。配置审批和调整样式时，见 [工具调用确认](#工具调用确认) 和 [Skill 卡片 CSS 变量](#skill-css-variables)。
 
 ## API
 
@@ -639,8 +666,8 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 | 内置事件名            | `payload` 类型                         | 说明                                                                                 |
 | --------------------- | -------------------------------------- | ------------------------------------------------------------------------------------ |
 | `state:update`        | `{ key: string; value: unknown }`      | 请求应用更新消息的 `state`；组件随后额外触发 `state-change`，不会自行持久化状态。     |
-| `tool-call:resume`    | `{ toolCallId: string }`               | Tool 处于 `awaiting-approval` 时点击“允许”触发；应用需转发 `TOOL_RESUME_COMMAND`。     |
-| `tool-call:reject`    | `{ toolCallId: string }`               | Tool 处于 `awaiting-approval` 时点击“拒绝”触发；应用需转发 `TOOL_REJECT_COMMAND`。      |
+| `tool-call:resume`    | `{ toolCallId: string }`               | 普通工具或 Skill 等待确认时，点击「允许」触发。应用需转发 `TOOL_RESUME_COMMAND`。       |
+| `tool-call:reject`    | `{ toolCallId: string }`               | 普通工具或 Skill 等待确认时，点击「拒绝」触发。应用需转发 `TOOL_REJECT_COMMAND`。        |
 | `ask-user:step-change` | `{ interactionId: string; currentStep: number; answers: Record<string, unknown>; status: 'active'; stepId: string }` | AskUser 切换步骤时触发；点击“下一步”或进度步骤时触发。 |
 | `ask-user:submit`      | `{ interactionId: string; currentStep: number; answers: Record<string, unknown>; status: 'submitted'; stepId?: string }` | AskUser 提交当前结果时触发；应用可在此处校验答案或继续后续流程。 |
 | `ask-user:retry`       | `{ interactionId: string; currentStep: number; answers: Record<string, unknown>; status: 'active'; stepId?: string }` | AskUser 处于 `error` 状态时点击“重试”触发。 |
@@ -1025,6 +1052,40 @@ type BubbleMessageGroup = {
 | `--tr-bubble-tool-string-color`    | JSON 字符串颜色        | 浅色 `#080`；深色 `#6bcf7f`        |
 | `--tr-bubble-tool-boolean-color`   | JSON 布尔值颜色        | 浅色 `#c60`；深色 `#ffb366`        |
 | `--tr-bubble-tool-null-color`      | JSON `null` 颜色       | 浅色 `gray`；深色 `#b3b3b3`        |
+
+<strong id="skill-css-variables">Skill 卡片</strong>
+
+在 `BubbleList` 或包裹它的容器上设置 `--tr-bubble-skill-*`，即可单独调整该范围内的 Skill 卡片。背景色和宽度默认沿用工具卡片变量。
+
+```vue
+<template>
+  <BubbleList :messages="messages" class="chat-messages" />
+</template>
+
+<style scoped>
+.chat-messages {
+  --tr-bubble-skill-bg: var(--tr-container-bg-default);
+  --tr-bubble-skill-border-radius: 16px;
+  --tr-bubble-skill-icon-size: 16px;
+}
+</style>
+```
+
+| 变量名                               | 说明                                                 | 默认值                                 |
+| ------------------------------------ | ---------------------------------------------------- | -------------------------------------- |
+| `--tr-bubble-skill-bg`               | 卡片背景                                             | `var(--tr-bubble-tool-call-bg)`        |
+| `--tr-bubble-skill-min-width`        | 卡片最小宽度，受容器宽度限制                         | `var(--tr-bubble-tool-call-min-width)` |
+| `--tr-bubble-skill-max-width`        | 卡片最大宽度                                         | `var(--tr-bubble-tool-call-max-width)` |
+| `--tr-bubble-skill-border-radius`    | 卡片圆角                                             | `12px`                                 |
+| `--tr-bubble-skill-padding`          | 标题内边距及展开区的侧边距、底部内边距，取单个长度值 | `12px`                                 |
+| `--tr-bubble-skill-icon-size`        | 标题、展开箭头和步骤图标尺寸                         | 标题图标 `20px`，其余 `16px`           |
+| `--tr-bubble-skill-icon-gap`         | 图标与相邻文本的间距                                 | `8px`                                  |
+| `--tr-bubble-skill-step-gap`         | 展开后相邻步骤的间距                                 | `8px`                                  |
+| `--tr-bubble-skill-steps-max-height` | 展开区内容的最大高度，超出时可滚动                   | `240px`                                |
+| `--tr-bubble-skill-font-size`        | 标题、状态和步骤主文本字号                           | `14px`                                 |
+| `--tr-bubble-skill-color`            | 主文字颜色                                           | `var(--tr-text-primary)`               |
+| `--tr-bubble-skill-secondary-color`  | 状态、辅助文字及默认图标颜色                         | `var(--tr-text-secondary)`             |
+| `--tr-bubble-skill-divider-color`    | 展开区顶部的分隔线颜色                               | `var(--tr-border-color-default)`       |
 
 **Reasoning 推理**
 

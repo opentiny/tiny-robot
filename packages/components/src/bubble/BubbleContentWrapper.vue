@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { setupBubbleEventFn, useBubbleContentRenderer } from './composables'
+import { setupBubbleHideToolCards } from './composables/useBubbleContentRenderer'
 import type { BubbleContentRendererProps, BubbleEvent } from './index.type'
+import Tool from './renderers/Tool.vue'
 
-const props = defineProps<BubbleContentRendererProps>()
+const props = defineProps<BubbleContentRendererProps & { hideToolCards?: boolean; toolCallIndex?: number }>()
 
+setupBubbleHideToolCards(() => props.hideToolCards === true)
 const renderer = useBubbleContentRenderer(() => props.message, props.contentIndex)
 const componentProps = computed(() => ({
   ...renderer.value.attributes,
@@ -47,5 +50,6 @@ setupBubbleEventFn(handleBubbleEvent)
 </script>
 
 <template>
-  <component :is="renderer.renderer" v-bind="componentProps"></component>
+  <Tool v-if="toolCallIndex !== undefined" v-bind="componentProps" :tool-call-index="toolCallIndex" />
+  <component v-else :is="renderer.renderer" v-bind="componentProps" />
 </template>

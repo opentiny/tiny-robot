@@ -164,6 +164,10 @@ provide(CHAT_RENDER_ENVIRONMENT, {
   conversationId: computed(() => props.conversationId),
   pauseAutoScroll: pauseFromRenderer,
 })
+// BubbleList uses this private context when rendering the active request.
+provide(Symbol.for('@opentiny/tiny-robot/chat-request-processing'), () =>
+  props.request ? props.request.state === 'processing' : undefined,
+)
 const anchorItems = computed(() =>
   !props.anchorEnabled
     ? []
