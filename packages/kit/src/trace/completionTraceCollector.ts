@@ -27,6 +27,7 @@ interface RequestRecord {
   status: TraceItemStatus
   error?: unknown
   turnId?: string
+  awaitingRequestStart?: boolean
 }
 
 function toMilliseconds(value: unknown, fallback: number): number {
@@ -139,6 +140,14 @@ export function createCompletionTraceCollector(
   let turnCount = 0
   let currentTurnId: string | undefined
 
+  const requestTurnKey = (request: RequestRecord): string =>
+    request.turnId ?? traceTurnKey(request.input.requestId ?? '')
+
+  const turnForRequestId = (requestId: string): string => {
+    const request = requests.find((item) => item.input.requestId === requestId)
+    return request ? requestTurnKey(request) : traceTurnKey(requestId)
+  }
+
   const readItems = (items: readonly TraceItem[]): readonly TraceItem[] => {
     if (items.every(isShareableSnapshot)) return items
     return Object.freeze(items.map((item) => (isShareableSnapshot(item) ? item : snapshot(item))))
@@ -178,7 +187,7 @@ export function createCompletionTraceCollector(
           (tool) =>
             tool.meta?.toolCallId === toolCallId &&
             (traceSource === 'message'
-              ? traceTurnKey(String(tool.meta?.traceRequestId ?? '')) === traceTurnKey(requestKey)
+              ? turnForRequestId(String(tool.meta?.traceRequestId ?? '')) === requestTurnKey(request)
               : tool.meta?.traceRequestId === requestKey),
         )
       )
@@ -225,10 +234,12 @@ export function createCompletionTraceCollector(
     }
   }
 
-  const requestsInSameTurn = (requestKey: string): readonly RequestRecord[] =>
-    requests.filter((request) => traceTurnKey(request.input.requestId ?? '') === traceTurnKey(requestKey))
+  const requestsInSameTurn = (requestKey: string): readonly RequestRecord[] => {
+    const turnId = turnForRequestId(requestKey)
+    return requests.filter((request) => requestTurnKey(request) === turnId)
+  }
 
-  const startRequest = (nextInput: CompletionTraceStartInput = {}): void => {
+  const startRequest = (nextInput: CompletionTraceStartInput = {}, awaitingRequestStart = false): void => {
     requestCount += 1
     currentTurnId ??= `collector-turn-${++turnCount}`
     currentRequest = {
@@ -240,6 +251,7 @@ export function createCompletionTraceCollector(
       accumulator: createCompletionTraceAccumulator(adapterOptions.choiceIndex),
       status: 'running',
       turnId: typeof nextInput.meta?.turnId === 'string' ? nextInput.meta.turnId : currentTurnId,
+      awaitingRequestStart,
     }
     requests.push(currentRequest)
     notify([currentRequest])
@@ -255,11 +267,11 @@ export function createCompletionTraceCollector(
     return requests.find((request) => request.input.requestId === requestId)
   }
 
-  const ensureRequest = (requestId?: string): RequestRecord => {
+  const ensureRequest = (requestId?: string, awaitingRequestStart = false): RequestRecord => {
     const request = findRequest(requestId)
     if (request) return request
     if (requestId) {
-      startRequest({ requestId })
+      startRequest({ requestId }, awaitingRequestStart)
       return currentRequest!
     }
     return ensureStarted()
@@ -285,6 +297,15 @@ export function createCompletionTraceCollector(
       }
       if (data.type === 'turn.ended') {
         activeTurns.delete(data.turnId)
+        const provisionalRequests = requests.filter(
+          (request) => request.turnId === data.turnId && request.awaitingRequestStart,
+        )
+        for (const request of provisionalRequests) {
+          // Restored tools can finish or be cancelled without another model request.
+          request.status = data.status
+          request.completedAt = data.timestamp
+        }
+        if (provisionalRequests.length) notify(provisionalRequests)
         return
       }
       if (data.type === 'request.started') {
@@ -301,6 +322,7 @@ export function createCompletionTraceCollector(
           request.error = undefined
           currentRequest = request
           request.turnId = data.turnId
+          request.awaitingRequestStart = false
           notify([request])
         } else {
           startRequest({
@@ -313,7 +335,7 @@ export function createCompletionTraceCollector(
         }
         return
       }
-      const request = ensureRequest(data.requestId)
+      const request = ensureRequest(data.requestId, data.type.startsWith('tool.'))
       request.turnId = data.turnId
       switch (data.type) {
         case 'request.prepared':
@@ -442,7 +464,7 @@ export function createCompletionTraceCollector(
           item.details?.status !== 'pending' ||
           item.meta?.toolCallId !== event.id ||
           item.meta?.traceRequestId === requestKey ||
-          traceTurnKey(String(item.meta?.traceRequestId ?? '')) !== traceTurnKey(requestKey)
+          turnForRequestId(String(item.meta?.traceRequestId ?? '')) !== requestTurnKey(request)
         )
           return item
         // A restored approval may finish under the new engine's request ID.
@@ -515,10 +537,8 @@ export function createCompletionTraceCollector(
 
     clearHistory(): void {
       const retainedTurns = new Set(activeTurns)
-      const requestTurn = (request: RequestRecord) =>
-        request.turnId ?? traceTurnKey(request.input.requestId ?? `request-${requests.indexOf(request) + 1}`)
       for (const request of requests) {
-        if (request.status === 'running') retainedTurns.add(requestTurn(request))
+        if (request.status === 'running') retainedTurns.add(requestTurnKey(request))
       }
       for (const tool of toolItems) {
         if (tool.details?.status === 'pending' || tool.details?.status === 'running') {
@@ -529,10 +549,10 @@ export function createCompletionTraceCollector(
               item.meta?.traceRequestId === tool.meta?.traceRequestId,
           )
           const request = requests.find((item) => item.input.requestId === tool.meta?.traceRequestId)
-          if (!hasResult && request) retainedTurns.add(requestTurn(request))
+          if (!hasResult && request) retainedTurns.add(requestTurnKey(request))
         }
       }
-      const retained = requests.filter((request) => retainedTurns.has(requestTurn(request)))
+      const retained = requests.filter((request) => retainedTurns.has(requestTurnKey(request)))
       const retainedIds = new Set(retained.map((request) => request.input.requestId))
       requests.splice(0, requests.length, ...retained)
       if (currentRequest && !retained.includes(currentRequest)) currentRequest = retained.at(-1)

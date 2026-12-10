@@ -186,6 +186,50 @@ describe('createCompletionTraceCollector', () => {
     expect(collector.getItems()).toEqual([])
   })
 
+  it.each(['call', 'result'] as const)('deduplicates tool %s history using explicit turn IDs', (kind) => {
+    const collector = createCompletionTraceCollector()
+    const turnId = 'shared-turn'
+    collector.record({ type: 'request.started', turnId, requestId: 'first', startedAt: 1_000, timestamp: 1_000 })
+    collector.complete(undefined, 'first')
+    collector.record({ type: 'request.started', turnId, requestId: 'second', startedAt: 2_000, timestamp: 2_000 })
+    collector.updateRequest({
+      requestId: 'second',
+      messages:
+        kind === 'call'
+          ? [{ role: 'assistant', tool_calls: [{ id: 'lookup', function: { name: 'lookup' } }] }]
+          : [{ role: 'tool', tool_call_id: 'lookup', content: 'historical result' }],
+    })
+    const unsubscribe = collector.subscribe(() => {})
+    const type = kind === 'call' ? 'tool_call' : 'tool_call_output'
+    expect(collector.getItems().filter((item) => item.type === type)).toHaveLength(1)
+    const event = { id: 'lookup', name: 'lookup', meta: { traceRequestId: 'first', turnId } }
+    if (kind === 'call') collector.recordToolCall(event)
+    else collector.recordToolResult(event)
+    expect(collector.getItems().filter((item) => item.type === type)).toHaveLength(1)
+    unsubscribe()
+  })
+
+  it('clears a restored turn cancelled before its next model request starts', () => {
+    const collector = createCompletionTraceCollector()
+    const context = { turnId: 'restored', requestId: 'upcoming', timestamp: 1_000 }
+    collector.record({ ...context, type: 'turn.resumed' })
+    collector.record({ ...context, type: 'tool.started', toolCallId: 'lookup', name: 'lookup' })
+    collector.record({
+      ...context,
+      type: 'tool.ended',
+      toolCallId: 'lookup',
+      name: 'lookup',
+      status: 'cancelled',
+      startedAt: 1_000,
+      completedAt: 1_100,
+      durationMs: 100,
+    })
+    collector.record({ ...context, type: 'turn.ended', status: 'cancelled', timestamp: 1_100 })
+    expect(collector.getItems().some((item) => item.type === 'tool_call_output')).toBe(true)
+    collector.clearHistory()
+    expect(collector.getItems()).toEqual([])
+  })
+
   it('retains earlier requests of an active manually recorded turn without relying on request ID formats', () => {
     const collector = createCompletionTraceCollector()
     collector.beginTurn({ requestId: 'first' })
