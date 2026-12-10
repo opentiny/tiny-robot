@@ -6,6 +6,7 @@ import { lengthPlugin, thinkingPlugin, toolPlugin } from '../message/plugins'
 import { combineDeltaData } from '../message/utils'
 import { createCompletionTraceCollector } from './completionTraceCollector'
 import { createCompletionTracePlugin } from './completionTracePlugin'
+import type { TraceEvent } from './completionTraceTypes'
 
 const silentPlugins = [thinkingPlugin({ disabled: true }), lengthPlugin({ disabled: true })]
 
@@ -831,6 +832,7 @@ describe('createCompletionTracePlugin', () => {
 
   it('records a failed tool result when tool preparation throws', async () => {
     const trace = createCompletionTraceCollector({ now: () => 4_000 })
+    const events: TraceEvent[] = []
     const error = new Error('tool preparation failed')
     const tools = toolPlugin({
       getTools: () => [
@@ -845,7 +847,12 @@ describe('createCompletionTracePlugin', () => {
       callTool: async () => 'unreachable',
     })
     const engine = createMessageEngine(createNativeMessageAdapter(), {
-      trace,
+      trace: {
+        record(event) {
+          events.push(event)
+          trace.record(event)
+        },
+      },
       plugins: [...silentPlugins, tools],
       responseProvider: async () =>
         ({
@@ -873,6 +880,17 @@ describe('createCompletionTracePlugin', () => {
           type: 'tool_call_output',
           meta: expect.objectContaining({ toolCallId: 'lookup-failed' }),
           details: expect.objectContaining({ status: 'error', error }),
+        }),
+      ]),
+    )
+    expect(events.some((event) => event.type === 'tool.started')).toBe(false)
+    expect(events).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: 'tool.preparation.ended',
+          toolCallId: 'lookup-failed',
+          status: 'failed',
+          error,
         }),
       ]),
     )

@@ -209,6 +209,14 @@ export type TraceEvent = TraceEventContext &
         readonly status: 'success' | 'failed' | 'cancelled' | 'denied'
         readonly error?: unknown
       }
+    | {
+        readonly type: 'tool.preparation.ended'
+        readonly toolCallId: string
+        readonly name: string
+        readonly input?: unknown
+        readonly status: 'failed' | 'cancelled'
+        readonly error?: unknown
+      }
   )
 
 /** Receives runtime events without depending on storage or presentation APIs. */

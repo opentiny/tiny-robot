@@ -1,26 +1,80 @@
 import { describe, expect, it } from 'vitest'
 import { createCompletionTraceCollector } from './completionTraceCollector'
+import type { TraceItem } from './completionTraceTypes'
 
 describe('createCompletionTraceCollector', () => {
-  it('isolates writable nested data between subscribers and reads', () => {
+  it('shares deeply immutable nested data between subscribers and reads', () => {
     const collector = createCompletionTraceCollector()
     const ids: unknown[] = []
+    let firstSubscriberItems: readonly TraceItem[] | undefined
+    let secondSubscriberItems: readonly TraceItem[] | undefined
+    let metaWriteRejected = false
+    let messageWriteRejected = false
     collector.subscribe((items) => {
       if (!items[0]?.meta) return
-      ;(items[0].meta as Record<string, unknown>).traceRequestId = 'modified'
+      firstSubscriberItems = items
+      metaWriteRejected = !Reflect.set(items[0].meta, 'traceRequestId', 'modified')
       const messages = items[0].details?.request as Array<{ content: string }>
-      messages[0].content = 'modified'
+      messageWriteRejected = !Reflect.set(messages[0], 'content', 'modified')
     })
     collector.subscribe((items) => {
-      if (items[0]) ids.push(items[0].meta?.traceRequestId)
+      if (items[0]) {
+        secondSubscriberItems = items
+        ids.push(items[0].meta?.traceRequestId)
+      }
     })
     collector.start({ requestId: 'original', messages: [{ role: 'user', content: 'original' }] })
     const items = collector.getItems()
     expect(ids).toEqual(['original'])
+    expect(firstSubscriberItems).toBe(secondSubscriberItems)
+    expect(metaWriteRejected).toBe(true)
+    expect(messageWriteRejected).toBe(true)
+    expect(Object.isFrozen(items)).toBe(true)
     expect(items[0].meta?.traceRequestId).toBe('original')
     expect(items[0].details?.request).toEqual([{ role: 'user', content: 'original' }])
-    ;(items[0].meta as Record<string, unknown>).traceRequestId = 'modified again'
-    expect(collector.getItems()[0].meta?.traceRequestId).toBe('original')
+    expect(items).toBe(collector.getItems())
+  })
+
+  it('isolates mutable typed array data across subscribers and reads', () => {
+    const collector = createCompletionTraceCollector()
+    const observedBytes: number[] = []
+    collector.subscribe((items) => {
+      const messages = items[0]?.details?.request as Array<{ content: Uint8Array }> | undefined
+      if (messages) messages[0].content[0] = 9
+    })
+    collector.subscribe((items) => {
+      const messages = items[0]?.details?.request as Array<{ content: Uint8Array }> | undefined
+      if (messages) observedBytes.push(messages[0].content[0])
+    })
+
+    collector.start({ requestId: 'binary', messages: [{ role: 'user', content: new Uint8Array([1]) }] })
+
+    const firstRead = collector.getItems()[0].details?.request as Array<{ content: Uint8Array }>
+    const secondRead = collector.getItems()[0].details?.request as Array<{ content: Uint8Array }>
+    expect(observedBytes).toEqual([1])
+    expect(firstRead[0].content[0]).toBe(1)
+    expect(secondRead[0].content[0]).toBe(1)
+    expect(firstRead[0].content).not.toBe(secondRead[0].content)
+  })
+
+  it('reuses immutable completed items while notifying about later stream chunks', () => {
+    const collector = createCompletionTraceCollector()
+    collector.beginTurn({ requestId: 'history' })
+    collector.pushChunk({ choices: [{ index: 0, delta: { content: 'x'.repeat(512 * 1024) } }] })
+    collector.complete()
+    const historicalItem = collector.getItems().find((item) => item.type === 'message')!
+    let historyReused = true
+    collector.subscribe((items) => {
+      const current = items.find((item) => item.id === historicalItem.id)
+      if (current !== historicalItem) historyReused = false
+    })
+
+    collector.beginTurn({ requestId: 'stream' })
+    for (let index = 0; index < 50; index += 1) {
+      collector.pushChunk({ choices: [{ index: 0, delta: { content: 'a' } }] })
+    }
+
+    expect(historyReused).toBe(true)
   })
 
   it('clears completed history without losing active request content or timing', () => {

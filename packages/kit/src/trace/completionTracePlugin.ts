@@ -18,6 +18,7 @@ interface TurnTraceState {
   firstTokenAt?: number
   requestEnded: boolean
   requestCount: number
+  requestStartPending?: boolean
   requestId: string
   currentTurn: readonly CompletionMessageLike[]
   toolStarts: Map<string, number>
@@ -213,13 +214,18 @@ export function createCompletionTracePlugin(sink: TraceSink): CompletionTracePlu
     }
   }
 
-  const beginTurn = (turnId: string | null, currentTurn: readonly CompletionMessageLike[]): TurnTraceState => {
+  const beginTurn = (
+    turnId: string | null,
+    currentTurn: readonly CompletionMessageLike[],
+    options: { restored?: boolean } = {},
+  ): TurnTraceState => {
     const state: TurnTraceState = {
       turnId: turnKey(turnId),
       startedAt: Date.now(),
-      requestEnded: false,
+      requestEnded: Boolean(options.restored),
       requestCount: 0,
       requestId: requestId(turnId, 1),
+      requestStartPending: options.restored,
       currentTurn,
       toolStarts: new Map(),
       pendingTools: new Map(),
@@ -227,9 +233,11 @@ export function createCompletionTracePlugin(sink: TraceSink): CompletionTracePlu
       cancelled: false,
     }
     turns.set(turnKey(turnId), state)
-    // The request messages have not passed the engine's field filters yet.
-    emit(state, { type: 'turn.started' }, state.startedAt)
-    emit(state, { type: 'request.started', startedAt: state.startedAt }, state.startedAt)
+    if (!options.restored) {
+      // The request messages have not passed the engine's field filters yet.
+      emit(state, { type: 'turn.started' }, state.startedAt)
+      emit(state, { type: 'request.started', startedAt: state.startedAt }, state.startedAt)
+    }
     return state
   }
 
@@ -244,6 +252,19 @@ export function createCompletionTracePlugin(sink: TraceSink): CompletionTracePlu
     const completedAt = Date.now()
     const handledToolIds = new Set<string>()
     for (const [key, tool] of state.pendingTools) {
+      if (tool.startedAt === undefined) {
+        emit(state, {
+          type: 'tool.preparation.ended',
+          toolCallId: tool.id,
+          name: tool.name,
+          input: tool.input,
+          status,
+          error,
+        })
+        handledToolIds.add(tool.id)
+        state.pendingTools.delete(key)
+        continue
+      }
       const startedAt = tool.startedAt ?? completedAt
       emit(state, {
         type: 'tool.ended',
@@ -278,20 +299,10 @@ export function createCompletionTracePlugin(sink: TraceSink): CompletionTracePlu
         const name = toolName(toolCall)
         const input = toolArguments(toolCall)
         emit(state, {
-          type: 'tool.started',
+          type: 'tool.preparation.ended',
           toolCallId: id,
           name,
           input,
-          startedAt: completedAt,
-        })
-        emit(state, {
-          type: 'tool.ended',
-          toolCallId: id,
-          name,
-          input,
-          startedAt: completedAt,
-          completedAt,
-          durationMs: 0,
           status,
           error,
         })
@@ -357,10 +368,11 @@ export function createCompletionTracePlugin(sink: TraceSink): CompletionTracePlu
       state.response = undefined
       state.requestCount += 1
       state.requestId = requestId(turnId, state.requestCount)
-      if (state.requestCount > 1) {
+      if (state.requestStartPending || state.requestCount > 1) {
         state.startedAt = Date.now()
         state.firstTokenAt = undefined
         state.requestEnded = false
+        state.requestStartPending = false
         emit(
           state,
           {
@@ -434,9 +446,10 @@ export function createCompletionTracePlugin(sink: TraceSink): CompletionTracePlu
       if (state) emit(state, { type: 'turn.paused' })
     },
 
-    onTurnResume({ turnId }) {
-      const state = getTurn(turnId)
-      if (state) emit(state, { type: 'turn.resumed' })
+    onTurnResume({ turnId, currentTurn }) {
+      const state =
+        getTurn(turnId) ?? beginTurn(turnId, currentTurn as readonly CompletionMessageLike[], { restored: true })
+      emit(state, { type: 'turn.resumed' })
     },
 
     onDispose() {

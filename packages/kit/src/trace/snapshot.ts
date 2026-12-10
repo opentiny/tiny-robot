@@ -39,3 +39,83 @@ export function snapshot<T>(value: T): T {
   }
   return copy(value) as T
 }
+
+/** Clone once, then make trace data safe to share across consumers. */
+const snapshotsWithMutableViews = new WeakSet<object>()
+
+export function isShareableSnapshot(value: object): boolean {
+  return !snapshotsWithMutableViews.has(value)
+}
+
+export function immutableSnapshot<T>(value: T): T {
+  const result = snapshot(value)
+  const visited = new WeakSet<object>()
+  let hasMutableView = false
+  const freeze = (item: unknown): void => {
+    if (!item || typeof item !== 'object' || visited.has(item)) return
+    visited.add(item)
+
+    if (ArrayBuffer.isView(item) || item instanceof ArrayBuffer) {
+      hasMutableView = true
+      return
+    }
+
+    if (item instanceof Date) {
+      for (const name of [
+        'setDate',
+        'setFullYear',
+        'setHours',
+        'setMilliseconds',
+        'setMinutes',
+        'setMonth',
+        'setSeconds',
+        'setTime',
+        'setUTCDate',
+        'setUTCFullYear',
+        'setUTCHours',
+        'setUTCMilliseconds',
+        'setUTCMinutes',
+        'setUTCMonth',
+        'setUTCSeconds',
+        'setYear',
+      ]) {
+        Object.defineProperty(item, name, {
+          configurable: false,
+          value: () => {
+            throw new TypeError('Trace snapshots are immutable.')
+          },
+        })
+      }
+    } else if (item instanceof Map) {
+      for (const [key, value] of item) {
+        freeze(key)
+        freeze(value)
+      }
+      for (const name of ['set', 'delete', 'clear']) {
+        Object.defineProperty(item, name, {
+          configurable: false,
+          value: () => {
+            throw new TypeError('Trace snapshots are immutable.')
+          },
+        })
+      }
+    } else if (item instanceof Set) {
+      for (const value of item) freeze(value)
+      for (const name of ['add', 'delete', 'clear']) {
+        Object.defineProperty(item, name, {
+          configurable: false,
+          value: () => {
+            throw new TypeError('Trace snapshots are immutable.')
+          },
+        })
+      }
+    } else {
+      for (const key of Reflect.ownKeys(item)) freeze(Reflect.get(item, key))
+    }
+
+    Object.freeze(item)
+  }
+  freeze(result)
+  if (hasMutableView && result && typeof result === 'object') snapshotsWithMutableViews.add(result)
+  return result
+}

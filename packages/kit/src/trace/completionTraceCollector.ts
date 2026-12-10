@@ -4,7 +4,7 @@ import {
   hasMeaningfulCompletionChoice,
   selectCompletionChoice,
 } from './completionTraceAdapter'
-import { snapshot } from './snapshot'
+import { immutableSnapshot, isShareableSnapshot, snapshot } from './snapshot'
 import type {
   CompletionLike,
   CompletionTraceAdapterOptions,
@@ -134,6 +134,7 @@ export function createCompletionTraceCollector(
   let currentRequest: RequestRecord | undefined
   let toolItems: TraceItem[] = []
   let cachedItems: readonly TraceItem[] = []
+  let cachedItemsShareable = true
   let itemsDirty = false
   let requestCount = 0
   let turnCount = 0
@@ -141,7 +142,7 @@ export function createCompletionTraceCollector(
 
   const deliver = (listener: (items: readonly TraceItem[]) => void, items: readonly TraceItem[]): void => {
     try {
-      const result = listener(snapshot(items)) as void | Promise<void>
+      const result = listener(cachedItemsShareable ? items : snapshot(items)) as void | Promise<void>
       if (result) void Promise.resolve(result).catch(() => {})
     } catch {
       // A consumer update must not interrupt the model/tool lifecycle.
@@ -178,11 +179,13 @@ export function createCompletionTraceCollector(
         )
       )
     })
-    return requestItems.map((item) => ({
-      ...item,
-      id: `${requestKey}:${item.id}`,
-      meta: { ...request.input.meta, ...item.meta, traceRequestId: requestKey },
-    }))
+    return requestItems.map((item) =>
+      immutableSnapshot({
+        ...item,
+        id: `${requestKey}:${item.id}`,
+        meta: { ...request.input.meta, ...item.meta, traceRequestId: requestKey },
+      }),
+    )
   }
 
   const buildItems = (): readonly TraceItem[] => {
@@ -194,7 +197,9 @@ export function createCompletionTraceCollector(
       }
       return requestItems
     })
-    return sortItems([...items, ...(adapterOptions.includeToolCalls === false ? [] : toolItems)])
+    const result = sortItems([...items, ...(adapterOptions.includeToolCalls === false ? [] : toolItems)])
+    cachedItemsShareable = result.every(isShareableSnapshot)
+    return Object.freeze(result)
   }
 
   const getItems = (): readonly TraceItem[] => {
@@ -277,13 +282,29 @@ export function createCompletionTraceCollector(
         return
       }
       if (data.type === 'request.started') {
-        startRequest({
-          requestId: data.requestId,
-          startedAt: data.startedAt,
-          ...(data.model === undefined ? {} : { model: data.model }),
-          meta: { turnId: data.turnId },
-        })
-        currentRequest!.turnId = data.turnId
+        const request = findRequest(data.requestId)
+        if (request) {
+          request.input = {
+            ...request.input,
+            startedAt: data.startedAt,
+            ...(data.model === undefined ? {} : { model: data.model }),
+            meta: { ...request.input.meta, turnId: data.turnId },
+          }
+          request.status = 'running'
+          request.completedAt = undefined
+          request.error = undefined
+          currentRequest = request
+          request.turnId = data.turnId
+          notify([request])
+        } else {
+          startRequest({
+            requestId: data.requestId,
+            startedAt: data.startedAt,
+            ...(data.model === undefined ? {} : { model: data.model }),
+            meta: { turnId: data.turnId },
+          })
+          currentRequest!.turnId = data.turnId
+        }
         return
       }
       const request = ensureRequest(data.requestId)
@@ -328,11 +349,27 @@ export function createCompletionTraceCollector(
           else collector.recordToolCall(toolEvent)
           break
         }
+        case 'tool.preparation.ended': {
+          const toolEvent: CompletionTraceToolEvent = {
+            id: data.toolCallId,
+            name: data.name,
+            input: data.input,
+            startedAt: data.timestamp,
+            completedAt: data.timestamp,
+            status: data.status,
+            error: data.error,
+            meta: { traceRequestId: data.requestId, turnId: data.turnId },
+          }
+          collector.recordToolCall(toolEvent)
+          collector.recordToolResult(toolEvent)
+          break
+        }
       }
     },
 
     getItems(): readonly TraceItem[] {
-      return snapshot(getItems())
+      const items = getItems()
+      return cachedItemsShareable ? items : snapshot(items)
     },
 
     getTimestamp(): number {
@@ -382,8 +419,9 @@ export function createCompletionTraceCollector(
       )
       const requestKey = request.input.requestId ?? `request-${requests.indexOf(request) + 1}`
       const type = adapterOptions.typeMap?.toolCall ?? 'tool_call'
-      toolItems = mergeToolEvent(toolItems, eventItem('call', snapshot(event), now, requestKey, type))
-      notify(undefined, true)
+      if (typeof event.meta?.turnId === 'string') request.turnId = event.meta.turnId
+      toolItems = mergeToolEvent(toolItems, immutableSnapshot(eventItem('call', event, now, requestKey, type)))
+      notify([request])
     },
 
     recordToolResult(event): void {
@@ -392,8 +430,9 @@ export function createCompletionTraceCollector(
       )
       const requestKey = request.input.requestId ?? `request-${requests.indexOf(request) + 1}`
       const type = adapterOptions.typeMap?.toolResult ?? 'tool_call_output'
-      toolItems = mergeToolEvent(toolItems, eventItem('result', snapshot(event), now, requestKey, type))
-      notify(undefined, true)
+      if (typeof event.meta?.turnId === 'string') request.turnId = event.meta.turnId
+      toolItems = mergeToolEvent(toolItems, immutableSnapshot(eventItem('result', event, now, requestKey, type)))
+      notify([request])
     },
 
     complete(finalCompletion, requestId): void {

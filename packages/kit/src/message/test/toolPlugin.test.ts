@@ -7,6 +7,8 @@ import type {
 import { describe, expect, it, vi } from 'vitest'
 import { createNativeMessageAdapter } from '../adapters/native'
 import { createMessageEngine } from '../core/engine'
+import { createCompletionTraceCollector } from '../../trace/completionTraceCollector'
+import type { TraceEvent, TraceSink } from '../../trace/completionTraceTypes'
 import {
   lengthPlugin,
   thinkingPlugin,
@@ -2599,9 +2601,10 @@ describe('toolPlugin', () => {
       } as ChatCompletion
     })
 
-    const createPausedEngine = (initialMessages: ChatMessage[] = []) =>
+    const createPausedEngine = (initialMessages: ChatMessage[] = [], trace?: TraceSink) =>
       createTestMessageEngine({
         initialMessages,
+        trace,
         plugins: [
           ...silentDefaultPlugins,
           toolPlugin({
@@ -2631,7 +2634,15 @@ describe('toolPlugin', () => {
       shouldPause = false
       const persistedMessages = JSON.parse(JSON.stringify(firstEngine.getState().messages)) as ChatMessage[]
 
-      const restoredEngine = createPausedEngine(persistedMessages)
+      const traceEvents: TraceEvent[] = []
+      const traceCollector = createCompletionTraceCollector()
+      const restoredTrace: TraceSink = {
+        record(event) {
+          traceEvents.push(event)
+          traceCollector.record(event)
+        },
+      }
+      const restoredEngine = createPausedEngine(persistedMessages, restoredTrace)
       expect(restoredEngine.getState()).toMatchObject({
         requestState: 'paused',
         isPaused: true,
@@ -2655,6 +2666,28 @@ describe('toolPlugin', () => {
       })
 
       expect(callTool).toHaveBeenCalledOnce()
+      const resumedEvent = traceEvents.find((event) => event.type === 'turn.resumed')
+      const startedToolEvent = traceEvents.find((event) => event.type === 'tool.started')
+      const endedToolEvent = traceEvents.find((event) => event.type === 'tool.ended')
+      expect(resumedEvent).toBeDefined()
+      expect(startedToolEvent).toMatchObject({
+        type: 'tool.started',
+        turnId: resumedEvent?.turnId,
+        requestId: resumedEvent?.requestId,
+        toolCallId: 'call-persisted',
+      })
+      expect(endedToolEvent).toMatchObject({
+        type: 'tool.ended',
+        turnId: startedToolEvent?.turnId,
+        requestId: startedToolEvent?.requestId,
+        toolCallId: 'call-persisted',
+      })
+      expect(traceCollector.getItems().some((item) => item.meta?.toolCallId === 'call-persisted')).toBe(true)
+      expect(
+        traceCollector
+          .getItems()
+          .filter((item) => item.type === 'model_request' && item.meta?.traceRequestId === startedToolEvent?.requestId),
+      ).toHaveLength(1)
       expect(restoredEngine.getState()).toMatchObject({ requestState: 'completed' })
       expect(restoredEngine.getState().messages.at(-1)).toMatchObject({
         role: 'assistant',
