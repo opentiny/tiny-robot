@@ -16,7 +16,12 @@ import SkillActivity from './renderers/SkillActivity.vue'
 import { resolveToolCallStatus, type ToolCallState, type ToolCallStatus } from './composables/useToolCall'
 import { getSkillToolName, isSkillToolNameFragment, type SkillActivityEntry } from './skillActivity'
 
-const props = defineProps<{ messages: BubbleMessage[]; contentIndex?: number; requestProcessing?: boolean }>()
+const props = defineProps<{
+  messages: BubbleMessage[]
+  contentIndex?: number
+  /** Explicit false takes precedence over loading or thinking flags left on messages. */
+  requestProcessing?: boolean
+}>()
 
 const emit = defineEmits<{
   (e: 'state-change', payload: { key: string; value: unknown; messageIndex: number; contentIndex: number }): void

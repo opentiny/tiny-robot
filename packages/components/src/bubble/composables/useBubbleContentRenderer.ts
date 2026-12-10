@@ -15,6 +15,7 @@ import type {
 import { defaultContentRendererMatches, defaultFallbackContentRenderer } from '../renderers/defaultRenderers'
 import { useContentResolver } from './useContentResolver'
 
+/** Carries the body row's tool visibility through composite renderers to Tools. */
 const HIDE_TOOL_CARDS_KEY: InjectionKey<() => boolean> = Symbol('hide-tool-cards')
 
 export function setupBubbleHideToolCards(hideToolCards: () => boolean) {

@@ -71,11 +71,12 @@ const shouldSplitedContent = computed(() => {
   return null
 })
 
+// 从列表上下文读取本组的请求状态，供 Skill 卡片判断进度。
 const listContext = inject(BUBBLE_LIST_CONTEXT_KEY)
 const requestProcessing = computed(() => listContext?.isRequestProcessing(messageGroup.value))
 const bubbleRef = ref<HTMLDivElement | null>(null)
 
-// 只有当 Bubble 不在 BubbleList 下时才使用 useCopyCleanup
+// BubbleList 已统一处理复制，独立气泡在自身根元素上处理。
 if (!listContext) {
   useCopyCleanup(bubbleRef)
 }

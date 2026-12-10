@@ -3,7 +3,7 @@ import { computed, inject, nextTick, provide, ref, watch } from 'vue'
 import { useAutoScroll } from '../shared/composables'
 import BubbleItem from './BubbleItem.vue'
 import { resolveBubbleMessageContent, setupBubbleStore, useCopyCleanup } from './composables'
-import { BUBBLE_LIST_CONTEXT_KEY, CHAT_REQUEST_PROCESSING_KEY } from './constants'
+import { BUBBLE_CHAT_TURN_IN_PROGRESS_KEY, BUBBLE_LIST_CONTEXT_KEY } from './constants'
 import { getBubbleMessageGroups } from './messageGroups'
 import type { BubbleEvent, BubbleListProps, BubbleListSlots, BubbleMessageGroup } from './index.type'
 
@@ -62,9 +62,10 @@ useCopyCleanup(scrollContainerRef)
 const messageGroups = computed<BubbleMessageGroup[]>(() => {
   return getBubbleMessageGroups(props.messages, props.groupStrategy, props.dividerRole, props.roleConfigs)
 })
-const isChatRequestProcessing = inject(CHAT_REQUEST_PROCESSING_KEY)
+const isChatTurnInProgress = inject(BUBBLE_CHAT_TURN_IN_PROGRESS_KEY)
+// Chat 的当前请求只关联最后一个消息组，之前的消息组视为已结束。
 provide(BUBBLE_LIST_CONTEXT_KEY, {
-  isRequestProcessing: (group) => (group === messageGroups.value.at(-1) ? isChatRequestProcessing?.() : false),
+  isRequestProcessing: (group) => (group === messageGroups.value.at(-1) ? isChatTurnInProgress?.() : false),
 })
 
 const resolveMessageIndex = (group: BubbleMessageGroup, messageIndex: number): number | undefined => {

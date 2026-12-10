@@ -55,13 +55,18 @@ export const BUBBLE_ERROR_RENDERER_KEY: InjectionKey<
   MaybeRefOrGetter<Component<BubbleErrorRendererProps> | null | undefined>
 > = Symbol('bubble-error-renderer')
 
+/**
+ * BubbleList 提供给子气泡的上下文。Bubble 通过它判断自己是否属于列表，
+ * 并读取当前消息组的请求状态。
+ */
 export const BUBBLE_LIST_CONTEXT_KEY: InjectionKey<{
+  /** 没有可用的 Chat 请求状态时返回 undefined，由气泡根据消息判断。 */
   isRequestProcessing: (group: BubbleMessageGroup | undefined) => boolean | undefined
 }> = Symbol('bubble-list-context')
 
-// Shared privately with ChatMessages across the two packages.
-export const CHAT_REQUEST_PROCESSING_KEY: InjectionKey<() => boolean | undefined> = Symbol.for(
-  '@opentiny/tiny-robot/chat-request-processing',
+/** Reads the current turn state provided by ChatMessages across package boundaries. */
+export const BUBBLE_CHAT_TURN_IN_PROGRESS_KEY: InjectionKey<() => boolean | undefined> = Symbol.for(
+  'tinyrobot:chat-turn-in-progress',
 )
 
 /**
