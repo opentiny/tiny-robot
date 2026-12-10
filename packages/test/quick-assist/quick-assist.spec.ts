@@ -1543,7 +1543,49 @@ for (const origin of ['padding-box', 'content-box']) {
     expect(await page.evaluate(() => window.qaEvents.some((event) => event.type === 'close'))).toBe(false)
 
     await term.evaluate((element) => {
-      element.style.marginTop = '165px'
+      element.style.marginTop = '195px'
+      window.dispatchEvent(new Event('resize'))
+    })
+    await expect(page.locator(popover)).toHaveCount(0)
+  })
+}
+
+for (const rotation of ['rotate', 'transform']) {
+  test(`selection popover respects a half turn using ${rotation}`, async ({ page }) => {
+    await page.locator('#scope').evaluate((scope, property) => {
+      const wrapper = document.createElement('div')
+      Object.assign(wrapper.style, { position: 'relative', zIndex: '1', margin: '180px 0' })
+      if (property === 'rotate') wrapper.style.rotate = '180deg'
+      else wrapper.style.transform = 'rotate(180deg)'
+      const box = document.createElement('div')
+      Object.assign(box.style, {
+        position: 'relative',
+        height: '100px',
+        paddingBottom: '40px',
+        overflow: 'clip',
+        overflowClipMargin: 'content-box 60px',
+      })
+      const term = document.createElement('span')
+      term.id = 'rotated-term'
+      term.textContent = '版本一致'
+      Object.assign(term.style, { position: 'absolute', top: '-45px', left: '10px' })
+      box.append(term)
+      wrapper.append(box)
+      scope.prepend(wrapper)
+    }, rotation)
+    expect(
+      await page.locator('#rotated-term').evaluate((term) => {
+        const rect = term.getBoundingClientRect()
+        return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === term
+      }),
+    ).toBe(true)
+    await open(page, '#rotated-term')
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
+    expect(await page.evaluate(() => window.qaEvents.some((event) => event.type === 'close'))).toBe(false)
+    await page.locator('#rotated-term').evaluate((term) => {
+      term.style.top = '-110px'
       window.dispatchEvent(new Event('resize'))
     })
     await expect(page.locator(popover)).toHaveCount(0)
@@ -1598,7 +1640,7 @@ for (const axis of ['x', 'y']) {
     expect(await page.evaluate(() => window.qaEvents.some((event) => event.type === 'close'))).toBe(false)
 
     await term.evaluate((element, mirrorAxis) => {
-      element.style[mirrorAxis === 'x' ? 'left' : 'top'] = '185px'
+      element.style[mirrorAxis === 'x' ? 'left' : 'top'] = '265px'
       window.dispatchEvent(new Event('resize'))
     }, axis)
     expect(await hitSelectedText()).toBe(false)
