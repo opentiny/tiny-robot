@@ -1,4 +1,5 @@
 import { useConversation, type UseConversationOptions, type UseMessagePlugin } from '@opentiny/tiny-robot-kit'
+import { toRaw } from 'vue'
 import type { ChatBeforeSend, ChatComposerRuntime } from '../types'
 import { useChatRuntimeFromConversation } from './useChatRuntimeFromConversation'
 import {
@@ -64,7 +65,7 @@ async function refreshMcpServers(adapters: readonly ChatMcpAdapter[], serverIds:
       // Only suppress the error reported by a disabled server. A bulk refresh may leave other servers healthy.
       const reported = ids.some((id) => {
         const server = adapter.runtime.servers.value.find((item) => item.id === id)
-        return server && !server.enabled && server.error !== undefined && Object.is(server.error, error)
+        return server && !server.enabled && server.error !== undefined && Object.is(toRaw(server.error), toRaw(error))
       })
       if (!reported) throw error
     }

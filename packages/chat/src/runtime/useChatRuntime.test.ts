@@ -401,11 +401,15 @@ describe('useChatRuntime MCP composition', () => {
     expect(responseProvider).not.toHaveBeenCalled()
   })
 
-  it.each(['refreshServer', 'refresh'] as const)(
-    'propagates an independent %s failure after recording a server discovery error',
-    async (hook) => {
-      const discoveryError = new Error('remote discovery failed')
-      const cleanupError = new Error('adapter cleanup failed')
+  it.each(
+    (['refreshServer', 'refresh'] as const).flatMap((hook) =>
+      ['Error', 'plain object'].map((errorKind) => ({ hook, errorKind })),
+    ),
+  )(
+    'propagates an independent $hook failure after recording a server discovery $errorKind',
+    async ({ hook, errorKind }) => {
+      const discoveryError = errorKind === 'Error' ? new Error('remote discovery failed') : { message: 'offline' }
+      const cleanupError = errorKind === 'Error' ? new Error('adapter cleanup failed') : { message: 'offline' }
       const servers = ref<ChatMcpRuntime['servers']['value']>([
         { id: 'custom', name: 'Custom', installed: true, enabled: true },
       ])
@@ -433,12 +437,14 @@ describe('useChatRuntime MCP composition', () => {
 
       await expect(runtime.actions.send({ text: 'hello' })).rejects.toBe(cleanupError)
       expect(responseProvider).not.toHaveBeenCalled()
-      expect(runtime.composer.mcp?.servers.value[0].error).toBe(discoveryError)
+      expect(runtime.composer.mcp?.servers.value[0].error).toEqual(discoveryError)
     },
   )
 
-  it('keeps healthy tools when a custom adapter refresh reports one server discovery failure', async () => {
-    const discoveryError = new Error('remote discovery failed')
+  it.each([
+    { errorKind: 'Error', discoveryError: new Error('remote discovery failed') },
+    { errorKind: 'plain object', discoveryError: { message: 'offline' } },
+  ])('keeps healthy tools when a custom adapter refresh reports a discovery $errorKind', async ({ discoveryError }) => {
     const servers = ref<ChatMcpRuntime['servers']['value']>(
       ['offline', 'healthy'].map((id) => ({ id, name: id, installed: true, enabled: true })),
     )
