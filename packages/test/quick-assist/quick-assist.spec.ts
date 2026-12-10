@@ -1458,6 +1458,252 @@ test('scroll closes trigger and detached anchor closes popover', async ({ page }
   await expect(page.locator(popover)).toHaveCount(0)
 })
 
+test('selection popover closes when its anchor scrolls out of the container but remains in the viewport', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.evaluate(() => window.resetQuickAssist({ selection: { maxTextLength: 6 } }))
+  await open(page, '#scroll-term')
+
+  const scrollBox = page.locator('#scroll-box')
+  const panel = page.locator(popover)
+  const initialY = (await panel.boundingBox())!.y
+  const scrollSelection = (scrollTop: number | 'partial') =>
+    scrollBox.evaluate((box, top) => {
+      const range = document.createRange()
+      range.selectNodeContents(box.querySelector('#scroll-term')!)
+      const clipTop = box.getBoundingClientRect().top + box.clientTop
+      if (top === 'partial') {
+        const { top: selectionTop, height } = range.getBoundingClientRect()
+        box.scrollTop += Math.round(selectionTop + height / 2 - clipTop)
+      } else {
+        box.scrollTop = top
+      }
+      const rect = range.getBoundingClientRect()
+      return { top: rect.top, bottom: rect.bottom, clipTop }
+    }, scrollTop)
+
+  const partial = await scrollSelection('partial')
+  expect(partial.top).toBeLessThan(partial.clipTop)
+  expect(partial.bottom).toBeGreaterThan(partial.clipTop)
+  await expect.poll(async () => (await panel.boundingBox())?.y).toBeLessThan(initialY)
+
+  const clipped = await scrollSelection(300)
+  expect(clipped.top).toBeGreaterThan(0)
+  expect(clipped.bottom).toBeLessThan(clipped.clipTop)
+  await expect(panel).toHaveCount(0)
+  expect(await page.evaluate(() => window.qaEvents.at(-1))).toMatchObject({ type: 'close', reason: 'anchor-invalid' })
+
+  await scrollSelection(0)
+  await open(page, '#scroll-term')
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+
+  await select(page, '#scroll-term')
+  await expect(page.locator(trigger)).toBeVisible()
+  await scrollSelection(300)
+  await expect(page.locator(trigger)).toHaveCount(0)
+  expect(await page.evaluate(() => window.qaEvents.at(-1))).toMatchObject({ type: 'close', reason: 'scroll' })
+})
+
+for (const origin of ['padding-box', 'content-box']) {
+  test(`selection popover stays open inside the overflow clip margin from the ${origin}`, async ({ page }) => {
+    const box = page.locator('#scroll-box')
+    await box.evaluate((element, clipOrigin) => {
+      element.parentElement!.prepend(element)
+      Object.assign(element.style, {
+        height: '100px',
+        marginTop: '160px',
+        border: clipOrigin === 'content-box' ? '4px solid' : '0',
+        paddingBottom: clipOrigin === 'content-box' ? '12px' : '0',
+        display: 'flow-root',
+        position: 'relative',
+        zIndex: '1',
+        overflow: 'clip',
+        overflowClipMargin: clipOrigin === 'content-box' ? 'content-box 60px' : '60px',
+      })
+      element.querySelector<HTMLElement>('#scroll-term')!.style.marginTop =
+        clipOrigin === 'content-box' ? '120px' : '110px'
+    }, origin)
+    const term = page.locator('#scroll-term')
+    const initial = await term.evaluate((element) => {
+      const rect = element.getBoundingClientRect()
+      return {
+        top: rect.top,
+        bottomEdge: element.parentElement!.getBoundingClientRect().bottom,
+        visible: document.elementFromPoint(rect.left + 5, rect.top + rect.height / 2) === element,
+      }
+    })
+    expect(initial.top).toBeGreaterThan(initial.bottomEdge)
+    expect(initial.visible).toBe(true)
+    await open(page, '#scroll-term')
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
+    expect(await page.evaluate(() => window.qaEvents.some((event) => event.type === 'close'))).toBe(false)
+
+    await term.evaluate((element) => {
+      element.style.marginTop = '195px'
+      window.dispatchEvent(new Event('resize'))
+    })
+    await expect(page.locator(popover)).toHaveCount(0)
+  })
+}
+
+for (const rotation of ['rotate', 'transform']) {
+  test(`selection popover respects a half turn using ${rotation}`, async ({ page }) => {
+    await page.locator('#scope').evaluate((scope, property) => {
+      const wrapper = document.createElement('div')
+      Object.assign(wrapper.style, { position: 'relative', zIndex: '1', margin: '180px 0' })
+      if (property === 'rotate') wrapper.style.rotate = '180deg'
+      else wrapper.style.transform = 'rotate(180deg)'
+      const box = document.createElement('div')
+      Object.assign(box.style, {
+        position: 'relative',
+        height: '100px',
+        paddingBottom: '40px',
+        overflow: 'clip',
+        overflowClipMargin: 'content-box 60px',
+      })
+      const term = document.createElement('span')
+      term.id = 'rotated-term'
+      term.textContent = '版本一致'
+      Object.assign(term.style, { position: 'absolute', top: '-45px', left: '10px' })
+      box.append(term)
+      wrapper.append(box)
+      scope.prepend(wrapper)
+    }, rotation)
+    expect(
+      await page.locator('#rotated-term').evaluate((term) => {
+        const rect = term.getBoundingClientRect()
+        return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === term
+      }),
+    ).toBe(true)
+    await open(page, '#rotated-term')
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
+    expect(await page.evaluate(() => window.qaEvents.some((event) => event.type === 'close'))).toBe(false)
+    await page.locator('#rotated-term').evaluate((term) => {
+      term.style.top = '-110px'
+      window.dispatchEvent(new Event('resize'))
+    })
+    await expect(page.locator(popover)).toHaveCount(0)
+    expect(await page.evaluate(() => window.qaEvents.at(-1))).toMatchObject({ type: 'close', reason: 'anchor-invalid' })
+    expect(
+      await page.locator('#rotated-term').evaluate((term) => {
+        const rect = term.getBoundingClientRect()
+        return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === term
+      }),
+    ).toBe(false)
+  })
+}
+
+for (const axis of ['x', 'y']) {
+  test(`selection popover follows the overflow clip margin on a mirrored ${axis} axis`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    const term = page.locator('#scroll-term')
+    await term.evaluate((element, mirrorAxis) => {
+      const box = element.parentElement!
+      box.parentElement!.prepend(box)
+      Object.assign(box.style, {
+        width: '100px',
+        height: '100px',
+        margin: '400px 0 0 240px',
+        border: '0',
+        display: 'flow-root',
+        position: 'relative',
+        zIndex: '1',
+        overflow: 'clip',
+        overflowClipMargin: 'content-box 60px',
+      })
+      if (mirrorAxis === 'x') {
+        box.style.paddingLeft = '80px'
+        const wrapper = document.createElement('div')
+        Object.assign(wrapper.style, { width: 'fit-content', scale: '-1 1' })
+        box.before(wrapper)
+        wrapper.append(box)
+        box.style.marginLeft = '0'
+        wrapper.style.marginLeft = '240px'
+      } else {
+        box.style.paddingTop = '80px'
+        box.style.transform = 'scaleY(-1)'
+      }
+      Object.assign(element.style, { margin: '0', position: 'relative', top: mirrorAxis === 'y' ? '145px' : '0' })
+      element.style.left = mirrorAxis === 'x' ? '105px' : '0'
+    }, axis)
+    const hitSelectedText = async () =>
+      term.evaluate((element) => {
+        const range = document.createRange()
+        range.selectNodeContents(element)
+        const rect = range.getBoundingClientRect()
+        return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === element
+      })
+    expect(await hitSelectedText()).toBe(true)
+    await open(page, '#scroll-term')
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
+    expect(await page.evaluate(() => window.qaEvents.some((event) => event.type === 'close'))).toBe(false)
+
+    await term.evaluate((element, mirrorAxis) => {
+      element.style[mirrorAxis === 'x' ? 'left' : 'top'] = '265px'
+      window.dispatchEvent(new Event('resize'))
+    }, axis)
+    expect(await hitSelectedText()).toBe(false)
+    await expect(page.locator(popover)).toHaveCount(0)
+  })
+}
+
+test('selection popover respects clipping through a positioned display contents wrapper', async ({ page }) => {
+  const box = page.locator('#scroll-box')
+  await box.evaluate((element) => {
+    element.parentElement!.prepend(element)
+    element.style.marginTop = '260px'
+    const term = element.querySelector('#scroll-term')!
+    const wrapper = document.createElement('div')
+    Object.assign(wrapper.style, { display: 'contents', position: 'absolute' })
+    term.before(wrapper)
+    wrapper.append(term)
+  })
+  await open(page, '#scroll-term')
+
+  const clipped = await box.evaluate((element) => {
+    element.scrollTop = 70
+    const rect = element.querySelector('#scroll-term')!.getBoundingClientRect()
+    return { top: rect.top, bottom: rect.bottom, clipTop: element.getBoundingClientRect().top }
+  })
+  expect(clipped.top).toBeGreaterThan(0)
+  expect(clipped.bottom).toBeLessThan(clipped.clipTop)
+  await expect(page.locator(popover)).toHaveCount(0)
+  expect(await page.evaluate(() => window.qaEvents.at(-1))).toMatchObject({ type: 'close', reason: 'anchor-invalid' })
+})
+
+for (const containment of ['body layout containment', 'root content visibility']) {
+  test(`selection popover closes when body scrolls independently with ${containment}`, async ({ page }) => {
+    await page.locator('body').evaluate((body, value) => {
+      Object.assign(body.style, { overflow: 'auto', height: '120px', marginTop: '240px' })
+      if (value === 'body layout containment') {
+        body.style.contain = 'layout'
+      } else {
+        document.documentElement.style.contentVisibility = 'auto'
+      }
+    }, containment)
+    await select(page)
+    await page.locator(trigger).evaluate((button: HTMLButtonElement) => button.click())
+    await expect(page.locator(popover)).toHaveCount(1)
+
+    const clipped = await page.locator('body').evaluate((body) => {
+      body.scrollTop = 60
+      const rect = body.querySelector('#term')!.getBoundingClientRect()
+      return { top: rect.top, bottom: rect.bottom, bodyTop: body.getBoundingClientRect().top }
+    })
+    expect(clipped.top).toBeGreaterThan(0)
+    expect(clipped.bottom).toBeLessThan(clipped.bodyTop)
+    await expect(page.locator(popover)).toHaveCount(0)
+  })
+}
+
 test('reselecting the same range after scroll reopens the trigger', async ({ page }) => {
   await page.locator('#term').evaluate((element) => {
     const target = element as HTMLElement
