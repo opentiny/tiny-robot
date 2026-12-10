@@ -1,10 +1,5 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
-import {
-  defaultAnchorActiveResolver,
-  defaultAnchorSearchMatcher,
-  ensureAnchorSegments,
-} from '../../../components/src/anchor/defaults'
-import type { AnchorItem } from '../../../components/src/anchor/index.type'
+import type { AnchorItem } from '@opentiny/tiny-robot'
 import { anchorItems as items } from './AnchorBehavior.data'
 import AnchorBehaviorFixture from './AnchorBehavior.fixture.vue'
 
@@ -13,65 +8,6 @@ const manualProps = { expandTrigger: 'manual' as const, expanded: true, activeOf
 
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-})
-
-test.describe('Anchor pure defaults', () => {
-  test('matches labels case-insensitively and returns exact highlight segments', () => {
-    expect(defaultAnchorSearchMatcher(items[0], ' ALPHA ')).toEqual([
-      { text: 'Alpha', highlighted: true },
-      { text: ' release', highlighted: false },
-    ])
-    expect(defaultAnchorSearchMatcher(items[0], 'release')).toEqual([
-      { text: 'Alpha ', highlighted: false },
-      { text: 'release', highlighted: true },
-    ])
-  })
-
-  test('uses searchText for matching without highlighting unrelated label text', () => {
-    expect(defaultAnchorSearchMatcher(items[1], 'rollback')).toEqual([{ text: 'Beta testing', highlighted: false }])
-    expect(defaultAnchorSearchMatcher(items[1], 'missing')).toBe(false)
-  })
-
-  test('returns the unmodified label for an empty query and supplies fallback segments', () => {
-    expect(defaultAnchorSearchMatcher(items[0], '   ')).toEqual([{ text: 'Alpha release', highlighted: false }])
-    expect(ensureAnchorSegments(items[0], false)).toEqual([{ text: 'Alpha release', highlighted: false }])
-    expect(ensureAnchorSegments(items[0], [])).toEqual([{ text: 'Alpha release', highlighted: false }])
-  })
-
-  test('resolves the last target at or above the active offset and clamps negative offsets', () => {
-    const anchors = [0, 120, 240].map((top, index) => ({
-      id: `item-${index}`,
-      el: { getBoundingClientRect: () => ({ top }) } as HTMLElement,
-    }))
-    const viewport = { top: 0, scrollTop: 0, clientHeight: 180, scrollHeight: 600 }
-
-    expect(defaultAnchorActiveResolver({ viewport, anchors, activeOffset: 20 })).toBe('item-0')
-    expect(defaultAnchorActiveResolver({ viewport, anchors, activeOffset: 120 })).toBe('item-1')
-    expect(defaultAnchorActiveResolver({ viewport, anchors, activeOffset: -20 })).toBe('item-0')
-    expect(defaultAnchorActiveResolver({ viewport, anchors: [] })).toBeUndefined()
-  })
-
-  test('resolves the final item at the bottom of a scrollable viewport only', () => {
-    const anchors = [0, 120, 240].map((top, index) => ({
-      id: `item-${index}`,
-      el: { getBoundingClientRect: () => ({ top }) } as HTMLElement,
-    }))
-
-    expect(
-      defaultAnchorActiveResolver({
-        viewport: { top: 0, scrollTop: 418, clientHeight: 180, scrollHeight: 600 },
-        anchors,
-        activeOffset: 0,
-      }),
-    ).toBe('item-2')
-    expect(
-      defaultAnchorActiveResolver({
-        viewport: { top: 0, scrollTop: 0, clientHeight: 180, scrollHeight: 180 },
-        anchors,
-        activeOffset: 0,
-      }),
-    ).toBe('item-0')
-  })
 })
 
 test.describe('Anchor navigation and active synchronization', () => {

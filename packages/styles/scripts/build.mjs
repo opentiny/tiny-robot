@@ -27,6 +27,7 @@ const tokensCss = [
 ].join('\n\n')
 
 const componentBundles = []
+const componentTokens = []
 const builtFiles = ['dist/tokens.css']
 
 if (existsSync(componentsDir)) {
@@ -40,21 +41,25 @@ if (existsSync(componentsDir)) {
     const parts = []
 
     if (existsSync(varsPath)) {
-      parts.push((await compileLess(varsPath)).trim())
+      const tokens = (await compileLess(varsPath)).trim()
+      parts.push(tokens)
+      componentTokens.push(tokens)
     }
 
-    parts.push((await compileLess(resolve(componentsDir, file))).trim())
+    const rules = (await compileLess(resolve(componentsDir, file))).trim()
+    parts.push(rules)
 
     const componentCss = parts.filter(Boolean).join('\n\n')
     writeFileSync(resolve(distDir, `${name}.css`), `${componentCss}\n`, 'utf8')
     builtFiles.push(`dist/${name}.css`)
-    componentBundles.push(componentCss)
+    componentBundles.push(rules)
   }
 }
 
-const indexCss = [tokensCss, ...componentBundles].filter(Boolean).join('\n\n')
+const allTokensCss = [tokensCss, ...componentTokens].filter(Boolean).join('\n\n')
+const indexCss = [allTokensCss, ...componentBundles].filter(Boolean).join('\n\n')
 
-writeFileSync(resolve(distDir, 'tokens.css'), `${tokensCss}\n`, 'utf8')
+writeFileSync(resolve(distDir, 'tokens.css'), `${allTokensCss}\n`, 'utf8')
 writeFileSync(resolve(distDir, 'index.css'), `${indexCss}\n`, 'utf8')
 builtFiles.push('dist/index.css')
 

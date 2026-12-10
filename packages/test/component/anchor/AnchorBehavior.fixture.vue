@@ -1,12 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import Anchor from '../../../components/src/anchor/index.vue'
-import type {
-  AnchorExpandTrigger,
-  AnchorItem,
-  AnchorPlacement,
-  AnchorSearchMatcher,
-} from '../../../components/src/anchor/index.type'
+import { Anchor } from '@opentiny/tiny-robot'
+import type { AnchorExpandTrigger, AnchorItem, AnchorPlacement, AnchorSearchMatcher } from '@opentiny/tiny-robot'
 
 import { anchorItems } from './AnchorBehavior.data'
 
