@@ -35,6 +35,7 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
   const autoSaveScope = createDetachedScope()
   let scopeDisposed = false
   let conversationListVersion = 0
+  let requestedConversationId: string | null = null
 
   const getConversationVersion = (id: string): number => conversationVersions.get(id) ?? 0
 
@@ -250,7 +251,11 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
     if (scopeDisposed) {
       throw new Error('Conversation scope has been disposed.')
     }
-    if (version !== getConversationVersion(id) || !conversations.value.some((conversation) => conversation.id === id)) {
+    if (
+      requestedConversationId !== id ||
+      version !== getConversationVersion(id) ||
+      !conversations.value.some((conversation) => conversation.id === id)
+    ) {
       return undefined
     }
     const cached = workingEngines.get(id)
@@ -311,6 +316,7 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
       console.error('[useConversation] save initial messages failed:', error)
     })
 
+    requestedConversationId = id
     activeConversationId.value = id
 
     return activeConversation.value!
@@ -345,17 +351,17 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
     }
     if (!id) return null
 
-    if (activeConversationId.value === id) return activeConversation.value
-
     const conversation = conversations.value.find((c) => c.id === id)
     if (!conversation) return null
+    requestedConversationId = id
+    if (activeConversationId.value === id) return activeConversation.value
 
     // Ensure active conversation has an engine (lazy creation from storage).
     const engine = await ensureEngine(id)
     if (scopeDisposed) {
       throw new Error('Conversation scope has been disposed.')
     }
-    if (!engine || !conversations.value.some((item) => item.id === id)) {
+    if (!engine || requestedConversationId !== id || !conversations.value.some((item) => item.id === id)) {
       return null
     }
 
@@ -376,6 +382,7 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
     if (idx === -1) return
     deletedConversationIds.add(id)
     invalidateConversation(id)
+    if (requestedConversationId === id) requestedConversationId = null
 
     // Notify the running request, then dispose without waiting for a provider
     // that may ignore AbortSignal.
@@ -410,25 +417,32 @@ export const useConversation = (options: UseConversationOptions): UseConversatio
    */
   const clear = () => {
     conversationListVersion += 1
+    requestedConversationId = null
     const ids = conversations.value.map((c) => c.id)
     ids.forEach((id) => {
+      deletedConversationIds.add(id)
       invalidateConversation(id)
-      storage?.deleteConversation?.(id)
-    })
-    workingEngines.forEach((engine) => {
-      disposeEngine(engine)
     })
     watchers.forEach((watcher) => {
       watcher()
     })
+    workingEngines.forEach(disposeEngine)
     conversations.value = []
     workingEngines.clear()
     watchers.clear()
     activeConversationId.value = null
+    for (const id of ids) {
+      void enqueuePersistence(id, async () => {
+        await storage?.deleteConversation?.(id)
+      }).catch((error) => {
+        console.error('[useConversation] clear persisted conversation failed:', error)
+      })
+    }
   }
 
   registerScopeDispose(() => {
     scopeDisposed = true
+    requestedConversationId = null
     conversationListVersion += 1
     workingEngines.forEach(disposeEngine)
     watchers.forEach((watcher) => watcher())

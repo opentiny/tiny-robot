@@ -120,6 +120,29 @@ describe('useConversation lifecycle', () => {
     expect(engineCreated).toBe(1)
   })
 
+  it('keeps the latest conversation selection when an earlier message load finishes late', async () => {
+    let releaseSlow!: (messages: ChatMessage[]) => void
+    const slowMessages = new Promise<ChatMessage[]>((resolve) => {
+      releaseSlow = resolve
+    })
+    const { storage } = createMemoryStorage([info('initial'), info('slow'), info('latest')])
+    storage.loadMessages = (id) => (id === 'slow' ? slowMessages : [])
+    const scope = effectScope()
+    const api = scope.run(() => useConversation({ storage, useMessageOptions: { responseProvider } }))!
+    try {
+      await vi.waitFor(() => expect(api.conversations.value).toHaveLength(3))
+      await api.switchConversation('initial')
+      const slowSwitch = api.switchConversation('slow')
+      await api.switchConversation('latest')
+      releaseSlow([])
+      await slowSwitch
+      expect(api.activeConversationId.value).toBe('latest')
+    } finally {
+      releaseSlow([])
+      scope.stop()
+    }
+  })
+
   it('merges an async storage load without overwriting conversations created in memory', async () => {
     let resolveLoad!: (items: ConversationInfo[]) => void
     const delayedLoad = new Promise<ConversationInfo[]>((resolve) => {
@@ -495,6 +518,61 @@ describe('useConversation lifecycle', () => {
     expect(api.activeConversationId.value).toBeNull()
     expect(api.activeConversation.value).toBeNull()
     expect(conversations.size).toBe(0)
+  })
+
+  it.each([false, true])('serializes clear with a pending save and same-ID recreation: %s', async (recreate) => {
+    const { storage, conversations, messages } = createMemoryStorage()
+    let releaseSave!: () => void
+    const pendingSave = new Promise<void>((resolve) => {
+      releaseSave = resolve
+    })
+    let markStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    const saveConversation = storage.saveConversation
+    storage.saveConversation = async (conversation) => {
+      const saved = clone(conversation)
+      if (saved.title === 'old') {
+        markStarted()
+        await pendingSave
+      }
+      await saveConversation(saved)
+    }
+    const deleteConversation = vi.spyOn(storage, 'deleteConversation')
+    const scope = effectScope()
+    const api = scope.run(() => useConversation({ storage, useMessageOptions: { responseProvider } }))!
+    try {
+      api.createConversation({
+        id: 'shared',
+        title: 'old',
+        useMessageOptions: { initialMessages: [{ role: 'user', content: 'old' }] },
+      })
+      await started
+      api.clear()
+      expect(api.activeConversationId.value).toBeNull()
+      expect(api.conversations.value).toEqual([])
+      expect(deleteConversation).not.toHaveBeenCalled()
+      if (recreate)
+        api.createConversation({
+          id: 'shared',
+          title: 'new',
+          useMessageOptions: { initialMessages: [{ role: 'user', content: 'new' }] },
+        })
+      releaseSave()
+      await vi.waitFor(() => expect(deleteConversation).toHaveBeenCalledOnce())
+      if (recreate) {
+        await api.saveMessages('shared')
+        expect(conversations.get('shared')?.title).toBe('new')
+        expect(messages.get('shared')).toEqual([{ role: 'user', content: 'new' }])
+      } else {
+        expect(conversations.has('shared')).toBe(false)
+        expect(messages.has('shared')).toBe(false)
+      }
+    } finally {
+      releaseSave()
+      scope.stop()
+    }
   })
 
   it('keeps configured initial messages when persisted message loading fails', async () => {
