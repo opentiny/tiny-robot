@@ -1,0 +1,679 @@
+import { describe, expect, it, vi } from 'vitest'
+import { getDeepActiveElement, isComposingKeyboardEvent, isFocusInsideElement } from '../src/dom'
+import {
+  canSetModelFieldValue,
+  createModelSelectorStore,
+  filterModelOptions,
+  focusTriggerInRoot,
+  getDuplicateModelIds,
+  groupModelOptions,
+  handleListboxKeydown,
+  handlePanelKeydown,
+  handleSearchKeydown,
+  handleTriggerKeydown,
+  isModelFieldValue,
+  normalizeModelFields,
+  normalizeModelOptions,
+  normalizePanelClass,
+  observePanelMinWidth,
+  pickModelFeatureValues,
+  resolveModelFeatureValues,
+  scrollOptionIntoView,
+  type ModelSelectorCoreConfig,
+  type ModelSelectorDerivedState,
+  type ModelSelectorField,
+  type ModelSelectorOption,
+  type ModelSelectorStore,
+} from '../src/model-selector'
+import { assertCoreStoreInvariants } from './helpers/storeContract'
+
+const SAMPLE_MODELS: readonly ModelSelectorOption[] = [
+  {
+    id: 'alpha',
+    label: 'Alpha model',
+    description: 'Fast multimodal model',
+    group: 'Team Alpha',
+    features: [
+      { key: 'search', label: 'Search', type: 'switch', defaultValue: false },
+      {
+        key: 'mode',
+        label: 'Mode',
+        type: 'select',
+        defaultValue: 'off',
+        options: [
+          { value: 'off', label: 'Off' },
+          { value: 'high', label: 'High' },
+          { value: 'locked', label: 'Locked', disabled: true },
+        ],
+      },
+      { key: 'frozen', label: 'Frozen', type: 'switch', disabled: true, defaultValue: true },
+    ],
+  },
+  {
+    id: 'locked',
+    label: 'Locked model',
+    description: 'Unavailable model',
+    group: 'Team Alpha',
+    disabled: true,
+  },
+  {
+    id: 'beta',
+    label: 'Beta model',
+    description: 'Reasoning model',
+    group: 'Team Beta',
+    features: [{ key: 'search', label: 'Search', type: 'switch', defaultValue: true }],
+  },
+]
+
+function createFakeKeyEvent(init: {
+  key: string
+  defaultPrevented?: boolean
+  isComposing?: boolean
+  keyCode?: number
+}) {
+  let prevented = Boolean(init.defaultPrevented)
+  return {
+    key: init.key,
+    get defaultPrevented() {
+      return prevented
+    },
+    isComposing: Boolean(init.isComposing),
+    keyCode: init.keyCode ?? 0,
+    preventDefault: vi.fn(() => {
+      prevented = true
+    }),
+  } as unknown as KeyboardEvent
+}
+
+describe('createModelSelectorStore — shared Core store contract', () => {
+  it('satisfies assertCoreStoreInvariants for open/close state', () => {
+    const baseConfig: ModelSelectorCoreConfig = {
+      models: SAMPLE_MODELS,
+      defaultValue: 'alpha',
+      defaultOpen: false,
+    }
+
+    assertCoreStoreInvariants<ModelSelectorDerivedState, ModelSelectorStore, ModelSelectorCoreConfig>({
+      createUncontrolled: () => createModelSelectorStore(baseConfig),
+      triggerNoop: (store) => {
+        store.requestClose()
+        store.selectOption('locked')
+        store.selectOption('missing')
+      },
+      triggerChange: (store) => {
+        store.requestOpen()
+      },
+      triggerSecondChange: (store) => {
+        store.requestClose()
+      },
+      readValue: (snapshot) => ({
+        isOpen: snapshot.isOpen,
+        selectedValue: snapshot.selectedValue,
+        currentValues: snapshot.currentValues,
+      }),
+      sameConfig: baseConfig,
+      controlled: {
+        syncConfigBeforeAttempt: true,
+        createControlled: () => {
+          const onOpenChange = vi.fn()
+          const lockedConfig: ModelSelectorCoreConfig = {
+            models: SAMPLE_MODELS,
+            value: 'alpha',
+            open: false,
+            onOpenChange,
+          }
+          return {
+            store: createModelSelectorStore({ ...lockedConfig, open: true }),
+            lockedConfig,
+            expectedLockedValue: {
+              isOpen: false,
+              selectedValue: 'alpha',
+              currentValues: { search: false, mode: 'off', frozen: true },
+            },
+            getCallbackCount: () => onOpenChange.mock.calls.length,
+          }
+        },
+        triggerAttemptedChange: (store) => {
+          store.requestOpen()
+        },
+      },
+    })
+  })
+
+  it('satisfies assertCoreStoreInvariants for controlled value rejected update', () => {
+    const baseConfig: ModelSelectorCoreConfig = {
+      models: SAMPLE_MODELS,
+      defaultValue: 'alpha',
+    }
+
+    assertCoreStoreInvariants<ModelSelectorDerivedState, ModelSelectorStore, ModelSelectorCoreConfig>({
+      createUncontrolled: () => createModelSelectorStore(baseConfig),
+      triggerNoop: (store) => {
+        store.selectOption('alpha')
+      },
+      triggerChange: (store) => {
+        store.selectOption('beta')
+      },
+      triggerSecondChange: (store) => {
+        store.selectOption('alpha')
+      },
+      readValue: (snapshot) => snapshot.selectedValue,
+      sameConfig: baseConfig,
+      controlled: {
+        syncConfigBeforeAttempt: true,
+        createControlled: () => {
+          const onValueChange = vi.fn()
+          const lockedConfig: ModelSelectorCoreConfig = {
+            models: SAMPLE_MODELS,
+            value: 'alpha',
+            onValueChange,
+          }
+          return {
+            store: createModelSelectorStore({ ...lockedConfig, value: 'beta' }),
+            lockedConfig,
+            expectedLockedValue: 'alpha',
+            getCallbackCount: () => onValueChange.mock.calls.length,
+          }
+        },
+        triggerAttemptedChange: (store) => {
+          store.selectOption('beta')
+        },
+      },
+    })
+  })
+
+  it('notifies snapshot subscribers before semantic callbacks and supports re-entrant commands', () => {
+    const events: string[] = []
+    const store: ModelSelectorStore = createModelSelectorStore({
+      models: SAMPLE_MODELS,
+      defaultValue: 'alpha',
+      defaultOpen: true,
+      onValueChange: (val) => {
+        events.push(`onValueChange:${val}:snap=${store.getSnapshot().selectedValue}`)
+      },
+      onChange: (current) => {
+        events.push(`onChange:${current.modelId}:open=${store.getSnapshot().isOpen}`)
+        // Re-entrant command inside semantic callback must observe latest state and fire cleanly.
+        store.requestClose()
+      },
+      onOpenChange: (open) => {
+        events.push(`onOpenChange:${open}:open=${store.getSnapshot().isOpen}`)
+      },
+    })
+
+    store.subscribe(() => {
+      events.push(`subscriber:val=${store.getSnapshot().selectedValue}:open=${store.getSnapshot().isOpen}`)
+    })
+
+    store.selectOption('beta')
+    expect(events).toEqual([
+      'subscriber:val=beta:open=true',
+      'onValueChange:beta:snap=beta',
+      'onChange:beta:open=true',
+      'subscriber:val=beta:open=false',
+      'onOpenChange:false:open=false',
+    ])
+  })
+})
+
+describe('createModelSelectorStore — behavior & edge cases', () => {
+  it('does not implicitly select a model when models load asynchronously', () => {
+    const store = createModelSelectorStore({ models: [], placeholder: 'Choose model' })
+    expect(store.getSnapshot().selectedValue).toBeNull()
+    expect(store.getSnapshot().triggerText).toBe('Choose model')
+
+    store.syncConfig({ models: SAMPLE_MODELS, placeholder: 'Choose model' })
+    expect(store.getSnapshot().selectedValue).toBeNull()
+    expect(store.getSnapshot().triggerText).toBe('Choose model')
+    expect(store.getSnapshot().isOpen).toBe(false)
+  })
+
+  it('handles open/close, toggleOpen, disabled transitions, and panel transient reset', () => {
+    const onOpenChange = vi.fn()
+    const store = createModelSelectorStore({
+      models: SAMPLE_MODELS,
+      defaultValue: 'alpha',
+      searchable: true,
+      onOpenChange,
+    })
+
+    expect(store.toggleOpen()).toBe(true)
+    expect(store.getSnapshot().isOpen).toBe(true)
+    expect(onOpenChange).toHaveBeenLastCalledWith(true)
+
+    store.setQuery('beta')
+    expect(store.getSnapshot().query).toBe('beta')
+    expect(store.getSnapshot().visibleOptions).toHaveLength(1)
+
+    // Disabling while open closes and notifies
+    store.syncConfig({
+      models: SAMPLE_MODELS,
+      defaultValue: 'alpha',
+      searchable: true,
+      disabled: true,
+      onOpenChange,
+    })
+    expect(store.getSnapshot().isOpen).toBe(false)
+    expect(store.getSnapshot().query).toBe('')
+    expect(onOpenChange).toHaveBeenLastCalledWith(false)
+
+    // Cannot open or select while disabled
+    expect(store.requestOpen()).toBe(false)
+    expect(store.selectOption('beta')).toEqual({ changed: false, shouldClose: false })
+    expect(store.selectHighlightedOption()).toEqual({ changed: false, shouldClose: false })
+  })
+
+  it('respects defaultOpen without emitting onOpenChange, and suppresses defaultOpen when disabled', () => {
+    const onOpenChange = vi.fn()
+    const openStore = createModelSelectorStore({ models: SAMPLE_MODELS, defaultOpen: true, onOpenChange })
+    expect(openStore.getSnapshot().isOpen).toBe(true)
+    expect(onOpenChange).not.toHaveBeenCalled()
+
+    const disabledStore = createModelSelectorStore({
+      models: SAMPLE_MODELS,
+      defaultOpen: true,
+      disabled: true,
+      onOpenChange,
+    })
+    expect(disabledStore.getSnapshot().isOpen).toBe(false)
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it('handles keyboard navigation, disabled skipping, boundaries, custom filter, and resetPanelTransientState', () => {
+    const store = createModelSelectorStore({
+      models: SAMPLE_MODELS,
+      defaultValue: 'alpha',
+      defaultOpen: true,
+      searchable: true,
+      closeOnSelect: false,
+    })
+
+    expect(store.getSnapshot().highlightedKey).toBe('id:alpha')
+
+    // ArrowDown skips disabled 'locked' -> 'beta'
+    store.moveHighlight(1)
+    expect(store.getSnapshot().highlightedKey).toBe('id:beta')
+
+    // Wrap around -> 'alpha'
+    store.moveHighlight(1)
+    expect(store.getSnapshot().highlightedKey).toBe('id:alpha')
+
+    // ArrowUp wraps to 'beta'
+    store.moveHighlight(-1)
+    expect(store.getSnapshot().highlightedKey).toBe('id:beta')
+
+    store.highlightBoundary('first')
+    expect(store.getSnapshot().highlightedKey).toBe('id:alpha')
+
+    store.highlightBoundary('last')
+    expect(store.getSnapshot().highlightedKey).toBe('id:beta')
+
+    // Hovering disabled item is ignored; hovering valid item updates highlight
+    store.setHighlightedKey('id:locked')
+    expect(store.getSnapshot().highlightedKey).toBe('id:beta')
+    store.setHighlightedKey('id:alpha')
+    expect(store.getSnapshot().highlightedKey).toBe('id:alpha')
+    store.setHighlightedKey(null)
+    // Resolved highlight falls back to selected option when open
+    expect(store.getSnapshot().highlightedKey).toBe('id:alpha')
+
+    // Select highlighted option
+    store.highlightBoundary('last')
+    expect(store.selectHighlightedOption()).toEqual({ changed: true, shouldClose: false })
+    expect(store.getSnapshot().selectedValue).toBe('beta')
+
+    // Empty search results clear highlight cleanly
+    store.setQuery('no-such-model')
+    expect(store.getSnapshot().isEmpty).toBe(true)
+    expect(store.getSnapshot().highlightedKey).toBeNull()
+    store.moveHighlight(1)
+    expect(store.getSnapshot().highlightedKey).toBeNull()
+    expect(store.selectHighlightedOption()).toEqual({ changed: false, shouldClose: false })
+
+    // clearQuery & resetPanelTransientState
+    store.clearQuery()
+    expect(store.getSnapshot().query).toBe('')
+    store.setQuery('alpha')
+    store.resetHighlight()
+    store.resetPanelTransientState()
+    expect(store.getSnapshot().query).toBe('')
+  })
+
+  it('handles moveHighlight when no option is currently highlighted (e.g. all disabled or empty then restored)', () => {
+    const store = createModelSelectorStore({
+      models: [{ id: 'only-disabled', label: 'Disabled', disabled: true }],
+      defaultOpen: true,
+    })
+    expect(store.getSnapshot().highlightedKey).toBeNull()
+    store.moveHighlight(1)
+    expect(store.getSnapshot().highlightedKey).toBeNull()
+
+    // When closed, highlightedKey is null; moveHighlight on closed store starts from boundary
+    const closedStore = createModelSelectorStore({ models: SAMPLE_MODELS, defaultOpen: false })
+    closedStore.moveHighlight(1)
+    closedStore.moveHighlight(-1)
+    expect(closedStore.getSnapshot().highlightedKey).toBeNull()
+  })
+
+  it('handles featureValues uncontrolled & controlled updates and custom renderTriggerText', () => {
+    const onChange = vi.fn()
+    const store = createModelSelectorStore({
+      models: SAMPLE_MODELS,
+      defaultValue: 'alpha',
+      renderTriggerText: ({ model, featureValues }) =>
+        `${model.label} (${String(featureValues.mode)}/${String(featureValues.search)})`,
+      onChange,
+    })
+
+    expect(store.getSnapshot().triggerText).toBe('Alpha model (off/false)')
+
+    // Toggle switch
+    expect(store.setFeatureValue('search', true)).toBe(true)
+    expect(store.getSnapshot().currentValues.search).toBe(true)
+    expect(store.getSnapshot().triggerText).toBe('Alpha model (off/true)')
+    expect(onChange).toHaveBeenLastCalledWith(
+      { modelId: 'alpha', featureValues: { search: true, mode: 'off', frozen: true } },
+      { modelId: 'alpha', featureValues: { search: false, mode: 'off', frozen: true } },
+    )
+
+    // Same value / disabled field / disabled select option / unknown key are rejected
+    expect(store.setFeatureValue('search', true)).toBe(false)
+    expect(store.setFeatureValue('frozen', false)).toBe(false)
+    expect(store.setFeatureValue('mode', 'locked')).toBe(false)
+    expect(store.setFeatureValue('unknown', true)).toBe(false)
+
+    // Controlled featureValues rejection
+    const controlledChange = vi.fn()
+    const controlledStore = createModelSelectorStore({
+      models: SAMPLE_MODELS,
+      defaultValue: 'alpha',
+      featureValues: { search: false, mode: 'off' },
+      onChange: controlledChange,
+    })
+    expect(controlledStore.setFeatureValue('search', true)).toBe(true)
+    expect(controlledChange).toHaveBeenCalledTimes(1)
+    expect(controlledStore.getSnapshot().currentValues.search).toBe(false)
+  })
+
+  it('syncs searchable toggle, controlled open close, controlled selected value change, and dev warnings', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const duplicateModels: ModelSelectorOption[] = [
+        { id: 'dup', label: 'First' },
+        { id: 'dup', label: 'Duplicate' },
+      ]
+      const store = createModelSelectorStore({
+        models: duplicateModels,
+        value: 'dup',
+        open: true,
+        searchable: true,
+        devWarnings: true,
+      })
+
+      expect(store.getSnapshot().normalizedOptions).toHaveLength(1)
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+
+      // Calling getSnapshot again does not re-warn
+      store.getSnapshot()
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+
+      // Toggle searchable clears query
+      store.setQuery('first')
+      store.syncConfig({
+        models: SAMPLE_MODELS,
+        value: 'beta',
+        open: true,
+        searchable: false,
+        devWarnings: true,
+      })
+      expect(store.getSnapshot().query).toBe('')
+      expect(store.getSnapshot().highlightedKey).toBe('id:beta')
+
+      // Controlled open -> false resets transient state
+      store.syncConfig({
+        models: SAMPLE_MODELS,
+        value: 'beta',
+        open: false,
+        searchable: false,
+        devWarnings: true,
+      })
+      expect(store.getSnapshot().isOpen).toBe(false)
+      expect(store.getSnapshot().highlightedKey).toBeNull()
+
+      // Switching controlled -> uncontrolled logs dev warnings once each
+      store.syncConfig({
+        models: SAMPLE_MODELS,
+        value: undefined,
+        open: undefined,
+        devWarnings: true,
+      })
+      expect(warnSpy).toHaveBeenCalledTimes(3)
+      // deriveSnapshot() with no args delegates to getSnapshot()
+      expect(Object.is(store.deriveSnapshot(), store.getSnapshot())).toBe(true)
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+})
+
+describe('model-selector helpers (featureFields, options, dom)', () => {
+  it('normalizes, validates, resolves, and picks feature fields', () => {
+    const fields: ModelSelectorField[] = [
+      { key: 'search', label: 'Search', type: 'switch' },
+      { key: 'search', label: 'Duplicate', type: 'switch', defaultValue: true },
+      {
+        key: 'effort',
+        label: 'Effort',
+        type: 'select',
+        defaultValue: 'disabled-opt',
+        options: [
+          { value: 'disabled-opt', label: 'Disabled', disabled: true },
+          { value: 'low', label: 'Low' },
+          { value: 'low', label: 'Duplicate Low' },
+          { value: 'high', label: 'High' },
+        ],
+      },
+      {
+        key: 'all-disabled',
+        label: 'All Disabled',
+        type: 'select',
+        options: [{ value: 'x', label: 'X', disabled: true }],
+      },
+    ]
+
+    const normalized = normalizeModelFields(fields)
+    expect(normalized).toHaveLength(3)
+    expect(normalized[1].type === 'select' && normalized[1].options).toHaveLength(3)
+
+    expect(isModelFieldValue(normalized[0], true)).toBe(true)
+    expect(isModelFieldValue(normalized[0], 'yes')).toBe(false)
+    expect(canSetModelFieldValue(normalized[1], 'low')).toBe(true)
+    expect(canSetModelFieldValue(normalized[1], 'disabled-opt')).toBe(false)
+
+    // Falls back to first enabled select option; omits all-disabled select field
+    expect(resolveModelFeatureValues(fields, { effort: 'invalid' })).toEqual({
+      search: false,
+      effort: 'low',
+    })
+    expect(pickModelFeatureValues(fields, { search: true, effort: 'high', extra: 'ignored' })).toEqual({
+      search: true,
+      effort: 'high',
+    })
+  })
+
+  it('normalizes, deduplicates, filters, groups options, and parses panelClass', () => {
+    const unwrapIcon = vi.fn((icon: { raw: string }) => ({ raw: `${icon.raw}:unwrapped` }))
+    const rawModels: ModelSelectorOption<{ raw: string }>[] = [
+      { id: 'a', label: '   ', icon: { raw: 'iconA' } },
+      { id: 'a', label: 'Dup A' },
+      { id: 'b', label: 'Beta', description: 'Fast', group: 'G1', icon: 'https://example.com/b.svg' },
+      { id: 'c', label: 'Gamma', group: 'G1' },
+    ]
+
+    expect(getDuplicateModelIds(rawModels)).toEqual(['a'])
+    const normalized = normalizeModelOptions(rawModels, { unwrapIcon })
+    expect(normalized).toHaveLength(3)
+    expect(normalized[0].label).toBe('a')
+    expect(normalized[0].icon).toEqual({ raw: 'iconA:unwrapped' })
+    expect(unwrapIcon).toHaveBeenCalledTimes(1)
+    expect(normalized[1].icon).toBe('https://example.com/b.svg')
+
+    expect(filterModelOptions(normalized, 'fast', true)).toHaveLength(1)
+    expect(filterModelOptions(normalized, 'fast', false)).toHaveLength(3)
+    expect(filterModelOptions(normalized, 'c', true, (q, opt) => opt.id === q)).toHaveLength(1)
+
+    const groups = groupModelOptions(normalized)
+    expect(groups).toHaveLength(2)
+    expect(groups[0].label).toBe('')
+    expect(groups[1].label).toBe('G1')
+    expect(groups[1].items).toHaveLength(2)
+
+    expect(normalizePanelClass(undefined)).toEqual([])
+    expect(normalizePanelClass(' foo  bar ')).toEqual(['foo', 'bar'])
+    expect(normalizePanelClass(['a b', 'c'])).toEqual(['a', 'b', 'c'])
+    expect(normalizePanelClass({ alpha: true, beta: false, ' gamma ': true })).toEqual(['alpha', 'gamma'])
+  })
+
+  it('guards IME composition and dispatches keyboard handlers cleanly', () => {
+    const onEnter = vi.fn()
+    const onMoveHighlight = vi.fn()
+    const onHighlightBoundary = vi.fn()
+    const onSelectHighlighted = vi.fn()
+    const onClose = vi.fn()
+
+    const composingEnter = createFakeKeyEvent({ key: 'Enter', isComposing: true })
+    const keyCode229 = createFakeKeyEvent({ key: 'ArrowDown', keyCode: 229 })
+    expect(isComposingKeyboardEvent(composingEnter)).toBe(true)
+    expect(isComposingKeyboardEvent(keyCode229)).toBe(true)
+
+    // IME events must be ignored everywhere
+    handleTriggerKeydown(composingEnter, { onEnter })
+    handleSearchKeydown(composingEnter, { onMoveHighlight, onSelectHighlighted, onClose })
+    handleSearchKeydown(keyCode229, { onMoveHighlight, onSelectHighlighted, onClose })
+    handleListboxKeydown(composingEnter, { onMoveHighlight, onHighlightBoundary, onSelectHighlighted })
+    handlePanelKeydown(createFakeKeyEvent({ key: 'Escape', isComposing: true }), { onClose })
+    expect(onEnter).not.toHaveBeenCalled()
+    expect(onMoveHighlight).not.toHaveBeenCalled()
+    expect(onSelectHighlighted).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+
+    // Non-composing events
+    handleTriggerKeydown(createFakeKeyEvent({ key: 'Enter' }), { onEnter })
+    expect(onEnter).toHaveBeenCalledTimes(1)
+
+    handleSearchKeydown(createFakeKeyEvent({ key: 'ArrowDown' }), { onMoveHighlight, onSelectHighlighted, onClose })
+    handleSearchKeydown(createFakeKeyEvent({ key: 'ArrowUp' }), { onMoveHighlight, onSelectHighlighted, onClose })
+    handleSearchKeydown(createFakeKeyEvent({ key: 'Enter' }), { onMoveHighlight, onSelectHighlighted, onClose })
+    handleSearchKeydown(createFakeKeyEvent({ key: 'Escape' }), { onMoveHighlight, onSelectHighlighted, onClose })
+    handleSearchKeydown(createFakeKeyEvent({ key: 'Home' }), { onMoveHighlight, onSelectHighlighted, onClose })
+    expect(onMoveHighlight).toHaveBeenNthCalledWith(1, 1)
+    expect(onMoveHighlight).toHaveBeenNthCalledWith(2, -1)
+    expect(onSelectHighlighted).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledTimes(1)
+
+    handleListboxKeydown(createFakeKeyEvent({ key: 'ArrowDown' }), {
+      onMoveHighlight,
+      onHighlightBoundary,
+      onSelectHighlighted,
+    })
+    handleListboxKeydown(createFakeKeyEvent({ key: 'ArrowUp' }), {
+      onMoveHighlight,
+      onHighlightBoundary,
+      onSelectHighlighted,
+    })
+    handleListboxKeydown(createFakeKeyEvent({ key: 'Home' }), {
+      onMoveHighlight,
+      onHighlightBoundary,
+      onSelectHighlighted,
+    })
+    handleListboxKeydown(createFakeKeyEvent({ key: 'End' }), {
+      onMoveHighlight,
+      onHighlightBoundary,
+      onSelectHighlighted,
+    })
+    handleListboxKeydown(createFakeKeyEvent({ key: ' ' }), {
+      onMoveHighlight,
+      onHighlightBoundary,
+      onSelectHighlighted,
+    })
+    expect(onHighlightBoundary).toHaveBeenNthCalledWith(1, 'first')
+    expect(onHighlightBoundary).toHaveBeenNthCalledWith(2, 'last')
+    expect(onSelectHighlighted).toHaveBeenCalledTimes(2)
+
+    handlePanelKeydown(createFakeKeyEvent({ key: 'Escape' }), { onClose })
+    handlePanelKeydown(createFakeKeyEvent({ key: 'Escape', defaultPrevented: true }), { onClose })
+    expect(onClose).toHaveBeenCalledTimes(2)
+  })
+
+  it('handles DOM focus, shadow root activeElement, scrollOptionIntoView, and observePanelMinWidth', () => {
+    const innerInput = {} as Element
+    const shadowHost = { shadowRoot: { activeElement: innerInput } } as unknown as Element
+    const fakeDoc = { activeElement: shadowHost } as unknown as Document
+    expect(getDeepActiveElement(fakeDoc)).toBe(innerInput)
+    expect(getDeepActiveElement(null)).toBeNull()
+
+    const container = {
+      ownerDocument: fakeDoc,
+      contains: (node: unknown) => node === innerInput,
+    } as unknown as HTMLElement
+    expect(isFocusInsideElement(container)).toBe(true)
+    expect(isFocusInsideElement(null)).toBe(false)
+
+    const focusSpy = vi.fn()
+    const root = {
+      querySelector: () => ({ focus: focusSpy }),
+    } as unknown as HTMLElement
+    focusTriggerInRoot(root)
+    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true })
+
+    const scrollSpy = vi.fn()
+    const listbox = {
+      querySelectorAll: () => [{ dataset: { modelSelectorOptionKey: 'id:beta' }, scrollIntoView: scrollSpy }],
+    } as unknown as HTMLElement
+    scrollOptionIntoView(listbox, 'id:beta')
+    scrollOptionIntoView(null, 'id:beta')
+    expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest' })
+
+    // observePanelMinWidth with and without ResizeObserver
+    let width = 180
+    let resizeCallback: (() => void) | undefined
+    const disconnectSpy = vi.fn()
+    const observeSpy = vi.fn()
+    class FakeResizeObserver {
+      constructor(cb: () => void) {
+        resizeCallback = cb
+      }
+      observe = observeSpy
+      disconnect = disconnectSpy
+    }
+
+    const panel = {
+      getBoundingClientRect: () => ({ width }),
+      ownerDocument: { defaultView: { ResizeObserver: FakeResizeObserver } },
+    } as unknown as HTMLElement
+    const widths: number[] = []
+    const stop = observePanelMinWidth(panel, (w) => widths.push(w))
+    expect(widths).toEqual([180])
+    expect(observeSpy).toHaveBeenCalledWith(panel)
+
+    // Shrinking does not update minWidth; expanding does
+    width = 120
+    resizeCallback?.()
+    expect(widths).toEqual([180])
+    width = 240.2
+    resizeCallback?.()
+    expect(widths).toEqual([180, 241])
+    stop()
+    expect(disconnectSpy).toHaveBeenCalledTimes(1)
+
+    // Graceful fallback when ResizeObserver is unavailable
+    const panelWithoutRO = {
+      getBoundingClientRect: () => ({ width: 150 }),
+      ownerDocument: { defaultView: {} },
+    } as unknown as HTMLElement
+    const fallbackWidths: number[] = []
+    const stopFallback = observePanelMinWidth(panelWithoutRO, (w) => fallbackWidths.push(w))
+    expect(fallbackWidths).toEqual([150])
+    stopFallback()
+  })
+})

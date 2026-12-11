@@ -27,6 +27,16 @@
         "types": "./dist/dom/index.d.cts",
         "default": "./dist/dom/index.cjs"
       }
+    },
+    "./model-selector": {
+      "import": {
+        "types": "./dist/model-selector/index.d.ts",
+        "default": "./dist/model-selector/index.js"
+      },
+      "require": {
+        "types": "./dist/model-selector/index.d.cts",
+        "default": "./dist/model-selector/index.cjs"
+      }
     }
   },
   "files": [

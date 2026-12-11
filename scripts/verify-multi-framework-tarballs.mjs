@@ -226,10 +226,21 @@ try {
   // Load the root entry in Node before making the DOM dependencies available.
   const assertNoDom =
     "if (typeof globalThis.window !== 'undefined' || typeof globalThis.document !== 'undefined') throw new Error('Expected no-DOM Node environment');"
-  run(process.execPath, ['-e', `${assertNoDom} require('@opentiny/tiny-robot-core');`], reactAppDir)
   run(
     process.execPath,
-    ['--input-type=module', '-e', `${assertNoDom} await import('@opentiny/tiny-robot-core');`],
+    [
+      '-e',
+      `${assertNoDom} const core = require('@opentiny/tiny-robot-core'); if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root CJS missing createModelSelectorStore'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root CJS store snapshot mismatch');`,
+    ],
+    reactAppDir,
+  )
+  run(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `${assertNoDom} const core = await import('@opentiny/tiny-robot-core'); if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root ESM missing createModelSelectorStore'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root ESM store snapshot mismatch');`,
+    ],
     reactAppDir,
   )
   copyPackage(reactNm, '@opentiny/tiny-robot-styles', unpacked.styles)
@@ -265,14 +276,28 @@ try {
     path.join(reactAppDir, 'main.tsx'),
     `import React from 'react'
 import { resolveOverlayTarget } from '@opentiny/tiny-robot-core/dom'
-import { useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
+import { createModelSelectorStore } from '@opentiny/tiny-robot-core/model-selector'
+import {
+  TrModelSelector,
+  useIsomorphicLayoutEffect,
+  type ReactModelSelectorOption,
+} from '@opentiny/tiny-robot-react'
+import { ModelSelector } from '@opentiny/tiny-robot-react/model-selector'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/react'
+
+const models: readonly ReactModelSelectorOption[] = [{ id: 'alpha', label: 'Alpha', icon: IconDeepseek }]
 
 export function App() {
   useIsomorphicLayoutEffect(() => {
     void resolveOverlayTarget(null)
+    void createModelSelectorStore({ models })
   }, [])
-  return <IconDeepseek />
+  return (
+    <>
+      <TrModelSelector models={models} defaultValue="alpha" />
+      <ModelSelector models={models} defaultValue="alpha" />
+    </>
+  )
 }
 `,
   )
@@ -310,15 +335,22 @@ export function App() {
   ]
   const node16Imports = allDualSpecifiers.map((spec, idx) => `import * as m${idx} from '${spec}'`).join('\n')
   const node16Probe = `${node16Imports}
+import { createModelSelectorStore as createRootModelSelectorStore } from '@opentiny/tiny-robot-core'
 import { createFloatingController, resolveOverlayTarget } from '@opentiny/tiny-robot-core/dom'
-import { useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
+import { createModelSelectorStore } from '@opentiny/tiny-robot-core/model-selector'
+import { TrModelSelector, useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
+import { ModelSelector } from '@opentiny/tiny-robot-react/model-selector'
 import { IconDeepseek as ReactIcon } from '@opentiny/tiny-robot-svgs/react'
 import { IconDeepseek as RawIcon } from '@opentiny/tiny-robot-svgs/raw'
 
 export const check = [
   ${allDualSpecifiers.map((_, idx) => `m${idx}`).join(', ')},
+  createRootModelSelectorStore,
   resolveOverlayTarget,
   createFloatingController,
+  createModelSelectorStore,
+  TrModelSelector,
+  ModelSelector,
   useIsomorphicLayoutEffect,
   ReactIcon,
   RawIcon,
@@ -382,15 +414,18 @@ export const check = [
         "const coreRoot = await import('@opentiny/tiny-robot-core');",
         "const coreDom = await import('@opentiny/tiny-robot-core/dom');",
         assertDisjointCoreExports,
+        "const reactMs = await import('@opentiny/tiny-robot-react/model-selector');",
         "const svgsReact = await import('@opentiny/tiny-robot-svgs/react');",
         "const svgsRaw = await import('@opentiny/tiny-robot-svgs/raw');",
         "if (coreDom.resolveOverlayTarget(null) !== null) throw new Error('SSR resolveOverlayTarget(null) must return null without DOM');",
         "if (svgsRaw.IconDeepseek[Symbol.for('@opentiny/tiny-robot-svgs/raw-icon')] !== true) throw new Error('ESM raw SVG brand missing');",
         "const ssrErrors = []; const origError = console.error; console.error = (...a) => ssrErrors.push(a.join(' '));",
         "const html = renderToString(React.createElement(svgsReact.IconDeepseek, { 'aria-label': 'Deepseek' }));",
+        "const msHtml = renderToString(React.createElement(reactMs.TrModelSelector, { models: [{ id: 'alpha', label: 'Alpha SSR', icon: svgsReact.IconDeepseek }], defaultValue: 'alpha' }));",
         'console.error = origError;',
         "if (ssrErrors.length > 0) throw new Error('React SSR emitted console.error warnings: ' + ssrErrors.join(' | '));",
         "if (!html.includes('<svg') || !html.includes('aria-label=\"Deepseek\"')) throw new Error('React SSR renderToString failed: ' + html);",
+        "if (!msHtml.includes('Alpha SSR') || !msHtml.includes('aria-haspopup=\"listbox\"')) throw new Error('React ModelSelector SSR failed: ' + msHtml);",
       ].join(' '),
     ],
     reactAppDir,
@@ -440,17 +475,51 @@ export const check = [
   fs.writeFileSync(
     path.join(ngAppDir, 'app.ts'),
     `import { Component } from '@angular/core'
-import { TrSvgIconDirective, isRawSvgIconDescriptor } from '@opentiny/tiny-robot-angular'
+import {
+  TrModelSelectorComponent,
+  TrModelSelectorEmptyDirective,
+  TrModelSelectorFooterDirective,
+  TrModelSelectorHeaderDirective,
+  TrModelSelectorItemDirective,
+  TrModelSelectorTriggerDirective,
+  TrSvgIconDirective,
+  isRawSvgIconDescriptor,
+  type AngularModelSelectorOption,
+} from '@opentiny/tiny-robot-angular'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/raw'
 
 @Component({
   selector: 'app-smoke',
-  imports: [TrSvgIconDirective],
-  template: \`<svg [trSvgIcon]="icon"></svg>\`,
+  imports: [
+    TrSvgIconDirective,
+    TrModelSelectorComponent,
+    TrModelSelectorTriggerDirective,
+    TrModelSelectorHeaderDirective,
+    TrModelSelectorItemDirective,
+    TrModelSelectorEmptyDirective,
+    TrModelSelectorFooterDirective,
+  ],
+  template: \`
+    <svg [trSvgIcon]="icon"></svg>
+    <tr-model-selector [models]="models" defaultValue="alpha">
+      <ng-template trModelSelectorTrigger let-text="text">{{ text }}</ng-template>
+      <ng-template trModelSelectorHeader let-query="query" let-close="close">
+        <button type="button" (click)="close()">{{ query }}</button>
+      </ng-template>
+      <ng-template trModelSelectorItem let-option="option" let-selected="selected">
+        {{ option.label }} {{ selected }}
+      </ng-template>
+      <ng-template trModelSelectorEmpty let-query="query">{{ query }}</ng-template>
+      <ng-template trModelSelectorFooter let-values="values" let-setFeatureValue="setFeatureValue">
+        <button type="button" (click)="setFeatureValue('search', values['search'] !== true)">Toggle</button>
+      </ng-template>
+    </tr-model-selector>
+  \`,
 })
 export class SmokeComponent {
   readonly icon = IconDeepseek
   readonly trusted = isRawSvgIconDescriptor(IconDeepseek)
+  readonly models: readonly AngularModelSelectorOption[] = [{ id: 'alpha', label: 'Alpha', icon: IconDeepseek }]
 }
 `,
   )

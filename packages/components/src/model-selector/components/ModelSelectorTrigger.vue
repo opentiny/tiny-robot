@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { handleTriggerKeydown } from '@opentiny/tiny-robot-core/model-selector'
 import { IconArrowDown } from '@opentiny/tiny-robot-svgs'
 import { type Component, type VNode } from 'vue'
 import type { ModelSelectorSize, ModelSelectorVariant } from '../index.type'
@@ -21,10 +22,9 @@ const emit = defineEmits<{
 }>()
 
 function handleKeydown(event: KeyboardEvent) {
-  if (event.key === 'Enter' && !event.defaultPrevented) {
-    event.preventDefault()
-    emit('enter', event)
-  }
+  handleTriggerKeydown(event, {
+    onEnter: (nativeEvent) => emit('enter', nativeEvent),
+  })
 }
 
 defineSlots<{

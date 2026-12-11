@@ -1,5 +1,6 @@
 import type { Component } from 'vue'
 import InfrastructureScenario from './InfrastructureScenario.vue'
+import ModelSelectorScenario from './ModelSelectorScenario.vue'
 
 /**
  * Component harness scenario registry (`/?component=<name>`).
@@ -8,4 +9,5 @@ import InfrastructureScenario from './InfrastructureScenario.vue'
  */
 export const VUE_SCENARIOS: Record<string, Component> = Object.assign(Object.create(null), {
   infrastructure: InfrastructureScenario,
+  'model-selector': ModelSelectorScenario,
 })
