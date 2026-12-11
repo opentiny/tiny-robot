@@ -1,0 +1,1 @@
+const o=typeof window>"u"?"http://localhost":window.location.origin,e=[{type:"openai",label:"Tool Calling 服务",apiUrl:new URL("/tiny-robot/latest/api",o).toString(),models:[{id:"webmcp-demo",label:"WebMCP Demo"}]}];export{e as m};
