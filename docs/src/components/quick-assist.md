@@ -42,7 +42,7 @@ QuickAssist 只负责触发入口、输入浮层、推荐问题和有限上下�
 ## 安装与引入
 
 ::: info 版本支持
-QuickAssist 自 TinyRobot **0.5.2** 版本提供，支持通过 `@opentiny/tiny-robot/vanilla` 或 `dist/vanilla/vanilla.global.js` 引入。以下 NPM 与 CDN 示例均使用 `1.1.0`。
+QuickAssist 在 **0.5.2** 和 **1.1.0** 中提供；**1.0.1** 不包含此功能，需升级后使用。本指南基于 `1.1.0`，支持通过 `@opentiny/tiny-robot/vanilla` 或 `dist/vanilla/vanilla.global.js` 引入。
 :::
 
 ### NPM 方式
