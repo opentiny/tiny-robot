@@ -1,3 +1,4 @@
+import { effectScope } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 import type { ChatMessage } from '../../types'
 import type { ChatCompletion, MessageRequestBody, ResponseProvider } from './types'
@@ -21,6 +22,63 @@ const completion = (content: string): ChatCompletion => ({
 })
 
 describe('useMessage lifecycle', () => {
+  it('isolates prepared request snapshots through the Vue bridge', async () => {
+    let observed: unknown
+    let provided: unknown
+    const engine = useMessage({
+      responseProvider: async (request) => {
+        provided = request
+        return completion('done')
+      },
+      plugins: [
+        {
+          onBeforeRequest({ requestBody }) {
+            requestBody.model = 'original'
+          },
+          onRequestPrepared({ requestBody }) {
+            const writable = requestBody as unknown as MessageRequestBody
+            writable.model = 'modified'
+            writable.messages[0].content = 'modified'
+          },
+        },
+        {
+          onRequestPrepared({ requestBody }) {
+            observed = requestBody
+          },
+        },
+      ],
+    })
+    await engine.sendMessage('original')
+    expect(observed).toMatchObject({ model: 'original', messages: [{ content: 'original' }] })
+    expect(provided).toMatchObject({ model: 'original', messages: [{ content: 'original' }] })
+    expect(observed).not.toBe(provided)
+    engine.dispose()
+  })
+
+  it('catches asynchronous cleanup failures from Vue tool plugins', async () => {
+    const { toolPlugin } = await import('./plugins/toolPlugin')
+    const error = new Error('Vue tool cleanup failed')
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const engine = useMessage({
+        responseProvider: async () => completion('done'),
+        plugins: [
+          toolPlugin({
+            getTools: () => [],
+            callTool: () => '',
+            async onDispose() {
+              throw error
+            },
+          }),
+        ],
+      })
+      engine.dispose()
+      await Promise.resolve()
+      expect(report).toHaveBeenCalledWith(expect.stringContaining('Error in onDispose'), error)
+    } finally {
+      report.mockRestore()
+    }
+  })
   it('stores usage from a final chunk without choices', async () => {
     const responseProvider: ResponseProvider = async function* () {
       yield completion('answer')
@@ -39,6 +97,27 @@ describe('useMessage lifecycle', () => {
       completion_tokens: 7,
       total_tokens: 19,
     })
+  })
+
+  it('disposes the engine automatically with its Vue effect scope', () => {
+    let disposeCount = 0
+    const scope = effectScope()
+
+    scope.run(() => {
+      useMessage({
+        responseProvider: async () => completion('unused'),
+        plugins: [
+          {
+            onDispose: () => {
+              disposeCount++
+            },
+          },
+        ],
+      })
+    })
+
+    scope.stop()
+    expect(disposeCount).toBe(1)
   })
 
   it('exposes reactive lifecycle context and plugin-produced messages to consumers', async () => {

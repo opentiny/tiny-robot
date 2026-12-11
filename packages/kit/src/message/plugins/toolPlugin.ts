@@ -147,6 +147,18 @@ export type ToolCallContext = BasePluginContext & {
   toolSource: ToolSource
 }
 
+export interface ToolCallTraceObserver {
+  onToolCallPending?: (toolCall: ChatCompletionMessageToolCall, context: ToolCallContext) => void
+  onToolCallStart?: (toolCall: ChatCompletionMessageToolCall, context: ToolCallContext) => void
+  onToolCallEnd?: (
+    toolCall: ChatCompletionMessageToolCall,
+    context: ToolCallContext & {
+      status: 'success' | 'failed' | 'cancelled' | 'denied'
+      error?: Error
+    },
+  ) => void
+}
+
 export type ToolLimitExceededContext = BasePluginContext & {
   assistantMessage: AssistantMessageWithState
   toolRoundCount: number
@@ -331,6 +343,8 @@ export const toolPlugin = (
      * @param context - 插件上下文，包含当前工具消息
      */
     onToolCallStart?: (toolCall: ChatCompletionMessageToolCall, context: ToolCallContext) => void
+    /** Observation after marking the tool as awaiting approval, before the turn pauses. Failures are isolated. */
+    onToolCallPending?: (toolCall: ChatCompletionMessageToolCall, context: ToolCallContext) => MaybePromise<void>
     /**
      * 工具调用结束时的回调函数。
      * 触发时机：工具调用完成（成功、失败或取消）时触发。
@@ -376,7 +390,9 @@ export const toolPlugin = (
     /** AskUser 的模型提示词。仅在 askUser 为 true 时注入；未提供时使用 kit 默认提示词。 */
     askUserPrompt?: string
   },
-): MessageEnginePlugin => {
+): MessageEnginePlugin & {
+  addToolCallTraceObserver: (observer: ToolCallTraceObserver) => () => void
+} => {
   const {
     getTools,
     beforeCallTools,
@@ -385,6 +401,7 @@ export const toolPlugin = (
     shouldPauseToolCall,
     callTool,
     onToolCallStart,
+    onToolCallPending,
     onToolCallEnd,
     toolCallAwaitingApprovalContent = 'Tool call awaiting confirmation.',
     toolCallCancelledContent = 'Tool call cancelled.',
@@ -407,6 +424,48 @@ export const toolPlugin = (
     : undefined
 
   const inFlightToolCallIds = new Set<string>()
+  const toolCallTraceObservers = new Set<ToolCallTraceObserver>()
+
+  const notifyToolCallStart = (...args: Parameters<NonNullable<typeof onToolCallStart>>) => {
+    for (const observer of toolCallTraceObservers) {
+      try {
+        observer.onToolCallStart?.(...args)
+      } catch {
+        // Trace observers must not change tool execution semantics.
+      }
+    }
+  }
+
+  const notifyToolCallPending = (...args: Parameters<NonNullable<typeof onToolCallPending>>) => {
+    for (const observer of toolCallTraceObservers) {
+      try {
+        observer.onToolCallPending?.(...args)
+      } catch {
+        // Trace observers must not change tool execution semantics.
+      }
+    }
+  }
+
+  const toolCallPending = (...args: Parameters<NonNullable<typeof onToolCallPending>>) => {
+    try {
+      const notification = onToolCallPending?.(...args)
+      if (notification) void Promise.resolve(notification).catch(() => {})
+    } catch {
+      // Approval notifications must not prevent the turn from pausing.
+    } finally {
+      notifyToolCallPending(...args)
+    }
+  }
+
+  const notifyToolCallEnd = (...args: Parameters<NonNullable<typeof onToolCallEnd>>) => {
+    for (const observer of toolCallTraceObservers) {
+      try {
+        observer.onToolCallEnd?.(...args)
+      } catch {
+        // Trace observers must not change tool execution semantics.
+      }
+    }
+  }
 
   const persistPausedTurnState = (context: BasePluginContext) => {
     if (!persistPausedTurn || !context.turnId) {
@@ -482,14 +541,22 @@ export const toolPlugin = (
     if (toolCallStatus !== 'awaiting-approval') {
       setToolCallState(assistantMessage, toolCall.id, { status: 'running' }, mutate)
     }
-    onToolCallStart?.(...args)
+    try {
+      onToolCallStart?.(...args)
+    } finally {
+      notifyToolCallStart(...args)
+    }
   }
 
   const toolCallEnd = (...args: Parameters<NonNullable<typeof onToolCallEnd>>) => {
     const [toolCall, { status, assistantMessage, mutate }] = args
     setToolCallState(assistantMessage, toolCall.id, { status }, mutate)
-    askUserIntegration?.onToolCallEnd(...args)
-    onToolCallEnd?.(...args)
+    try {
+      askUserIntegration?.onToolCallEnd(...args)
+      onToolCallEnd?.(...args)
+    } finally {
+      notifyToolCallEnd(...args)
+    }
   }
 
   const isFunctionToolCall = (
@@ -667,8 +734,7 @@ export const toolPlugin = (
 
     // Persisted approval must not turn a removed runtime tool into an application fallback.
     const stored = toolMessage.metadata?.__tiny_robot_tool_source as
-      | { source: ToolSource; runtime: boolean }
-      | undefined
+      { source: ToolSource; runtime: boolean } | undefined
     const source = stored?.source ?? contextWithToolMessage.toolSource
     const currentSource = contextWithToolMessage.toolSource
     // Only the original in-memory tool resolution can identify an anonymous provider.
@@ -978,7 +1044,15 @@ export const toolPlugin = (
 
   return {
     name: 'tool',
+    addToolCallTraceObserver(observer) {
+      toolCallTraceObservers.add(observer)
+      return () => toolCallTraceObservers.delete(observer)
+    },
     ...restOptions,
+    onDispose: () => {
+      toolCallTraceObservers.clear()
+      return restOptions.onDispose?.()
+    },
     onInit: (context) => {
       restOptions.onInit?.(context)
       const persistedPausedTurn = persistPausedTurn ? findPersistedPausedTurn(context.initialMessages) : undefined
@@ -1270,6 +1344,7 @@ export const toolPlugin = (
 
         if (shouldPause) {
           markToolCallAwaiting(assistantMessage, toolCall.id, mutate, toolMessage)
+          toolCallPending(toolCall, contextWithToolMessage)
           hasAwaitingApprovalToolCall = true
           return
         }
