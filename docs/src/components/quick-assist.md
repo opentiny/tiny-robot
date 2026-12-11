@@ -42,13 +42,13 @@ QuickAssist 只负责触发入口、输入浮层、推荐问题和有限上下�
 ## 安装与引入
 
 ::: info 版本支持
-QuickAssist 自 TinyRobot **0.5.2** 版本提供，支持通过 `@opentiny/tiny-robot/vanilla` 或 `dist/vanilla/vanilla.global.js` 引入。以下 NPM 与 CDN 示例均使用 `0.5.2`。
+QuickAssist 自 TinyRobot **0.5.2** 版本提供，支持通过 `@opentiny/tiny-robot/vanilla` 或 `dist/vanilla/vanilla.global.js` 引入。以下 NPM 与 CDN 示例均使用 `1.1.0`。
 :::
 
 ### NPM 方式
 
 ```bash
-npm install @opentiny/tiny-robot@0.5.2
+npm install @opentiny/tiny-robot@1.1.0
 ```
 
 从 `@opentiny/tiny-robot/vanilla` 导入，并显式加载组件样式：
@@ -65,7 +65,7 @@ QuickAssist 的 `/vanilla` 运行时代码不依赖 Vue、Angular 等框架运�
 通过 CDN 或自有静态目录加载 `vanilla.global.js` 后，使用全局对象 `window.TinyRobotVanilla` 创建实例，组件会自动注入样式，无需单独引入 CSS：
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot@0.5.2/dist/vanilla/vanilla.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot@1.1.0/dist/vanilla/vanilla.global.js"></script>
 <script>
   const quickAssist = window.TinyRobotVanilla.createQuickAssist({
     adapter: {
