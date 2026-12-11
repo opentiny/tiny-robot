@@ -23,6 +23,7 @@ interface TurnTraceState {
   currentTurn: readonly CompletionMessageLike[]
   toolStarts: Map<string, number>
   pendingTools: Map<string, TracedToolCall>
+  reportedPendingTools: Set<string>
   completedToolIds: Set<string>
   cancelled: boolean
   superseded?: boolean
@@ -34,7 +35,7 @@ const activeSinkTurns = new WeakMap<TraceSink, Map<string, TurnTraceState>>()
 
 type TraceEventData = TraceEvent extends infer Event
   ? Event extends TraceEventContext
-    ? Omit<Event, keyof TraceEventContext>
+    ? Omit<Event, 'turnId' | 'requestId' | 'timestamp'>
     : never
   : never
 
@@ -200,6 +201,7 @@ export function createCompletionTracePlugin(sink: TraceSink): CompletionTracePlu
         context.mutate('messages', () => {
           context.toolMessage.metadata ??= {}
           context.toolMessage.metadata[toolTraceMetadataKey] = reference
+          state.reportedPendingTools.add(completedToolKey(state.requestId, toolCall.id))
           // Publish before message subscribers can cancel this pending call.
           emit(
             state,
@@ -295,6 +297,7 @@ export function createCompletionTracePlugin(sink: TraceSink): CompletionTracePlu
       currentTurn,
       toolStarts: new Map(),
       pendingTools: new Map(),
+      reportedPendingTools: new Set(),
       completedToolIds: new Set(),
       cancelled: false,
     }
@@ -304,7 +307,10 @@ export function createCompletionTracePlugin(sink: TraceSink): CompletionTracePlu
       activeSinkTurns.set(sink, active)
     }
     const previous = active.get(state.turnId)
-    if (previous) previous.superseded = true
+    if (previous) {
+      previous.superseded = true
+      state.reportedPendingTools = new Set(previous.reportedPendingTools)
+    }
     active.set(state.turnId, state)
     turns.set(turnKey(turnId), state)
     if (options.restored) {
@@ -462,11 +468,14 @@ export function createCompletionTracePlugin(sink: TraceSink): CompletionTracePlu
       attachObservers(plugins)
       if (requestState === 'paused' && turnId) {
         const state = beginTurn(turnId, currentTurn as readonly CompletionMessageLike[], { restored: true })
-        emit(state, { type: 'turn.paused' })
+        emit(state, { type: 'turn.paused', restored: true })
         for (const tool of state.pendingTools.values()) {
+          const key = completedToolKey(tool.requestId, tool.id)
+          if (state.reportedPendingTools.has(key)) continue
+          state.reportedPendingTools.add(key)
           emit(
             state,
-            { type: 'tool.pending', toolCallId: tool.id, name: tool.name, input: tool.input },
+            { type: 'tool.pending', toolCallId: tool.id, name: tool.name, input: tool.input, restored: true },
             tool.pendingAt,
             tool.requestId,
           )

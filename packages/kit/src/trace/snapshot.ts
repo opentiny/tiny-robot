@@ -64,6 +64,30 @@ export function snapshot<T>(value: T): T {
       for (const item of source) result.add(copy(item))
       return result
     }
+    if (
+      !Array.isArray(source) &&
+      !(source instanceof Error) &&
+      Object.prototype.toString.call(source) !== '[object Object]'
+    ) {
+      // Keep native leaf values (such as Blob and RegExp) intact when a sibling
+      // shared buffer or Vue proxy requires structural copying of the container.
+      try {
+        if (typeof structuredClone === 'function') {
+          const result = structuredClone(source)
+          if (!hasSharedMemory(result)) {
+            copies.set(source, result)
+            return result
+          }
+        }
+      } catch {
+        // Unsupported native values continue through the structural fallback.
+      }
+      if (typeof Blob !== 'undefined' && source instanceof Blob) {
+        const result = source.slice(0, source.size, source.type)
+        copies.set(source, result)
+        return result
+      }
+    }
     const result = Array.isArray(source) ? [] : source instanceof Error ? new Error(source.message) : {}
     copies.set(source, result)
     for (const key of Reflect.ownKeys(source)) {
@@ -102,6 +126,7 @@ export function immutableSnapshot<T>(value: T): T {
       item instanceof ArrayBuffer ||
       isSharedBuffer(item) ||
       item instanceof Date ||
+      item instanceof RegExp ||
       item instanceof Map ||
       item instanceof Set
     ) {

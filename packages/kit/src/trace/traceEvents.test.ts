@@ -639,12 +639,13 @@ describe('runtime trace events', () => {
       })
       const events: TraceEvent[] = []
       let collector = createCompletionTraceCollector()
-      const trace: TraceSink = {
+      const createTrace = (target: typeof collector): TraceSink => ({
         record(event) {
           events.push(event)
-          collector.record(event)
+          target.record(event)
         },
-      }
+      })
+      let trace = createTrace(collector)
       const callTool = vi.fn(() => 'result')
       const responseProvider = vi.fn(async (body: { messages: readonly { role: string }[] }) =>
         body.messages.some((message) => message.role === 'tool')
@@ -691,11 +692,18 @@ describe('runtime trace events', () => {
         await first.sendMessage('lookup')
         const pending = events.find((event) => event.type === 'tool.pending')!
         const messages = JSON.parse(JSON.stringify(first.getState().messages)) as ChatMessage[]
-        if (!shared) collector = createCompletionTraceCollector()
+        if (!shared) {
+          collector = createCompletionTraceCollector()
+          trace = createTrace(collector)
+        }
         const superseded = [first]
-        if (shared && action === 'resume') superseded.push(createEngine(messages))
+        if (action === 'resume') superseded.push(createEngine(messages))
         const restored = createEngine(messages)
         expect(restored.getState().requestState).toBe('paused')
+        const pendingEvents = events.filter((event) => event.type === 'tool.pending')
+        expect(pendingEvents).toHaveLength(shared ? 1 : 2)
+        expect(pendingEvents[0]).not.toHaveProperty('restored')
+        if (!shared) expect(pendingEvents[1]).toMatchObject({ ...pending, restored: true })
         if (shared && action === 'reject') {
           const eventCount = events.length
           first.dispose()

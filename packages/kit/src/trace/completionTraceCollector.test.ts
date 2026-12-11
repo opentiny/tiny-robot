@@ -99,6 +99,39 @@ describe('createCompletionTraceCollector', () => {
     expect(new Uint8Array(read().buffer)[2]).toBe(3)
   })
 
+  it.each(['array', 'shared', 'reactive-shared'] as const)(
+    'retains native attachments alongside %s buffers',
+    async (mode) => {
+      const buffer = mode === 'array' ? new ArrayBuffer(4) : new SharedArrayBuffer(4)
+      new Uint8Array(buffer)[0] = 7
+      const blob = new Blob(['content'], { type: 'text/plain' })
+      const pattern = /content/gi
+      const source = { blob, pattern, buffer }
+      const collector = createCompletionTraceCollector()
+      collector.recordToolResult({
+        id: 'attachment',
+        name: 'download',
+        output: mode === 'reactive-shared' ? reactive(source) : source,
+      })
+      const read = () =>
+        collector.getItems().find((item) => item.type === 'tool_call_output')!.details!.output as typeof source
+      for (const result of [read(), read()]) {
+        expect(result.blob).toBeInstanceOf(Blob)
+        expect(result.blob.type).toBe('text/plain')
+        await expect(result.blob.text()).resolves.toBe('content')
+        expect(result.pattern).toBeInstanceOf(RegExp)
+        expect(result.pattern.source).toBe('content')
+        expect(result.pattern.flags).toBe('gi')
+        expect(new Uint8Array(result.buffer)[0]).toBe(7)
+      }
+      new Uint8Array(buffer)[0] = 8
+      new Uint8Array(read().buffer)[0] = 9
+      expect(new Uint8Array(read().buffer)[0]).toBe(7)
+      RegExp.prototype.compile.call(read().pattern, 'modified', 'g')
+      expect(read().pattern.source).toBe('content')
+    },
+  )
+
   it.each([
     {
       name: 'Map',

@@ -163,6 +163,8 @@ export interface TraceEventContext {
   readonly requestId: string
   /** Runtime timestamp in milliseconds. */
   readonly timestamp: number
+  /** Initializes state from persisted messages rather than a new runtime transition. */
+  readonly restored?: boolean
 }
 
 export type TraceEvent = TraceEventContext &
