@@ -48,7 +48,7 @@ QuickAssist 在 **0.5.2** 和 **1.1.0** 中提供；**1.0.1** 不包含此功能
 ### NPM 方式
 
 ```bash
-npm install @opentiny/tiny-robot@1.1.0
+npm install "@opentiny/tiny-robot@^1.1.0"
 ```
 
 从 `@opentiny/tiny-robot/vanilla` 导入，并显式加载组件样式：

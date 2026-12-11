@@ -37,11 +37,11 @@ TinyRobot 遵循语义化版本规范，每个版本的更新内容如下。
 - **Sender 换行与复制**：统一草稿恢复、文本读取与提交时的换行处理，修复复制嵌套内容时出现多余空行的问题。 by @SonyLeo in [#537](https://github.com/opentiny/tiny-robot/pull/537) [#557](https://github.com/opentiny/tiny-robot/pull/557)
 - **Sender 提交与补全**：修复提交时可能使用旧内容校验、建议列表更新不及时，以及选中 `@` 候选后残留查询文字的问题。 by @SonyLeo and @gene9831 in [#499](https://github.com/opentiny/tiny-robot/pull/499) [#525](https://github.com/opentiny/tiny-robot/pull/525)
 - **Playground**：修复预览加载失败和默认模板中 Sender 长文本无法自动切换为多行的问题。 by @SonyLeo in [#536](https://github.com/opentiny/tiny-robot/pull/536)
-- **界面修复**：修复布局切换时闪烁、扩展管理显示多余的空分区，以及 Skill 文件重命名时输入框未聚焦的问题。 by @SonyLeo and @xuanlid in [#521](https://github.com/opentiny/tiny-robot/pull/521) [#524](https://github.com/opentiny/tiny-robot/pull/524) [#556](https://github.com/opentiny/tiny-robot/pull/556)
+- **界面修复**：修复布局切换时闪烁、扩展管理显示多余的空分区，以及 Skill 文件或文件夹重命名时输入框未自动聚焦的问题。 by @SonyLeo and @xuanlid in [#521](https://github.com/opentiny/tiny-robot/pull/521) [#524](https://github.com/opentiny/tiny-robot/pull/524) [#556](https://github.com/opentiny/tiny-robot/pull/556)
 
 ### 📝 文档
 
-- **QuickAssist 文档**：完善接入指南与示例，说明输入浮层、多行输入、主题配置及选区滚出时的交互行为。 by @hexqi in [#511](https://github.com/opentiny/tiny-robot/pull/511) [#471](https://github.com/opentiny/tiny-robot/pull/471) [#526](https://github.com/opentiny/tiny-robot/pull/526) [#559](https://github.com/opentiny/tiny-robot/pull/559)
+- **QuickAssist 文档**：完善接入指南与示例，说明输入浮层、多行输入、主题配置及选区滚出时的交互行为。 by @hexqi in [#511](https://github.com/opentiny/tiny-robot/pull/511) [#471](https://github.com/opentiny/tiny-robot/pull/471) [#559](https://github.com/opentiny/tiny-robot/pull/559)
 - 修复渲染器上下文与存储相关的失效锚点。 by @gene9831
 - **Skill 文档**：完善 Skill 导入与编辑指南，补充本地目录导入、空目录处理和保存重读示例。 by @xuanlid in [#535](https://github.com/opentiny/tiny-robot/pull/535)
 - **WebMCP 文档**：完善从注册页面工具到接入 Kit / Chat 的指南，补充调用验证、错误排查与资源清理说明。 by @xuanlid in [#528](https://github.com/opentiny/tiny-robot/pull/528)
