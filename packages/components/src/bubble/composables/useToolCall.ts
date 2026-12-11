@@ -6,6 +6,11 @@ import { useBubbleStore } from './useBubbleStore'
 const toolCallStatus = ['running', 'success', 'failed', 'cancelled', 'awaiting-approval', 'denied'] as const
 export type ToolCallStatus = (typeof toolCallStatus)[number]
 
+export function resolveToolCallStatus(status?: ToolCallStatus, fallback?: ToolCallStatus): ToolCallStatus | undefined {
+  if (status && toolCallStatus.includes(status)) return status
+  if (fallback && toolCallStatus.includes(fallback)) return fallback
+}
+
 export interface ToolCallState {
   status?: ToolCallStatus
   open?: boolean
@@ -32,34 +37,13 @@ export const useToolCall = (
   }>()
 
   const state = computed<ToolCallState>(() => {
-    let defaultStatus = store.toolCallDefaultStatus
-    if (defaultStatus && !toolCallStatus.includes(defaultStatus)) {
-      defaultStatus = undefined
-    }
-
-    const defaultOpen = store.toolCallDefaultOpen
-
-    let result: ToolCallState = {
-      status: defaultStatus,
-      open: defaultOpen,
-    }
-
     const toolCallId = toolCall.value?.id
-    if (toolCallId) {
-      const toolCallState = props.message.state?.toolCall?.[toolCallId]
-      if (toolCallState) {
-        const { status, open, ...rest } = toolCallState
-        if (status && toolCallStatus.includes(status)) {
-          result.status = status
-        }
-        if (open !== undefined) {
-          result.open = open
-        }
-        result = { ...result, ...rest }
-      }
+    const { status, open, ...rest } = (toolCallId && props.message.state?.toolCall?.[toolCallId]) || {}
+    return {
+      status: resolveToolCallStatus(status, store.toolCallDefaultStatus),
+      open: open === undefined ? store.toolCallDefaultOpen : open,
+      ...rest,
     }
-
-    return result
   })
 
   const toolCallResults = computed(() => {

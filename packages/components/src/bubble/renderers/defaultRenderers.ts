@@ -33,7 +33,9 @@ export const defaultContentRendererMatches: Array<BubbleContentRendererMatch> = 
     priority: BubbleRendererMatchPriority.LOADING,
   },
   {
-    find: (message) => typeof message.reasoning_content === 'string' && message.reasoning_content.trim() !== '',
+    // Reasoning belongs to the whole message, so render it with the first content item.
+    find: (message, _content, contentIndex) =>
+      contentIndex === 0 && typeof message.reasoning_content === 'string' && message.reasoning_content.trim() !== '',
     renderer: markRaw(Reasoning),
     priority: BubbleRendererMatchPriority.NORMAL,
   },

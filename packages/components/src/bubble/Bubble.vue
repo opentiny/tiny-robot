@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, ref, toValue } from 'vue'
 import BubbleBoxWrapper from './BubbleBoxWrapper.vue'
-import BubbleContentWrapper from './BubbleContentWrapper.vue'
+import BubbleContentSequence from './BubbleContentSequence.vue'
 import {
   setupBubblePropBoxRenderer,
   setupBubblePropContentRenderer,
@@ -13,7 +13,7 @@ import {
   resolveBubbleMessageContent,
 } from './composables'
 import { BUBBLE_LIST_CONTEXT_KEY } from './constants'
-import type { BubbleEvent, BubbleMessage, BubbleMessageGroup, BubbleProps, BubbleSlots } from './index.type'
+import type { BubbleEvent, BubbleMessageGroup, BubbleProps, BubbleSlots } from './index.type'
 
 const props = withDefaults(defineProps<BubbleProps>(), {
   placement: 'start',
@@ -48,16 +48,6 @@ const messages = computed(() => {
   return [{ role, content, reasoning_content, tool_calls, tool_call_id, name, id, loading, state }]
 })
 
-const getContentItems = (message: BubbleMessage) => {
-  const content = contentResolver(message)
-  if (Array.isArray(content)) {
-    return content.length > 0 ? content : [{ type: 'text', text: '' }]
-  }
-  return [{ type: 'text', text: content || '' }]
-}
-
-const hasMessageError = (message: BubbleMessage) => message.state?.error != null
-
 // Setup prop-level fallback renderers for responsive tracking
 setupBubblePropBoxRenderer({ fallbackBoxRenderer: () => props.fallbackBoxRenderer })
 setupBubblePropContentRenderer({ fallbackContentRenderer: () => props.fallbackContentRenderer })
@@ -81,12 +71,13 @@ const shouldSplitedContent = computed(() => {
   return null
 })
 
-// 检查 Bubble 是否在 BubbleList 下
-const isInBubbleList = inject(BUBBLE_LIST_CONTEXT_KEY, false)
+// 从列表上下文读取本组的请求状态，供 Skill 卡片判断进度。
+const listContext = inject(BUBBLE_LIST_CONTEXT_KEY)
+const requestProcessing = computed(() => listContext?.isRequestProcessing(messageGroup.value))
 const bubbleRef = ref<HTMLDivElement | null>(null)
 
-// 只有当 Bubble 不在 BubbleList 下时才使用 useCopyCleanup
-if (!isInBubbleList) {
+// BubbleList 已统一处理复制，独立气泡在自身根元素上处理。
+if (!listContext) {
   useCopyCleanup(bubbleRef)
 }
 </script>
@@ -114,37 +105,29 @@ if (!isInBubbleList) {
             :messages="messages"
             :content-index="index"
           >
-            <BubbleContentWrapper
-              :message="messages.at(0)!"
+            <BubbleContentSequence
+              :messages="messages"
+              :request-processing="requestProcessing"
               :content-index="index"
-              @state-change="emit('state-change', { ...$event, messageIndex: 0 })"
-              @bubble-event="emit('bubble-event', { ...$event, messageIndex: 0 })"
-            ></BubbleContentWrapper>
+              @state-change="emit('state-change', $event)"
+              @bubble-event="emit('bubble-event', $event)"
+            />
             <slot name="content-footer" :messages="messages" :role="props.role" :content-index="index"></slot>
           </BubbleBoxWrapper>
           <component
-            v-if="errorRenderer && hasMessageError(messages.at(0)!)"
+            v-if="errorRenderer && messages[0].state?.error != null"
             :is="errorRenderer"
-            :message="messages.at(0)!"
-          ></component>
+            :message="messages[0]"
+          />
         </template>
         <template v-else>
           <BubbleBoxWrapper :role="props.role" :placement="props.placement" :shape="props.shape" :messages="messages">
-            <template v-for="(message, msgIndex) in messages" :key="`message-${msgIndex}`">
-              <BubbleContentWrapper
-                v-for="(_, contentIndex) in getContentItems(message)"
-                :key="`content-${contentIndex}`"
-                :message="message"
-                :content-index="contentIndex"
-                @state-change="emit('state-change', { ...$event, messageIndex: msgIndex })"
-                @bubble-event="emit('bubble-event', { ...$event, messageIndex: msgIndex })"
-              ></BubbleContentWrapper>
-              <component
-                v-if="errorRenderer && hasMessageError(message)"
-                :is="errorRenderer"
-                :message="message"
-              ></component>
-            </template>
+            <BubbleContentSequence
+              :messages="messages"
+              :request-processing="requestProcessing"
+              @state-change="emit('state-change', $event)"
+              @bubble-event="emit('bubble-event', $event)"
+            />
             <slot name="content-footer" :messages="messages" :role="props.role"></slot>
           </BubbleBoxWrapper>
         </template>
