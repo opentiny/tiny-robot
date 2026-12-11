@@ -2668,13 +2668,14 @@ describe('toolPlugin', () => {
 
       expect(callTool).toHaveBeenCalledOnce()
       const resumedEvent = traceEvents.find((event) => event.type === 'turn.resumed')
+      const pendingToolEvent = traceEvents.find((event) => event.type === 'tool.pending')
       const startedToolEvent = traceEvents.find((event) => event.type === 'tool.started')
       const endedToolEvent = traceEvents.find((event) => event.type === 'tool.ended')
       expect(resumedEvent).toBeDefined()
       expect(startedToolEvent).toMatchObject({
         type: 'tool.started',
         turnId: resumedEvent?.turnId,
-        requestId: resumedEvent?.requestId,
+        requestId: pendingToolEvent?.requestId,
         toolCallId: 'call-persisted',
       })
       expect(endedToolEvent).toMatchObject({

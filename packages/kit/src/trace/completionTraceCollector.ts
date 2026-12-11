@@ -163,6 +163,9 @@ export function createCompletionTraceCollector(
   }
 
   const buildRequestItems = (request: RequestRecord, requestIndex: number): readonly TraceItem[] => {
+    // Restored tool events can refer to a request absent from this collector.
+    // Keep their association without inventing a Provider request.
+    if (request.awaitingRequestStart) return []
     const completion = request.completion ?? request.accumulator.getCompletion()
     const traceInput: CompletionTraceInput = {
       ...request.input,
@@ -461,13 +464,13 @@ export function createCompletionTraceCollector(
       const result = immutableSnapshot(eventItem('result', event, now, requestKey, type))
       toolItems = toolItems.map((item) => {
         if (
-          item.details?.status !== 'pending' ||
+          (item.details?.status !== 'pending' && item.details?.status !== 'running') ||
           item.meta?.toolCallId !== event.id ||
-          item.meta?.traceRequestId === requestKey ||
+          (item.details?.status === 'running' && item.meta?.traceRequestId !== requestKey) ||
           turnForRequestId(String(item.meta?.traceRequestId ?? '')) !== requestTurnKey(request)
         )
           return item
-        // A restored approval may finish under the new engine's request ID.
+        // Settle the call alongside its result, including restored approvals.
         const endTime = ensureEnd(Number(item.startTime), Number(result.endTime))
         return immutableSnapshot({
           ...item,

@@ -25,8 +25,12 @@ interface TurnTraceState {
   pendingTools: Map<string, TracedToolCall>
   completedToolIds: Set<string>
   cancelled: boolean
+  superseded?: boolean
   response?: { message: CompletionMessageLike; choiceIndex: number }
 }
+
+// Recreating a paused engine transfers tracing for its turn to the new instance.
+const activeSinkTurns = new WeakMap<TraceSink, Map<string, TurnTraceState>>()
 
 type TraceEventData = TraceEvent extends infer Event
   ? Event extends TraceEventContext
@@ -46,6 +50,22 @@ interface TracedToolCall {
   name: string
   input: unknown
   startedAt?: number
+  requestId: string
+  pendingAt?: number
+}
+
+interface ToolTraceReference {
+  requestId: string
+  pendingAt: number
+}
+
+const toolTraceMetadataKey = '__tiny_robot_trace'
+
+function toolTraceReference(message: CompletionMessageLike): ToolTraceReference | undefined {
+  const reference = message.metadata?.[toolTraceMetadataKey] as Partial<ToolTraceReference> | undefined
+  return reference && typeof reference.requestId === 'string' && typeof reference.pendingAt === 'number'
+    ? (reference as ToolTraceReference)
+    : undefined
 }
 
 interface TraceableToolPlugin extends MessageEnginePlugin {
@@ -107,13 +127,27 @@ export function createCompletionTracePlugin(sink: TraceSink): CompletionTracePlu
   const requestId = (turnId: string | null, count: number): string =>
     `${turnKey(turnId)}:request-${requestScope}-${count}`
 
-  const emit = (state: TurnTraceState, event: TraceEventData, timestamp = Date.now()): void => {
+  const emit = (
+    state: TurnTraceState,
+    event: TraceEventData,
+    timestamp = Date.now(),
+    eventRequestId = state.requestId,
+  ): void => {
+    if (state.superseded) return
     try {
-      const result = sink.record(snapshot({ ...event, turnId: state.turnId, requestId: state.requestId, timestamp }))
+      const result = sink.record(snapshot({ ...event, turnId: state.turnId, requestId: eventRequestId, timestamp }))
       if (result) void Promise.resolve(result).catch(() => {})
     } catch {
       // Telemetry failures must not affect requests, tools, or cleanup.
     }
+  }
+
+  const releaseTurn = (state: TurnTraceState): void => {
+    if (turns.get(state.turnId) === state) turns.delete(state.turnId)
+    const active = activeSinkTurns.get(sink)
+    if (active?.get(state.turnId) !== state) return
+    active.delete(state.turnId)
+    if (active.size === 0) activeSinkTurns.delete(sink)
   }
 
   const endRequest = (
@@ -152,59 +186,90 @@ export function createCompletionTracePlugin(sink: TraceSink): CompletionTracePlu
     const observer: ToolCallTraceObserver = {
       onToolCallPending: (toolCall, context) => {
         const state = turns.get(turnKey(context.turnId))
-        if (!state) return
+        if (!state || state.cancelled || context.abortSignal.aborted) return
+        const pendingAt = Date.now()
+        const reference = { requestId: state.requestId, pendingAt }
         state.pendingTools.set(toolKey(context.turnId, toolCall.id), {
           id: toolCall.id,
           name: toolName(toolCall),
           input: toolArguments(toolCall),
+          ...reference,
         })
-        emit(state, {
-          type: 'tool.pending',
-          toolCallId: toolCall.id,
-          name: toolName(toolCall),
-          input: toolArguments(toolCall),
+        // Tool message metadata is persisted with the conversation, independently
+        // of the new engine's upcoming Provider request.
+        context.mutate('messages', () => {
+          context.toolMessage.metadata ??= {}
+          context.toolMessage.metadata[toolTraceMetadataKey] = reference
+          // Publish before message subscribers can cancel this pending call.
+          emit(
+            state,
+            {
+              type: 'tool.pending',
+              toolCallId: toolCall.id,
+              name: toolName(toolCall),
+              input: toolArguments(toolCall),
+            },
+            pendingAt,
+          )
         })
       },
       onToolCallStart: (toolCall, context) => {
         const state = turns.get(turnKey(context.turnId))
-        if (!state) return
+        if (!state || state.cancelled || context.abortSignal.aborted) return
         const startedAt = Date.now()
+        const eventRequestId = toolTraceReference(context.toolMessage)?.requestId ?? state.requestId
         state.toolStarts.set(toolKey(context.turnId, toolCall.id), startedAt)
         state.pendingTools.set(toolKey(context.turnId, toolCall.id), {
           id: toolCall.id,
           name: toolName(toolCall),
           input: toolArguments(toolCall),
           startedAt,
+          requestId: eventRequestId,
         })
-        emit(state, {
-          type: 'tool.started',
-          toolCallId: toolCall.id,
-          name: toolName(toolCall),
-          input: toolArguments(toolCall),
+        emit(
+          state,
+          {
+            type: 'tool.started',
+            toolCallId: toolCall.id,
+            name: toolName(toolCall),
+            input: toolArguments(toolCall),
+            startedAt,
+          },
           startedAt,
-        })
+          eventRequestId,
+        )
       },
       onToolCallEnd: (toolCall, context) => {
         const state = turns.get(turnKey(context.turnId))
-        if (!state) return
+        if (!state || state.cancelled) return
         const completedAt = Date.now()
         const key = toolKey(context.turnId, toolCall.id)
         const startedAt = state.toolStarts.get(key) ?? completedAt
+        const eventRequestId =
+          state.pendingTools.get(key)?.requestId ??
+          toolTraceReference(context.toolMessage)?.requestId ??
+          state.requestId
+        if (state.completedToolIds.has(completedToolKey(eventRequestId, toolCall.id))) return
         state.toolStarts.delete(key)
         state.pendingTools.delete(key)
-        state.completedToolIds.add(completedToolKey(state.requestId, toolCall.id))
-        emit(state, {
-          type: 'tool.ended',
-          toolCallId: toolCall.id,
-          name: toolName(toolCall),
-          input: toolArguments(toolCall),
-          output: context.toolMessage.content,
-          startedAt,
+        state.completedToolIds.add(completedToolKey(eventRequestId, toolCall.id))
+        emit(
+          state,
+          {
+            type: 'tool.ended',
+            toolCallId: toolCall.id,
+            name: toolName(toolCall),
+            input: toolArguments(toolCall),
+            output: context.toolMessage.content,
+            startedAt,
+            completedAt,
+            durationMs: Math.max(0, completedAt - startedAt),
+            status: context.status,
+            error: context.error,
+          },
           completedAt,
-          durationMs: Math.max(0, completedAt - startedAt),
-          status: context.status,
-          error: context.error,
-        })
+          eventRequestId,
+        )
       },
     }
 
@@ -233,7 +298,35 @@ export function createCompletionTracePlugin(sink: TraceSink): CompletionTracePlu
       completedToolIds: new Set(),
       cancelled: false,
     }
+    let active = activeSinkTurns.get(sink)
+    if (!active) {
+      active = new Map()
+      activeSinkTurns.set(sink, active)
+    }
+    const previous = active.get(state.turnId)
+    if (previous) previous.superseded = true
+    active.set(state.turnId, state)
     turns.set(turnKey(turnId), state)
+    if (options.restored) {
+      for (const [messageIndex, message] of currentTurn.entries()) {
+        if (message.role !== 'assistant') continue
+        for (const toolCall of message.tool_calls ?? []) {
+          if (!toolCall.id || toolStatus(message, toolCall.id) !== 'awaiting-approval') continue
+          // Tool call IDs can be reused by an earlier request in this turn.
+          const toolMessage = currentTurn
+            .slice(messageIndex + 1)
+            .find((item) => item.role === 'tool' && item.tool_call_id === toolCall.id)
+          const reference = toolMessage && toolTraceReference(toolMessage)
+          state.pendingTools.set(toolKey(turnId, toolCall.id), {
+            id: toolCall.id,
+            name: toolName(toolCall),
+            input: toolArguments(toolCall),
+            requestId: reference?.requestId ?? state.requestId,
+            pendingAt: reference?.pendingAt ?? state.startedAt,
+          })
+        }
+      }
+    }
     if (!options.restored) {
       // The request messages have not passed the engine's field filters yet.
       emit(state, { type: 'turn.started' }, state.startedAt)
@@ -252,41 +345,53 @@ export function createCompletionTracePlugin(sink: TraceSink): CompletionTracePlu
   ): void => {
     const completedAt = Date.now()
     const handledToolIds = new Set<string>()
-    for (const [key, tool] of state.pendingTools) {
-      if (tool.startedAt === undefined) {
-        emit(state, {
-          type: 'tool.preparation.ended',
-          toolCallId: tool.id,
-          name: tool.name,
-          input: tool.input,
-          status,
-          error,
-        })
-        handledToolIds.add(tool.id)
-        state.pendingTools.delete(key)
-        continue
-      }
-      const startedAt = tool.startedAt ?? completedAt
-      emit(state, {
-        type: 'tool.ended',
-        toolCallId: tool.id,
-        name: tool.name,
-        input: tool.input,
-        startedAt,
-        completedAt,
-        durationMs: Math.max(0, completedAt - startedAt),
-        status,
-        error,
-      })
-      handledToolIds.add(tool.id)
-      state.pendingTools.delete(key)
-    }
-
     const toolMessages = new Map(
       messages
         .filter((message) => message.role === 'tool' && typeof message.tool_call_id === 'string')
         .map((message) => [message.tool_call_id!, message]),
     )
+    for (const [key, tool] of state.pendingTools) {
+      // Late tool callbacks must not emit another terminal event after cleanup.
+      state.completedToolIds.add(completedToolKey(tool.requestId, tool.id))
+      if (tool.startedAt === undefined) {
+        emit(
+          state,
+          {
+            type: 'tool.preparation.ended',
+            toolCallId: tool.id,
+            name: tool.name,
+            input: tool.input,
+            status,
+            error,
+          },
+          completedAt,
+          tool.requestId,
+        )
+        handledToolIds.add(tool.id)
+        state.pendingTools.delete(key)
+        continue
+      }
+      const startedAt = tool.startedAt ?? completedAt
+      emit(
+        state,
+        {
+          type: 'tool.ended',
+          toolCallId: tool.id,
+          name: tool.name,
+          input: tool.input,
+          output: toolMessages.get(tool.id)?.content,
+          startedAt,
+          completedAt,
+          durationMs: Math.max(0, completedAt - startedAt),
+          status,
+          error,
+        },
+        completedAt,
+        tool.requestId,
+      )
+      handledToolIds.add(tool.id)
+      state.pendingTools.delete(key)
+    }
 
     for (const message of messages) {
       if (message.role !== 'assistant' || !message.tool_calls?.length) continue
@@ -353,8 +458,20 @@ export function createCompletionTracePlugin(sink: TraceSink): CompletionTracePlu
       if (state) state.response = { message, choiceIndex }
     },
 
-    onInit({ plugins }) {
+    onInit({ plugins, turnId, currentTurn, requestState }) {
       attachObservers(plugins)
+      if (requestState === 'paused' && turnId) {
+        const state = beginTurn(turnId, currentTurn as readonly CompletionMessageLike[], { restored: true })
+        emit(state, { type: 'turn.paused' })
+        for (const tool of state.pendingTools.values()) {
+          emit(
+            state,
+            { type: 'tool.pending', toolCallId: tool.id, name: tool.name, input: tool.input },
+            tool.pendingAt,
+            tool.requestId,
+          )
+        }
+      }
     },
 
     onTurnStart({ turnId, currentTurn }) {
@@ -425,6 +542,7 @@ export function createCompletionTracePlugin(sink: TraceSink): CompletionTracePlu
       if (state) {
         state.currentTurn = currentTurn as readonly CompletionMessageLike[]
         cancelTurn(state, state.currentTurn, 'Turn aborted.')
+        releaseTurn(state)
       }
     },
 
@@ -436,10 +554,10 @@ export function createCompletionTracePlugin(sink: TraceSink): CompletionTracePlu
         // reaches this plugin. Settle the request before dropping its state.
         cancelTurn(state, state.currentTurn, 'Turn aborted.')
       }
-      if (requestState !== 'paused') turns.delete(turnKey(turnId))
       if (state && requestState !== 'paused' && !state.cancelled) {
         emit(state, { type: 'turn.ended', status: requestState === 'error' ? 'error' : 'success' })
       }
+      if (state && requestState !== 'paused') releaseTurn(state)
     },
 
     onTurnPause({ turnId }) {
@@ -456,6 +574,7 @@ export function createCompletionTracePlugin(sink: TraceSink): CompletionTracePlu
     onDispose() {
       for (const state of turns.values()) {
         cancelTurn(state, state.currentTurn, 'Message engine disposed.')
+        releaseTurn(state)
       }
       detachObservers()
       turns.clear()

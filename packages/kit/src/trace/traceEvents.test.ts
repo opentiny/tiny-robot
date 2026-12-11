@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ChatCompletionWithUsage, ChatMessage } from '../message/types'
 import { createNativeMessageAdapter } from '../message/adapters/native'
 import { createMessageEngine } from '../message/core/engine'
-import { lengthPlugin, thinkingPlugin, toolPlugin, TOOL_RESUME_COMMAND } from '../message/plugins'
+import { lengthPlugin, thinkingPlugin, toolPlugin, TOOL_RESUME_COMMAND, TOOL_REJECT_COMMAND } from '../message/plugins'
 import { useMessage } from '../vue/message/useMessage'
 import type { ChatCompletion } from '../vue/message/types'
 import { createCompletionTraceCollector } from './completionTraceCollector'
@@ -243,6 +243,143 @@ describe('runtime trace events', () => {
     engine.dispose()
   })
 
+  it('does not reopen a tool when a message subscriber aborts while its trace metadata is saved', async () => {
+    const collector = createCompletionTraceCollector()
+    const events: TraceEvent[] = []
+    const callTool = vi.fn(() => 'result')
+    const engine = createMessageEngine(createNativeMessageAdapter(), {
+      trace: {
+        record(event) {
+          events.push(event)
+          collector.record(event)
+        },
+      },
+      plugins: [
+        ...silentPlugins(),
+        toolPlugin({
+          getTools: () => [{ type: 'function', function: { name: 'lookup' } }],
+          shouldPauseToolCall: () => true,
+          callTool,
+        }),
+      ],
+      responseProvider: async () => ({
+        ...completion('approval required'),
+        choices: [
+          {
+            index: 0,
+            finish_reason: 'tool_calls',
+            logprobs: null,
+            message: {
+              role: 'assistant',
+              content: 'approval required',
+              refusal: null,
+              tool_calls: [{ id: 'approval', type: 'function', function: { name: 'lookup', arguments: '{}' } }],
+            },
+          },
+        ],
+      }),
+    })
+    let abortTask: Promise<void> | undefined
+    let abortRequested = false
+    const unsubscribe = engine.subscribe('messages', (state) => {
+      if (!abortRequested && state.messages.some((message) => message.metadata?.__tiny_robot_trace)) {
+        abortRequested = true
+        abortTask = engine.abort()
+      }
+    })
+    try {
+      await engine.sendMessage('lookup')
+      await abortTask
+      expect(abortRequested).toBe(true)
+      expect(engine.getState().requestState).toBe('aborted')
+      expect(callTool).not.toHaveBeenCalled()
+      const calls = collector.getItems().filter((item) => item.type === 'tool_call')
+      expect(calls).toHaveLength(1)
+      expect(calls[0].details?.status).toBe('cancelled')
+      const terminalIndex = events.findIndex((event) => event.type === 'tool.ended')
+      expect(terminalIndex).toBeGreaterThan(-1)
+      expect(events.slice(terminalIndex + 1).some((event) => event.type === 'tool.pending')).toBe(false)
+      collector.clearHistory()
+      expect(collector.getItems()).toEqual([])
+    } finally {
+      unsubscribe()
+      engine.dispose()
+    }
+  })
+
+  it('restores the matching tool message when requests in one turn reuse a tool call ID', async () => {
+    const values = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    })
+    const collector = createCompletionTraceCollector()
+    const events: TraceEvent[] = []
+    const trace: TraceSink = {
+      record(event) {
+        events.push(event)
+        collector.record(event)
+      },
+    }
+    let toolRound = 0
+    const createEngine = (initialMessages: ChatMessage[] = []) =>
+      createMessageEngine(createNativeMessageAdapter(), {
+        initialMessages,
+        trace,
+        plugins: [
+          ...silentPlugins(),
+          toolPlugin({
+            getTools: () => [{ type: 'function', function: { name: 'lookup' } }],
+            shouldPauseToolCall: () => ++toolRound > 1,
+            callTool: () => 'result',
+          }),
+        ],
+        responseProvider: async () => ({
+          ...completion('lookup'),
+          choices: [
+            {
+              index: 0,
+              finish_reason: 'tool_calls',
+              logprobs: null,
+              message: {
+                role: 'assistant',
+                content: 'lookup',
+                refusal: null,
+                tool_calls: [{ id: 'reused', type: 'function', function: { name: 'lookup', arguments: '{}' } }],
+              },
+            },
+          ],
+        }),
+      })
+    const engines: ReturnType<typeof createMessageEngine>[] = []
+    try {
+      const first = createEngine()
+      engines.push(first)
+      await first.sendMessage('lookup twice')
+      expect(first.getState().requestState).toBe('paused')
+      const pending = events.find((event) => event.type === 'tool.pending')!
+      const completedCall = collector
+        .getItems()
+        .find((item) => item.type === 'tool_call' && item.details?.status === 'success')!
+      expect(completedCall).toBeDefined()
+      const restored = createEngine(JSON.parse(JSON.stringify(first.getState().messages)))
+      engines.push(restored)
+      expect(events.filter((event) => event.type === 'tool.pending').at(-1)?.requestId).toBe(pending.requestId)
+      await restored.abort()
+      expect(events.filter((event) => event.type === 'tool.ended').at(-1)?.requestId).toBe(pending.requestId)
+      const calls = collector.getItems().filter((item) => item.type === 'tool_call')
+      expect(calls).toHaveLength(2)
+      expect(calls.find((item) => item.id === completedCall.id)).toEqual(completedCall)
+      expect(calls.find((item) => item.meta?.traceRequestId === pending.requestId)?.details?.status).toBe('cancelled')
+      collector.clearHistory()
+      expect(collector.getItems()).toEqual([])
+    } finally {
+      for (const engine of engines.reverse()) engine.dispose()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('clears shared trace history when restored tool execution is aborted before the next request', async () => {
     const values = new Map<string, string>()
     vi.stubGlobal('localStorage', {
@@ -251,6 +388,7 @@ describe('runtime trace events', () => {
       removeItem: (key: string) => values.delete(key),
     })
     const trace = createCompletionTraceCollector()
+    const events: TraceEvent[] = []
     const responseProvider = vi.fn(async () => ({
       ...completion('approval required'),
       choices: [
@@ -275,7 +413,12 @@ describe('runtime trace events', () => {
     const createEngine = (initialMessages: ChatMessage[] = []) => {
       const engine = createMessageEngine(createNativeMessageAdapter(), {
         initialMessages,
-        trace,
+        trace: {
+          record(event) {
+            events.push(event)
+            trace.record(event)
+          },
+        },
         plugins: [
           ...silentPlugins(),
           toolPlugin({
@@ -305,6 +448,7 @@ describe('runtime trace events', () => {
 
       expect(restored.getState().requestState).toBe('aborted')
       expect(responseProvider).toHaveBeenCalledOnce()
+      expect(events.filter((event) => event.type === 'tool.ended')).toHaveLength(1)
       expect(trace.getItems().find((item) => item.type === 'tool_call_output')?.details?.status).toBe('cancelled')
       trace.clearHistory()
       expect(trace.getItems()).toEqual([])
@@ -313,4 +457,286 @@ describe('runtime trace events', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it('emits one terminal event with partial output when a streaming tool is aborted', async () => {
+    const events: TraceEvent[] = []
+    const collector = createCompletionTraceCollector()
+    let markReady!: () => void
+    const ready = new Promise<void>((resolve) => {
+      markReady = resolve
+    })
+    const engine = createMessageEngine(createNativeMessageAdapter(), {
+      trace: {
+        record(event) {
+          events.push(event)
+          collector.record(event)
+        },
+      },
+      plugins: [
+        ...silentPlugins(),
+        toolPlugin({
+          getTools: () => [{ type: 'function', function: { name: 'lookup' } }],
+          callTool: async function* (_call, { abortSignal }) {
+            yield 'partial result'
+            markReady()
+            await new Promise<void>((resolve) => abortSignal.addEventListener('abort', () => resolve(), { once: true }))
+          },
+        }),
+      ],
+      responseProvider: async () => ({
+        ...completion('lookup'),
+        choices: [
+          {
+            index: 0,
+            finish_reason: 'tool_calls',
+            logprobs: null,
+            message: {
+              role: 'assistant',
+              content: 'lookup',
+              refusal: null,
+              tool_calls: [{ id: 'streamed', type: 'function', function: { name: 'lookup', arguments: '{}' } }],
+            },
+          },
+        ],
+      }),
+    })
+    try {
+      const send = engine.sendMessage('lookup')
+      await ready
+      await engine.abort()
+      await send
+      expect(events.filter((event) => event.type === 'tool.ended')).toMatchObject([
+        { toolCallId: 'streamed', status: 'cancelled', output: 'partial result' },
+      ])
+      expect(collector.getItems().find((item) => item.type === 'tool_call_output')?.details).toMatchObject({
+        status: 'cancelled',
+        output: 'partial result',
+      })
+      collector.clearHistory()
+      expect(collector.getItems()).toEqual([])
+    } finally {
+      engine.dispose()
+    }
+  })
+
+  it('isolates another active turn from a cancelled turn and its late tool result', async () => {
+    const collector = createCompletionTraceCollector()
+    const events: TraceEvent[] = []
+    const trace: TraceSink = {
+      record(event) {
+        events.push(event)
+        collector.record(event)
+      },
+    }
+    let markToolStarted!: () => void
+    const toolStarted = new Promise<void>((resolve) => {
+      markToolStarted = resolve
+    })
+    let finishTool!: (value: string) => void
+    const toolResult = new Promise<string>((resolve) => {
+      finishTool = resolve
+    })
+    let markToolFinished!: () => void
+    const toolFinished = new Promise<void>((resolve) => {
+      markToolFinished = resolve
+    })
+    let markStreamStarted!: () => void
+    const streamStarted = new Promise<void>((resolve) => {
+      markStreamStarted = resolve
+    })
+    let finishStream!: () => void
+    const streamDone = new Promise<void>((resolve) => {
+      finishStream = resolve
+    })
+    const first = createMessageEngine(createNativeMessageAdapter(), {
+      trace,
+      plugins: [
+        ...silentPlugins(),
+        toolPlugin({
+          getTools: () => [{ type: 'function', function: { name: 'lookup' } }],
+          callTool: () => {
+            markToolStarted()
+            return toolResult
+          },
+          onToolCallEnd: () => {
+            markToolFinished()
+          },
+        }),
+      ],
+      responseProvider: async () => ({
+        ...completion('lookup'),
+        choices: [
+          {
+            index: 0,
+            finish_reason: 'tool_calls',
+            logprobs: null,
+            message: {
+              role: 'assistant',
+              content: 'lookup',
+              refusal: null,
+              tool_calls: [{ id: 'late', type: 'function', function: { name: 'lookup', arguments: '{}' } }],
+            },
+          },
+        ],
+      }),
+    })
+    const second = createMessageEngine(createNativeMessageAdapter(), {
+      trace,
+      plugins: silentPlugins(),
+      responseProvider: async function* () {
+        yield { choices: [{ index: 0, delta: { content: 'fresh' } }] }
+        markStreamStarted()
+        await streamDone
+        yield { choices: [{ index: 0, delta: { content: ' answer' }, finish_reason: 'stop' }] }
+      },
+    })
+    try {
+      const firstSend = first.sendMessage('lookup')
+      await toolStarted
+      const secondSend = second.sendMessage('answer')
+      await streamStarted
+      await first.abort()
+      await firstSend
+      collector.clearHistory()
+      const retained = collector.getItems()
+      expect(retained.some((item) => item.message === 'fresh')).toBe(true)
+      expect(retained.some((item) => item.meta?.toolCallId === 'late')).toBe(false)
+      const eventCount = events.length
+      finishTool('late result')
+      await toolFinished
+      expect(events).toHaveLength(eventCount)
+      expect(collector.getItems()).toBe(retained)
+      finishStream()
+      await secondSend
+      expect(second.getState().requestState).toBe('completed')
+      expect(collector.getItems().filter((item) => item.type === 'model_request')).toHaveLength(1)
+      expect(collector.getItems().some((item) => item.message === 'fresh answer')).toBe(true)
+      collector.clearHistory()
+      expect(collector.getItems()).toEqual([])
+    } finally {
+      finishTool('cleanup')
+      finishStream()
+      first.dispose()
+      second.dispose()
+    }
+  })
+
+  it.each([
+    { action: 'resume', shared: true },
+    { action: 'reject', shared: true },
+    { action: 'abort', shared: true },
+    { action: 'resume', shared: false },
+    { action: 'reject', shared: false },
+    { action: 'abort', shared: false },
+  ] as const)(
+    'keeps one terminal tool call after restored $action (shared trace: $shared)',
+    async ({ action, shared }) => {
+      const values = new Map<string, string>()
+      vi.stubGlobal('localStorage', {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+        removeItem: (key: string) => values.delete(key),
+      })
+      const events: TraceEvent[] = []
+      let collector = createCompletionTraceCollector()
+      const trace: TraceSink = {
+        record(event) {
+          events.push(event)
+          collector.record(event)
+        },
+      }
+      const callTool = vi.fn(() => 'result')
+      const responseProvider = vi.fn(async (body: { messages: readonly { role: string }[] }) =>
+        body.messages.some((message) => message.role === 'tool')
+          ? completion('done')
+          : {
+              ...completion('approval required'),
+              choices: [
+                {
+                  index: 0,
+                  finish_reason: 'tool_calls' as const,
+                  logprobs: null,
+                  message: {
+                    role: 'assistant' as const,
+                    content: 'approval required',
+                    refusal: null,
+                    tool_calls: [
+                      { id: 'approval', type: 'function' as const, function: { name: 'lookup', arguments: '{}' } },
+                    ],
+                  },
+                },
+              ],
+            },
+      )
+      const engines: ReturnType<typeof createMessageEngine>[] = []
+      const createEngine = (initialMessages: ChatMessage[] = []) => {
+        const engine = createMessageEngine(createNativeMessageAdapter(), {
+          initialMessages,
+          trace,
+          responseProvider,
+          plugins: [
+            ...silentPlugins(),
+            toolPlugin({
+              getTools: () => [{ type: 'function', function: { name: 'lookup' } }],
+              shouldPauseToolCall: () => true,
+              callTool,
+            }),
+          ],
+        })
+        engines.push(engine)
+        return engine
+      }
+      try {
+        const first = createEngine()
+        await first.sendMessage('lookup')
+        const pending = events.find((event) => event.type === 'tool.pending')!
+        const messages = JSON.parse(JSON.stringify(first.getState().messages)) as ChatMessage[]
+        if (!shared) collector = createCompletionTraceCollector()
+        const superseded = [first]
+        if (shared && action === 'resume') superseded.push(createEngine(messages))
+        const restored = createEngine(messages)
+        expect(restored.getState().requestState).toBe('paused')
+        if (shared && action === 'reject') {
+          const eventCount = events.length
+          first.dispose()
+          expect(events).toHaveLength(eventCount)
+        }
+        if (action === 'abort') await restored.abort()
+        else
+          await restored.dispatchCommand(action === 'resume' ? TOOL_RESUME_COMMAND : TOOL_REJECT_COMMAND, {
+            toolCallId: 'approval',
+          })
+        expect(restored.getState().requestState).toBe(action === 'abort' ? 'aborted' : 'completed')
+        expect(callTool).toHaveBeenCalledTimes(action === 'resume' ? 1 : 0)
+        expect(events.filter((event) => event.type === 'tool.ended')).toMatchObject([
+          { requestId: pending.requestId, turnId: pending.turnId, toolCallId: 'approval' },
+        ])
+        if (action === 'resume')
+          expect(events.find((event) => event.type === 'tool.started')?.requestId).toBe(pending.requestId)
+        else expect(events.some((event) => event.type === 'tool.started')).toBe(false)
+        expect(events.some((event) => event.type === 'turn.resumed')).toBe(action !== 'abort')
+        expect(events.filter((event) => event.type === 'turn.ended')).toHaveLength(1)
+        const calls = collector.getItems().filter((item) => item.type === 'tool_call')
+        expect(calls).toHaveLength(1)
+        expect(calls[0]).toMatchObject({
+          meta: { traceRequestId: pending.requestId },
+          details: { status: action === 'resume' ? 'success' : 'cancelled' },
+        })
+        const requests = events.filter((event) => event.type === 'request.started')
+        expect(requests).toHaveLength(action === 'abort' ? 1 : 2)
+        expect(new Set(requests.map((event) => event.requestId)).size).toBe(requests.length)
+        if (shared) {
+          const eventCount = events.length
+          for (const engine of superseded) engine.dispose()
+          expect(events).toHaveLength(eventCount)
+          expect(collector.getItems().filter((item) => item.type === 'tool_call')).toEqual(calls)
+        }
+        collector.clearHistory()
+        expect(collector.getItems()).toEqual([])
+      } finally {
+        for (const engine of engines.reverse()) engine.dispose()
+        vi.unstubAllGlobals()
+      }
+    },
+  )
 })

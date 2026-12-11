@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { reactive } from 'vue'
 import { createCompletionTraceCollector } from './completionTraceCollector'
 import type { TraceItem } from './completionTraceTypes'
 
@@ -55,6 +56,47 @@ describe('createCompletionTraceCollector', () => {
     expect(firstRead[0].content[0]).toBe(1)
     expect(secondRead[0].content[0]).toBe(1)
     expect(firstRead[0].content).not.toBe(secondRead[0].content)
+  })
+
+  it.each(['reactive', 'shared'] as const)('retains isolated binary views from %s outputs', (mode) => {
+    const buffer = mode === 'shared' ? new SharedArrayBuffer(8) : new ArrayBuffer(8)
+    new Uint8Array(buffer).set([1, 2, 3, 4, 5, 6, 7, 8])
+    const source = { buffer, view: new Uint16Array(buffer, 2, 2), data: new DataView(buffer, 1, 4) }
+    const collector = createCompletionTraceCollector()
+    const read = () =>
+      collector.getItems().find((item) => item.type === 'tool_call_output')!.details!.output as typeof source
+    let observedByte: number | undefined
+    collector.subscribe((items) => {
+      const output = items.find((item) => item.type === 'tool_call_output')?.details?.output as
+        typeof source | undefined
+      if (output?.view instanceof Uint16Array) new Uint8Array(output.view.buffer)[2] = 99
+    })
+    collector.subscribe((items) => {
+      const output = items.find((item) => item.type === 'tool_call_output')?.details?.output as
+        typeof source | undefined
+      if (output?.view instanceof Uint16Array) observedByte = new Uint8Array(output.view.buffer)[2]
+    })
+    collector.recordToolResult({
+      id: 'binary',
+      name: 'download',
+      output: mode === 'reactive' ? reactive(source) : source,
+    })
+    expect(read().view).toBeInstanceOf(Uint16Array)
+    expect(read().data).toBeInstanceOf(DataView)
+    expect(read().buffer).toBeInstanceOf(mode === 'shared' ? SharedArrayBuffer : ArrayBuffer)
+    expect(observedByte).toBe(3)
+    const first = read()
+    expect(first.view.byteOffset).toBe(2)
+    expect(first.view.length).toBe(2)
+    expect(first.data.byteOffset).toBe(1)
+    expect(first.data.byteLength).toBe(4)
+    expect(first.view.buffer).toBe(first.buffer)
+    expect(first.data.buffer).toBe(first.buffer)
+    new Uint8Array(first.buffer)[2] = 88
+    expect(new Uint8Array(source.buffer)[2]).toBe(3)
+    expect(new Uint8Array(read().buffer)[2]).toBe(3)
+    new Uint8Array(source.buffer)[2] = 77
+    expect(new Uint8Array(read().buffer)[2]).toBe(3)
   })
 
   it.each([
@@ -302,8 +344,8 @@ describe('createCompletionTraceCollector', () => {
     })
     expect(items[3]).toMatchObject({
       startTime: 1_200,
-      endTime: 1_200,
-      details: { status: 'running', tool: { name: 'search_docs' } },
+      endTime: 1_350,
+      details: { status: 'success', tool: { name: 'search_docs' } },
     })
     expect(items[4]).toMatchObject({
       startTime: 1_200,
