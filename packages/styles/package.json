@@ -9,7 +9,8 @@
     ".": "./dist/index.css",
     "./index.css": "./dist/index.css",
     "./tokens.css": "./dist/tokens.css",
-    "./src/*": "./src/*"
+    "./src/*": "./src/*",
+    "./anchor.css": "./dist/anchor.css"
   },
   "files": [
     "dist",

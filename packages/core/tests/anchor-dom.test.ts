@@ -1,0 +1,293 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createAnchorStore, type AnchorProps } from '../src/anchor'
+import { connectAnchor } from '../src/dom'
+import { resolveAnchorActiveId } from '../src/dom/anchor/scroll'
+
+const items = [
+  { id: 'first', label: 'First' },
+  { id: 'second [quoted]', label: 'Second', tooltipText: 'Full second title' },
+  { id: 'missing', label: 'Missing' },
+]
+const rect = (top: number, height: number) => new DOMRect(0, top, 240, height)
+
+function fixture(config: Partial<AnchorProps> = {}) {
+  document.body.innerHTML = `
+    <section id="frame">
+      <div id="content">
+        <div data-anchor-id="first"></div>
+        <div data-anchor-id="second [quoted]"></div>
+      </div>
+      <div id="host"><div id="overlay"><div id="surface"><nav id="nav">
+        <button type="button" data-item-id="first" aria-current="location">First</button>
+        <button type="button" data-item-id="second [quoted]"><span class="tr-anchor__item-label">Second</span></button>
+        <button type="button" data-item-id="missing">Missing</button>
+      </nav></div></div></div>
+    </section>`
+  const get = (id: string) => document.getElementById(id)!
+  const frame = get('frame')
+  const content = get('content')
+  const host = get('host')
+  const overlay = get('overlay')
+  const surface = get('surface')
+  const nav = get('nav')
+  const targets = Array.from(content.children) as HTMLElement[]
+  const rows = Array.from(nav.children) as HTMLButtonElement[]
+  const label = rows[1].firstElementChild!
+  vi.spyOn(frame, 'getBoundingClientRect').mockReturnValue(rect(0, 160))
+  vi.spyOn(content, 'getBoundingClientRect').mockReturnValue(rect(0, 160))
+  vi.spyOn(overlay, 'getBoundingClientRect').mockReturnValue(rect(0, 112))
+  vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue(rect(0, 112))
+  vi.spyOn(nav, 'getBoundingClientRect').mockReturnValue(rect(10, 80))
+  for (const [index, row] of rows.entries()) {
+    vi.spyOn(row, 'getBoundingClientRect').mockImplementation(() => rect(20 + index * 32 - nav.scrollTop, 32))
+  }
+  for (const [index, target] of targets.entries()) {
+    vi.spyOn(target, 'getBoundingClientRect').mockImplementation(() => rect(index * 160 - content.scrollTop, 160))
+  }
+  const scrollTo = vi.fn((options: ScrollToOptions) => {
+    content.scrollTop = options.top!
+  })
+  const observers = { observe: vi.fn(), unobserve: vi.fn(), disconnect: vi.fn() }
+  let resize: () => void
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: () => void) {
+        resize = callback
+      }
+      observe = observers.observe
+      unobserve = observers.unobserve
+      disconnect = observers.disconnect
+    },
+  )
+  Object.defineProperties(content, {
+    clientHeight: { value: 160 },
+    scrollHeight: { value: 320 },
+    scrollTo: { value: scrollTo },
+  })
+  Object.defineProperties(nav, { scrollHeight: { value: 96 } })
+  Object.defineProperties(label, { scrollWidth: { value: 120 }, clientWidth: { value: 60 } })
+  const props = { items, scrollContainer: content, ...config }
+  const store = createAnchorStore(props)
+  const callbacks = { onSelect: vi.fn(), onViewChange: vi.fn() }
+  const controller = connectAnchor(host, overlay, nav, store, callbacks)
+  const update = (next = props) => controller.update(next, store.getSnapshot())
+  update()
+  return {
+    props,
+    rows,
+    nav,
+    store,
+    controller,
+    update,
+    callbacks,
+    targets,
+    content,
+    overlay,
+    scrollTo,
+    observers,
+    resize: () => resize(),
+  }
+}
+
+const mouse = (target: HTMLElement, type: string, init: MouseEventInit = {}) =>
+  target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, ...init }))
+const key = (target: HTMLElement, key: string, init: KeyboardEventInit = {}) =>
+  target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key, ...init }))
+
+beforeEach(() => vi.useFakeTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  document.body.replaceChildren()
+})
+
+describe('Anchor DOM controller', () => {
+  it('resolves scroll boundaries in content order and ignores absent targets', () => {
+    const anchors = [
+      { id: 'one', top: 220 },
+      { id: 'two', top: 270 },
+    ]
+    expect(resolveAnchorActiveId({ top: 200, scrollTop: 0, clientHeight: 150, scrollHeight: 600 }, anchors, 100)).toBe(
+      'two',
+    )
+    expect(resolveAnchorActiveId({ top: 200, scrollTop: 0, clientHeight: 150, scrollHeight: 600 }, anchors, -1)).toBe(
+      'one',
+    )
+    expect(resolveAnchorActiveId({ top: 200, scrollTop: 448, clientHeight: 150, scrollHeight: 600 }, anchors)).toBe(
+      'two',
+    )
+    expect(resolveAnchorActiveId({ top: 0, scrollTop: 0, clientHeight: 150, scrollHeight: 150 }, [])).toBeUndefined()
+  })
+
+  it('scrolls, selects, clears feedback and detaches scheduled and global work', () => {
+    const f = fixture({ targetFeedbackClass: 'flash outline', targetFeedbackDuration: 40 })
+    vi.advanceTimersByTime(20)
+    expect(f.store.getSnapshot().activeId).toBe('first')
+    key(f.rows[0], 'Enter', { isComposing: true })
+    expect(f.callbacks.onSelect).not.toHaveBeenCalled()
+    key(f.rows[0], 'End')
+    expect(document.activeElement).toBe(f.rows[2])
+    key(f.rows[2], ' ')
+    expect(f.callbacks.onSelect).toHaveBeenLastCalledWith(items[2])
+    expect(f.scrollTo).not.toHaveBeenCalled()
+    key(f.rows[2], 'ArrowUp')
+    f.targets[1].style.scrollMarginTop = '10px'
+    f.rows[1].click()
+    expect(f.scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 150, behavior: 'smooth' })
+    expect(f.store.getSnapshot().activeId).toBe(items[1].id)
+    expect(f.targets[1].classList.contains('outline')).toBe(true)
+    vi.advanceTimersByTime(45)
+    expect(f.targets[1].className).toBe('')
+    f.content.scrollTop = 0
+    f.content.dispatchEvent(new Event('wheel'))
+    f.content.dispatchEvent(new Event('scroll'))
+    vi.advanceTimersByTime(20)
+    expect(f.store.getSnapshot().activeId).toBe('first')
+
+    f.rows[1].click()
+    f.resize()
+    f.controller.destroy()
+    expect(f.targets[1].className).toBe('')
+    expect(f.observers.disconnect).toHaveBeenCalledOnce()
+    f.rows[1].click()
+    f.content.dispatchEvent(new Event('scroll'))
+    vi.runOnlyPendingTimers()
+    expect(f.callbacks.onSelect).toHaveBeenCalledTimes(3)
+    expect(f.scrollTo).toHaveBeenCalledTimes(2)
+  })
+
+  it('cancels delayed hover, preserves search space and reveals a truncated label', () => {
+    const f = fixture({ hoverExpandDelay: 50, tooltipDelay: 20 })
+    const [first, second] = f.rows
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => second })
+    mouse(f.overlay, 'mouseenter', { clientY: 65 })
+    mouse(f.overlay, 'mouseleave')
+    vi.advanceTimersByTime(60)
+    expect(f.store.getSnapshot().expanded).toBe(false)
+
+    mouse(f.overlay, 'mouseenter', { clientY: 65 })
+    mouse(second, 'mouseover', { clientY: 65 })
+    vi.advanceTimersByTime(55)
+    expect(f.store.getSnapshot().expanded).toBe(true)
+    const cap = document.createElement('div')
+    cap.className = 'tr-anchor__search-cap'
+    const search = document.createElement('input')
+    cap.append(search)
+    f.overlay.prepend(cap)
+    vi.spyOn(cap, 'getBoundingClientRect').mockReturnValue(rect(0, 42))
+    f.update()
+    expect(f.observers.observe).toHaveBeenCalledWith(cap)
+    expect(cap.classList.contains('is-below')).toBe(true)
+    expect(parseFloat(f.overlay.style.maxHeight)).toBeLessThanOrEqual(160)
+    vi.advanceTimersByTime(22)
+    expect(f.callbacks.onViewChange).toHaveBeenLastCalledWith({
+      hoveredId: items[1].id,
+      tooltip: expect.objectContaining({ text: 'Full second title' }),
+    })
+
+    mouse(first, 'mousedown', { detail: 1, clientY: 65 })
+    mouse(first, 'click', { detail: 1, clientY: 65 })
+    expect(f.callbacks.onSelect).toHaveBeenCalledExactlyOnceWith(items[1])
+    f.nav.dispatchEvent(new Event('wheel'))
+    expect(f.callbacks.onViewChange.mock.lastCall?.[0].tooltip).toBeUndefined()
+    search.focus()
+    mouse(f.overlay, 'mouseleave')
+    key(search, 'Escape')
+    expect(f.store.getSnapshot().expanded).toBe(true)
+    first.focus()
+    key(first, 'Escape')
+    expect(f.store.getSnapshot().expanded).toBe(false)
+    cap.remove()
+    f.update()
+    expect(f.observers.unobserve).toHaveBeenCalledWith(cap)
+    f.controller.destroy()
+  })
+
+  it('rebinds the scroll root and maintains a manual directory on keyboard or mouse exit', () => {
+    const f = fixture({ expandTrigger: 'manual', expanded: true })
+    f.rows[0].focus()
+    key(f.rows[0], 'Escape')
+    mouse(f.overlay, 'mouseleave')
+    expect(f.store.getSnapshot().expanded).toBe(true)
+    f.update({ ...f.props, scrollContainer: null })
+    expect(f.observers.unobserve).toHaveBeenCalledWith(f.content)
+    f.controller.destroy()
+  })
+})
+
+it('handles page scrolling, reduced motion and scroll interruptions across a controlled value change', () => {
+  const f = fixture({ activeId: 'first' })
+  const pageScroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn(() => ({ matches: true })),
+  )
+  const frame = f.overlay.parentElement!.parentElement!
+  const { scrollContainer: _, ...props } = f.props
+  f.update({ ...props, scrollContainer: null, activeOffset: 0 })
+  f.rows[1].click()
+  expect(pageScroll).toHaveBeenCalledWith({ top: 0, behavior: 'auto' })
+  f.update({ ...props, scrollContainer: null, activeId: items[1].id })
+  f.update({ ...props, scrollContainer: null, activeId: undefined })
+  key(frame, 'ArrowDown', { ctrlKey: true })
+  const prevented = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })
+  prevented.preventDefault()
+  frame.dispatchEvent(prevented)
+  key(frame, 'a')
+  key(frame, 'PageDown')
+  f.targets.forEach((target) => target.remove())
+  window.dispatchEvent(new Event('scroll'))
+  vi.advanceTimersByTime(16)
+  expect(f.store.getSnapshot().activeId).toBe('first')
+  f.controller.destroy()
+})
+
+it('handles pointer retargeting, nontruncated labels and dynamic row removal during a transition', () => {
+  const f = fixture({ hoverExpandDelay: 0 })
+  const [first, second, third] = f.rows
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => first })
+  mouse(f.overlay, 'mouseenter', { clientY: 36 })
+  f.update()
+  expect(f.store.getSnapshot().expanded).toBe(true)
+  f.nav.dispatchEvent(new Event('scroll'))
+  mouse(third, 'mousemove', { clientY: 100 })
+  mouse(third, 'mouseover')
+  mouse(third, 'mouseover')
+  mouse(third, 'mouseout', { relatedTarget: second })
+  vi.advanceTimersByTime(300)
+  expect(f.callbacks.onViewChange.mock.lastCall?.[0].tooltip?.text).toBe('Full second title')
+  const transition = new Event('transitionend', { bubbles: true })
+  Object.defineProperty(transition, 'propertyName', { value: 'max-width' })
+  second.dispatchEvent(transition)
+  first.focus()
+  key(first, 'Home')
+  key(first, 'ArrowDown')
+  second.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+  expect(f.store.getSnapshot().expanded).toBe(false)
+  second.remove()
+  f.update({ ...f.props, targetFeedbackClass: 'changed', expandTrigger: 'manual' })
+  vi.runOnlyPendingTimers()
+  f.controller.destroy()
+})
+
+it('defers scroll spy during a pending scroll and recovers when the selected element disappears', () => {
+  const f = fixture()
+  const originalFirstTarget = f.targets[0]
+  f.content.prepend(f.targets[1])
+  vi.advanceTimersByTime(18)
+  f.scrollTo.mockImplementation(() => {})
+  f.rows[1].click()
+  vi.advanceTimersByTime(20)
+  expect(f.store.getSnapshot().activeId).toBe(items[1].id)
+  f.targets[1].remove()
+  vi.advanceTimersByTime(2001)
+  f.content.dispatchEvent(new Event('scroll'))
+  vi.advanceTimersByTime(20)
+  expect(f.store.getSnapshot().activeId).toBe('first')
+  originalFirstTarget.remove()
+  f.resize()
+  vi.advanceTimersByTime(20)
+  f.controller.destroy()
+})

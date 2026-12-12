@@ -138,3 +138,12 @@ type AnchorSearchMatcher = (
 | `--tr-anchor-empty-color` | 空结果文本色 |
 | `--tr-anchor-focus-ring` | 目录项聚焦外环 |
 | `--tr-anchor-highlight-color` | 搜索高亮色 |
+
+## React 与 Angular 工作区示例
+
+React 和 Angular 的 Anchor 目前由工作区包提供。消费端加载 `@opentiny/tiny-robot-styles` 获取主题变量和组件样式。三端均通过 `data-anchor-id` 关联目录项与滚动目标。
+
+| 技术栈 | 组件入口 | 自定义内容 | 状态变更与选择事件 |
+| --- | --- | --- | --- |
+| React | `@opentiny/tiny-robot-react/anchor` 的 `Anchor` | `renderItem`、`renderMarker`、`renderSearch` 和 `empty` | `onActiveIdChange`、`onExpandedChange`、`onSearchQueryChange` 和 `onSelect` |
+| Angular | `@opentiny/tiny-robot-angular` 的 `TrAnchorComponent`，选择器为 `tr-anchor` | `trAnchorItem`、`trAnchorMarker`、`trAnchorSearch` 和 `trAnchorEmpty` 模板指令 | `activeIdChange`、`expandedChange`、`searchQueryChange` 和 `selected` |
