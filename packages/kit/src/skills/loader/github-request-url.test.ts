@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loadSkillWithDetails } from '@opentiny/tiny-robot-kit/core'
+import { loadSkillWithDetails } from '../../core'
 
 describe('GitHub initial contents request', () => {
   it.each([
