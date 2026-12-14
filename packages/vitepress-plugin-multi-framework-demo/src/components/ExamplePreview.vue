@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useData, withBase } from 'vitepress'
 import { computed, onMounted, onUnmounted, ref, useId, useTemplateRef, watch } from 'vue'
+import { useSharedFramework } from '../framework-state'
 import type { Framework } from '../frameworks'
 
 declare const __MULTI_FRAMEWORK_DEMO_PLAYGROUND__: { path: string; examples: readonly string[] } | null
@@ -8,7 +9,7 @@ declare const __MULTI_FRAMEWORK_DEMO_PREVIEW_PATH__: string
 
 const props = defineProps<{
   example: string
-  framework: Framework
+  framework?: Framework
   title: string
   height?: number
 }>()
@@ -25,15 +26,17 @@ let resizeObserver: ResizeObserver | undefined
 let viewportObserver: IntersectionObserver | undefined
 
 const { isDark } = useData()
+const sharedFramework = useSharedFramework()
+const framework = computed(() => props.framework ?? sharedFramework?.framework.value ?? 'vue')
 const url = computed(() => {
-  const query = new URLSearchParams({ example: props.example, framework: props.framework })
+  const query = new URLSearchParams({ example: props.example, framework: framework.value })
   return withBase(`${__MULTI_FRAMEWORK_DEMO_PREVIEW_PATH__}/index.html?${query}`)
 })
 
 const playgroundUrl = computed(() => {
   const playground = __MULTI_FRAMEWORK_DEMO_PLAYGROUND__
   if (!playground?.examples.includes(props.example)) return
-  const query = new URLSearchParams({ example: props.example, framework: props.framework })
+  const query = new URLSearchParams({ example: props.example, framework: framework.value })
   return withBase(`${playground.path}?${query}`)
 })
 

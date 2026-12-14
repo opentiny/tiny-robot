@@ -17,6 +17,8 @@ export type DemoOptions = {
 
 export type DemoVitePlugin = NonNullable<NonNullable<UserConfig['vite']>['plugins']>[number]
 
+const packageName = '@opentiny/vitepress-plugin-multi-framework-demo'
+
 export function createDemoVitePlugin(
   options: DemoOptions,
   onPrepared: (snippets: ReadonlyMap<string, DemoSnippet>) => void,
@@ -106,10 +108,15 @@ export function createDemoVitePlugin(
         __MULTI_FRAMEWORK_DEMO_PLAYGROUND__: JSON.stringify(playground ?? null),
         __MULTI_FRAMEWORK_DEMO_PREVIEW_PATH__: JSON.stringify(previewPath),
       }
-      if (command !== 'serve') return { define }
+      // The theme entry imports a Vue SFC, so both rendering and dependency
+      // optimization must leave that import to Vite's Vue plugin.
+      const ssr = { noExternal: [packageName] }
+      if (command !== 'serve') return { define, ssr }
 
       return {
         define,
+        ssr,
+        optimizeDeps: { exclude: [`${packageName}/client`] },
         server: {
           proxy: { [getDevBase(viteConfig.base)]: { target: `http://127.0.0.1:${port}`, ws: true } },
         },

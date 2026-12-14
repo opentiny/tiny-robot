@@ -13,6 +13,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "import": "./dist/client.js"
+    },
     "./playground-sources": {
       "types": "./dist/build/prepare.d.ts",
       "import": "./dist/build/prepare.js"

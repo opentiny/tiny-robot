@@ -173,9 +173,9 @@ export class Demo {
 
 每个入口都须将 `/* @example-styles */` 单独写在样式区的一行。`styles.css` 可以省略，插件会用空内容替换标记。有共享样式时，插件处理后的样式也会反映在文档代码区。
 
-### 4. 在 Markdown 中引用示例
+### 4. 在 Markdown 内放置切换器并引用示例
 
-将以下内容保存为 `src/components/button.md`。插件会为 Markdown 页面导入这两个组件。
+将以下内容保存为 `src/components/button.md`。插件会为 Markdown 页面导入这两个组件。切换器通过默认插槽提供 `framework`，文档把它传给预览组件。这种用法可以直接用在单个页面。
 
 ```md
 # Button
@@ -229,6 +229,50 @@ pnpm exec vitepress dev
 
 如果构建提示缺少框架入口，检查文件后缀和所在层级。如果预览可运行但代码区显示错文件，检查对应框架的插槽名和 `<<<` 路径。
 
+## 在左侧导航栏放置框架切换器
+
+当切换器和示例分别位于侧栏和正文时，用客户端插件在 VitePress 应用内共享当前框架。侧栏使用默认主题的 `sidebar-nav-before` 插槽。
+
+1. 在 `.vitepress/config.mts` 的 `defineConfig` 中配置侧栏。按本文的目录结构，可添加 `themeConfig: { sidebar: [{ text: 'Button', link: '/components/button' }] }`。
+2. 在 `.vitepress/theme/index.ts` 中安装客户端插件并扩展默认布局。插件会注册 `MultiFrameworkSwitcher`，布局中可以直接使用。
+
+```ts
+import { multiFrameworkDemoClient } from '@opentiny/vitepress-plugin-multi-framework-demo/client'
+import type { Theme } from 'vitepress'
+import DefaultTheme from 'vitepress/theme'
+import Layout from './Layout.vue'
+
+export default {
+  extends: DefaultTheme,
+  Layout,
+  enhanceApp({ app, router }) {
+    app.use(multiFrameworkDemoClient, router)
+  },
+} satisfies Theme
+```
+
+3. 在 `.vitepress/theme/Layout.vue` 中把切换器放在侧栏导航项上方。
+
+```vue
+<script setup lang="ts">
+import DefaultTheme from 'vitepress/theme'
+</script>
+
+<template>
+  <DefaultTheme.Layout>
+    <template #sidebar-nav-before>
+      <MultiFrameworkSwitcher variant="select" />
+    </template>
+  </DefaultTheme.Layout>
+</template>
+```
+
+4. 在 `src/components/button.md` 中移除包裹正文的 `MultiFrameworkSwitcher` 起止标签，把预览组件的开始标签改为 `<MultiFrameworkExamplePreview example="button-basic" title="Button 基础用法">`。保留三个源码插槽及原有的 `<<<` 路径。预览会从应用读取当前框架。
+
+也可以同时保留侧栏切换器和 Markdown 中原有的插槽写法。两处控件共用同一框架状态，任一处切换都会更新另一处，并同步更新预览和源码。显式传入 `:framework` 时，预览以传入值为准，可以继续绑定插槽变量，也可以给单个示例指定框架。
+
+当前页面的 `?framework=react` 等查询参数支持直链、刷新和浏览器前进后退。进入未指定框架的页面时，应用默认选中 Vue。
+
 ## 组织多文件示例
 
 本例的 `./labels` 相对于三端入口文件解析。更大的用例可以把辅助模块、模板和资源放在同一用例目录的子目录里，例如 `./parts/labels` 或 `./assets/icon.svg`。本地依赖须使用相对路径并留在当前用例目录内。组件库等 npm 依赖由站点安装。
@@ -239,7 +283,7 @@ pnpm exec vitepress dev
 
 ## 框架切换器样式
 
-`MultiFrameworkSwitcher` 默认使用按钮组（`variant="buttons"`）。空间较窄的页面可使用原生下拉框（`variant="select"`）。两种样式都通过默认插槽提供 `framework`，并用 URL 的 `framework` 参数记录选择。
+`MultiFrameworkSwitcher` 默认使用按钮组（`variant="buttons"`）。空间较窄的页面可使用原生下拉框（`variant="select"`）。两种样式都可放在 Markdown 或侧栏中，并用 URL 的 `framework` 参数记录选择。
 
 在上面的 Markdown 示例中，把开始标签改为 `<MultiFrameworkSwitcher variant="select" v-slot="{ framework }">` 即可切换成下拉框。
 

@@ -1,38 +1,14 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
-import { frameworks, resolveFramework, type Framework } from '../frameworks'
+import { useSharedFramework, useStandaloneFramework } from '../framework-state'
+import { frameworks, resolveFramework } from '../frameworks'
 
 const { variant = 'buttons' } = defineProps<{ variant?: 'buttons' | 'select' }>()
 
-const framework = ref<Framework>('vue')
-const frameworkChange = 'multi-framework-demo:framework-change'
-
-function restoreFramework() {
-  framework.value = resolveFramework(new URLSearchParams(window.location.search).get('framework'))
-}
-
-function selectFramework(selection: Framework) {
-  if (selection === framework.value) return
-  const url = new URL(window.location.href)
-  url.searchParams.set('framework', selection)
-  window.history.pushState(window.history.state, '', url)
-  window.dispatchEvent(new Event(frameworkChange))
-}
+const { framework, selectFramework } = useSharedFramework() ?? useStandaloneFramework()
 
 function selectFromDropdown(event: Event) {
   selectFramework(resolveFramework((event.currentTarget as HTMLSelectElement).value))
 }
-
-onMounted(() => {
-  restoreFramework()
-  window.addEventListener('popstate', restoreFramework)
-  window.addEventListener(frameworkChange, restoreFramework)
-})
-
-onUnmounted(() => {
-  window.removeEventListener('popstate', restoreFramework)
-  window.removeEventListener(frameworkChange, restoreFramework)
-})
 </script>
 
 <template>
