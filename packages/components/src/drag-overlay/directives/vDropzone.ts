@@ -116,11 +116,12 @@ function processFiles(
   return { acceptedFiles, rejectedFiles, rejectionReason: null }
 }
 
-type DragAwareOptions = Omit<DropzoneBinding, 'onDraggingChange'>
+type DragAwareOptions = DropzoneBinding
 
 interface DragAwareElement extends HTMLElement {
   __vDropzoneHandlers__?: Handlers
   __vDropzoneOptions__?: DragAwareOptions
+  __vDropzoneDragCounter__?: number
 }
 
 /**
@@ -136,6 +137,7 @@ function createDragOptions(binding: DropzoneBinding): DragAwareOptions {
     maxFiles: binding.maxFiles || 3,
     onDrop: binding.onDrop,
     onError: binding.onError,
+    onDraggingChange: binding.onDraggingChange,
     disabled: binding.disabled || false,
   }
 }
@@ -152,21 +154,22 @@ export const vDropzone: Directive<DragAwareElement, DropzoneBinding> = {
    * @param binding 绑定
    */
   mounted(el, binding) {
-    let dragCounter = 0
-
-    const { disabled, onDraggingChange } = binding.value
-
+    el.__vDropzoneDragCounter__ = 0
     el.__vDropzoneOptions__ = createDragOptions(binding.value)
+
+    // Handlers always read the latest options so binding updates
+    // (disabled, callbacks, validation rules) take effect immediately.
+    const options = () => el.__vDropzoneOptions__ as Required<DropzoneBinding>
 
     const handlers: Handlers = {
       /**
        * 拖拽进入
        */
       handleDragEnter: () => {
-        if (disabled) return
-        dragCounter++
-        if (dragCounter === 1) {
-          onDraggingChange(true, el)
+        if (options().disabled) return
+        el.__vDropzoneDragCounter__ = (el.__vDropzoneDragCounter__ ?? 0) + 1
+        if (el.__vDropzoneDragCounter__ === 1) {
+          options().onDraggingChange(true, el)
         }
       },
       /**
@@ -174,17 +177,17 @@ export const vDropzone: Directive<DragAwareElement, DropzoneBinding> = {
        * @param e 事件
        */
       handleDragOver: (e: DragEvent) => {
-        if (disabled) return
+        if (options().disabled) return
         e.preventDefault()
       },
       /**
        * 拖拽离开
        */
       handleDragLeave: () => {
-        if (disabled) return
-        dragCounter--
-        if (dragCounter === 0) {
-          onDraggingChange(false, null)
+        if (options().disabled) return
+        el.__vDropzoneDragCounter__ = (el.__vDropzoneDragCounter__ ?? 0) - 1
+        if (el.__vDropzoneDragCounter__ === 0) {
+          options().onDraggingChange(false, null)
         }
       },
       /**
@@ -192,10 +195,10 @@ export const vDropzone: Directive<DragAwareElement, DropzoneBinding> = {
        * @param e 事件
        */
       handleDrop: (e: DragEvent) => {
-        if (disabled) return
+        if (options().disabled) return
         e.preventDefault()
-        dragCounter = 0
-        onDraggingChange(false, null)
+        el.__vDropzoneDragCounter__ = 0
+        options().onDraggingChange(false, null)
         const files = e.dataTransfer?.files
         const { onDrop, onError, accept, multiple, maxSize, maxFiles } =
           el.__vDropzoneOptions__ as Required<DropzoneBinding>
@@ -229,7 +232,13 @@ export const vDropzone: Directive<DragAwareElement, DropzoneBinding> = {
   updated(el, binding) {
     // 更新指令的配置
     if (el.__vDropzoneOptions__) {
+      const wasDragging = (el.__vDropzoneDragCounter__ ?? 0) > 0
       el.__vDropzoneOptions__ = createDragOptions(binding.value)
+      // Disabling mid-drag ends the drag session so the overlay hides.
+      if (el.__vDropzoneOptions__.disabled && wasDragging) {
+        el.__vDropzoneDragCounter__ = 0
+        el.__vDropzoneOptions__.onDraggingChange(false, null)
+      }
     }
   },
   /**
@@ -246,5 +255,6 @@ export const vDropzone: Directive<DragAwareElement, DropzoneBinding> = {
     }
 
     delete el.__vDropzoneOptions__
+    delete el.__vDropzoneDragCounter__
   },
 }
