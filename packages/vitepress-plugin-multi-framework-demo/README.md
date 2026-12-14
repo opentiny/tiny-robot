@@ -22,9 +22,15 @@ pnpm add -D /path/to/opentiny-vitepress-plugin-multi-framework-demo-0.0.0.tgz \
 
 Node.js 版本要求见 [package.json](./package.json)。示例使用的组件库依赖由宿主项目安装。使用 VitePress 1.6.4 且开启严格 peer 依赖校验时，选用上面的 React 18 组合。使用 React 19 时，VitePress 的 DocSearch 传递依赖仍会报告 React 版本冲突。
 
-## 配置 VitePress
+## 在文档中添加第一个示例
 
-在宿主的 `.vitepress/config.mts` 中指定示例根目录，注册同一个插件实例提供的两个入口。沿用站点已有的 `vitepress dev` 和 `vitepress build` 命令。
+下面用同一个计数按钮演示接入流程。示例源码放在站点根目录的 `examples/`，组件文档放在 `src/components/`。本文的命令均从站点根目录执行。
+
+### 1. 配置 VitePress
+
+在 `.vitepress/config.mts` 中设置 `srcDir: 'src'`，并把 `examplesDir` 指向站点根目录下的 `examples/`。`new URL('../examples', import.meta.url)` 从配置文件所在的 `.vitepress/` 向上一级，再进入 `examples/`。已有站点可以保留自己的 `srcDir`，并按 Markdown 页面的实际位置调整后面的源码引用。
+
+同一个插件实例提供两个入口。`vitePlugin` 负责登记、编译和打包预览，`markdownPlugin` 负责让文档使用插件组件，并处理源码引用。
 
 ```ts
 import { fileURLToPath } from 'node:url'
@@ -36,6 +42,7 @@ const demos = multiFrameworkDemo({
 })
 
 export default defineConfig({
+  srcDir: 'src',
   markdown: {
     config(md) {
       md.use(demos.markdownPlugin)
@@ -47,29 +54,194 @@ export default defineConfig({
 })
 ```
 
-## 添加示例
+### 2. 按组件和用例组织源码
 
-按 `examples/<组件>/<用例>/` 放置三个入口。例如，`examples/button/basic/` 注册为 `button-basic`。
+```text
+站点根目录/
+├── .vitepress/
+│   └── config.mts
+├── examples/
+│   └── button/
+│       └── basic/
+│           ├── Demo.vue
+│           ├── Demo.tsx
+│           ├── demo.component.ts
+│           ├── labels.ts
+│           └── styles.css
+└── src/
+    └── components/
+        └── button.md
+```
 
-| 框架    | 入口                | 导出                      |
-| ------- | ------------------- | ------------------------- |
-| Vue     | `Demo.vue`          | Vue 单文件组件            |
-| React   | `Demo.tsx`          | 默认导出或命名导出 `Demo` |
-| Angular | `demo.component.ts` | 默认导出或命名导出 `Demo` |
+插件从 `examplesDir` 扫描两级目录，用 `<组件>-<用例>` 生成 ID。`button/basic/` 注册为 `button-basic`，同一组件的另一个用例可以放在 `button/disabled/`，其 ID 为 `button-disabled`。
 
-各入口的样式区预留一行 `/* @example-styles */`。插件会将当前用例的 `styles.css` 注入这行，代码区也会显示注入后的结果。辅助文件放在同一用例目录，用相对路径引用。共享样式含相对资源时，React 和 Angular 的入口会导入独立的 `styles.css`，代码区会将它列为一个文件。JSX 的静态本地图片地址会转换为 `new URL(..., import.meta.url)`。Angular 模板中的图片可以先在组件里用同样的方式生成 URL，再通过 `[src]` 绑定。
+每个自动注册的用例在目录顶层各放一个 Vue、React 和 Angular 入口。插件按文件后缀识别框架。
 
-需要在页面里使用示例时，用 `MultiFrameworkSwitcher` 取得当前框架，将它和用例 ID 传给 `MultiFrameworkExamplePreview`，再在 `#vue`、`#react`、`#angular` 插槽里用 VitePress 的 `<<<` 分别引用入口源码。
+| 框架 | 入口后缀 | 本例文件名 | 导出约定 |
+| --- | --- | --- | --- |
+| Vue | `.vue` | `Demo.vue` | Vue 单文件组件 |
+| React | `.tsx` | `Demo.tsx` | 默认导出，或与文件名对应的命名导出 `Demo` |
+| Angular | `.component.ts` | `demo.component.ts` | 默认导出，或与文件名对应的命名导出 `Demo`。组件应为 standalone |
+
+使用默认导出时，React 和 Angular 的组件名可自由选择。使用命名导出时，插件去掉入口后缀，再将文件名转为 PascalCase，例如 `sender-demo.component.ts` 对应 `SenderDemo`。同框架的辅助组件可放进 `parts/` 等子目录，通过相对路径导入，顶层保留单个入口。
+
+### 3. 实现三端示例
+
+以下五个文件均放在 `examples/button/basic/`。三端共享按钮文案和样式，初始都显示「点击次数：0」，每点击一次加一。
+
+**`labels.ts`**
+
+```ts
+export const buttonLabel = '点击次数'
+```
+
+**`styles.css`**
+
+```css
+.demo-button {
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+}
+```
+
+**`Demo.vue`**
+
+```vue
+<script setup lang="ts">
+import { ref } from 'vue'
+import { buttonLabel } from './labels'
+
+const count = ref(0)
+</script>
+
+<template>
+  <button class="demo-button" type="button" @click="count++">
+    {{ buttonLabel }}：{{ count }}
+  </button>
+</template>
+
+<style scoped>
+/* @example-styles */
+</style>
+```
+
+**`Demo.tsx`**
+
+```tsx
+import { useState } from 'react'
+import { buttonLabel } from './labels'
+
+export default function Demo() {
+  const [count, setCount] = useState(0)
+
+  return (
+    <>
+      <button className="demo-button" type="button" onClick={() => setCount(count + 1)}>
+        {buttonLabel}：{count}
+      </button>
+      <style>{`
+        /* @example-styles */
+      `}</style>
+    </>
+  )
+}
+```
+
+**`demo.component.ts`**
+
+```ts
+import { Component, signal } from '@angular/core'
+import { buttonLabel } from './labels'
+
+@Component({
+  selector: 'demo-button',
+  standalone: true,
+  template: `
+    <button class="demo-button" type="button" (click)="count.set(count() + 1)">
+      {{ label }}：{{ count() }}
+    </button>
+  `,
+  styles: `
+    /* @example-styles */
+  `,
+})
+export class Demo {
+  readonly label = buttonLabel
+  readonly count = signal(0)
+}
+```
+
+每个入口都须将 `/* @example-styles */` 单独写在样式区的一行。`styles.css` 可以省略，插件会用空内容替换标记。有共享样式时，插件处理后的样式也会反映在文档代码区。
+
+### 4. 在 Markdown 中引用示例
+
+将以下内容保存为 `src/components/button.md`。插件会为 Markdown 页面导入这两个组件。
+
+```md
+# Button
+
+<MultiFrameworkSwitcher v-slot="{ framework }">
+
+## 基础用法
+
+<MultiFrameworkExamplePreview example="button-basic" :framework="framework" title="Button 基础用法">
+
+<template #vue>
+
+<<< ../../examples/button/basic/Demo.vue
+
+</template>
+
+<template #react>
+
+<<< ../../examples/button/basic/Demo.tsx
+
+</template>
+
+<template #angular>
+
+<<< ../../examples/button/basic/demo.component.ts
+
+</template>
+
+</MultiFrameworkExamplePreview>
+
+</MultiFrameworkSwitcher>
+```
+
+| 写在哪里 | 决定什么 | 本例 |
+| --- | --- | --- |
+| 配置中的 `examplesDir` | 插件从哪个目录登记用例 | `<站点根目录>/examples` |
+| 预览组件的 `example` 和 `:framework` | iframe 加载哪个已登记的用例和框架 | `button-basic` 加上当前的 `vue`、`react` 或 `angular` |
+| 框架插槽中的 `<<<` | 代码区显示哪个入口文件 | `#react` 中的 `../../examples/button/basic/Demo.tsx` |
+
+`<<<` 的相对路径从当前 Markdown 文件所在目录计算。这里从 `src/components/` 回到站点根目录，再进入 `examples/button/basic/`。如果改用 VitePress 的 `@/`，它会从 `srcDir` 指定的源码根目录解析，本例中对应 `src/`。把三个插槽都指向 `example` 对应目录里的三端入口，预览和源码就会同步切换。[VitePress 源码引用语法](https://vitepress.dev/guide/markdown#import-code-snippets)
+
+同一页有多个用例时，可继续在这一个 `MultiFrameworkSwitcher` 内添加 `MultiFrameworkExamplePreview`。每个预览使用自己的用例 ID 和源码路径，共用插槽提供的 `framework`。
+
+### 5. 启动和验证
+
+```sh
+pnpm exec vitepress dev
+```
+
+打开终端提示的站点地址下的 `/components/button.html`。逐个切换三个框架，点击按钮应看到计数更新。点「查看代码」，代码区应显示当前框架入口和被入口引用的 `labels.ts`。生产构建可用 `pnpm exec vitepress build` 检查，默认会把预览产物写入站点输出目录的 `_examples/`。
+
+如果构建提示缺少框架入口，检查文件后缀和所在层级。如果预览可运行但代码区显示错文件，检查对应框架的插槽名和 `<<<` 路径。
+
+## 组织多文件示例
+
+本例的 `./labels` 相对于三端入口文件解析。更大的用例可以把辅助模块、模板和资源放在同一用例目录的子目录里，例如 `./parts/labels` 或 `./assets/icon.svg`。本地依赖须使用相对路径并留在当前用例目录内。组件库等 npm 依赖由站点安装。
+
+从入口完整引用源码时，插件会沿受支持的静态引用收集可显示的本地文本文件，自动生成文件标签页。保持每个框架插槽中的 `<<<` 指向完整入口，使用 `#region` 或套用手写的 `code-group` 时由文档自行组织代码区。
+
+共享样式含相对资源时，React 和 Angular 的入口会导入独立的 `styles.css`，代码区也会列出它。JSX 的静态本地图片地址会转换为 `new URL(..., import.meta.url)`。Angular 模板中的图片可以在组件里用同样的方式生成 URL，再通过 `[src]` 绑定。
 
 ## 框架切换器样式
 
 `MultiFrameworkSwitcher` 默认使用按钮组（`variant="buttons"`）。空间较窄的页面可使用原生下拉框（`variant="select"`）。两种样式都通过默认插槽提供 `framework`，并用 URL 的 `framework` 参数记录选择。
 
-```vue
-<MultiFrameworkSwitcher variant="select" v-slot="{ framework }">
-  <MultiFrameworkExamplePreview example="button-basic" :framework="framework" title="Button 基础用法" />
-</MultiFrameworkSwitcher>
-```
+在上面的 Markdown 示例中，把开始标签改为 `<MultiFrameworkSwitcher variant="select" v-slot="{ framework }">` 即可切换成下拉框。
 
 语义变量默认引用 VitePress 主题。可在站点主题样式的 `:root` 或包裹切换器的容器上覆盖它们。
 
