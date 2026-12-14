@@ -54,3 +54,73 @@ describe('GitHub initial contents request', () => {
     }
   })
 })
+
+describe('GitHub recursive contents request', () => {
+  it('preserves reserved characters in a subdirectory and its resource path', async () => {
+    const nativeFetch = globalThis.fetch
+    const requests: URL[] = []
+    const rootPathname = '/repos/opentiny/tiny-robot/contents/skills/weather'
+    const directoryPathname = `${rootPathname}/ref%23%3F`
+    const skillUrl = 'https://raw.githubusercontent.com/opentiny/tiny-robot/develop/skills/weather/SKILL.md'
+    const resourceUrl =
+      'https://raw.githubusercontent.com/opentiny/tiny-robot/develop/skills/weather/ref%23%3F/resource.md'
+
+    globalThis.fetch = async (input) => {
+      const url = new URL(String(input))
+      requests.push(url)
+
+      if (url.origin === 'https://api.github.com' && url.pathname === rootPathname) {
+        return new Response(
+          JSON.stringify([
+            { name: 'SKILL.md', path: 'skills/weather/SKILL.md', type: 'file', download_url: skillUrl },
+            { name: 'ref#?', path: 'skills/weather/ref#?', type: 'dir' },
+          ]),
+          { headers: { 'content-type': 'application/json' } },
+        )
+      }
+
+      if (url.origin === 'https://api.github.com' && url.pathname === directoryPathname) {
+        return new Response(
+          JSON.stringify([
+            {
+              name: 'resource.md',
+              path: 'skills/weather/ref#?/resource.md',
+              type: 'file',
+              download_url: resourceUrl,
+            },
+          ]),
+          { headers: { 'content-type': 'application/json' } },
+        )
+      }
+
+      if (url.href === skillUrl) {
+        return new Response('---\nname: weather\ndescription: Nested path test\n---\nRead the weather resource.')
+      }
+      if (url.href === resourceUrl) {
+        return new Response('Nested weather resource.')
+      }
+
+      return new Response('Not found', { status: 404 })
+    }
+
+    try {
+      const { skill, warnings } = await loadSkillWithDetails({
+        source: 'github',
+        repo: 'opentiny/tiny-robot',
+        ref: 'develop',
+        path: 'skills/weather',
+      })
+      const directoryRequest = requests.find((url) => url.pathname === directoryPathname)
+
+      expect(directoryRequest?.pathname).toBe(directoryPathname)
+      expect(directoryRequest?.hash).toBe('')
+      expect(directoryRequest && [...directoryRequest.searchParams]).toEqual([['ref', 'develop']])
+      expect(skill.resources).toHaveLength(1)
+      expect(skill.resources?.[0].path).toBe('ref#?/resource.md')
+      expect(await skill.resources?.[0].readText?.()).toBe('Nested weather resource.')
+      expect(warnings).toEqual([])
+    } finally {
+      globalThis.fetch = nativeFetch
+    }
+  })
+})
