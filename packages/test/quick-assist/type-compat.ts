@@ -5,7 +5,7 @@
  * 赋值方向：真实类型 → Like 接口（桥接器按 Like 接口收参，宿主传入真实实例）。
  * 若真实库升级破坏兼容，本文件的赋值语句在编译期报错。
  *
- * 运行：pnpm run type-check:quick-assist
+ * 运行：pnpm run type-check:vanilla
  */
 import type * as Monaco from 'monaco-editor'
 import type { EditorView } from '@codemirror/view'

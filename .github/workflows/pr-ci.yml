@@ -41,3 +41,8 @@ jobs:
   e2e-test:
     needs: [build]
     uses: ./.github/workflows/pr-ci-e2e-test.yml
+
+  # 视觉回归基线检查（依赖构建）
+  visual-test:
+    needs: [build]
+    uses: ./.github/workflows/pr-ci-visual.yml

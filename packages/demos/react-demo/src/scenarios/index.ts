@@ -1,0 +1,11 @@
+import type { ComponentType } from 'react'
+import { InfrastructureScenario } from './InfrastructureScenario'
+
+/**
+ * Component harness scenario registry (`/?component=<name>`).
+ * Uses a null-prototype object so inherited Object.prototype keys (e.g. `__proto__`) never resolve.
+ * Register each migrated multi-framework component here so `App.tsx` stays untouched.
+ */
+export const REACT_SCENARIOS: Record<string, ComponentType> = Object.assign(Object.create(null), {
+  infrastructure: InfrastructureScenario,
+})

@@ -6,16 +6,11 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import { PUBLISH_PACKAGES } from './publish-version-utils.js'
 import { verifyPublishVersions } from './verify-publish-versions.js'
 
 const verifierFile = fileURLToPath(new URL('./verify-publish-versions.js', import.meta.url))
-const packagePaths = {
-  '@opentiny/tiny-robot-cli': 'packages/cli/package.json',
-  '@opentiny/tiny-robot': 'packages/components/package.json',
-  '@opentiny/tiny-robot-chat': 'packages/chat/package.json',
-  '@opentiny/tiny-robot-kit': 'packages/kit/package.json',
-  '@opentiny/tiny-robot-svgs': 'packages/svgs/package.json',
-}
+const packagePaths = Object.fromEntries(PUBLISH_PACKAGES)
 
 function createFixture(versions, kitPeer = versions['@opentiny/tiny-robot']) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tiny-robot-publish-versions-'))

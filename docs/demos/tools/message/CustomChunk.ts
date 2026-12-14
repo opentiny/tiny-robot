@@ -12,7 +12,7 @@ const baseUrl = meta?.env?.BASE_URL || ''
 const apiUrl = window.parent?.location.origin || location.origin + baseUrl
 
 /**
- * useMessage 自定义 Chunk 处理：onCompletionChunk 处理每个数据块，调用 runDefault() 执行默认合并
+ * useMessage 自定义 Chunk 处理：顶层 onCompletionChunk 统计已处理的选定 choice 分片数，调用 runDefault() 执行默认合并
  */
 export function useMessageCustomChunk() {
   const chunkCount = ref(0)
@@ -36,7 +36,7 @@ export function useMessageCustomChunk() {
     },
     initialMessages: [
       {
-        content: '上方会统计本回合收到的数据块数量，可用 onCompletionChunk 做日志或自定义合并。',
+        content: '上方会统计本回合已处理的选定 choice 分片数，可用顶层 onCompletionChunk 做日志或自定义合并。',
         role: 'assistant',
       },
     ],

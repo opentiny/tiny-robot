@@ -198,6 +198,14 @@ const isWelcomeComposerCentered = computed(
 const isFooterComposerVisible = computed(() => isDefaultComposerVisible.value && !isWelcomeComposerCentered.value)
 const layoutStyle = computed(() => ({
   containerType: 'inline-size',
+  ...(asideState.isResponsiveAsideChanging.value
+    ? {
+        '--tr-layout-body-transition': 'none',
+        '--tr-layout-aside-body-transition': 'none',
+        '--tr-layout-aside-transition': 'none',
+        '--tr-layout-aside-content-transition': 'none',
+      }
+    : {}),
   '--tr-layout-left-aside-bg': 'var(--tr-chat-ui-left-aside-bg, var(--tr-page-bg-default))',
   '--tr-layout-right-aside-bg': 'var(--tr-chat-ui-right-aside-bg, var(--tr-container-bg-default))',
   '--tr-layout-header-bg': 'var(--tr-chat-ui-header-bg, var(--tr-container-bg-default))',
@@ -519,7 +527,13 @@ function renderEmptyStateComposer() {
 <template>
   <TrLayout
     v-bind="layoutProps"
-    :class="['tr-chat-ui', { 'tr-chat-ui--mobile': isMobileViewport }]"
+    :class="[
+      'tr-chat-ui',
+      {
+        'tr-chat-ui--mobile': isMobileViewport,
+        'tr-chat-ui--responsive-changing': asideState.isResponsiveAsideChanging.value,
+      },
+    ]"
     :style="layoutStyle"
     @left-aside-open-change="asideState.handleLeftAsideOpenChange"
     @right-aside-open-change="asideState.handleRightAsideOpenChange"
@@ -641,6 +655,7 @@ function renderEmptyStateComposer() {
             :request="resolvedData.request"
             :anchor-enabled="isAnchorEnabled"
             :messages="resolvedData.bubble.messages"
+            :bubble-actions="resolvedData.bubble.actions"
             :scroll-target="scrollTarget"
             :options="resolvedOptions.bubble"
             :welcome="resolvedOptions.welcome"
@@ -652,6 +667,9 @@ function renderEmptyStateComposer() {
             @prompt-click="handlePromptClick"
             @bubble-state-change="handleBubbleStateChange"
             @bubble-event="handleBubbleEvent"
+            @edit-message="(payload) => emit('edit-message', payload)"
+            @regenerate-message="(payload) => emit('regenerate-message', payload)"
+            @bubble-action-error="(payload) => emit('bubble-action-error', payload)"
           >
             <template v-if="$slots['layout-main']" #default>
               <slot
@@ -724,6 +742,9 @@ function renderEmptyStateComposer() {
             </template>
             <template v-if="$slots['bubble-content-footer']" #bubble-content-footer="slotProps">
               <slot name="bubble-content-footer" v-bind="slotProps" />
+            </template>
+            <template v-if="$slots['bubble-action']" #bubble-action="slotProps">
+              <slot name="bubble-action" v-bind="slotProps" />
             </template>
           </ChatMessages>
         </div>

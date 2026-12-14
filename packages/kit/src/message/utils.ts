@@ -5,6 +5,39 @@ export const createTurnId = (): string => {
   return `turn_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
 }
 
+/** Copy mutable message data while retaining opaque values supplied by applications. */
+export function copyMessageData<T>(value: T, unwrap?: (value: unknown) => unknown): T {
+  const copies = new WeakMap<object, object>()
+
+  const copy = (item: unknown): unknown => {
+    const source = unwrap ? unwrap(item) : item
+    if (source === null || typeof source !== 'object') return source
+
+    const cached = copies.get(source)
+    if (cached) return cached
+
+    if (Array.isArray(source)) {
+      const items = source.slice()
+      copies.set(source, items)
+      items.forEach((entry, index) => {
+        items[index] = copy(entry)
+      })
+      return items
+    }
+
+    const prototype = Object.getPrototypeOf(source)
+    if (prototype !== Object.prototype && prototype !== null) return source
+
+    const record: Record<PropertyKey, unknown> = { ...source }
+    if (prototype === null) Object.setPrototypeOf(record, null)
+    copies.set(source, record)
+    for (const key of Reflect.ownKeys(record)) record[key] = copy(record[key])
+    return record
+  }
+
+  return copy(value) as T
+}
+
 export class AbortError extends Error {
   constructor(message: string) {
     super(message)
@@ -140,9 +173,8 @@ export const combineDeltaData = (target: Record<string, any>, source: Record<str
 
     if (targetValue) {
       if (typeof targetValue === 'string' && typeof sourceValue === 'string') {
-        // Both are strings, concatenate them
-        // 如果 sourceKey 为 'type' 且 targetValue 有值时，暂时排除 type 字段
-        if (!(sourceKey === 'type' && targetValue)) {
+        // Identifiers and message discriminators stay stable across delta fragments.
+        if (!['id', 'tool_call_id', 'type', 'role'].includes(sourceKey)) {
           target[sourceKey] = targetValue + sourceValue
         }
       } else if (Array.isArray(targetValue) && Array.isArray(sourceValue)) {

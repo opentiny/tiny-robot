@@ -1,0 +1,249 @@
+name: 'Visual: Generate Candidate Baselines'
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Trusted branch, tag, or PR commit SHA to capture baselines from'
+        required: true
+        type: string
+      authoritative_project:
+        description: 'Single authoritative framework project allowed to write baselines'
+        required: true
+        default: 'vue'
+        type: choice
+        options:
+          - vue
+          - react
+          - angular
+      mode:
+        description: 'Playwright snapshot update mode'
+        required: true
+        default: 'changed'
+        type: choice
+        options:
+          - changed
+          - all
+      grep:
+        description: 'Optional Playwright --grep filter (e.g. "sender/" or "bubble/markdown-code")'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  generate-baselines:
+    name: generate-candidate-baselines
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout trusted ref
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build deterministic Linux AMD64 visual test image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: packages/test/visual/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: tiny-robot-visual:v1.62.0-noble
+          cache-from: type=gha,scope=visual-image
+          cache-to: type=gha,mode=max,scope=visual-image
+
+      - name: Restore pnpm store cache for container
+        uses: actions/cache@v5
+        with:
+          path: .visual-pnpm-store
+          key: Linux-visual-pnpm-store-${{ hashFiles('**/package.json', 'pnpm-workspace.yaml') }}
+          restore-keys: |
+            Linux-visual-pnpm-store-
+
+      - name: Build packages and generate candidate PNG baselines
+        env:
+          INPUT_REF: ${{ inputs.ref }}
+          AUTHORITATIVE_PROJECT: ${{ inputs.authoritative_project }}
+          UPDATE_MODE: ${{ inputs.mode }}
+          GREP_FILTER: ${{ inputs.grep }}
+          RESOLVED_SHA: ${{ github.sha }}
+        run: |
+          mkdir -p .visual-pnpm-store packages/test/visual/candidate-baselines
+          docker run --rm \
+            --platform linux/amd64 \
+            --ipc=host \
+            -e CI=1 \
+            -e INPUT_REF \
+            -e AUTHORITATIVE_PROJECT \
+            -e UPDATE_MODE \
+            -e GREP_FILTER \
+            -e RESOLVED_SHA \
+            -e VISUAL_PROJECTS="${AUTHORITATIVE_PROJECT}" \
+            -v "${{ github.workspace }}:/workspace" \
+            -v "${{ github.workspace }}/.visual-pnpm-store:/pnpm-store" \
+            tiny-robot-visual:v1.62.0-noble \
+            bash -lc '
+              set -euo pipefail
+              cd /workspace
+              pnpm config set store-dir /pnpm-store
+              pnpm install --no-frozen-lockfile --prefer-offline
+              pnpm build
+              case "${AUTHORITATIVE_PROJECT}" in
+                vue)
+                  pnpm -F demo-vue build
+                  ;;
+                react)
+                  pnpm -F @opentiny/tiny-robot-react -F demo-react build
+                  ;;
+                angular)
+                  pnpm -F @opentiny/tiny-robot-angular -F demo-angular build
+                  ;;
+              esac
+
+              PW_ARGS=(
+                -c playwright-visual.config.ts
+                "--project=${AUTHORITATIVE_PROJECT}"
+                "--update-snapshots=${UPDATE_MODE}"
+                --reporter=list,json
+              )
+              if [ -n "${GREP_FILTER}" ]; then
+                PW_ARGS+=(--grep "${GREP_FILTER}")
+              fi
+              dpkg-query -W -f="\${binary:Package}=\${Version}\n" \
+                fonts-noto-core fonts-noto-cjk fonts-noto-mono fonts-noto-color-emoji \
+                > packages/test/visual/candidate-baselines/font-versions.txt
+              PLAYWRIGHT_JSON_OUTPUT_NAME=visual/candidate-baselines/pw-results.json \
+                pnpm -F tiny-robot-test exec playwright test "${PW_ARGS[@]}"
+            '
+
+      - name: Package candidate baselines and manifest
+        env:
+          INPUT_REF: ${{ inputs.ref }}
+          AUTHORITATIVE_PROJECT: ${{ inputs.authoritative_project }}
+          UPDATE_MODE: ${{ inputs.mode }}
+          GREP_FILTER: ${{ inputs.grep }}
+        run: |
+          IMAGE_ID=$(docker image inspect --format='{{.Id}}' tiny-robot-visual:v1.62.0-noble)
+          IMAGE_ID="$IMAGE_ID" node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const { execFileSync } = require("node:child_process");
+
+            const baseDir = path.resolve("packages/test/visual/baselines");
+            const outDir = path.resolve("packages/test/visual/candidate-baselines");
+            const pwResultsPath = path.join(outDir, "pw-results.json");
+            const fontVersionsPath = path.join(outDir, "font-versions.txt");
+
+            if (!fs.existsSync(pwResultsPath)) {
+              throw new Error("Missing Playwright JSON results at " + pwResultsPath);
+            }
+
+            const pwResults = JSON.parse(fs.readFileSync(pwResultsPath, "utf8"));
+            const executedSnapshotPaths = new Set();
+            const scenarioTitlePattern = /^([a-z0-9-]+)\/([a-z0-9-]+)\s+\[(light|dark)\]\[(desktop|mobile)\]$/;
+
+            function visitSuite(suite) {
+              for (const spec of suite.specs ?? []) {
+                const match = scenarioTitlePattern.exec(spec.title);
+                if (!match) continue;
+                for (const testItem of spec.tests ?? []) {
+                  const ran = (testItem.results ?? []).some((r) => r.status !== "skipped");
+                  if (!ran) continue;
+                  const [, component, scenario, theme, viewport] = match;
+                  const parts = [scenario];
+                  if (theme === "dark") parts.push("dark");
+                  if (viewport === "mobile") parts.push("mobile");
+                  executedSnapshotPaths.add(`${component}/${parts.join(".")}.png`);
+                }
+              }
+              for (const child of suite.suites ?? []) visitSuite(child);
+            }
+            for (const suite of pwResults.suites ?? []) visitSuite(suite);
+
+            if (executedSnapshotPaths.size === 0) {
+              throw new Error(
+                `No visual screenshot tests executed for authoritative_project=${process.env.AUTHORITATIVE_PROJECT} and grep=${process.env.GREP_FILTER || "(all)"}.`,
+              );
+            }
+
+            // Collect PNGs actually added or modified in git by this update run
+            const statusOut = execFileSync(
+              "git",
+              ["status", "--porcelain=v1", "-uall", "--", "packages/test/visual/baselines"],
+              { encoding: "utf8" },
+            );
+            const updatedSet = new Set();
+            for (const line of statusOut.split(/\r?\n/).filter(Boolean)) {
+              const relFromRoot = line.slice(3).trim();
+              if (!relFromRoot.endsWith(".png")) continue;
+              const relFromBase = path.relative(baseDir, path.resolve(relFromRoot)).replaceAll("\\", "/");
+              if (executedSnapshotPaths.has(relFromBase)) {
+                updatedSet.add(relFromBase);
+              }
+            }
+
+            const filesToPackage =
+              process.env.UPDATE_MODE === "all"
+                ? [...executedSnapshotPaths].sort()
+                : [...updatedSet].sort();
+
+            const outBaselinesDir = path.join(outDir, "baselines");
+            fs.rmSync(outBaselinesDir, { recursive: true, force: true });
+            fs.mkdirSync(outBaselinesDir, { recursive: true });
+
+            for (const rel of filesToPackage) {
+              const src = path.join(baseDir, rel);
+              if (!fs.existsSync(src)) {
+                throw new Error(`Expected captured baseline missing on disk: ${rel}`);
+              }
+              const dest = path.join(outBaselinesDir, rel);
+              fs.mkdirSync(path.dirname(dest), { recursive: true });
+              fs.copyFileSync(src, dest);
+            }
+
+            const commitSha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+            const testPkg = JSON.parse(fs.readFileSync("packages/test/package.json", "utf8"));
+            const dockerfile = fs.readFileSync("packages/test/visual/Dockerfile", "utf8");
+            const fromMatch = /^FROM\s+(?:--platform=\S+\s+)?(\S+)/m.exec(dockerfile);
+            const fontPackages = fs.existsSync(fontVersionsPath)
+              ? fs.readFileSync(fontVersionsPath, "utf8").trim().split(/\r?\n/).filter(Boolean)
+              : [];
+
+            const manifest = {
+              commitSha,
+              requestedRef: process.env.INPUT_REF,
+              authoritativeProject: process.env.AUTHORITATIVE_PROJECT,
+              mode: process.env.UPDATE_MODE,
+              grep: process.env.GREP_FILTER || null,
+              playwrightVersion: testPkg.devDependencies["@playwright/test"],
+              dockerBaseImage: fromMatch ? fromMatch[1] : "unknown",
+              dockerImageId: process.env.IMAGE_ID,
+              fontPackages,
+              generatedAt: new Date().toISOString(),
+              executedScenarioCount: executedSnapshotPaths.size,
+              packagedBaselineCount: filesToPackage.length,
+              updatedBaselineCount: updatedSet.size,
+              updatedFiles: [...updatedSet].sort(),
+              packagedFiles: filesToPackage,
+            };
+            fs.writeFileSync(path.join(outDir, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
+            console.log(
+              `[visual-update] Executed ${executedSnapshotPaths.size} scenarios, updated ${updatedSet.size}, packaged ${filesToPackage.length} candidate PNGs.`,
+            );
+          '
+
+      - name: Upload Candidate Baselines Artifact
+        uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: visual-candidate-baselines-${{ inputs.authoritative_project }}-${{ github.run_id }}
+          path: |
+            packages/test/visual/candidate-baselines/
+            packages/test/visual/playwright-report/
+          retention-days: 14

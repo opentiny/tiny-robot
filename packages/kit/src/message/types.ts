@@ -7,6 +7,14 @@ import {
   ChatCompletionMessageToolCall,
 } from 'openai/resources'
 import type { AsyncStreamableResult, MaybePromise } from '../types'
+import type { TraceSink } from '../trace/completionTraceTypes'
+import type { ChatTokenUsage } from './usage'
+
+export type { ChatTokenUsage }
+export type ChatCompletionWithUsage = Omit<ChatCompletion, 'usage'> & { usage?: ChatTokenUsage | null }
+export type ChatCompletionChunkWithUsage = Omit<ChatCompletionChunk, 'usage'> & { usage?: ChatTokenUsage | null }
+export type ChatResponseChunk = ChatCompletionWithUsage | ChatCompletionChunkWithUsage
+export type ChatResponseChoice = ChatResponseChunk['choices'][number]
 
 export type DeepReadonly<T> = T extends (...args: any[]) => any
   ? T
@@ -50,7 +58,7 @@ export interface MessageRequestBody {
   [key: string]: any
 }
 
-export type ResponseProvider<T extends ChatCompletion | ChatCompletionChunk = ChatCompletion | ChatCompletionChunk> = (
+export type ResponseProvider<T extends ChatResponseChunk = ChatResponseChunk> = (
   requestBody: MessageRequestBody,
   abortSignal: AbortSignal,
 ) => AsyncStreamableResult<T>
@@ -84,9 +92,11 @@ export interface MessageEngine {
   subscribe(kinds: MessageUpdateKinds, listener: (state: PublicMessageState) => void): () => void
   sendMessage(content: string): Promise<void>
   send(...msgs: ChatMessage[]): Promise<void>
+  rerun(target: ChatMessage, replacement?: ChatMessage): Promise<boolean>
   abort(): Promise<void>
   setResponseProvider(provider: ResponseProvider): void
   dispatchCommand<Result = unknown>(command: string, payload?: unknown): Promise<Result>
+  dispose(): void
 }
 
 export type MessageUpdateKind = 'messages' | 'requestState'
@@ -107,6 +117,8 @@ export interface MutateMessageStateFn {
 export interface MessageStateAdapter {
   initialize(initialState: InternalMessageState): void
   getState(): PublicMessageState
+  resolveMessage?(message: ChatMessage): ChatMessage | undefined
+  getMessageIndex?(message: ChatMessage): number
   /**
    * 创建一条适配当前运行时的消息对象。
    *
@@ -183,9 +195,14 @@ export interface BeforeRequestContext extends BasePluginContext {
   requestBody: MessageRequestBody
 }
 
+export interface RequestPreparedContext extends BasePluginContext {
+  /** An isolated request snapshot; mutations cannot affect other observers or the Provider. */
+  readonly requestBody: DeepReadonly<MessageRequestBody>
+}
+
 export interface AfterRequestContext extends BasePluginContext {
   currentMessage: DeepReadonly<ChatMessage>
-  lastChoice?: ChatCompletion.Choice | ChatCompletionChunk.Choice
+  lastChoice?: ChatResponseChoice
   /**
    * 使用 appendMessage 函数追加消息，可触发消息更新通知。
    */
@@ -202,8 +219,8 @@ export interface CompletionChunkContext extends BasePluginContext {
    * 使用 updateCurrentMessage 函数修改当前消息，才能正常触发消息更新通知。
    */
   updateCurrentMessage: (recipe: (message: ChatMessage) => void) => void
-  choice: ChatCompletion.Choice | ChatCompletionChunk.Choice
-  chunk: ChatCompletion | ChatCompletionChunk
+  choice: ChatResponseChoice
+  chunk: ChatResponseChunk
 }
 
 export interface MessageErrorContext extends BasePluginContext {
@@ -222,6 +239,8 @@ export interface MessageEnginePlugin {
   disabled?: boolean | ((context: BasePluginContext) => boolean)
   /** 引擎创建时初始化插件拥有的运行时状态。 */
   onInit?: (context: MessageEngineInitContext) => void
+  /** Starts cleanup on permanent disposal. Async failures are caught; dispose() does not await cleanup. */
+  onDispose?: () => MaybePromise<void>
   /** 一次回合离开暂停状态、继续执行前触发。 */
   onTurnResume?: (context: BasePluginContext) => MaybePromise<void>
   /** 一次回合进入暂停状态后触发。 */
@@ -248,6 +267,8 @@ export interface MessageEnginePlugin {
    * 执行策略：按插件注册顺序串行执行，避免并发修改 requestBody 产生冲突。
    */
   onBeforeRequest?: (context: BeforeRequestContext) => MaybePromise<void>
+  /** 请求体完成 finalizer 和字段清洗后的生命周期钩子。 */
+  onRequestPrepared?: (context: RequestPreparedContext) => MaybePromise<void>
   /**
    * 请求完成后的生命周期钩子。
    * 触发时机：本次请求（含流式）结束后。
@@ -258,7 +279,7 @@ export interface MessageEnginePlugin {
    * 数据块处理钩子，在接收到每个响应数据块时触发。
    * 无论是流式响应（多个增量数据块）还是非流式响应（单个完整数据块），都会触发此钩子。
    */
-  onCompletionChunk?: (context: CompletionChunkContext) => void
+  onCompletionChunk?: (context: Omit<CompletionChunkContext, 'choice'> & { choice?: ChatResponseChoice }) => void
   onError?: (context: MessageErrorContext) => MaybePromise<void>
   onFinally?: (context: BasePluginContext) => void
   /**
@@ -281,10 +302,13 @@ export interface CreateMessageEngineOptions {
    */
   requestMessageFieldsExclude?: string[]
   responseProvider?: ResponseProvider
+  /** Optional event sink for automatic completion and tool lifecycle tracing. */
+  trace?: TraceSink
   /**
-   * 全局的数据块处理钩子，在接收到每个响应数据块时触发。
+   * 全局的数据块处理钩子，按选定 choice 的分片顺序触发。
+   * 选定前暂存的分片会先重放；每次调用的 choice 和 chunk 均对应同一原始分片。
    * 注意：此钩子与插件中的 onCompletionChunk 有区别。
-   * 如果传入了此参数，默认的 chunk 处理逻辑不会自动执行，需要手动调用 runDefault 来执行默认处理逻辑。
+   * 如果传入了此参数，需要手动调用 runDefault 来合并本次分片。
    */
   onCompletionChunk?: (context: CompletionChunkContext, runDefault: () => void) => void
   plugins?: MessageEnginePlugin[]

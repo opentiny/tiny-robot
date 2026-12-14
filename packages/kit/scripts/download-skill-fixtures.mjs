@@ -79,17 +79,18 @@ const fetchWithRetry = async (url, init, errorPrefix) => {
   throw lastError ?? new Error(`${errorPrefix} ${url}: retry budget exhausted`)
 }
 
+const githubToken = process.env.GITHUB_TOKEN || process.env.GH_TOKEN
+
 const fetchJson = async (url) => {
-  const response = await fetchWithRetry(
-    url,
-    {
-      headers: {
-        accept: 'application/vnd.github+json',
-        'user-agent': '@opentiny/tiny-robot-kit skill fixture downloader',
-      },
-    },
-    'Failed to fetch',
-  )
+  const headers = {
+    accept: 'application/vnd.github+json',
+    'user-agent': '@opentiny/tiny-robot-kit skill fixture downloader',
+  }
+  if (githubToken && url.hostname === 'api.github.com') {
+    headers.authorization = `Bearer ${githubToken}`
+  }
+
+  const response = await fetchWithRetry(url, { headers }, 'Failed to fetch')
 
   return response.json()
 }
@@ -115,11 +116,7 @@ const hasCurrentFixture = async (fixture) => {
 
   try {
     const marker = JSON.parse(await readFile(getMarkerPath(targetPath), 'utf8'))
-    return (
-      marker.repo === fixture.repo &&
-      marker.commit === fixture.commit &&
-      marker.sourcePath === fixture.sourcePath
-    )
+    return marker.repo === fixture.repo && marker.commit === fixture.commit && marker.sourcePath === fixture.sourcePath
   } catch {
     return false
   }

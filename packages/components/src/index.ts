@@ -6,7 +6,6 @@ import Attachments from './attachments'
 import { Bubble, BubbleList, BubbleProvider } from './bubble'
 import Container from './container'
 import Anchor from './anchor'
-import Conversations from './conversations'
 import DragOverlay from './drag-overlay'
 import DropdownMenu from './dropdown-menu'
 import Feedback from './feedback'
@@ -37,6 +36,8 @@ import {
   WordCounter,
   DefaultActionButtons,
 } from './sender-actions'
+
+export * from './mcp'
 
 // ============================================
 // 组件类型导出
@@ -104,7 +105,6 @@ const components = [
   BubbleProvider,
   Container,
   Anchor,
-  Conversations,
   DragOverlay,
   DropdownMenu,
   Feedback,
@@ -163,8 +163,6 @@ export {
   Container as TrContainer,
   Anchor,
   Anchor as TrAnchor,
-  Conversations,
-  Conversations as TrConversations,
   DragOverlay,
   DragOverlay as TrDragOverlay,
   DropdownMenu,

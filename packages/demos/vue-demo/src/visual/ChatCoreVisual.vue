@@ -1,0 +1,177 @@
+<script setup lang="ts">
+import { h, markRaw, ref } from 'vue'
+import {
+  TrAttachments,
+  TrBubble,
+  TrBubbleList,
+  TrBubbleProvider,
+  TrDropdownMenu,
+  TrSender,
+  TrSenderCompat,
+  TrSuggestionPillButton,
+  TrSuggestionPills,
+  TrSuggestionPopover,
+  BubbleRenderers,
+} from '@opentiny/tiny-robot'
+import { IconSparkles } from '@opentiny/tiny-robot-svgs'
+import {
+  MOCK_ATTACHMENTS,
+  MOCK_AVATAR_AI,
+  MOCK_AVATAR_USER,
+  MOCK_BUBBLE_BASIC,
+  MOCK_BUBBLE_MARKDOWN,
+  MOCK_BUBBLE_TOOL_CALLS,
+  MOCK_DROPDOWN_ITEMS,
+  MOCK_SUGGESTION_PILLS,
+  MOCK_SUGGESTION_POPOVER_DATA,
+} from './mockData'
+
+defineProps<{
+  component: string
+  scenario: string
+}>()
+
+const senderText = ref('请帮我对比 Vue 3 与 React 18 在深色主题下的边框对比度。')
+const senderCompatText = ref('通过 SenderCompat 兼容层输入的默认示例文本。')
+const markdownContentRenderer = markRaw(BubbleRenderers.Markdown)
+const errorBubbleRenderer = markRaw(BubbleRenderers.Error)
+
+const aiAvatar = h('img', {
+  src: MOCK_AVATAR_AI,
+  alt: 'AI',
+  style: { width: '32px', height: '32px', borderRadius: '50%' },
+})
+
+const userAvatar = h('img', {
+  src: MOCK_AVATAR_USER,
+  alt: 'User',
+  style: { width: '32px', height: '32px', borderRadius: '50%' },
+})
+
+const bubbleRoles = {
+  user: { placement: 'end' as const, avatar: userAvatar },
+  assistant: { placement: 'start' as const, avatar: aiAvatar },
+}
+</script>
+
+<template>
+  <section v-if="component === 'bubble'" class="visual-stage-box">
+    <TrBubbleProvider
+      :fallback-content-renderer="scenario === 'markdown-code' ? markdownContentRenderer : undefined"
+      :error-renderer="errorBubbleRenderer"
+    >
+      <TrBubbleList v-if="scenario === 'basic-roles'" :messages="MOCK_BUBBLE_BASIC" :roles="bubbleRoles" />
+      <TrBubble
+        v-else-if="scenario === 'markdown-code'"
+        role="assistant"
+        placement="start"
+        :avatar="aiAvatar"
+        :content="MOCK_BUBBLE_MARKDOWN"
+      />
+      <TrBubble
+        v-else-if="scenario === 'tool-call'"
+        v-bind="MOCK_BUBBLE_TOOL_CALLS"
+        placement="start"
+        :avatar="aiAvatar"
+      />
+      <div v-else class="visual-stage-stack">
+        <TrBubble role="assistant" placement="start" :avatar="aiAvatar" loading content="" />
+        <TrBubble
+          role="assistant"
+          placement="start"
+          :avatar="aiAvatar"
+          content=""
+          :state="{ error: { message: '模型响应超时，请稍后重试。', code: 'ERR_TIMEOUT' } }"
+        />
+      </div>
+    </TrBubbleProvider>
+  </section>
+
+  <section v-else-if="component === 'sender'" class="visual-stage-box">
+    <TrSender v-if="scenario === 'default'" placeholder="请输入你的问题，按 Enter 发送..." />
+    <TrSender
+      v-else-if="scenario === 'multiline-actions'"
+      v-model="senderText"
+      mode="multiple"
+      :max-length="200"
+      show-word-limit
+      clearable
+    >
+      <template #footer>
+        <span class="demo-output">深度思考</span>
+      </template>
+      <template #footer-right>
+        <button type="button" class="demo-output">联网搜索</button>
+      </template>
+    </TrSender>
+    <TrSender v-else-if="scenario === 'disabled'" model-value="当前会话为只读归档状态" disabled />
+    <TrSender v-else-if="scenario === 'loading'" model-value="正在生成回答..." loading />
+    <TrSender v-else v-model="senderText" mode="multiple">
+      <template #header>
+        <div class="visual-stage-row" style="font-size: 12px; color: var(--tr-text-secondary)">
+          <span>已引用文件：packages/styles/src/tokens/variables.css</span>
+        </div>
+      </template>
+      <template #footer>
+        <span class="demo-badge">已接入 MCP</span>
+      </template>
+    </TrSender>
+  </section>
+
+  <section v-else-if="component === 'sender-compat'" class="visual-stage-box">
+    <TrSenderCompat v-model="senderCompatText" mode="multiple" placeholder="兼容模式输入..." />
+  </section>
+
+  <section v-else-if="component === 'attachments'" class="visual-stage-box">
+    <TrAttachments :items="MOCK_ATTACHMENTS" wrap />
+  </section>
+
+  <section v-else-if="component === 'suggestion-pills'" class="visual-stage-box">
+    <TrSuggestionPills v-if="scenario === 'default'" show-all-button-on="always">
+      <TrSuggestionPillButton v-for="(item, index) in MOCK_SUGGESTION_PILLS" :key="index" :item="item" />
+    </TrSuggestionPills>
+    <TrSuggestionPills v-else :show-all="true" show-all-button-on="always">
+      <TrSuggestionPillButton v-for="(item, index) in MOCK_SUGGESTION_PILLS" :key="index" :item="item" />
+    </TrSuggestionPills>
+  </section>
+
+  <section v-else-if="component === 'suggestion-popover'" class="visual-stage-box" style="min-height: 460px">
+    <TrSuggestionPopover
+      v-if="scenario === 'open-list'"
+      :data="MOCK_SUGGESTION_POPOVER_DATA"
+      :icon="IconSparkles"
+      title="推荐指令"
+      trigger="manual"
+      :show="true"
+      selected-group="quality"
+      append-to="#visual-popover-host"
+    >
+      <template #trigger>
+        <button type="button">打开推荐指令</button>
+      </template>
+    </TrSuggestionPopover>
+    <TrSuggestionPopover
+      v-else
+      :data="[]"
+      :icon="IconSparkles"
+      title="推荐指令（空态）"
+      trigger="manual"
+      :show="true"
+      append-to="#visual-popover-host"
+    >
+      <template #trigger>
+        <button type="button">打开空态指令</button>
+      </template>
+    </TrSuggestionPopover>
+    <div id="visual-popover-host" style="position: relative; margin-top: 12px" />
+  </section>
+
+  <section v-else-if="component === 'dropdown-menu'" class="visual-stage-box" style="min-height: 260px">
+    <TrDropdownMenu :items="MOCK_DROPDOWN_ITEMS" trigger="manual" :show="true" append-to="#visual-dropdown-host">
+      <template #trigger>
+        <button type="button">更多操作</button>
+      </template>
+    </TrDropdownMenu>
+    <div id="visual-dropdown-host" style="position: relative; margin-top: 8px" />
+  </section>
+</template>

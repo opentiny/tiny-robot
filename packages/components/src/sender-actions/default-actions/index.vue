@@ -7,11 +7,11 @@ import SubmitButton from '../submit-button/index.vue'
 
 const slots: Slots = useSlots()
 
-const { hasContent, loading } = useSenderContext()
+const { hasContent, loading, alwaysShowSubmit } = useSenderContext()
 const { show: showClearButton } = useClearButtonState()
 
 const hasPrependActions = computed<boolean>(() => Boolean(slots.prepend))
-const showSubmitButton = computed<boolean>(() => hasContent.value || loading.value)
+const showSubmitButton = computed<boolean>(() => hasContent.value || loading.value || alwaysShowSubmit.value)
 const showActionGroup = computed<boolean>(() => hasPrependActions.value || showClearButton.value)
 const showDefaultActions = computed<boolean>(() => hasPrependActions.value || showSubmitButton.value)
 </script>

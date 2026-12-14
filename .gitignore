@@ -27,6 +27,9 @@ yarn-error.log*
 *.log
 *.stackdump
 
+# Local Claude Code link to the shared skills directory
+/.claude/skills
+
 tgzs
 *.tgz
 

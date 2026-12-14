@@ -54,6 +54,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm -F tiny-robot-test test:ct
 
+      - name: Run Multi-Framework Cross-Stack E2E Tests
+        if: ${{ !cancelled() }}
+        run: pnpm -F tiny-robot-test test:multi-framework
+
       - name: Upload Playwright Test Report
         uses: actions/upload-artifact@v6
         if: always()
@@ -62,4 +66,5 @@ jobs:
           path: |
             packages/test/playwright-report/
             packages/test/component/playwright-report/
+            packages/test/multi-framework/playwright-report/
           retention-days: 13
