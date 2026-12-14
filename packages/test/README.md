@@ -77,13 +77,7 @@ pnpm test:visual
 > pnpm -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular -F demo-vue -F demo-react -F demo-angular build
 > ```
 
-重构现有 Vue 组件前，先用旧 Vue 构建产物运行共享用例的 `vue` 项目。重构后重新构建并复跑同一命令。例如，在 `packages/test` 目录验证主题和图标按钮：
-
-```bash
-pnpm test:multi-framework --project=vue theme-provider.e2e.spec.ts icon-button.e2e.spec.ts
-```
-
-React 和 Angular 的同名场景注册后，在 Playwright 配置中将对应 spec 移出 `vueBaselineSpecs`，再运行三端共享测试。
+重构现有 Vue 组件时，分别在重构前后构建并运行 `pnpm test:ct`，用同一套组件断言验收 Vue 行为。在 `packages/test` 目录运行 `pnpm test:multi-framework --project=vue`，用同一份共享 E2E spec 对照重构前后的 Vue 构建产物。三个消费端都接入后，运行 `pnpm test:multi-framework` 验收三端。
 
 ### 运行带界面的测试
 
