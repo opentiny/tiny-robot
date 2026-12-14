@@ -4,7 +4,7 @@
 
 - **E2E 集成测试**（`pnpm test:e2e`，配置：`playwright.config.ts`）：覆盖 Vue 测试应用、Vanilla QuickAssist 与 Vanilla Theme。
 - **Vue 组件测试（CT）**（`pnpm test:ct`，配置：`playwright-ct.config.ts`）：基于 `@playwright/experimental-ct-vue` 验证 `@opentiny/tiny-robot` 组件行为。
-- **跨框架共享行为契约测试**（`pnpm test:multi-framework`，配置：`playwright-multi-framework.config.ts`）：用 `multi-framework/**/*.spec.ts` 中**同一份**黑盒 Playwright 契约同时验证 `demo-vue`（`:4101`）、`demo-react`（`:4102`）与 `demo-angular`（`:4103`）的行为等价性。
+- **跨框架共享行为契约测试**（`pnpm test:multi-framework`，配置：`playwright-multi-framework.config.ts`）：用 `multi-framework/**/*.spec.ts` 中**同一份**黑盒 Playwright 契约验证 `demo-vue`（`:4101`）、`demo-react`（`:4102`）与 `demo-angular`（`:4103`）中已注册场景的行为。
 - **跨框架视觉回归基线测试**（`pnpm test:visual` / 根目录 `pnpm test:visual:docker`，配置：`playwright-visual.config.ts`）：在固定 Linux AMD64 Docker 容器中以 `toHaveScreenshot()` 校验全量组件核心态、`light`/`dark` 主题与桌面/窄屏视口像素基线。
 
 > 跨框架分层测试规范、薄宿主契约、模板与评审清单请参阅 [TinyRobot 跨框架组件测试规范](../../.agents/skills/multi-framework-component-dev/references/testing-standard.md)。
@@ -76,6 +76,14 @@ pnpm test:visual
 > pnpm build
 > pnpm -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular -F demo-vue -F demo-react -F demo-angular build
 > ```
+
+重构现有 Vue 组件前，先用旧 Vue 构建产物运行共享用例的 `vue` 项目。重构后重新构建并复跑同一命令。例如，在 `packages/test` 目录验证主题和图标按钮：
+
+```bash
+pnpm test:multi-framework --project=vue theme-provider.e2e.spec.ts icon-button.e2e.spec.ts
+```
+
+React 和 Angular 的同名场景注册后，在 Playwright 配置中将对应 spec 移出 `vueBaselineSpecs`，再运行三端共享测试。
 
 ### 运行带界面的测试
 
