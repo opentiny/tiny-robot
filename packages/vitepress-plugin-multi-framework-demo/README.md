@@ -61,6 +61,34 @@ export default defineConfig({
 
 需要在页面里使用示例时，用 `MultiFrameworkSwitcher` 取得当前框架，将它和用例 ID 传给 `MultiFrameworkExamplePreview`，再在 `#vue`、`#react`、`#angular` 插槽里用 VitePress 的 `<<<` 分别引用入口源码。
 
+## 框架切换器样式
+
+`MultiFrameworkSwitcher` 默认使用按钮组（`variant="buttons"`）。空间较窄的页面可使用原生下拉框（`variant="select"`）。两种样式都通过默认插槽提供 `framework`，并用 URL 的 `framework` 参数记录选择。
+
+```vue
+<MultiFrameworkSwitcher variant="select" v-slot="{ framework }">
+  <MultiFrameworkExamplePreview example="button-basic" :framework="framework" title="Button 基础用法" />
+</MultiFrameworkSwitcher>
+```
+
+语义变量默认引用 VitePress 主题。可在站点主题样式的 `:root` 或包裹切换器的容器上覆盖它们。
+
+| CSS 变量                                                                          | 用途                         |
+| --------------------------------------------------------------------------------- | ---------------------------- |
+| `--mf-demo-switcher-bg`、`--mf-demo-switcher-border`、`--mf-demo-switcher-radius` | 两种控件的背景、边框和外圆角 |
+| `--mf-demo-switcher-text`                                                         | 普通按钮文字和下拉框箭头     |
+| `--mf-demo-switcher-hover-text`                                                   | 普通按钮的悬停文字           |
+| `--mf-demo-switcher-selected-text`                                                | 选中按钮和下拉框当前值的文字 |
+| `--mf-demo-switcher-selected-bg`                                                  | 选中按钮的背景               |
+| `--mf-demo-switcher-focus-ring`                                                   | 两种控件的键盘焦点描边       |
+
+```css
+:root {
+  --mf-demo-switcher-radius: 8px;
+  --mf-demo-switcher-focus-ring: var(--vp-c-brand-2);
+}
+```
+
 ## 接入 Playground
 
 站点已有 Playground 页面时，在 `multiFrameworkDemo` 的选项中加入 `playground: { path: '/playground.html', examples: ['button-basic'] }`。插件为指定的自动注册用例提供 Playground 入口，链接包含当前用例的 `example` 和 `framework` 查询参数。此前通过 `showPlayground` 启用入口的站点可改用这两个配置项。
