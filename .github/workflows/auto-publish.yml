@@ -165,7 +165,7 @@ jobs:
     if: ${{ needs.build.outputs.dist_tag == 'latest' }}
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
     steps:
       # 步骤10: 发布组件到GitHub Release
       - name: Release
@@ -173,7 +173,7 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           generate_release_notes: true
-          token: ${{ secrets.RELEASE_TOKEN }}
+          token: ${{ secrets.GITHUB_TOKEN }}
 
   deploy-docs:
     needs: [build, publish]
