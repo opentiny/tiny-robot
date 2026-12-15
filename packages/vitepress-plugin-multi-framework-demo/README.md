@@ -4,27 +4,25 @@
 
 ## 安装
 
-在本仓库根目录打包插件，或在同一 pnpm workspace 中把 `@opentiny/vitepress-plugin-multi-framework-demo` 声明为 `workspace:*` 开发依赖，再从根目录构建该插件。
+Node.js 版本要求见 [package.json](./package.json)。VitePress、框架运行时和示例使用的组件库由文档站点声明。
+
+将文档站点和插件都放在同一个 `pnpm-workspace.yaml` 的包范围内。在文档站点目录添加 workspace 依赖。
 
 ```sh
-pnpm --filter @opentiny/vitepress-plugin-multi-framework-demo pack
+pnpm add -D '@opentiny/vitepress-plugin-multi-framework-demo@workspace:*'
 ```
 
-在独立的 VitePress 项目根目录安装 tarball 和宿主依赖。以下命令使用本原型依赖的版本，tarball 路径以打包输出为准。
+如果站点已在 `devDependencies` 中声明 `"@opentiny/vitepress-plugin-multi-framework-demo": "workspace:*"`，在 workspace 根目录安装依赖即可。TinyRobot 的 Sender 文档原型使用的就是这种方式。
+
+插件的导出指向 `dist/`。首次启动文档站点前，从 workspace 根目录构建插件。
 
 ```sh
-pnpm add -D /path/to/opentiny-vitepress-plugin-multi-framework-demo-0.0.0.tgz \
-  vitepress@1.6.4 vite@6.4.6 typescript@5.9.3 @types/node@22.20.8 vue@3.5.41 \
-  react@18.3.1 react-dom@18.3.1 @types/react@18.3.32 \
-  @angular/core@20.3.35 @angular/common@20.3.35 @angular/compiler@20.3.35 \
-  @angular/compiler-cli@20.3.35 @angular/platform-browser@20.3.35 rxjs@7.8.2
+pnpm --filter @opentiny/vitepress-plugin-multi-framework-demo build
 ```
-
-Node.js 版本要求见 [package.json](./package.json)。示例使用的组件库依赖由宿主项目安装。使用 VitePress 1.6.4 且开启严格 peer 依赖校验时，选用上面的 React 18 组合。使用 React 19 时，VitePress 的 DocSearch 传递依赖仍会报告 React 版本冲突。
 
 ## 在文档中添加第一个示例
 
-下面用同一个计数按钮演示接入流程。示例源码放在站点根目录的 `examples/`，组件文档放在 `src/components/`。本文的命令均从站点根目录执行。
+下面用同一个计数按钮演示接入流程。示例源码放在站点根目录的 `examples/`，组件文档放在 `src/components/`。本节的运行命令从站点根目录执行。
 
 ### 1. 配置 VitePress
 
