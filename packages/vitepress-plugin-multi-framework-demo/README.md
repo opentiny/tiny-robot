@@ -312,6 +312,25 @@ Playground 可从站点预览路径下的 `playground.json` 读取初始源码�
 
 独立构建的 Playground 也可以在 Node.js 中从 `@opentiny/vitepress-plugin-multi-framework-demo/playground-sources` 导入 `collectPlaygroundExamples(examplesDir, ['button-basic'])`，用同样的规则收集源码。站点负责编辑器、浏览器编译和运行时依赖。
 
+## 架构与工作原理
+
+`multiFrameworkDemo()` 返回一对配合使用的插件。Vite 插件准备可运行的预览和用于展示的源码，Markdown 插件将源码接入文档。两者复用同一份示例目录和处理后的样式。
+
+```mermaid
+flowchart LR
+  Examples["三端入口、样式和本地依赖"] --> Vite["Vite 插件"]
+  Vite --> Preview["预览入口和框架模块"] --> Frame["iframe 预览"]
+  Vite --> Sources["处理后的源码和文件列表"] --> Markdown["文档代码区"]
+  Framework["当前框架"] --> Frame
+  Framework --> Markdown
+```
+
+1. **准备示例。** Vite 插件扫描 `examplesDir`，收集入口和本地依赖，按用例 ID 和框架生成注册表。Vue 单文件组件和 React TSX 由 Vite 转换。Angular 组件及其模板先由 Angular 编译器生成 JavaScript，再交给 Vite。[示例准备与编译](./src/build/snapshot.ts)
+2. **生成代码区。** Markdown 插件把 `<<<` 引用指向处理后的源码。入口引用了可展示的本地文件时，插件可以将它们和入口一起展开为文件标签页。[Markdown 插件](./src/index.ts)
+3. **运行预览。** `MultiFrameworkExamplePreview` 用同一个框架值选择源码插槽和 iframe 地址。预览靠近视口时加载，例如 `_examples/index.html?example=button-basic&framework=react`。预览页按这两个参数找到入口，在自己的文档中挂载对应框架。[预览组件](./src/components/ExamplePreview.vue) · [预览运行时](./src/preview/preview.ts)
+
+开发时，VitePress 将预览请求代理到本地 Vite 服务，示例文件变化会触发重新准备。生产构建将预览 HTML、脚本和样式写入站点的静态输出，默认位于 `_examples/`。[Vite 插件](./src/build/vitepress.ts)
+
 ## 运行环境
 
 `examplesDir` 可以指向共享的源码目录。各站点在本地 `.vitepress/.multi-framework-demo/` 中生成独立的临时产物，可将此目录加入 Git 忽略列表。框架运行时和 Angular 编译依赖从消费站点解析。
