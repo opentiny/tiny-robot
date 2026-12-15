@@ -42,6 +42,7 @@ let previewId = 0
 let loadTimer: number | undefined
 let animations: Animation[] = []
 let resizeObserver: ResizeObserver | undefined
+let observedApp: HTMLElement | undefined
 let viewportObserver: IntersectionObserver | undefined
 
 const { isDark } = useData()
@@ -68,12 +69,21 @@ function updateTheme(frame?: HTMLIFrameElement | null) {
   if (document) document.documentElement.dataset.theme = isDark.value ? 'dark' : 'light'
 }
 
-function observePreview() {
+function stopObservingPreview() {
   resizeObserver?.disconnect()
+  resizeObserver = undefined
+  observedApp = undefined
+}
 
+function observePreview() {
   const frame = findFrame(currentPreview.value)
   const app = frame?.contentDocument?.getElementById('app')
-  if (pendingPreview.value || !frame || !app || props.height !== undefined) return
+  if (pendingPreview.value || !frame || !app || props.height !== undefined) {
+    stopObservingPreview()
+    return
+  }
+  if (app === observedApp) return
+  stopObservingPreview()
 
   let measuredAfterResize: number | undefined
   function measure() {
@@ -89,6 +99,7 @@ function observePreview() {
   measure()
   resizeObserver = new ResizeObserver(measure)
   resizeObserver.observe(app, { box: 'border-box' })
+  observedApp = app
 }
 
 function clearPendingPreview() {
@@ -112,7 +123,7 @@ function failPreview(preview: Preview) {
 function startPreview() {
   finishTransition()
   clearPendingPreview()
-  resizeObserver?.disconnect()
+  stopObservingPreview()
   failedPreview.value = undefined
   const preview = { id: ++previewId, url: url.value, framework: framework.value }
   loadingLabel.value = `${currentPreview.value ? '正在切换到' : '正在加载'} ${frameworks[preview.framework]}…`
@@ -166,7 +177,11 @@ function onPreviewStatus(event: MessageEvent) {
 function onFrameLoad(event: Event, preview: Preview) {
   const frame = event.currentTarget as HTMLIFrameElement
   updateTheme(frame)
-  if (!frame.contentDocument) failPreview(preview)
+  if (!frame.contentDocument) {
+    failPreview(preview)
+  } else if (preview === currentPreview.value) {
+    observePreview()
+  }
 }
 
 onMounted(() => {
@@ -203,7 +218,7 @@ onUnmounted(() => {
   clearPendingPreview()
   finishTransition()
   viewportObserver?.disconnect()
-  resizeObserver?.disconnect()
+  stopObservingPreview()
 })
 </script>
 

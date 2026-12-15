@@ -58,7 +58,11 @@ if (!example) {
           }
         }
         function ReactDemo() {
-          useEffect(() => reportLoad('ready'), [])
+          useEffect(() => {
+            // A child effect can fail before React commits the boundary's fallback.
+            const timer = window.setTimeout(() => reportLoad('ready'), 0)
+            return () => window.clearTimeout(timer)
+          }, [])
           return createElement(component)
         }
         createRoot(mount).render(createElement(DemoBoundary, null, createElement(ReactDemo)))

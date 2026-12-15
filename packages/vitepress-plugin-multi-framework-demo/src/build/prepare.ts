@@ -45,6 +45,7 @@ function demoLoader(framework: Framework, directory: string, filename: string) {
 function validateExports(inputs: string[]) {
   if (!inputs.length) return
   const program = ts.createProgram(inputs, {
+    allowJs: true,
     jsx: ts.JsxEmit.Preserve,
     module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler,
@@ -59,7 +60,11 @@ function validateExports(inputs: string[]) {
 
     const namespace = checker.getTypeOfSymbol(module)
     if (checker.getPropertyOfType(namespace, name)) return true
-    if (name === 'default' || module.exports?.has(ts.escapeLeadingUnderscores(name))) return false
+    if (name === 'default') return false
+
+    const explicitExport = module.exports?.get(ts.escapeLeadingUnderscores(name))
+    // An erased type-only export does not shadow a runtime star export.
+    if (explicitExport && !explicitExport.getDeclarations()?.every(ts.isTypeOnlyExportDeclaration)) return false
 
     // A barrel reached first through a type-only star can hide a second, ordinary star
     // in the checker's namespace type. Follow ordinary stars to recover that value path.

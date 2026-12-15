@@ -107,6 +107,16 @@ const exportCases = [
     runtime: false,
   },
   { name: 'explicit named type-only re-export', source: "export { type Demo } from './parts/demo'", runtime: false },
+  {
+    name: 'runtime star after a named type-only export',
+    source: "export type { Demo } from './parts/types'; export * from './parts/demo'",
+    runtime: true,
+  },
+  {
+    name: 'runtime star after an inline type-only export',
+    source: "export { type Demo } from './parts/types'; export * from './parts/demo'",
+    runtime: true,
+  },
   { name: 'direct default value', source: 'export default class Demo {}', runtime: true },
   { name: 'ordinary named value re-export', source: "export { Demo } from './parts/demo'", runtime: true },
   {
@@ -134,6 +144,7 @@ for (const [framework, entry] of [
         write('Demo.tsx', '/* @example-styles */\nexport const Demo = () => null')
         write('Demo.component.ts', '/* @example-styles */\nexport class Demo {}')
         write('parts/demo.ts', 'export class Demo {}\nexport default Demo')
+        write('parts/types.ts', 'export interface Demo { id: string }')
         if (barrel) write('parts/barrel.ts', barrel)
         write(entry, '/* @example-styles */\n' + source)
 
@@ -146,6 +157,15 @@ for (const [framework, entry] of [
     }
   })
 }
+
+test('accepts a React component re-exported from JSX', (t) => {
+  const { write, examples } = fixture(t)
+  write('Demo.vue', '<template>Demo</template>\n<style>\n/* @example-styles */\n</style>')
+  write('Demo.tsx', "/* @example-styles */\nexport * from './parts/demo.jsx'")
+  write('Demo.component.ts', '/* @example-styles */\nexport class Demo {}')
+  write('parts/demo.jsx', 'export const Demo = () => <p>Demo</p>')
+  assert.match(prepareExamples(examples).registry, /"button-basic":/)
+})
 
 test('preserves explicit Markdown component registration alongside automatic imports', async (t) => {
   const { root, examples } = fixture(t)
