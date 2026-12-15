@@ -45,24 +45,39 @@ function collectComponentTags(nodes: TemplateChild[], tags: Set<string>) {
   }
 }
 
-function registeredComponents(script: string, lang?: string) {
+function unwrapExpression(expression: ts.Expression) {
+  while (
+    ts.isParenthesizedExpression(expression) ||
+    ts.isAsExpression(expression) ||
+    ts.isTypeAssertionExpression(expression) ||
+    ts.isSatisfiesExpression(expression) ||
+    ts.isNonNullExpression(expression)
+  ) {
+    expression = expression.expression
+  }
+  return expression
+}
+
+function readComponentRegistration(script: string, lang?: string) {
   const source = ts.createSourceFile('page.' + (lang ?? 'js'), script, ts.ScriptTarget.Latest, false)
   const declaration = source.statements.find(ts.isExportAssignment)
-  if (!declaration || declaration.isExportEquals) return []
+  if (!declaration || declaration.isExportEquals) return
   function resolveLocal(expression: ts.Expression | undefined) {
-    if (!expression || !ts.isIdentifier(expression)) return expression
+    if (!expression) return
+    const value = unwrapExpression(expression)
+    if (!ts.isIdentifier(value)) return value
     for (const statement of source.statements) {
       if (!ts.isVariableStatement(statement) || !(statement.declarationList.flags & ts.NodeFlags.Const)) continue
       const variable = statement.declarationList.declarations.find(
-        ({ name }) => ts.isIdentifier(name) && name.text === expression.text,
+        ({ name }) => ts.isIdentifier(name) && name.text === value.text,
       )
-      if (variable) return variable.initializer
+      if (variable?.initializer) return unwrapExpression(variable.initializer)
     }
   }
 
   const exported = resolveLocal(declaration.expression)
   const options = exported && ts.isCallExpression(exported) ? resolveLocal(exported.arguments[0]) : exported
-  if (!options || !ts.isObjectLiteralExpression(options)) return []
+  if (!options || !ts.isObjectLiteralExpression(options)) return
 
   const registration = options.properties.find(
     ({ name }) => name && (ts.isIdentifier(name) || ts.isStringLiteral(name)) && name.text === 'components',
@@ -74,10 +89,23 @@ function registeredComponents(script: string, lang?: string) {
         ? registration.name
         : undefined,
   )
-  if (!registry || !ts.isObjectLiteralExpression(registry)) return []
-  return registry.properties.flatMap(({ name }) =>
+  if (!registry || !ts.isObjectLiteralExpression(registry)) return
+  const names = registry.properties.flatMap(({ name }) =>
     name && (ts.isIdentifier(name) || ts.isStringLiteral(name)) ? [name.text] : [],
   )
+
+  // Vue's default-export rewrite consumes the opening parentheses but leaves the closing ones.
+  let content = script
+  for (
+    let expression = declaration.expression;
+    ts.isParenthesizedExpression(expression);
+    expression = expression.expression
+  ) {
+    const start = expression.getStart(source)
+    const end = expression.end
+    content = content.slice(0, start) + ' ' + content.slice(start + 1, end - 1) + ' ' + content.slice(end)
+  }
+  return { names, content }
 }
 
 const markdownPlugin: NonNullable<MarkdownOptions['config']> = (md) => {
@@ -99,7 +127,23 @@ const markdownPlugin: NonNullable<MarkdownOptions['config']> = (md) => {
       descriptor.scriptSetup && usedComponents.some(([name]) => scripts.includes(name))
         ? (compileScript(descriptor, { id: env.path ?? 'multi-framework-demo' }).bindings ?? {})
         : {}
-    const registered = descriptor.script ? registeredComponents(descriptor.script.content, descriptor.script.lang) : []
+    const normalScript = descriptor.script
+    const registration = normalScript && readComponentRegistration(normalScript.content, normalScript.lang)
+    const registered = registration?.names ?? []
+    if (
+      normalScript &&
+      registration &&
+      registration.content !== normalScript.content &&
+      usedComponents.some(([name]) => registered.includes(name))
+    ) {
+      const block = sfc.scripts.find(
+        (script) => script !== sfc.scriptSetup && script.contentStripped === normalScript.content,
+      )
+      if (block) {
+        block.contentStripped = registration.content
+        block.content = block.tagOpen + registration.content + block.tagClose
+      }
+    }
     const imports = usedComponents
       .filter(([name]) => !Object.hasOwn(bindings, name) && !registered.includes(name))
       .map(([name, path]) => `import ${name} from ${JSON.stringify(path)}`)

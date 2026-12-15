@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import { demoFiles } from '../dist/build/dependencies.js'
 import { createDemoSnapshot, publishDevSnapshot } from '../dist/build/snapshot.js'
 import { multiFrameworkDemo } from '../dist/index.js'
+import { transformWithEsbuild } from 'vite'
 import { createMarkdownRenderer } from 'vitepress'
 import { compileScript, parse } from 'vue/compiler-sfc'
 
@@ -91,20 +92,60 @@ test('preserves explicit Markdown component registration alongside automatic imp
   const { markdownPlugin } = multiFrameworkDemo({ examplesDir: examples })
   const md = await createMarkdownRenderer(root, { config: markdownPlugin })
   const html = '<MultiFrameworkSwitcher /><MultiFrameworkExamplePreview />'
-  const scripts = [
-    "import MultiFrameworkSwitcher from './Local.vue'; export default { components: { MultiFrameworkSwitcher } }",
-    "import Wrapper from './Local.vue'; import { defineComponent } from 'vue'; export default defineComponent({ components: { 'MultiFrameworkSwitcher': Wrapper } })",
-    "import Wrapper from './Local.vue'; const components = { MultiFrameworkSwitcher: Wrapper }; const options = { components }; export default options",
+  const options = '{ components: { MultiFrameworkSwitcher } }'
+  const cases = [
+    { name: 'direct registration', source: 'export default ' + options },
+    {
+      name: 'aliased registration in defineComponent',
+      localName: 'Wrapper',
+      source:
+        "import { defineComponent } from 'vue'; export default defineComponent({ components: { 'MultiFrameworkSwitcher': Wrapper } })",
+    },
+    {
+      name: 'local options and registry constants',
+      localName: 'Wrapper',
+      source:
+        'const components = { MultiFrameworkSwitcher: Wrapper }; const options = { components }; export default options',
+    },
+    { name: 'parenthesized default export', source: 'export default (' + options + ')' },
+    {
+      name: 'TypeScript as assertion around the default export',
+      lang: 'ts',
+      source: 'export default ((' + options + ') as const)',
+    },
+    {
+      name: 'TypeScript satisfies expression in defineComponent',
+      lang: 'ts',
+      source:
+        "import { defineComponent } from 'vue'; export default defineComponent((" + options + ') satisfies object)',
+    },
+    {
+      name: 'wrapped local options and registry constants',
+      lang: 'ts',
+      source:
+        'const components = <object>({ MultiFrameworkSwitcher }); const options = ({ components }); export default (options!)',
+    },
+    {
+      name: 'parenthesized registry property',
+      source: 'export default { components: ({ MultiFrameworkSwitcher }) }',
+    },
   ]
 
-  for (const [index, script] of scripts.entries()) {
-    const env = { path: join(root, index + '.md') }
-    const rendered = md.render('<script>\n' + script + '\n</script>\n\n' + html, env)
-    const scriptSource = env.sfcBlocks.scripts.map(({ content }) => content).join('\n')
-    const { descriptor } = parse(scriptSource + '<template>' + rendered + '</template>')
-    const compiled = compileScript(descriptor, { id: 'page' })
-    assert.equal(compiled.imports.MultiFrameworkExamplePreview.source.endsWith('/components/ExamplePreview.vue'), true)
-    assert.equal(compiled.imports[index === 0 ? 'MultiFrameworkSwitcher' : 'Wrapper'].source, './Local.vue')
-    if (index > 0) assert.equal(compiled.imports.MultiFrameworkSwitcher, undefined)
+  for (const [index, { name, source, lang = 'js', localName = 'MultiFrameworkSwitcher' }] of cases.entries()) {
+    await t.test(name, async () => {
+      const env = { path: join(root, index + '.md') }
+      const script = `import ${localName} from './Local.vue'\n${source}`
+      const rendered = md.render(`<script lang="${lang}">\n${script}\n</script>\n\n${html}`, env)
+      const scriptSource = env.sfcBlocks.scripts.map(({ content }) => content).join('\n')
+      const { descriptor } = parse(scriptSource + '<template>' + rendered + '</template>')
+      const compiled = compileScript(descriptor, { id: 'page' })
+      await transformWithEsbuild(compiled.content, 'page.' + lang)
+      assert.equal(
+        compiled.imports.MultiFrameworkExamplePreview.source.endsWith('/components/ExamplePreview.vue'),
+        true,
+      )
+      assert.equal(compiled.imports[localName].source, './Local.vue')
+      if (localName === 'Wrapper') assert.equal(compiled.imports.MultiFrameworkSwitcher, undefined)
+    })
   }
 })
