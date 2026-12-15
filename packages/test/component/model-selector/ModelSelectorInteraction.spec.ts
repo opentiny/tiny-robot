@@ -40,7 +40,32 @@ test('search input moves the highlight with arrow keys, selects with Enter and c
   await expect(component.getByRole('button', { name: 'Bravo', exact: true })).toBeFocused()
 })
 
-test('filtering falls back to the selected or first available option and keeps a visible highlight', async ({
+test('filtering keeps a visible highlight and prefers the selected option over the first match', async ({
+  mount,
+  page,
+}) => {
+  const component = await mount(ModelSelectorInteraction, { props: { closeOnSelect: false, defaultValue: 'delta' } })
+  await component.getByRole('button', { name: 'Delta', exact: true }).click()
+
+  const search = page.getByRole('combobox', { name: 'Search models' })
+  const listbox = page.getByRole('listbox', { name: 'Choose model' })
+  const bravoId = await getOptionId(listbox, 'Bravo')
+  const deltaId = await getOptionId(listbox, 'Delta')
+
+  await search.fill('bravo')
+  await expect(listbox.getByRole('option')).toHaveCount(1)
+  await expect(search).toHaveAttribute('aria-activedescendant', bravoId)
+
+  await search.fill('')
+  await expect(listbox.getByRole('option')).toHaveCount(5)
+  await expect(search).toHaveAttribute('aria-activedescendant', bravoId)
+
+  await search.fill('l')
+  await expect(listbox.getByRole('option')).toHaveCount(4)
+  await expect(search).toHaveAttribute('aria-activedescendant', deltaId)
+})
+
+test('filtering falls back to the first available option when the selected option is hidden', async ({
   mount,
   page,
 }) => {
@@ -49,24 +74,11 @@ test('filtering falls back to the selected or first available option and keeps a
 
   const search = page.getByRole('combobox', { name: 'Search models' })
   const listbox = page.getByRole('listbox', { name: 'Choose model' })
-  const alphaId = await getOptionId(listbox, 'Alpha')
-  const bravoId = await getOptionId(listbox, 'Bravo')
   const charlieId = await getOptionId(listbox, 'Charlie')
 
-  await search.press('ArrowDown')
-  await expect(search).toHaveAttribute('aria-activedescendant', bravoId)
-
-  await search.fill('charlie')
-  await expect(listbox.getByRole('option')).toHaveCount(1)
+  await search.fill('e')
+  await expect(listbox.getByRole('option')).toHaveCount(3)
   await expect(search).toHaveAttribute('aria-activedescendant', charlieId)
-
-  await search.fill('')
-  await expect(listbox.getByRole('option')).toHaveCount(5)
-  await expect(search).toHaveAttribute('aria-activedescendant', charlieId)
-
-  await search.fill('alpha')
-  await expect(listbox.getByRole('option')).toHaveCount(1)
-  await expect(search).toHaveAttribute('aria-activedescendant', alphaId)
 })
 
 test('selecting a model closes the panel and restores trigger focus when closeOnSelect is enabled', async ({
@@ -147,7 +159,9 @@ test('trigger slot receives the current option, label, open state, feature value
   mount,
   page,
 }) => {
-  const component = await mount(ModelSelectorInteraction, { props: { triggerSlot: true, defaultValue: null } })
+  const component = await mount(ModelSelectorInteraction, {
+    props: { triggerSlot: true, defaultValue: null, defaultFeatureValues: { search: true, mode: 'high' } },
+  })
   const trigger = component.getByRole('button', { name: 'Choose model', exact: true })
   const readSlot = async () => JSON.parse(await component.getByTestId('trigger-slot').innerText())
 
@@ -161,10 +175,10 @@ test('trigger slot receives the current option, label, open state, feature value
     .poll(readSlot)
     .toEqual({ id: null, label: 'Choose model', open: true, featureValues: {}, text: 'Choose model' })
 
-  await page.getByRole('option', { name: 'Charlie', exact: true }).click()
+  await page.getByRole('option', { name: 'Alpha', exact: true }).click()
   await expect
     .poll(readSlot)
-    .toEqual({ id: 'charlie', label: 'Charlie', open: false, featureValues: {}, text: 'Charlie' })
+    .toEqual({ id: 'alpha', label: 'Alpha', open: false, featureValues: { search: true, mode: 'high' }, text: 'Alpha' })
 })
 
 test('removing the selected model keeps the value, shows the placeholder and restores the label when it returns', async ({
