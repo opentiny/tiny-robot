@@ -1,7 +1,12 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { compileAngular } from './angular.js'
-import { pruneGeneratedFiles, writeGeneratedFile, type GeneratedContent } from './generated-files.js'
+import {
+  pruneGeneratedFiles,
+  removeGeneratedPathConflicts,
+  writeGeneratedFile,
+  type GeneratedContent,
+} from './generated-files.js'
 import { demoRegistryPath, prepareExamples } from './prepare.js'
 
 export async function createDemoSnapshot(
@@ -59,14 +64,18 @@ export async function createDemoSnapshot(
 }
 
 export function publishDevSnapshot(outputDir: string, snapshot: Awaited<ReturnType<typeof createDemoSnapshot>>) {
-  const expected = new Set<string>()
-  // Publish a registry only after its files are ready, then remove stale modules.
-  for (const [path, content] of snapshot.output) {
-    const file = join(outputDir, path)
-    writeGeneratedFile(file, content)
-    expected.add(file)
+  const root = resolve(outputDir)
+  const managed = ['.generated', '.angular', 'public'].map((name) => join(root, name))
+  const expected = new Set([...snapshot.output.keys()].map((path) => join(root, path)))
+  const directories = new Set<string>()
+  for (const file of expected) {
+    for (let parent = dirname(file); parent !== root && !directories.has(parent); parent = dirname(parent)) {
+      directories.add(parent)
+    }
   }
-  pruneGeneratedFiles(join(outputDir, '.generated'), expected)
-  pruneGeneratedFiles(join(outputDir, '.angular'), expected)
-  pruneGeneratedFiles(join(outputDir, 'public'), expected)
+  for (const directory of managed) removeGeneratedPathConflicts(directory, expected, directories)
+
+  // Publish a registry only after its files are ready, then remove stale modules.
+  for (const [path, content] of snapshot.output) writeGeneratedFile(join(root, path), content)
+  for (const directory of managed) pruneGeneratedFiles(directory, expected)
 }

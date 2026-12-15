@@ -28,6 +28,7 @@
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs && node --test",
     "prepack": "pnpm build"
   },
   "dependencies": {

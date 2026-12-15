@@ -6,7 +6,7 @@ import { parse, type SFCTemplateBlock } from 'vue/compiler-sfc'
 export type DemoSourceFile = { file: string; label: string }
 export type DemoSnippet = DemoSourceFile & { files: DemoSourceFile[] }
 
-type Reference = { name: string; kind: 'module' | 'resource' }
+type Reference = { name: string; kind: 'module' | 'resource' | 'stylesheet' }
 type TemplateChild = NonNullable<SFCTemplateBlock['ast']>['children'][number]
 
 const sourceExtensions = ['.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json']
@@ -41,10 +41,11 @@ function inside(directory: string, path: string) {
 
 function cssReferences(source: string, output: Reference[]) {
   const css = source.replace(/\/\*[\s\S]*?\*\//g, '')
-  const pattern = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s)]+))\s*\)|@import\s+(?:"([^"]*)"|'([^']*)')/gi
-  for (const match of css.matchAll(pattern)) {
-    const name = match[1] ?? match[2] ?? match[3] ?? match[4] ?? match[5]
-    output.push({ name, kind: name.startsWith('@') && match[0].startsWith('@import') ? 'module' : 'resource' })
+  const pattern = /(?:(@import)\s+)?url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s)]+))\s*\)|@import\s+(?:"([^"]*)"|'([^']*)')/gi
+  for (const [, importUrl, doubleUrl, singleUrl, bareUrl, doubleImport, singleImport] of css.matchAll(pattern)) {
+    const name = doubleUrl ?? singleUrl ?? bareUrl ?? doubleImport ?? singleImport
+    const stylesheet = importUrl !== undefined || doubleImport !== undefined || singleImport !== undefined
+    output.push({ name, kind: stylesheet ? 'stylesheet' : 'resource' })
   }
 }
 
@@ -210,13 +211,14 @@ export function demoFiles(entry: string, caseDir: string, examplesDir: string, s
   }
 
   function follow({ name, kind }: Reference, importer: string) {
-    if (!name || (kind === 'resource' && isExternalResource(name))) return
+    if (!name || (kind !== 'module' && isExternalResource(name))) return
 
     const value = name.split(/[?#]/)[0]
     if (value === '@multi-framework-demo/registry') {
       throw new Error(`Demo 引用了示例根目录内、当前用例目录外的注册表：${name}（${importer}）`)
     }
-    if (kind === 'module' && /^(?:@[^/]+\/)?[a-z\d_][\w./-]*$/i.test(value)) return
+    const bareSpecifier = /^(?:@[^/]+\/)?[a-z\d_][\w./-]*$/i.test(value)
+    if (kind === 'module' && bareSpecifier) return
     if (/^file:/i.test(value) || (win32.isAbsolute(value) && !isAbsolute(value))) {
       throw new Error(`Demo 引用了示例根目录外的文件：${name}（${importer}）`)
     }
@@ -234,9 +236,11 @@ export function demoFiles(entry: string, caseDir: string, examplesDir: string, s
             ...sourceExtensions.map((extension) => path + extension),
             ...sourceExtensions.map((extension) => join(path, 'index' + extension)),
             ...(path.endsWith('.js') ? [path.slice(0, -3) + '.ts', path.slice(0, -3) + '.tsx'] : []),
+            ...(path.endsWith('.mjs') ? [path.slice(0, -4) + '.mts'] : []),
           ]
         : [path]
     const file = candidates.find((candidate) => existsSync(candidate) && statSync(candidate).isFile())
+    if (!file && kind === 'stylesheet' && bareSpecifier) return
     if (!file) throw new Error(`找不到 Demo 引用的文件：${name}（${importer}）`)
 
     const canonicalFile = realpathSync(file)

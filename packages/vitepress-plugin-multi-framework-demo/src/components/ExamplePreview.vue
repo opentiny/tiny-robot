@@ -17,7 +17,7 @@ const props = defineProps<{
 const codeId = useId()
 const codeOpen = ref(false)
 const codeActionLabel = computed(() => (codeOpen.value ? '收起代码' : '查看代码'))
-const contentHeight = ref(144)
+const initialHeight = 144
 const nearViewport = ref(false)
 const activeUrl = ref<string>()
 const previewBox = useTemplateRef('previewBox')
@@ -53,11 +53,20 @@ function observePreview() {
   stopObservingPreview()
   updateTheme()
 
-  const app = previewFrame.value?.contentDocument?.getElementById('app')
-  if (!app) return
+  const frame = previewFrame.value
+  const app = frame?.contentDocument?.getElementById('app')
+  if (!frame || !app || props.height !== undefined) return
 
+  let measuredAfterResize: number | undefined
   resizeObserver = new ResizeObserver(() => {
-    if (app.hasChildNodes()) contentHeight.value = Math.ceil(app.getBoundingClientRect().height)
+    if (!app.hasChildNodes()) return
+    const height = Math.ceil(app.getBoundingClientRect().height)
+    if (height === measuredAfterResize) return
+
+    frame.height = String(height)
+    // Flush the outer layout before measuring how the new viewport affected the example.
+    void frame.offsetHeight
+    measuredAfterResize = Math.ceil(app.getBoundingClientRect().height)
   })
   resizeObserver.observe(app, { box: 'border-box' })
 }
@@ -81,6 +90,7 @@ watch([url, nearViewport], ([nextUrl, visible]) => {
 })
 watch(activeUrl, stopObservingPreview)
 watch(isDark, updateTheme)
+watch(() => props.height, observePreview, { flush: 'post' })
 onUnmounted(() => {
   viewportObserver?.disconnect()
   stopObservingPreview()
@@ -96,7 +106,7 @@ onUnmounted(() => {
           ref="previewFrame"
           :src="activeUrl"
           :title="title"
-          :height="height ?? contentHeight"
+          :height="height ?? initialHeight"
           @load="observePreview"
         />
       </ClientOnly>

@@ -1,5 +1,6 @@
 import { extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
 import { normalizePath } from 'vite'
 import type { MarkdownOptions } from 'vitepress'
 import { compileScript, parse, type SFCTemplateBlock } from 'vue/compiler-sfc'
@@ -44,6 +45,41 @@ function collectComponentTags(nodes: TemplateChild[], tags: Set<string>) {
   }
 }
 
+function registeredComponents(script: string, lang?: string) {
+  const source = ts.createSourceFile('page.' + (lang ?? 'js'), script, ts.ScriptTarget.Latest, false)
+  const declaration = source.statements.find(ts.isExportAssignment)
+  if (!declaration || declaration.isExportEquals) return []
+  function resolveLocal(expression: ts.Expression | undefined) {
+    if (!expression || !ts.isIdentifier(expression)) return expression
+    for (const statement of source.statements) {
+      if (!ts.isVariableStatement(statement) || !(statement.declarationList.flags & ts.NodeFlags.Const)) continue
+      const variable = statement.declarationList.declarations.find(
+        ({ name }) => ts.isIdentifier(name) && name.text === expression.text,
+      )
+      if (variable) return variable.initializer
+    }
+  }
+
+  const exported = resolveLocal(declaration.expression)
+  const options = exported && ts.isCallExpression(exported) ? resolveLocal(exported.arguments[0]) : exported
+  if (!options || !ts.isObjectLiteralExpression(options)) return []
+
+  const registration = options.properties.find(
+    ({ name }) => name && (ts.isIdentifier(name) || ts.isStringLiteral(name)) && name.text === 'components',
+  )
+  const registry = resolveLocal(
+    registration && ts.isPropertyAssignment(registration)
+      ? registration.initializer
+      : registration && ts.isShorthandPropertyAssignment(registration)
+        ? registration.name
+        : undefined,
+  )
+  if (!registry || !ts.isObjectLiteralExpression(registry)) return []
+  return registry.properties.flatMap(({ name }) =>
+    name && (ts.isIdentifier(name) || ts.isStringLiteral(name)) ? [name.text] : [],
+  )
+}
+
 const markdownPlugin: NonNullable<MarkdownOptions['config']> = (md) => {
   const render = md.render.bind(md)
 
@@ -63,8 +99,9 @@ const markdownPlugin: NonNullable<MarkdownOptions['config']> = (md) => {
       descriptor.scriptSetup && usedComponents.some(([name]) => scripts.includes(name))
         ? (compileScript(descriptor, { id: env.path ?? 'multi-framework-demo' }).bindings ?? {})
         : {}
+    const registered = descriptor.script ? registeredComponents(descriptor.script.content, descriptor.script.lang) : []
     const imports = usedComponents
-      .filter(([name]) => !Object.hasOwn(bindings, name))
+      .filter(([name]) => !Object.hasOwn(bindings, name) && !registered.includes(name))
       .map(([name, path]) => `import ${name} from ${JSON.stringify(path)}`)
     if (!imports.length) return html
 

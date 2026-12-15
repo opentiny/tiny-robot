@@ -16,6 +16,20 @@ export function writeGeneratedFile(file: string, content: GeneratedContent) {
   }
 }
 
+export function removeGeneratedPathConflicts(
+  directory: string,
+  files: ReadonlySet<string>,
+  directories: ReadonlySet<string>,
+) {
+  if (!existsSync(directory)) return
+  for (const entry of readdirSync(directory, { recursive: true, withFileTypes: true })) {
+    const path = join(entry.parentPath, entry.name)
+    if (entry.isDirectory() ? files.has(path) : directories.has(path)) {
+      rmSync(path, { recursive: entry.isDirectory() })
+    }
+  }
+}
+
 export function pruneGeneratedFiles(directory: string, expected: ReadonlySet<string>) {
   if (!existsSync(directory)) return
   for (const entry of readdirSync(directory, { recursive: true, withFileTypes: true })) {
