@@ -107,6 +107,17 @@ test('preserves explicit Markdown component registration alongside automatic imp
       source:
         'const components = { MultiFrameworkSwitcher: Wrapper }; const options = { components }; export default options',
     },
+    {
+      name: 'local registry spreads',
+      source:
+        'const shared = { MultiFrameworkSwitcher }; const alias = shared; const nested = { ...alias }; export default { components: { ...nested } }',
+    },
+    {
+      name: 'literal computed registration for the preview',
+      localName: 'MultiFrameworkExamplePreview',
+      registeredName: 'MultiFrameworkExamplePreview',
+      source: "export default { ['components']: { ['MultiFrameworkExamplePreview']: MultiFrameworkExamplePreview } }",
+    },
     { name: 'parenthesized default export', source: 'export default (' + options + ')' },
     {
       name: 'TypeScript as assertion around the default export',
@@ -131,7 +142,10 @@ test('preserves explicit Markdown component registration alongside automatic imp
     },
   ]
 
-  for (const [index, { name, source, lang = 'js', localName = 'MultiFrameworkSwitcher' }] of cases.entries()) {
+  for (const [
+    index,
+    { name, source, lang = 'js', registeredName = 'MultiFrameworkSwitcher', localName = registeredName },
+  ] of cases.entries()) {
     await t.test(name, async () => {
       const env = { path: join(root, index + '.md') }
       const script = `import ${localName} from './Local.vue'\n${source}`
@@ -140,12 +154,40 @@ test('preserves explicit Markdown component registration alongside automatic imp
       const { descriptor } = parse(scriptSource + '<template>' + rendered + '</template>')
       const compiled = compileScript(descriptor, { id: 'page' })
       await transformWithEsbuild(compiled.content, 'page.' + lang)
-      assert.equal(
-        compiled.imports.MultiFrameworkExamplePreview.source.endsWith('/components/ExamplePreview.vue'),
-        true,
-      )
+      const [autoName, file] =
+        registeredName === 'MultiFrameworkSwitcher'
+          ? ['MultiFrameworkExamplePreview', 'ExamplePreview.vue']
+          : ['MultiFrameworkSwitcher', 'FrameworkSwitcher.vue']
+      assert.equal(compiled.imports[autoName].source.endsWith('/components/' + file), true)
       assert.equal(compiled.imports[localName].source, './Local.vue')
-      if (localName === 'Wrapper') assert.equal(compiled.imports.MultiFrameworkSwitcher, undefined)
+      if (localName !== registeredName) assert.equal(compiled.imports[registeredName], undefined)
+    })
+  }
+})
+
+test('preserves a parenthesized options factory with and without script setup', async (t) => {
+  const { root, examples } = fixture(t)
+  const { markdownPlugin } = multiFrameworkDemo({ examplesDir: examples })
+  const md = await createMarkdownRenderer(root, { config: markdownPlugin })
+  const source = [
+    '<script>',
+    'const __multiFrameworkDemoOptions = "SiteWrapper"',
+    'const Wrapper = { name: __multiFrameworkDemoOptions }',
+    'export default (function (options) { return options }({ components: { MultiFrameworkSwitcher: Wrapper } }))',
+    '</script>',
+  ].join('\n')
+
+  for (const setup of [false, true]) {
+    await t.test(setup ? 'with script setup' : 'with only the normal script', async () => {
+      const extraScript = setup ? '<script setup>\nconst title = "Example"\n</script>\n\n' : ''
+      const env = { path: join(root, setup ? 'setup.md' : 'normal.md') }
+      const html = md.render(source + '\n\n' + extraScript + '<MultiFrameworkSwitcher />', env)
+      const scripts = env.sfcBlocks.scripts.map(({ content }) => content).join('\n')
+      const { descriptor } = parse(scripts + '<template>' + html + '</template>')
+      const compiled = compileScript(descriptor, { id: 'page', genDefaultAs: '__page' })
+      const { code } = await transformWithEsbuild(compiled.content + '\nexport default __page', 'page.js')
+      const { default: options } = await import('data:text/javascript,' + encodeURIComponent(code))
+      assert.equal(options.components?.MultiFrameworkSwitcher?.name, 'SiteWrapper')
     })
   }
 })
