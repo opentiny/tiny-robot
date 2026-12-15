@@ -53,25 +53,39 @@ function validateExports(inputs: string[]) {
   })
   const checker = program.getTypeChecker()
 
+  function hasRuntimeExport(module: ts.Symbol, name: string, visited = new Set<ts.Symbol>()): boolean {
+    if (visited.has(module)) return false
+    visited.add(module)
+
+    const namespace = checker.getTypeOfSymbol(module)
+    if (checker.getPropertyOfType(namespace, name)) return true
+    if (name === 'default' || module.exports?.has(ts.escapeLeadingUnderscores(name))) return false
+
+    // A barrel reached first through a type-only star can hide a second, ordinary star
+    // in the checker's namespace type. Follow ordinary stars to recover that value path.
+    for (const declaration of module.getDeclarations() ?? []) {
+      const body = ts.isModuleDeclaration(declaration) ? declaration.body : declaration
+      if (!body || (!ts.isSourceFile(body) && !ts.isModuleBlock(body))) continue
+      for (const statement of body.statements) {
+        if (
+          ts.isExportDeclaration(statement) &&
+          !statement.exportClause &&
+          !statement.isTypeOnly &&
+          statement.moduleSpecifier
+        ) {
+          const target = checker.getSymbolAtLocation(statement.moduleSpecifier)
+          if (target && hasRuntimeExport(target, name, visited)) return true
+        }
+      }
+    }
+    return false
+  }
+
   for (const input of inputs) {
     const source = program.getSourceFile(input)
     const symbol = source && checker.getSymbolAtLocation(source)
-    const name = namedExport(input.split(/[\\/]/).at(-1)!)
-    const hasComponent =
-      symbol &&
-      checker.getExportsOfModule(symbol).some((item) => {
-        if (item.name !== 'default' && item.name !== name) return false
-        const alias = (item.flags & ts.SymbolFlags.Alias) !== 0
-        if (
-          alias &&
-          item.declarations?.some(
-            (declaration) =>
-              ts.isExportSpecifier(declaration) && (declaration.isTypeOnly || declaration.parent.parent.isTypeOnly),
-          )
-        )
-          return false
-        return Boolean((alias ? checker.getAliasedSymbol(item) : item).flags & ts.SymbolFlags.Value)
-      })
+    const name = namedExport(input.split(/[\\\\/]/).at(-1)!)
+    const hasComponent = symbol && (hasRuntimeExport(symbol, 'default') || hasRuntimeExport(symbol, name))
     if (!hasComponent) {
       const framework = input.endsWith('.tsx') ? 'React' : 'Angular'
       throw new Error(`${framework} 示例 ${input} 缺少默认导出或命名导出 ${name}`)

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { demoFiles } from '../dist/build/dependencies.js'
+import { prepareExamples } from '../dist/build/prepare.js'
 import { createDemoSnapshot, publishDevSnapshot } from '../dist/build/snapshot.js'
 import { multiFrameworkDemo } from '../dist/index.js'
 import { transformWithEsbuild } from 'vite'
@@ -84,6 +85,65 @@ for (const [before, after] of [
     await publish()
     assert.equal(readFileSync(join(output, after), 'utf8'), 'after')
     assert.throws(() => readFileSync(join(output, 'stale.txt')), { code: 'ENOENT' })
+  })
+}
+
+const exportCases = [
+  { name: 'type-only star', source: "export type * from './parts/demo'", runtime: false },
+  {
+    name: 'type-only import followed by named export',
+    source: "import type { Demo } from './parts/demo'; export { Demo }",
+    runtime: false,
+  },
+  {
+    name: 'type-only import followed by default export',
+    source: "import type Demo from './parts/demo'; export default Demo",
+    runtime: false,
+  },
+  {
+    name: 'ordinary star through a type-only barrel',
+    source: "export * from './parts/barrel'",
+    barrel: "export type * from './demo'",
+    runtime: false,
+  },
+  { name: 'explicit named type-only re-export', source: "export { type Demo } from './parts/demo'", runtime: false },
+  { name: 'direct default value', source: 'export default class Demo {}', runtime: true },
+  { name: 'ordinary named value re-export', source: "export { Demo } from './parts/demo'", runtime: true },
+  {
+    name: 'ordinary import followed by default export',
+    source: "import Demo from './parts/demo'; export default Demo",
+    runtime: true,
+  },
+  {
+    name: 'ordinary star alongside a type-only path through the same barrel',
+    source: "export type * from './parts/barrel'; export * from './parts/barrel'",
+    barrel: "export * from './demo'",
+    runtime: true,
+  },
+]
+
+for (const [framework, entry] of [
+  ['React', 'Demo.tsx'],
+  ['Angular', 'Demo.component.ts'],
+]) {
+  test('validates runtime exports in ' + framework + ' example entries', async (t) => {
+    for (const { name, source, barrel, runtime } of exportCases) {
+      await t.test(name, (t) => {
+        const { write, examples } = fixture(t)
+        write('Demo.vue', '<template>Demo</template>\n<style>\n/* @example-styles */\n</style>')
+        write('Demo.tsx', '/* @example-styles */\nexport const Demo = () => null')
+        write('Demo.component.ts', '/* @example-styles */\nexport class Demo {}')
+        write('parts/demo.ts', 'export class Demo {}\nexport default Demo')
+        if (barrel) write('parts/barrel.ts', barrel)
+        write(entry, '/* @example-styles */\n' + source)
+
+        if (runtime) {
+          assert.match(prepareExamples(examples).registry, /"button-basic":/)
+        } else {
+          assert.throws(() => prepareExamples(examples), new RegExp(framework + ' 示例 .* 缺少默认导出或命名导出 Demo'))
+        }
+      })
+    }
   })
 }
 
