@@ -77,7 +77,9 @@ pnpm test:visual
 > pnpm -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular -F demo-vue -F demo-react -F demo-angular build
 > ```
 
-重构现有 Vue 组件时，分别在重构前后构建并运行 `pnpm test:ct`，用同一套组件断言验收 Vue 行为。在 `packages/test` 目录运行 `pnpm test:multi-framework --project=vue`，用同一份共享 E2E spec 对照重构前后的 Vue 构建产物。三个消费端都接入后，运行 `pnpm test:multi-framework` 验收三端。
+重构现有 Vue 组件时，分别在重构前后构建并运行 `pnpm test:ct`，用同一套组件断言验收 Vue 行为。在 `packages/test` 目录运行 `pnpm test:multi-framework --project=vue`，用同一份共享 E2E spec 对照重构前后的 Vue 构建产物。
+
+三个消费端的场景都接入后，先在 [Playwright 配置](./playwright-multi-framework.config.ts) 中解除对应 spec 仅在 Vue 项目运行的限制。运行 `pnpm test:multi-framework`，确认同一份 spec 分别在 `vue`、`react` 和 `angular` 项目通过。
 
 ### 运行带界面的测试
 
