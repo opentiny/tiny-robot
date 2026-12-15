@@ -178,6 +178,36 @@ test('preserves explicit Markdown component registration alongside automatic imp
       registeredName: 'MultiFrameworkExamplePreview',
       source: "export default { ['components']: { ['MultiFrameworkExamplePreview']: MultiFrameworkExamplePreview } }",
     },
+    {
+      name: 'options-level spread',
+      source: 'const base = ' + options + '; export default { ...base }',
+    },
+    {
+      name: 'last spread wins through nested local aliases',
+      source:
+        'const base = ' +
+        options +
+        '; const alias = base; const nested = { ...alias }; export default { ...base, components: {}, ...nested }',
+    },
+    {
+      name: 'explicit registry after a spread wins',
+      registeredName: 'MultiFrameworkExamplePreview',
+      source:
+        'const base = { components: { MultiFrameworkSwitcher: {} } }; export default { ...base, components: { MultiFrameworkExamplePreview } }',
+    },
+    {
+      name: 'spread registry after an explicit registry wins',
+      registeredName: 'MultiFrameworkExamplePreview',
+      source:
+        'const base = { components: { MultiFrameworkExamplePreview } }; export default { components: { MultiFrameworkSwitcher: {} }, ...base }',
+    },
+    {
+      name: 'spread with an empty registry enables automatic imports',
+      localName: 'Wrapper',
+      registeredName: null,
+      source:
+        'const base = { components: {} }; export default { components: { MultiFrameworkSwitcher: Wrapper }, ...base }',
+    },
     { name: 'parenthesized default export', source: 'export default (' + options + ')' },
     {
       name: 'TypeScript as assertion around the default export',
@@ -214,13 +244,17 @@ test('preserves explicit Markdown component registration alongside automatic imp
       const { descriptor } = parse(scriptSource + '<template>' + rendered + '</template>')
       const compiled = compileScript(descriptor, { id: 'page' })
       await transformWithEsbuild(compiled.content, 'page.' + lang)
-      const [autoName, file] =
-        registeredName === 'MultiFrameworkSwitcher'
-          ? ['MultiFrameworkExamplePreview', 'ExamplePreview.vue']
-          : ['MultiFrameworkSwitcher', 'FrameworkSwitcher.vue']
-      assert.equal(compiled.imports[autoName].source.endsWith('/components/' + file), true)
-      assert.equal(compiled.imports[localName].source, './Local.vue')
-      if (localName !== registeredName) assert.equal(compiled.imports[registeredName], undefined)
+      const pluginComponents = {
+        MultiFrameworkSwitcher: 'FrameworkSwitcher.vue',
+        MultiFrameworkExamplePreview: 'ExamplePreview.vue',
+      }
+      for (const [autoName, file] of Object.entries(pluginComponents)) {
+        if (autoName !== registeredName) {
+          assert.equal(compiled.imports[autoName]?.source.endsWith('/components/' + file), true)
+        }
+      }
+      assert.equal(compiled.imports[localName]?.source, './Local.vue')
+      if (registeredName && localName !== registeredName) assert.equal(compiled.imports[registeredName], undefined)
     })
   }
 })

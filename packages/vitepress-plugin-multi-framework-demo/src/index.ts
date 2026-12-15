@@ -94,7 +94,28 @@ function readComponentRegistration(script: string, lang: string | undefined, scr
   const options = exported && ts.isCallExpression(exported) ? resolveLocal(exported.arguments[0]) : exported
   if (!options || !ts.isObjectLiteralExpression(options)) return
 
-  const registration = options.properties.find(({ name }) => staticPropertyName(name) === 'components')
+  function findComponentsProperty(
+    object: ts.ObjectLiteralExpression,
+    visited = new Set<ts.ObjectLiteralExpression>(),
+  ): ts.ObjectLiteralElementLike | undefined {
+    if (visited.has(object)) return
+    visited.add(object)
+
+    // Later properties and spreads replace earlier values of the entire registry.
+    for (const property of [...object.properties].reverse()) {
+      if (ts.isSpreadAssignment(property)) {
+        const spread = resolveLocal(property.expression)
+        if (spread && ts.isObjectLiteralExpression(spread)) {
+          const registration = findComponentsProperty(spread, visited)
+          if (registration) return registration
+        }
+      } else if (staticPropertyName(property.name) === 'components') {
+        return property
+      }
+    }
+  }
+
+  const registration = findComponentsProperty(options)
   const registry = resolveLocal(
     registration && ts.isPropertyAssignment(registration)
       ? registration.initializer
