@@ -12,11 +12,12 @@ Node.js 版本要求见 [package.json](./package.json)。VitePress、框架运�
 pnpm add -D '@opentiny/vitepress-plugin-multi-framework-demo@workspace:*'
 ```
 
-如果站点已在 `devDependencies` 中声明 `"@opentiny/vitepress-plugin-multi-framework-demo": "workspace:*"`，在 workspace 根目录安装依赖即可。TinyRobot 的 Sender 文档原型使用的就是这种方式。
+如果站点已在 `devDependencies` 中声明 `"@opentiny/vitepress-plugin-multi-framework-demo": "workspace:*"`，直接从下面的根目录步骤开始。TinyRobot 的 Sender 文档原型已声明此依赖。
 
-插件的导出指向 `dist/`。首次启动文档站点前，从 workspace 根目录构建插件。
+在 workspace 根目录安装各包的依赖，再构建插件，生成文档站点要导入的 `dist/`。
 
 ```sh
+pnpm install --no-frozen-lockfile
 pnpm --filter @opentiny/vitepress-plugin-multi-framework-demo build
 ```
 
