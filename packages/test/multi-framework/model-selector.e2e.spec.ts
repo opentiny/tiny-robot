@@ -288,4 +288,76 @@ test.describe('ModelSelector Cross-Framework Contract (Vue 3 / React 18 / Angula
     const overlayHost = page.getByTestId('model-selector-floating-overlay-host')
     await expect(overlayHost.getByRole('listbox', { name: 'Floating host model' })).toBeVisible()
   })
+
+  test('7. Hovering between options never flickers visibility or replays dropdown enter animation', async ({
+    page,
+  }) => {
+    await openScenario(page, 'model-selector')
+
+    const trigger = page.getByTestId('model-selector-keyboard').getByRole('button')
+    await trigger.click()
+
+    const panel = await getPanel(page, 'model-selector-keyboard')
+    const listbox = panel.getByRole('listbox', { name: 'Keyboard model' })
+    await expect(listbox).toBeVisible()
+
+    // Wait for initial open animation on the dropdown surface to settle before probing hover.
+    await expect
+      .poll(() =>
+        listbox.evaluate((el) => {
+          const wrapper = el.parentElement?.parentElement?.parentElement ?? el
+          const anims = wrapper.getAnimations({ subtree: true })
+          return getComputedStyle(el).visibility === 'visible' && anims.every((a) => a.playState !== 'running')
+        }),
+      )
+      .toBe(true)
+
+    // Attach animationstart + visibility MutationObserver on listbox ancestor wrapper.
+    await listbox.evaluate((el) => {
+      const state = { animationStarts: 0, hiddenTransitions: 0 }
+      ;(window as unknown as { __hoverFlickerProbe?: typeof state }).__hoverFlickerProbe = state
+
+      const onAnimationStart = () => {
+        state.animationStarts += 1
+      }
+      document.addEventListener('animationstart', onAnimationStart, true)
+
+      const wrapper = el.parentElement?.parentElement?.parentElement ?? document.body
+      const observer = new MutationObserver(() => {
+        if (getComputedStyle(el).visibility !== 'visible') {
+          state.hiddenTransitions += 1
+        }
+      })
+      observer.observe(wrapper, { attributes: true, attributeFilter: ['class', 'style'], subtree: true })
+      ;(window as unknown as { __stopHoverFlickerProbe?: () => void }).__stopHoverFlickerProbe = () => {
+        document.removeEventListener('animationstart', onAnimationStart, true)
+        observer.disconnect()
+      }
+    })
+
+    const optionAlpha = panel.getByRole('option', { name: /Alpha model/ })
+    const optionBeta = panel.getByRole('option', { name: /Beta model/ })
+    const alphaId = await optionAlpha.getAttribute('id')
+    const betaId = await optionBeta.getAttribute('id')
+
+    await optionBeta.hover()
+    await expect(listbox).toHaveAttribute('aria-activedescendant', betaId!)
+    await optionAlpha.hover()
+    await expect(listbox).toHaveAttribute('aria-activedescendant', alphaId!)
+    await optionBeta.hover()
+    await expect(listbox).toHaveAttribute('aria-activedescendant', betaId!)
+    await optionAlpha.hover()
+    await expect(listbox).toHaveAttribute('aria-activedescendant', alphaId!)
+
+    const probe = await page.evaluate(() => {
+      const win = window as unknown as {
+        __hoverFlickerProbe?: { animationStarts: number; hiddenTransitions: number }
+        __stopHoverFlickerProbe?: () => void
+      }
+      win.__stopHoverFlickerProbe?.()
+      return win.__hoverFlickerProbe
+    })
+
+    expect(probe).toEqual({ animationStarts: 0, hiddenTransitions: 0 })
+  })
 })

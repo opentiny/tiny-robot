@@ -1,5 +1,5 @@
 import { createFloatingController, type Placement } from '@opentiny/tiny-robot-core/dom'
-import { nextTick, onScopeDispose, shallowRef, watch, type Ref } from 'vue'
+import { computed, nextTick, onScopeDispose, shallowRef, watch, type Ref } from 'vue'
 
 interface UseModelSelectorFloatingOptions {
   referenceEl: Ref<HTMLElement | null>
@@ -13,21 +13,17 @@ interface UseModelSelectorFloatingOptions {
 
 export function useModelSelectorFloating(options: UseModelSelectorFloatingOptions) {
   const isPositioned = shallowRef(false)
+  const open = computed(() => options.open())
+  const placement = computed(() => options.placement())
+  const offset = computed(() => options.offset())
+  const teleportTarget = computed(() => options.teleportTarget())
 
   const stopWatching = watch(
-    () =>
-      [
-        options.open(),
-        options.referenceEl.value,
-        options.floatingEl.value,
-        options.placement(),
-        options.offset(),
-        options.teleportTarget(),
-      ] as const,
-    async ([open, referenceEl, floatingEl, placement, offsetValue], _previous, onCleanup) => {
+    [open, options.referenceEl, options.floatingEl, placement, offset, teleportTarget],
+    async ([isOpen, referenceEl, floatingEl, nextPlacement, nextOffset], _previous, onCleanup) => {
       isPositioned.value = false
 
-      if (!open || !referenceEl || !floatingEl) {
+      if (!isOpen || !referenceEl || !floatingEl) {
         return
       }
 
@@ -43,15 +39,15 @@ export function useModelSelectorFloating(options: UseModelSelectorFloatingOption
 
       await nextTick()
 
-      if (!active || !options.open()) {
+      if (!active || !open.value) {
         return
       }
 
       stopController = createFloatingController({
         reference: referenceEl,
         floating: floatingEl,
-        placement,
-        offsetValue,
+        placement: nextPlacement,
+        offsetValue: nextOffset,
         cssVarPrefix: '--tr-model-selector',
         onPositionedChange: (positioned) => {
           if (active) {

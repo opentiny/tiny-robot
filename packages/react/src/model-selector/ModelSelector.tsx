@@ -177,6 +177,7 @@ function ModelSelectorPanelView({
   const panelRef = useRef<HTMLDivElement | null>(null)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const listboxRef = useRef<HTMLDivElement | null>(null)
+  const skipScrollForKeyRef = useRef<string | null>(null)
   const [openMinWidth, setOpenMinWidth] = useState<number | null>(null)
 
   const activeDescendantId = snapshot.highlightedOption
@@ -224,9 +225,17 @@ function ModelSelectorPanelView({
   }, [focusPrimary])
 
   useEffect(() => {
-    if (snapshot.highlightedKey) {
-      scrollOptionIntoView(listboxRef.current, snapshot.highlightedKey)
+    const key = snapshot.highlightedKey
+    if (!key) {
+      skipScrollForKeyRef.current = null
+      return
     }
+    if (skipScrollForKeyRef.current === key) {
+      skipScrollForKeyRef.current = null
+      return
+    }
+    skipScrollForKeyRef.current = null
+    scrollOptionIntoView(listboxRef.current, key)
   }, [snapshot.highlightedKey])
 
   const closeFromSlot = useCallback(() => {
@@ -380,7 +389,8 @@ function ModelSelectorPanelView({
                     aria-disabled={option.disabled || undefined}
                     aria-describedby={option.description && !renderItem ? descriptionId : undefined}
                     onMouseEnter={() => {
-                      if (!option.disabled) {
+                      if (!option.disabled && option.key !== snapshot.highlightedKey) {
+                        skipScrollForKeyRef.current = option.key
                         store.setHighlightedKey(option.key)
                       }
                     }}

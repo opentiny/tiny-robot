@@ -71,6 +71,7 @@ const listboxEl = shallowRef<HTMLElement | null>(null)
 const panelEl = shallowRef<HTMLElement | null>(null)
 const openMinWidth = shallowRef<number | null>(null)
 let stopObservingMinWidth: (() => void) | undefined
+let skipScrollForKey: string | null = null
 
 const panelStyle = computed(() =>
   openMinWidth.value === null
@@ -147,12 +148,25 @@ function onPanelKeydown(event: KeyboardEvent) {
   })
 }
 
+function handleOptionHover(key: string) {
+  if (key !== props.highlightedKey) {
+    skipScrollForKey = key
+    emit('set-highlighted-key', key)
+  }
+}
+
 watch(
   () => props.highlightedKey,
   async (key) => {
     if (!key) {
+      skipScrollForKey = null
       return
     }
+    if (skipScrollForKey === key) {
+      skipScrollForKey = null
+      return
+    }
+    skipScrollForKey = null
     await nextTick()
     scrollOptionIntoView(listboxEl.value, key)
   },
@@ -240,7 +254,7 @@ watch(
         :selected-value="selectedValue"
         :highlighted-key="highlightedKey"
         :option-id-prefix="optionIdPrefix"
-        @hover="$emit('set-highlighted-key', $event)"
+        @hover="handleOptionHover"
         @select="$emit('select', $event)"
       >
         <template v-if="$slots.item" #item="slotProps">

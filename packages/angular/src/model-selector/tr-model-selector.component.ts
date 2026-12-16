@@ -426,6 +426,7 @@ export class TrModelSelectorComponent implements OnInit {
   private prevSearchable: boolean | null = null
   private needsInitialFocus = false
   private pendingFocusFrame: { window: Window; id: number } | null = null
+  private skipScrollForKey: string | null = null
 
   private readonly coreConfig = computed<ModelSelectorCoreConfig<AngularModelSelectorIcon>>(() => ({
     models: this.models(),
@@ -458,6 +459,9 @@ export class TrModelSelectorComponent implements OnInit {
     const store = this.ensureStore()
     return store.deriveSnapshot(config)
   })
+
+  readonly isOpen = computed(() => this.snapshot().isOpen)
+  readonly highlightedKey = computed(() => this.snapshot().highlightedKey)
 
   readonly rootClassName = computed(
     () => `tr-model-selector tr-model-selector--${this.variant()} tr-model-selector--${this.size()}`,
@@ -564,7 +568,7 @@ export class TrModelSelectorComponent implements OnInit {
 
     // Mount / reposition / unmount floating portal when open state or floating config changes.
     effect(() => {
-      const isOpen = this.snapshot().isOpen
+      const isOpen = this.isOpen()
       const referenceEl = this.referenceElRef()?.nativeElement ?? null
       const dropdownTpl = this.dropdownTemplateRef() ?? null
       const placement = this.placement()
@@ -608,7 +612,7 @@ export class TrModelSelectorComponent implements OnInit {
     // Focus primary target when searchable toggles while panel is open.
     effect(() => {
       const searchable = this.searchable()
-      const isOpen = this.snapshot().isOpen
+      const isOpen = this.isOpen()
       untracked(() => {
         if (this.prevSearchable !== null && this.prevSearchable !== searchable && isOpen) {
           this.focusPrimaryInPortal()
@@ -617,16 +621,23 @@ export class TrModelSelectorComponent implements OnInit {
       })
     })
 
-    // Keep highlighted option scrolled into view inside the portal listbox.
+    // Keep highlighted option scrolled into view inside the portal listbox (skip pointer hover).
     effect(() => {
-      const key = this.snapshot().highlightedKey
-      const isOpen = this.snapshot().isOpen
-      if (isOpen && key) {
-        queueMicrotask(() => {
-          const listbox = this.portalRootEl?.querySelector<HTMLElement>('.tr-model-selector__content')
-          scrollOptionIntoView(listbox, key)
-        })
+      const key = this.highlightedKey()
+      const isOpen = this.isOpen()
+      if (!isOpen || !key) {
+        this.skipScrollForKey = null
+        return
       }
+      if (this.skipScrollForKey === key) {
+        this.skipScrollForKey = null
+        return
+      }
+      this.skipScrollForKey = null
+      queueMicrotask(() => {
+        const listbox = this.portalRootEl?.querySelector<HTMLElement>('.tr-model-selector__content')
+        scrollOptionIntoView(listbox, key)
+      })
     })
 
     this.destroyRef.onDestroy(() => {
@@ -893,7 +904,8 @@ export class TrModelSelectorComponent implements OnInit {
   }
 
   onOptionHover(key: string, disabled: boolean): void {
-    if (!disabled) {
+    if (!disabled && key !== this.highlightedKey()) {
+      this.skipScrollForKey = key
       this.ensureStore().setHighlightedKey(key)
     }
   }
