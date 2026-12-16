@@ -830,15 +830,15 @@ const floatingState = shallowRef<LayoutFloatingState>({
 
 ### 响应式布局与侧栏缩放
 
-切换桌面和移动端布局，并在桌面布局下调整侧栏宽度。
+切换侧栏布局。预览区域宽度达到 `960px` 时，可体验并排布局和侧栏缩放。
 
 <DocsDemo
   entry="chat/responsive-layout.vue"
   title="桌面与移动端布局"
-  description="切换布局，查看侧栏的显示和开闭效果，以及桌面布局下的宽度调整。"
+  description="切换并排和抽屉布局。预览区域宽度低于 960px 时自动使用抽屉。"
 />
 
-> 演示切换的是布局效果，不改变浏览器宽度；浏览器可视区域宽度低于 `960px` 时，即使选择桌面布局，也会自动使用抽屉。
+> 示例以 iframe 的视口宽度为准。文档的导航栏和目录会占用页面空间，可在更宽的浏览器窗口或 Playground 中查看并排布局。
 
 侧栏支持两种布局，通过 `ui.layout.leftAside.mode` 或 `ui.layout.rightAside.mode` 设置，默认是 `'dock'`：
 

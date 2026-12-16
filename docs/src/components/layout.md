@@ -94,6 +94,7 @@ outline: [1, 3]
 
 <DocsDemo
   entry="layout/floating.vue"
+  min-height="520"
   title="非受控浮层"
   description="只设置初始位置和大小，后续由组件内部维护。"
 />
@@ -106,6 +107,7 @@ outline: [1, 3]
 
 <DocsDemo
   entry="layout/floating-controlled.vue"
+  min-height="520"
   title="受控浮层"
   description="由外部维护位置和尺寸状态。"
 />
@@ -116,6 +118,7 @@ outline: [1, 3]
 
 <DocsDemo
   entry="layout/floating-panels.vue"
+  min-height="580"
   title="浮层模式下的侧栏"
   description="在浮层里组合常驻侧栏和按需抽屉。"
 />

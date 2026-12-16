@@ -7,6 +7,7 @@ const browser = await chromium.launch({ headless: true })
 
 // Check the rendered foreground against ancestor backgrounds, including translucent warning panels.
 async function checkThemeContrast(locator) {
+  await locator.first().waitFor({ state: 'attached' })
   await expect
     .poll(() =>
       locator.evaluateAll((elements) => {
@@ -28,10 +29,13 @@ async function checkThemeContrast(locator) {
                 [0.2126, 0.7152, 0.0722][index]
             )
           }, 0)
+        if (!elements.length) return ['No elements matched the contrast check']
         return elements.flatMap((element) => {
           const layers = []
-          for (let node = element; node; node = node.parentElement)
-            layers.unshift(rgba(getComputedStyle(node).backgroundColor))
+          for (let node = element; node; node = node.parentElement ?? node.ownerDocument.defaultView.frameElement) {
+            const style = node.ownerDocument.defaultView.getComputedStyle(node)
+            layers.unshift(rgba(style.backgroundColor))
+          }
           let background = [255, 255, 255]
           for (const layer of layers)
             background = background.map(
@@ -134,38 +138,25 @@ try {
       const dark = await page.locator('html').evaluate((element) => element.classList.contains('dark'))
       if (dark !== (mode === 'dark')) await page.getByTitle('Toggle theme', { exact: true }).click()
       await expect(page.locator('html')).toHaveAttribute('data-tr-color-mode', mode)
-      await checkThemeContrast(
-        page.locator(
-          [
-            '.qa-basic-demo',
-            '.qa-basic-demo__hint',
-            '.qa-demo__page',
-            '.qa-demo__page [data-sensitive]',
-            '.qa-demo__open',
-            '.qa-demo__placeholder-title',
-            '.qa-demo__placeholder-desc',
-            '.qa-position-demo label',
-            '.qa-position-demo select',
-            '#qa-position-text',
-            '.qa-delay-demo button',
-            '#qa-delay-text',
-            '.qa-delay-demo__status',
-            '.qa-feature-demo__hint',
-            '.qa-feature-demo__text',
-            '.qa-feature-demo__allowed',
-            '.qa-feature-demo [data-sensitive]',
-            '.qa-feature-demo [data-qa-ignore]',
-            '.qa-feature-demo button',
-            '.qa-feature-demo__status',
-            '.qa-remote-demo',
-            '.qa-remote-demo select',
-            '.qa-remote-demo__hint',
-            '.qa-validation-demo',
-            '.qa-validation-demo select',
-            '.qa-validation-demo__kept',
-          ].join(', '),
-        ),
-      )
+      const vueDemos = {
+        'basic.vue': '.qa-basic-demo, .qa-basic-demo__hint',
+        'vue-chat.vue':
+          '.qa-demo__page, .qa-demo__page [data-sensitive], .qa-demo__open, .qa-demo__placeholder-title, .qa-demo__placeholder-desc',
+        'direction-placement.vue': '.qa-position-demo label, .qa-position-demo select, #qa-position-text',
+        'trigger-delay.vue': '.qa-delay-demo button, #qa-delay-text, .qa-delay-demo__status',
+        'selection-scope.vue': '.qa-feature-demo__hint, .qa-feature-demo__allowed, [data-qa-ignore]',
+        'lifecycle.vue': '.qa-feature-demo button, .qa-feature-demo__status',
+        'context.vue': '.qa-feature-demo__hint, .qa-feature-demo__text, [data-sensitive]',
+        'recommendations.vue': '.qa-feature-demo__hint, .qa-feature-demo__text',
+        'build-prompt.vue': '.qa-feature-demo__hint, .qa-feature-demo__text',
+        'remote-recommendations.vue': '.qa-remote-demo, .qa-remote-demo select, .qa-remote-demo__hint',
+        'suggestion-validation.vue': '.qa-validation-demo, .qa-validation-demo select, .qa-validation-demo__kept',
+      }
+      for (const [file, selector] of Object.entries(vueDemos)) {
+        const preview = await openDemo(file)
+        await expect(preview.locator('html')).toHaveAttribute('data-tr-color-mode', mode)
+        await checkThemeContrast(preview.locator(selector))
+      }
     }
     await expect(demo.locator('html')).toHaveAttribute('data-theme', mode)
     await expect(demo.locator('html')).toHaveAttribute('data-tr-color-mode', mode)

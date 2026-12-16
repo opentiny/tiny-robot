@@ -35,6 +35,7 @@ const previewBox = useTemplateRef('previewBox')
 const previewMask = useTemplateRef('previewMask')
 const loadingLabel = ref('')
 const currentPreview = shallowRef<Preview>()
+const displayedFramework = shallowRef<Framework>()
 const pendingPreview = shallowRef<Preview>()
 const outgoingPreview = shallowRef<Preview>()
 const failedPreview = shallowRef<Preview>()
@@ -51,9 +52,11 @@ let viewportObserver: IntersectionObserver | undefined
 const { isDark } = useData()
 const sharedFramework = useSharedFramework()
 const framework = computed(() => props.framework ?? sharedFramework?.framework.value ?? 'vue')
+const sourceFramework = computed(() => displayedFramework.value ?? framework.value)
 const url = computed(() => {
   if (props.src) return props.src
   const query = new URLSearchParams({ example: props.example, framework: framework.value })
+  if (props.framework) query.set('strict', 'true')
   return withBase(`${__MULTI_FRAMEWORK_DEMO_PREVIEW_PATH__}/index.html?${query}`)
 })
 
@@ -62,7 +65,7 @@ const previewLabel = computed(() => (props.src ? 'HTML' : frameworks[framework.v
 const playgroundUrl = computed(() => {
   const playground = __MULTI_FRAMEWORK_DEMO_PLAYGROUND__
   if (!playground?.examples.includes(props.example)) return
-  const query = new URLSearchParams({ example: props.example, framework: framework.value })
+  const query = new URLSearchParams({ example: props.example, framework: sourceFramework.value })
   return withBase(`${playground.path}?${query}`)
 })
 
@@ -127,6 +130,7 @@ function failPreview(preview: Preview) {
   if (preview !== pendingPreview.value) return
   clearPendingPreview()
   currentPreview.value = undefined
+  displayedFramework.value = undefined
   failedPreview.value = preview
 }
 
@@ -141,7 +145,7 @@ function startPreview() {
   loadTimer = window.setTimeout(() => failPreview(preview), loadTimeoutMs)
 }
 
-async function showPreview(preview: Preview, frame: HTMLIFrameElement) {
+async function showPreview(preview: Preview, frame: HTMLIFrameElement, effectiveFramework = preview.framework) {
   const fadeIn = currentPreview.value && previewMask.value?.getAnimations()[0]
   if (fadeIn) {
     window.clearTimeout(loadTimer)
@@ -155,6 +159,7 @@ async function showPreview(preview: Preview, frame: HTMLIFrameElement) {
 
   clearPendingPreview()
   currentPreview.value = preview
+  displayedFramework.value = effectiveFramework
   updateTheme(frame)
   observePreview()
   if (!previous || !box || fromHeight === undefined || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -180,7 +185,12 @@ function onPreviewStatus(event: MessageEvent) {
 
   const frame = findFrame(preview)
   if (!frame || event.source !== frame.contentWindow) return
-  if (event.data.status === 'ready') void showPreview(preview, frame)
+  if (event.data.status === 'ready') {
+    const effectiveFramework = event.data.framework
+    if (typeof effectiveFramework === 'string' && Object.hasOwn(frameworks, effectiveFramework)) {
+      void showPreview(preview, frame, effectiveFramework as Framework)
+    }
+  }
   if (event.data.status === 'failed') failPreview(preview)
 }
 
@@ -224,7 +234,14 @@ watch([url, nearViewport], ([nextUrl, visible]) => {
 watch(isDark, () => {
   for (const preview of previews.value) updateTheme(findFrame(preview))
 })
-watch(() => [props.height, props.minHeight], observePreview, { flush: 'post' })
+watch(
+  () => [props.height, props.minHeight],
+  () => {
+    stopObservingPreview()
+    observePreview()
+  },
+  { flush: 'post' },
+)
 onUnmounted(() => {
   window.removeEventListener('message', onPreviewStatus)
   clearPendingPreview()
@@ -323,7 +340,7 @@ onUnmounted(() => {
     </div>
 
     <div v-show="codeOpen" :id="codeId" class="example-source">
-      <slot :name="framework" />
+      <slot :name="sourceFramework" />
     </div>
   </div>
 </template>

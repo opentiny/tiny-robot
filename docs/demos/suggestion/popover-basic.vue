@@ -1,14 +1,17 @@
 <template>
-  <SuggestionPopover :data="data" @item-click="(item) => console.log(item)">
+  <SuggestionPopover :data="data" @item-click="(item) => (selected = item.text)">
     <template #trigger>
       <button>点击弹出SuggestionPopover</button>
     </template>
   </SuggestionPopover>
+  <p role="status">{{ selected ? `已选择：${selected}` : '' }}</p>
 </template>
 
 <script setup lang="ts">
 import { SuggestionPopover } from '@opentiny/tiny-robot'
+import { ref } from 'vue'
 
+const selected = ref('')
 const data = [
   { id: 'b1', text: '什么是弹性云服务器?' },
   { id: 'b2', text: '如何登录到Windows云服务器?' },

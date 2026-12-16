@@ -293,6 +293,8 @@ import DefaultTheme from 'vitepress/theme'
 
 也可以同时保留侧栏切换器和 Markdown 中原有的插槽写法。两处控件共用同一框架状态，任一处切换都会更新另一处，并同步更新预览和源码。显式传入 `:framework` 时，预览以传入值为准，可以继续绑定插槽变量，也可以给单个示例指定框架。
 
+示例缺少当前框架的入口时，跟随全站框架状态的预览会使用一个可用入口，源码和 Playground 也会使用实际显示的框架。显式传入 `framework` 时，示例必须提供该框架的入口。
+
 当前页面的 `?framework=react` 等查询参数支持直链、刷新和浏览器前进后退。进入未指定框架的页面时，应用默认选中 Vue。
 
 ## 组织多文件示例
@@ -352,7 +354,7 @@ flowchart LR
 
 1. **准备示例。** Vite 插件扫描 `examplesDir`，收集入口和本地依赖，按用例 ID 和框架生成注册表。Vue 单文件组件和 React TSX 由 Vite 转换。Angular 组件及其模板先由 Angular 编译器生成 JavaScript，再交给 Vite。[示例准备与编译](./src/build/snapshot.ts)
 2. **生成代码区。** Markdown 插件把 `<<<` 引用指向处理后的源码。入口引用了可展示的本地文件时，插件可以将它们和入口一起展开为文件标签页。[Markdown 插件](./src/index.ts)
-3. **运行预览。** `MultiFrameworkExamplePreview` 用同一个框架值选择源码插槽和 iframe 地址。预览靠近视口时加载，例如 `_examples/index.html?example=button-basic&framework=react`。预览页按这两个参数找到入口，在自己的文档中挂载对应框架。依赖视口高度布局的示例可以给 `MultiFrameworkExamplePreview` 设置 `:height`，以像素指定 iframe 高度。需要随内容增长时用 `:min-height` 设置下限。原生 HTML 可以通过 `src` 指向同源的独立页面。[预览组件](./src/components/ExamplePreview.vue) · [预览运行时](./src/preview/preview.ts)
+3. **运行预览。** 预览靠近视口时加载，例如 `_examples/index.html?example=button-basic&framework=react`。预览页按这两个参数找到入口，在自己的文档中挂载组件，并向 `MultiFrameworkExamplePreview` 报告实际使用的框架。预览组件用这个值选择源码插槽和 Playground 入口。依赖视口高度布局的示例可以给 `MultiFrameworkExamplePreview` 设置 `:height`，以像素指定 iframe 高度。需要随内容增长时用 `:min-height` 设置下限。原生 HTML 可以通过 `src` 指向同源的独立页面。[预览组件](./src/components/ExamplePreview.vue) · [预览运行时](./src/preview/preview.ts)
 
 开发时，VitePress 将预览请求代理到本地 Vite 服务，示例文件变化会触发重新准备。生产构建将预览 HTML、脚本和样式写入站点的静态输出，默认位于 `_examples/`。[Vite 插件](./src/build/vitepress.ts)
 

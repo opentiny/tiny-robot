@@ -13,11 +13,11 @@ const example = id && Object.hasOwn(examples, id) ? examples[id] : undefined
 const failureMessage = '示例加载失败，请刷新页面后重试。'
 let loadReported = false
 
-function reportLoad(status: 'ready' | 'failed') {
+function reportLoad(status: 'failed' | 'ready', framework?: Framework) {
   if (loadReported) return
   loadReported = true
   if (window.parent !== window) {
-    window.parent.postMessage({ type: previewStatusMessage, status }, window.location.origin)
+    window.parent.postMessage({ type: previewStatusMessage, status, framework }, window.location.origin)
   }
 }
 
@@ -38,7 +38,9 @@ async function mountExample() {
       const requested = resolveFramework(query.get('framework'))
       const available = example[requested]
         ? requested
-        : (Object.keys(frameworks) as Framework[]).find((key) => example[key])
+        : query.get('strict') === 'true'
+          ? undefined
+          : (Object.keys(frameworks) as Framework[]).find((key) => example[key])
       switch (available) {
         case 'react': {
           const [{ Component, createElement, useEffect }, { createRoot }, component] = await Promise.all([
@@ -65,7 +67,7 @@ async function mountExample() {
           function ReactDemo() {
             useEffect(() => {
               // A child effect can fail before React commits the boundary's fallback.
-              const timer = window.setTimeout(() => reportLoad('ready'), 0)
+              const timer = window.setTimeout(() => reportLoad('ready', 'react'), 0)
               return () => window.clearTimeout(timer)
             }, [])
             return createElement(component)
@@ -87,7 +89,7 @@ async function mountExample() {
             providers: [provideZonelessChangeDetection(), { provide: ErrorHandler, useClass: DemoErrorHandler }],
           })
           app.bootstrap(component, mount)
-          reportLoad('ready')
+          reportLoad('ready', available)
           break
         }
         case 'vue': {
@@ -95,7 +97,7 @@ async function mountExample() {
           const app = createApp(component)
           app.config.errorHandler = reportFailure
           app.mount(mount)
-          reportLoad('ready')
+          reportLoad('ready', available)
           break
         }
         default:
