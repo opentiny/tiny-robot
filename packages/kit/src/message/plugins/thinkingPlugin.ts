@@ -42,6 +42,23 @@ export const thinkingPlugin = (options: MessageEnginePlugin = {}): MessageEngine
 
       return options.onCompletionChunk?.(context)
     },
+    onTurnAbort(context) {
+      const { currentTurn, mutate } = context
+      const thinkingStates = currentTurn.flatMap(({ role, state }) =>
+        role === 'assistant' && state?.thinking === true ? [state] : [],
+      )
+
+      if (thinkingStates.length > 0) {
+        mutate('messages', () => {
+          for (const state of thinkingStates) {
+            state.thinking = false
+            state.thinkingAborted = true
+          }
+        })
+      }
+
+      return options.onTurnAbort?.(context)
+    },
     onTurnEnd(context) {
       const { currentTurn, mutate } = context
 
