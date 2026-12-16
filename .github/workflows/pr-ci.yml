@@ -27,13 +27,17 @@ jobs:
     uses: ./.github/workflows/pr-ci-build.yml
 
   # 文档构建及产物校验与浏览器测试并行
-  verify-and-docs:
+  verify:
     needs: [build]
     uses: ./.github/workflows/pr-ci-verify.yml
 
+  docs:
+    needs: [build]
+    uses: ./.github/workflows/pr-ci-docs.yml
+
   # 校验通过后发布包预览（仅 PR 事件）
   publish-packages:
-    needs: [build, verify-and-docs]
+    needs: [build, verify, docs]
     if: github.event_name == 'pull_request'
     uses: ./.github/workflows/pr-ci-publish-packages.yml
     with:

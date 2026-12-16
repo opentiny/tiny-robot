@@ -1,0 +1,38 @@
+name: 'CI: Build Docs'
+
+on:
+  workflow_call:
+
+jobs:
+  docs-job:
+    name: docs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up workspace
+        uses: ./.github/actions/setup-workspace
+
+      - name: Download browser and package build artifacts
+        uses: actions/download-artifact@v7
+        with:
+          name: runtime-${{ github.event.pull_request.head.sha || github.sha }}
+          path: packages
+
+      - name: Build docs
+        run: pnpm -F docs build
+
+      - name: Save PR number
+        if: github.event_name == 'pull_request'
+        run: echo "${{ github.event.pull_request.number }}" > pr_number.txt
+
+      # Keep the artifact name and paths used by the preview deployment.
+      - name: Upload docs preview artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: build-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            docs/dist
+            pr_number.txt
+          retention-days: 1

@@ -1,39 +1,18 @@
-name: 'CI: Verify and Build Docs'
+name: 'CI: Verify'
 
 on:
   workflow_call:
 
 jobs:
   verify-job:
-    name: verify-and-docs
+    name: verify
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v5
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          package-manager-cache: false
-
-      - name: Get pnpm store directory
-        id: pnpm-cache
-        run: echo "pnpm_cache_dir=$(pnpm store path)" >> $GITHUB_OUTPUT
-
-      - name: Setup pnpm cache
-        uses: actions/cache@v5
-        with:
-          path: ${{ steps.pnpm-cache.outputs.pnpm_cache_dir }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/package.json', 'pnpm-workspace.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-
-      - name: Install dependencies
-        run: pnpm i --no-frozen-lockfile
+      - name: Set up workspace
+        uses: ./.github/actions/setup-workspace
 
       - name: Test release scripts
         run: pnpm test:release-scripts
@@ -78,20 +57,3 @@ jobs:
 
       - name: Test npm and pnpm package installation
         run: pnpm test:package-install
-
-      - name: Build docs
-        run: pnpm -F docs build
-
-      - name: Save PR number
-        if: github.event_name == 'pull_request'
-        run: echo "${{ github.event.pull_request.number }}" > pr_number.txt
-
-      # Keep the artifact name and paths used by the preview deployment.
-      - name: Upload docs preview artifacts
-        uses: actions/upload-artifact@v6
-        with:
-          name: build-${{ github.event.pull_request.head.sha || github.sha }}
-          path: |
-            docs/dist
-            pr_number.txt
-          retention-days: 1
