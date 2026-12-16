@@ -9,6 +9,8 @@ export const thinkingPlugin = (options: MessageEnginePlugin = {}): MessageEngine
     name: 'thinking',
     ...options,
     onCompletionChunk(context) {
+      if (context.abortSignal.aborted) return options.onCompletionChunk?.(context)
+
       const { choice, currentMessage, updateCurrentMessage } = context
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const c = choice as any

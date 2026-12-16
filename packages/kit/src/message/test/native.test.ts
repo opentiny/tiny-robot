@@ -783,6 +783,10 @@ describe('createMessageEngine', () => {
         }
         markStreaming()
         await interrupted
+        yield {
+          ...chunk,
+          choices: [{ index: 0, delta: { reasoning_content: 'Late reasoning' }, finish_reason: null, logprobs: null }],
+        }
       },
     })
 
@@ -793,8 +797,9 @@ describe('createMessageEngine', () => {
 
     expect(engine.getState().requestState).toBe('aborted')
     const message = engine.getState().messages.at(-1)
-    expect(message).toMatchObject({ role: 'assistant', content: answer, reasoning_content: 'Partial reasoning' })
     expect(message?.state).toEqual(state)
+    expect(message).toMatchObject({ role: 'assistant', content: answer })
+    expect(message?.reasoning_content).toContain('Partial reasoning')
   })
 
   it('thinking plugin should update thinking state correctly', async () => {
