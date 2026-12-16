@@ -1,4 +1,5 @@
 import type { Directive } from 'vue'
+import { isReactive, watch } from 'vue'
 import { type Handlers, type DropzoneBinding, type RejectionReason } from '../index.type'
 import { DragZoneErrorCode } from '../constants'
 
@@ -118,7 +119,12 @@ function processFiles(
 
 interface DragAwareElement extends HTMLElement {
   __vDropzoneHandlers__?: Handlers
-  __vDropzoneState__?: { options: Required<DropzoneBinding>; dragCounter: number }
+  __vDropzoneState__?: {
+    options: Required<DropzoneBinding>
+    binding: DropzoneBinding
+    dragCounter: number
+    stopWatching?: () => void
+  }
 }
 
 /**
@@ -139,6 +145,22 @@ function createDragOptions(binding: DropzoneBinding): Required<DropzoneBinding> 
   }
 }
 
+function updateDragOptions(state: NonNullable<DragAwareElement['__vDropzoneState__']>, binding: DropzoneBinding) {
+  state.options = createDragOptions(binding)
+  if (state.options.disabled && state.dragCounter > 0) {
+    state.dragCounter = 0
+    state.options.onDraggingChange(false, null)
+  }
+}
+
+function watchReactiveBinding(state: NonNullable<DragAwareElement['__vDropzoneState__']>, binding: DropzoneBinding) {
+  state.stopWatching?.()
+  state.binding = binding
+  if (isReactive(binding)) {
+    state.stopWatching = watch(binding, (value) => updateDragOptions(state, value), { deep: true, flush: 'sync' })
+  }
+}
+
 /**
  * 拖拽区域指令
  * @param el 元素
@@ -151,8 +173,9 @@ export const vDropzone: Directive<DragAwareElement, DropzoneBinding> = {
    * @param binding 绑定
    */
   mounted(el, binding) {
-    const state = { options: createDragOptions(binding.value), dragCounter: 0 }
+    const state = { options: createDragOptions(binding.value), binding: binding.value, dragCounter: 0 }
     el.__vDropzoneState__ = state
+    watchReactiveBinding(state, binding.value)
 
     const handlers: Handlers = {
       /**
@@ -226,11 +249,10 @@ export const vDropzone: Directive<DragAwareElement, DropzoneBinding> = {
     const state = el.__vDropzoneState__
     if (!state) return
 
-    state.options = createDragOptions(binding.value)
-    if (state.options.disabled && state.dragCounter > 0) {
-      state.dragCounter = 0
-      state.options.onDraggingChange(false, null)
+    if (state.binding !== binding.value) {
+      watchReactiveBinding(state, binding.value)
     }
+    updateDragOptions(state, binding.value)
   },
   /**
    * 卸载指令
@@ -247,6 +269,7 @@ export const vDropzone: Directive<DragAwareElement, DropzoneBinding> = {
 
     const state = el.__vDropzoneState__
     delete el.__vDropzoneState__
+    state?.stopWatching?.()
     if (state && state.dragCounter > 0) {
       state.options.onDraggingChange(false, null)
     }

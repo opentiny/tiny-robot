@@ -187,3 +187,28 @@ test('ends a drag only after nested enters and leaves balance', async ({ mount }
   await expect(overlay).toBeHidden()
   await expectCalls(component, [initialStart, initialEnd, initialStart, initialEnd])
 })
+
+test('reacts when disabled changes in place on a reactive binding object', async ({ mount }) => {
+  const component = await mount(DropzoneFixture, { props: { reactiveOptions: true } })
+  const zone = component.getByTestId('zone')
+  const overlay = component.getByTestId('overlay')
+
+  await dispatchDrag(zone, 'dragenter')
+  await expect(overlay).toBeVisible()
+  await component.getByTestId('toggle-reactive-binding').click()
+  await expect(overlay).toBeHidden()
+  expect(await dispatchDrag(zone, 'drop', [textFile])).toBe(false)
+  await expectCalls(component, [
+    ['direct', 'dragging', true, 'zone'],
+    ['direct', 'dragging', false, null],
+  ])
+
+  await component.getByTestId('toggle-reactive-binding').click()
+  expect(await dispatchDrag(zone, 'drop', [textFile])).toBe(true)
+  await expectCalls(component, [
+    ['direct', 'dragging', true, 'zone'],
+    ['direct', 'dragging', false, null],
+    ['direct', 'dragging', false, null],
+    ['direct', 'drop', [textFile]],
+  ])
+})

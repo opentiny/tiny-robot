@@ -1,12 +1,25 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue'
+import { computed, reactive, ref, shallowRef } from 'vue'
 import { TrDragOverlay, vDropzone, type DropzoneBinding } from '@opentiny/tiny-robot'
 
-const props = withDefaults(defineProps<{ disabled?: boolean; revised?: boolean; bound?: boolean }>(), { bound: true })
+const props = withDefaults(
+  defineProps<{ disabled?: boolean; revised?: boolean; bound?: boolean; reactiveOptions?: boolean }>(),
+  { bound: true },
+)
 const zone = shallowRef<HTMLElement | null>(null)
 const dragging = shallowRef(false)
 const dragTarget = shallowRef<HTMLElement | null>(null)
 const calls = ref<unknown[][]>([])
+const directBinding = reactive<DropzoneBinding>({
+  accept: '.txt',
+  onDrop: (files) => calls.value.push(['direct', 'drop', describeFiles(files)]),
+  onError: ({ files, code }) => calls.value.push(['direct', 'error', describeFiles(files), code]),
+  onDraggingChange: (value, target) => {
+    calls.value.push(['direct', 'dragging', value, target === null ? null : 'zone'])
+    dragging.value = value
+    dragTarget.value = target
+  },
+})
 
 const describeFiles = (files: File[]) => files.map(({ name, size, type }) => ({ name, size, type }))
 
@@ -27,13 +40,23 @@ const binding = computed<DropzoneBinding>(() => {
     },
   }
 })
+
+function toggleDirectBinding() {
+  directBinding.disabled = !directBinding.disabled
+}
 </script>
 
 <template>
   <main>
-    <div v-if="bound" ref="zone" v-dropzone="binding" data-testid="zone">
+    <div v-if="bound && reactiveOptions" ref="zone" v-dropzone="directBinding" data-testid="zone">
       <span data-testid="child">Drop files here</span>
     </div>
+    <div v-else-if="bound" ref="zone" v-dropzone="binding" data-testid="zone">
+      <span data-testid="child">Drop files here</span>
+    </div>
+    <button v-if="reactiveOptions" data-testid="toggle-reactive-binding" @click="toggleDirectBinding">
+      Toggle dropzone
+    </button>
     <TrDragOverlay :is-dragging="dragging" :drag-target="dragTarget" data-testid="overlay" />
     <output data-testid="calls">{{ JSON.stringify(calls) }}</output>
   </main>
