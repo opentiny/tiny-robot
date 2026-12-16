@@ -67,6 +67,7 @@ export * from ${JSON.stringify(`${monacoBaseUrl}/editor/editor.api?target=es2022
       '@opentiny/vue-common': 'https://cdn.jsdelivr.net/npm/@opentiny/vue-runtime@3/dist3/tiny-vue-common.mjs',
 
       // 其他常用库
+      '@opentiny/next-sdk': 'https://esm.sh/@opentiny/next-sdk@0.4.11?bundle',
       '@vueuse/core': 'https://cdn.jsdelivr.net/npm/@vueuse/core@13/index.iife.min.js',
       dompurify: 'https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js',
       'markdown-it': 'https://cdn.jsdelivr.net/npm/markdown-it@14/dist/markdown-it.min.js',

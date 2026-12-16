@@ -1,5 +1,6 @@
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { fileURLToPath } from 'url'
+import { normalizePath } from 'vite'
 import { defineConfig } from 'vitepress'
 import { multiFrameworkDemo } from '@opentiny/vitepress-plugin-multi-framework-demo'
 import { docsDemoMarkdown } from './plugins/docs-demo'
@@ -26,6 +27,7 @@ const prodAlias = {
 }
 
 const base = process.env.VITEPRESS_BASE || '/'
+const demoDirectory = normalizePath(fileURLToPath(new URL('../demos/', import.meta.url)))
 const alias = [
   ...(process.env.VP_MODE === 'development'
     ? [
@@ -62,7 +64,7 @@ const demos = multiFrameworkDemo({
           },
         },
         transform(source, id) {
-          if (!id.startsWith(fileURLToPath(new URL('../demos/', import.meta.url)))) return
+          if (!id.startsWith(demoDirectory)) return
           if (!source.includes('import.meta.env.BASE_URL')) return
           // The iframe bundle has its own asset base. Demo API and public asset URLs use the docs base.
           return source.replaceAll('import.meta.env.BASE_URL', JSON.stringify(base))
