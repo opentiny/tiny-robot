@@ -6,7 +6,7 @@ import { parse, type SFCTemplateBlock } from 'vue/compiler-sfc'
 export type DemoSourceFile = { file: string; label: string }
 export type DemoSnippet = DemoSourceFile & { files: DemoSourceFile[] }
 
-type Reference = { name: string; kind: 'module' | 'resource' | 'stylesheet' }
+type Reference = { name: string; kind: 'module' | 'resource' | 'css-resource' | 'stylesheet' }
 type TemplateChild = NonNullable<SFCTemplateBlock['ast']>['children'][number]
 
 const sourceExtensions = ['.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json']
@@ -72,7 +72,7 @@ export function* scanCssReferences(source: string): IterableIterator<Reference &
     if (stylesheet) pattern.lastIndex = Math.min(cssImportEnd(css, targetEnd) + 1, css.length)
     yield {
       name,
-      kind: stylesheet ? 'stylesheet' : 'resource',
+      kind: stylesheet ? 'stylesheet' : 'css-resource',
       start: match.index,
       targetEnd,
     }
@@ -104,6 +104,19 @@ function isExternalResource(name: string) {
     name.startsWith('//') ||
     (/^[a-z][a-z\d+.-]*:/i.test(name) && !/^file:/i.test(name) && !win32.isAbsolute(name))
   )
+}
+
+export function splitReferencePath({ name, kind }: Reference) {
+  const encodedPath = name.split(/[?#]/, 1)[0]
+  const suffix = name.slice(encodedPath.length)
+  if (kind === 'css-resource') {
+    try {
+      return { path: decodeURI(encodedPath), suffix }
+    } catch {
+      // Keep treating an unescaped percent as part of the literal file name.
+    }
+  }
+  return { path: encodedPath, suffix }
 }
 
 export function usesBundledStyles(styles: string) {
@@ -281,10 +294,11 @@ export function demoFiles(entry: string, caseDir: string, examplesDir: string, s
   const files: string[] = []
   const scope = createDemoFileScope(caseDir, examplesDir)
 
-  function follow({ name, kind }: Reference, importer: string) {
+  function follow(reference: Reference, importer: string) {
+    const { name, kind } = reference
     if (!name || (kind !== 'module' && isExternalResource(name))) return
 
-    const value = name.split(/[?#]/)[0]
+    const { path: value } = splitReferencePath(reference)
     if (value === '@multi-framework-demo/registry') {
       throw new Error(`Demo 引用了示例根目录内、当前用例目录外的注册表：${name}（${importer}）`)
     }

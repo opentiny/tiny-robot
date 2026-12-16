@@ -1,7 +1,7 @@
 import { dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
-import { rewriteCssReferences, scanCssReferences } from './dependencies.js'
+import { rewriteCssReferences, scanCssReferences, splitReferencePath } from './dependencies.js'
 
 const stylesheetMarker = '--multi-framework-demo-styles-'
 const stylesheetBoundary = /^\s*@layer\s+(--multi-framework-demo-styles-\d+)\s*;/gm
@@ -108,8 +108,9 @@ export async function compileAngular(
         if (importing.has(file)) return ''
         importing.add(file)
         try {
-          return rewriteCssReferences(readResource(file), ({ name, kind }) => {
-            const [path] = name.split(/[?#]/, 1)
+          return rewriteCssReferences(readResource(file), (reference) => {
+            const { name, kind } = reference
+            const { path, suffix } = splitReferencePath(reference)
             const dependency = resolve(dirname(file), path)
             if (!dependency.startsWith(caseDir + sep) || !caseDir.startsWith(generatedDir + sep)) {
               throw new Error(`Angular 示例样式引用了当前用例目录外的文件：${name}（${file}）`)
@@ -120,7 +121,7 @@ export async function compileAngular(
               importedSheets.set(marker, read(dependency))
               return marker
             }
-            return publishAsset(dependency) + name.slice(path.length)
+            return publishAsset(dependency) + suffix
           })
         } finally {
           importing.delete(file)

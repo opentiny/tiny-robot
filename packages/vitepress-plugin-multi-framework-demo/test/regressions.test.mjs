@@ -63,6 +63,18 @@ test('collects real CSS dependencies without interpreting quoted declaration tex
   assert.deepEqual(demoFiles(entry, useCase, examples, styles), ['real.svg'])
 })
 
+test('collects an encoded CSS asset under its actual filename', (t) => {
+  const { write, useCase, examples } = fixture(t)
+  const entry = write('Demo.tsx', 'export default () => null')
+  write('assets/按钮 icon.svg', '<svg/>')
+  const styles = '.icon { background: url("./assets/%E6%8C%89%E9%92%AE%20icon.svg?v=a%20b#mark") }'
+  assert.deepEqual(demoFiles(entry, useCase, examples, styles), ['assets/按钮 icon.svg'])
+  assert.throws(
+    () => demoFiles(entry, useCase, examples, '.icon { background: url("%2e%2e/outside.svg") }'),
+    /当前用例目录外/,
+  )
+})
+
 for (const filename of ['Demo.vue', 'styles.css']) {
   test(`refuses a symbolic link outside the examples root for ${filename}`, (t) => {
     const { write, root, examples, useCase } = fixture(t)
@@ -115,7 +127,7 @@ test('publishes local assets referenced by a scoped Angular stylesheet', async (
     @import 'https://example.test/first.css';
     @import url('./nested/extra.css') screen;
     @import 'https://example.test/remote.css' layer(remote) supports(display: grid);
-    .icon { background: url('../assets/demo icon.svg?v=1#mark') }
+    .icon { background: url('../assets/demo%20icon.svg?v=a%20b#mark') }
     .label::before { content: "url('../assets/demo icon.svg')" }
     .external { background: url('https://example.test/icon.svg') }
     .local-fragment { filter: url('#local') }
@@ -163,7 +175,7 @@ test('publishes local assets referenced by a scoped Angular stylesheet', async (
     assert.match(styles, /\.icon\[_ngcontent-%COMP%\]/)
     assert.match(styles, /content: "url\('\.\.\/assets\/demo icon\.svg'\)"/)
     assert.ok(snapshot.output.has(join('public', 'angular-assets', 'button', 'basic', 'parts', 'nested', 'nested.svg')))
-    assert.match(styles, /\.\/angular-assets\/button\/basic\/assets\/demo%20icon\.svg\?v=1#mark/)
+    assert.match(styles, /\.\/angular-assets\/button\/basic\/assets\/demo%20icon\.svg\?v=a%20b#mark/)
     assert.match(styles, /https:\/\/example\.test\/icon\.svg/)
     assert.match(styles, /url\(.*#local/)
     assert.equal(
