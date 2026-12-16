@@ -45,14 +45,14 @@ const items: TrajectoryItem[] = [
 
 function appendField(document: Document, parent: HTMLElement, label: string, value: string): void {
   const row = document.createElement('div')
-  row.className = 'tr-trajectory__detail-field'
+  row.className = 'trace-custom-details-demo__field'
   const name = document.createElement('dt')
-  name.className = 'tr-trajectory__detail-label'
+  name.className = 'trace-custom-details-demo__label'
   name.textContent = label
   const content = document.createElement('dd')
-  content.className = 'tr-trajectory__detail-content'
+  content.className = 'trace-custom-details-demo__content'
   const valueElement = document.createElement('span')
-  valueElement.className = 'tr-trajectory__detail-value'
+  valueElement.className = 'trace-custom-details-demo__value'
   valueElement.textContent = value
   content.append(valueElement)
   row.append(name, content)
@@ -66,7 +66,7 @@ onMounted(() => {
     selectedId: 'order-request',
     renderDetails: ({ document, item }) => {
       const body = document.createElement('dl')
-      body.className = 'tr-trajectory__details-fields'
+      body.className = 'trace-custom-details-demo__fields'
       appendField(document, body, '记录', String(item.label ?? item.type))
       appendField(document, body, '状态', String(item.details?.status ?? '未知'))
       appendField(document, body, '数据源', String(item.details?.source ?? '未指定'))
@@ -93,5 +93,38 @@ onBeforeUnmount(() => trace?.destroy())
 
 .trace-custom-details-demo__trace {
   min-height: 280px;
+}
+
+:global(.trace-custom-details-demo__fields) {
+  margin: 0;
+}
+
+:global(.trace-custom-details-demo__field) {
+  display: grid;
+  grid-template-columns: 94px minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  padding: 3px 0;
+}
+
+:global(.trace-custom-details-demo__label) {
+  margin: 0;
+  color: var(--tr-trajectory-muted, #64748b);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+:global(.trace-custom-details-demo__content) {
+  min-width: 0;
+  margin: 0;
+  color: var(--tr-trajectory-text, #191919);
+  overflow-wrap: anywhere;
+}
+
+:global(.trace-custom-details-demo__value) {
+  display: block;
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 </style>

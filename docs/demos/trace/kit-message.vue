@@ -14,8 +14,10 @@
         type="button"
         role="tab"
         :aria-selected="activePanel === 'chat'"
+        :tabindex="activePanel === 'chat' ? 0 : -1"
         aria-controls="trace-kit-chat-panel"
         @click="selectPanel('chat')"
+        @keydown="handleTabKeydown"
       >
         对话
       </button>
@@ -24,8 +26,10 @@
         type="button"
         role="tab"
         :aria-selected="activePanel === 'trace'"
+        :tabindex="activePanel === 'trace' ? 0 : -1"
         aria-controls="trace-kit-trace-panel"
         @click="selectPanel('trace')"
+        @keydown="handleTabKeydown"
       >
         运行轨迹
       </button>
@@ -116,6 +120,7 @@ const initialTraceItem: TrajectoryItem = {
   details: { source: 'assistant', preview: initialAssistantMessage.content, timing: { totalMs: 0 } },
   meta: { traceKind: 'input', role: 'assistant', source: 'initial-message' },
 }
+items.value = [initialTraceItem]
 
 const traceCollector = createCompletionTraceCollector()
 const streamingTrace = createStreamingTraceView([initialTraceItem.startTime], [initialTraceItem])
@@ -350,13 +355,12 @@ function resetConversation(): void {
   traceCollector.reset()
   streamingTrace.reset()
   messages.value = [{ ...initialAssistantMessage }]
-  items.value = []
+  items.value = [initialTraceItem]
   errorMessage.value = ''
   inputMessage.value = exampleQuestion
   trace?.clearSelection()
   trace?.clearRangeSelection()
-  trace?.setItems([])
-  activePanel.value = 'chat'
+  trace?.setItems(items.value)
 }
 
 async function selectPanel(panel: 'chat' | 'trace'): Promise<void> {
@@ -365,6 +369,25 @@ async function selectPanel(panel: 'chat' | 'trace'): Promise<void> {
     await nextTick()
     trace?.setItems(items.value)
   }
+}
+
+function handleTabKeydown(event: KeyboardEvent): void {
+  const key = event.key
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) return
+  event.preventDefault()
+  const panels = ['chat', 'trace'] as const
+  const currentTab = (event.currentTarget as HTMLElement).id.endsWith('-trace-tab') ? 'trace' : 'chat'
+  const currentIndex = panels.indexOf(currentTab)
+  const nextIndex =
+    key === 'Home'
+      ? 0
+      : key === 'End'
+        ? panels.length - 1
+        : (currentIndex + (key === 'ArrowRight' ? 1 : -1) + panels.length) % panels.length
+  const nextPanel = panels[nextIndex]
+  void selectPanel(nextPanel).then(() => {
+    document.getElementById(`trace-kit-${nextPanel}-tab`)?.focus()
+  })
 }
 
 onMounted(() => {
@@ -376,7 +399,7 @@ onMounted(() => {
       tool_execution: { color: '#ffedd5', textColor: '#c2410c' },
     },
     durationFormat: 'compact',
-    messages: { empty: '发送消息后显示 Kit 运行轨迹' },
+    messages: { empty: '暂无 Kit 运行轨迹' },
   })
 })
 

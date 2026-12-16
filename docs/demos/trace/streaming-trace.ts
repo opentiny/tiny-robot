@@ -81,14 +81,17 @@ export function createStreamingTraceView(
     const request = requests.get(event.requestId)
     if (!request || request.settled) return
     if (event.type === 'request.prepared') {
-      // 本示例每次请求对应一次用户发送；历史回复已在前一轮展示，后续只追加本轮输入。
+      // 新用户轮次只追加本轮输入；工具续请求只保留模型和工具阶段，避免重复显示原用户消息。
       const latestUserIndex = event.request.messages.findLastIndex((message) => message.role === 'user')
+      const latestToolIndex = event.request.messages.findLastIndex((message) => message.role === 'tool')
+      const isToolContinuation = latestToolIndex > latestUserIndex
+      const inputStartIndex = isToolContinuation ? latestUserIndex + 1 : latestUserIndex
       const indexedMessages = event.request.messages
         .map((message, index) => ({ message, index }))
         .filter(
           ({ message, index }) =>
             !hasPreparedRequest ||
-            index >= latestUserIndex ||
+            index >= inputStartIndex ||
             message.role === 'system' ||
             message.role === 'developer',
         )
@@ -211,7 +214,8 @@ export function createStreamingTraceView(
       })
       return [...request.inputs, ...stages]
     })
-    if (!modelRequests.length || !initialItems.length) return generatedItems
+    if (!initialItems.length) return generatedItems
+    if (!modelRequests.length) return [...initialItems]
     const hasInitialItems = initialItems.every((initialItem) =>
       generatedItems.some(
         (item) =>
