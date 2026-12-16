@@ -53,6 +53,16 @@ export const examples: DemoRegistry = {
       { vue: async () => withDocsTheme(await load()) },
     ]),
   ),
+  'anchor-basic': {
+    vue: async () => withDocsTheme((await import('./.generated/anchor/basic/Demo.vue')).default),
+    react: () => import('./.generated/anchor/basic/Demo').then((module) => module.default),
+    angular: () => import('./.angular/anchor/basic/demo.component.js').then((module) => module.Demo),
+  },
+  'anchor-search': {
+    vue: async () => withDocsTheme((await import('./.generated/anchor/search/Demo.vue')).default),
+    react: () => import('./.generated/anchor/search/Demo').then((module) => module.default),
+    angular: () => import('./.angular/anchor/search/demo.component.js').then((module) => module.Demo),
+  },
   'multi-framework-counter': {
     vue: async () => withDocsTheme((await import('./.generated/counter/basic/Counter.vue')).default),
     react: () => import('./.generated/counter/basic/Counter').then((module) => module.default),

@@ -4,11 +4,67 @@ outline: [1, 3]
 
 # Anchor 锚点
 
-用于长内容区域和长对话场景的目录导航。
+用于长文档或对话中的快速定位。将目录和正文放在同一个相对定位的容器内，给每段正文设置与目录项 `id` 一致的 `data-anchor-id`，再把实际滚动的元素传给 `scrollContainer`。
 
 ## 代码示例
 
-### BubbleList 场景
+切换框架可同时查看下方两个示例的预览和源码。React 与 Angular 示例使用仓库内的工作区包，三端均加载共享样式。
+
+<MultiFrameworkSwitcher />
+
+### 章节导航
+
+点击「发布」定位到最后一节，再向上滚动正文，观察目录高亮。示例用 `expandTrigger="manual"` 和 `expanded` 常驻目录，将 `activeOffset` 设为 0，让标题经过容器顶部时切换高亮。省略 `activeId` 时，组件自行跟踪当前章节。
+
+<MultiFrameworkExamplePreview example="anchor-basic" title="Anchor 章节导航" :height="330">
+
+<template #vue>
+
+<<< ../../demos/multi-framework/anchor/basic/Demo.vue
+
+</template>
+
+<template #react>
+
+<<< ../../demos/multi-framework/anchor/basic/Demo.tsx
+
+</template>
+
+<template #angular>
+
+<<< ../../demos/multi-framework/anchor/basic/demo.component.ts
+
+</template>
+
+</MultiFrameworkExamplePreview>
+
+### 受控搜索
+
+输入「回滚」可通过 `searchText` 找到「发布」，输入「发」可看到标题高亮。试试没有匹配项的词，再点击「清空搜索」。父组件保存 `searchQuery`，收到变更请求后将新值传回，目录才会更新。搜索只过滤目录，正文保留所有章节。
+
+<MultiFrameworkExamplePreview example="anchor-search" title="Anchor 受控搜索" :height="330">
+
+<template #vue>
+
+<<< ../../demos/multi-framework/anchor/search/Demo.vue
+
+</template>
+
+<template #react>
+
+<<< ../../demos/multi-framework/anchor/search/Demo.tsx
+
+</template>
+
+<template #angular>
+
+<<< ../../demos/multi-framework/anchor/search/demo.component.ts
+
+</template>
+
+</MultiFrameworkExamplePreview>
+
+### BubbleList 场景（Vue）
 
 <DocsDemo
   entry="anchor/controlled-search.vue"
@@ -24,7 +80,7 @@ outline: [1, 3]
 5. 需要点击反馈时，使用 `targetFeedbackClass / targetFeedbackDuration`。
 6. 紧凑会话场景建议让 `activeOffset` 与目标节点的 `scroll-margin-top` 保持一致，避免目录激活项提前切换。
 
-### 普通内容场景
+### 普通内容场景（Vue 完整示例）
 
 <DocsDemo
   entry="anchor/basic-source.vue"
@@ -37,6 +93,21 @@ outline: [1, 3]
 - 容器内滚动场景传入 `scrollContainer`。
 - 建议让 `activeOffset` 与章节节点的 `scroll-margin-top` 保持一致。
 - `expanded` 仅在 `expandTrigger="manual"` 时生效。
+
+## 三端 API 对照
+
+Vue 从 `@opentiny/tiny-robot` 导入 `TrAnchor`，React 从 `@opentiny/tiny-robot-react/anchor` 导入 `Anchor`，Angular 从 `@opentiny/tiny-robot-angular` 导入 `TrAnchorComponent`。下表中的 Angular 模板指令也需要从该包导入并加入组件的 `imports`。
+
+| 用途 | Vue | React | Angular |
+| --- | --- | --- | --- |
+| 当前章节 | `v-model:activeId` | `activeId` 和 `onActiveIdChange` | `[(activeId)]` |
+| 搜索词 | `v-model:searchQuery` | `searchQuery` 和 `onSearchQueryChange` | `[(searchQuery)]` |
+| 展开请求 | `@update:expanded` | `onExpandedChange` | `(expandedChange)` |
+| 选择目录项 | `@select` | `onSelect` | `(selected)` |
+| 目录项、标记 | `#item`、`#marker` | `renderItem`、`renderMarker` | `trAnchorItem`、`trAnchorMarker` |
+| 搜索区、空结果 | `#search`、`#empty` | `renderSearch`、`empty` | `trAnchorSearch`、`trAnchorEmpty` |
+
+传入 `activeId` 或 `searchQuery` 后，父组件决定是否接受更新。选择事件返回原始目录项，即使目标缺失也会触发，此时不会滚动。自动展开模式下，方向键移动焦点，Enter 或空格选择，Escape 收起目录。手动模式由父组件控制展开状态。
 
 ## Props
 
@@ -138,12 +209,3 @@ type AnchorSearchMatcher = (
 | `--tr-anchor-empty-color` | 空结果文本色 |
 | `--tr-anchor-focus-ring` | 目录项聚焦外环 |
 | `--tr-anchor-highlight-color` | 搜索高亮色 |
-
-## React 与 Angular 工作区示例
-
-React 和 Angular 的 Anchor 目前由工作区包提供。消费端加载 `@opentiny/tiny-robot-styles` 获取主题变量和组件样式。三端均通过 `data-anchor-id` 关联目录项与滚动目标。
-
-| 技术栈 | 组件入口 | 自定义内容 | 状态变更与选择事件 |
-| --- | --- | --- | --- |
-| React | `@opentiny/tiny-robot-react/anchor` 的 `Anchor` | `renderItem`、`renderMarker`、`renderSearch` 和 `empty` | `onActiveIdChange`、`onExpandedChange`、`onSearchQueryChange` 和 `onSelect` |
-| Angular | `@opentiny/tiny-robot-angular` 的 `TrAnchorComponent`，选择器为 `tr-anchor` | `trAnchorItem`、`trAnchorMarker`、`trAnchorSearch` 和 `trAnchorEmpty` 模板指令 | `activeIdChange`、`expandedChange`、`searchQueryChange` 和 `selected` |
