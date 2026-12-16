@@ -29,7 +29,7 @@ pnpm add -D 'vitepress@^1.6.4' 'vite@^6.4.6' 'typescript@~5.9.0' 'vue@^3.5.0' \
 pnpm add -D '@opentiny/vitepress-plugin-multi-framework-demo@workspace:*'
 ```
 
-如果站点已在 `devDependencies` 中声明 `"@opentiny/vitepress-plugin-multi-framework-demo": "workspace:*"`，直接从下面的根目录步骤开始。TinyRobot 的 Sender 文档原型已声明此依赖。
+如果站点已在 `devDependencies` 中声明 `"@opentiny/vitepress-plugin-multi-framework-demo": "workspace:*"`，直接从下面的根目录步骤开始。TinyRobot 的正式文档站已声明此依赖。
 
 在 workspace 根目录安装各包的依赖，再构建插件，生成文档站点要导入的 `dist/`。
 
@@ -93,7 +93,7 @@ export default defineConfig({
 
 插件从 `examplesDir` 扫描两级目录，用 `<组件>-<用例>` 生成 ID。`button/basic/` 注册为 `button-basic`，同一组件的另一个用例可以放在 `button/disabled/`，其 ID 为 `button-disabled`。
 
-每个自动注册的用例在目录顶层各放一个 Vue、React 和 Angular 入口。插件按文件后缀识别框架。
+在用例目录顶层为每个所支持的框架放置一个入口。插件按文件后缀识别框架。单框架示例可在 `MultiFrameworkExamplePreview` 上用 `framework="vue"` 固定预览与源码插槽。
 
 | 框架 | 入口后缀 | 本例文件名 | 导出约定 |
 | --- | --- | --- | --- |
@@ -189,7 +189,7 @@ export class Demo {
 }
 ```
 
-每个入口都须将 `/* @example-styles */` 单独写在样式区的一行。`styles.css` 可以省略，插件会用空内容替换标记。有共享样式时，插件处理后的样式也会反映在文档代码区。
+使用共享的 `styles.css` 时，在每个入口的样式区单独写一行 `/* @example-styles */`。文档代码区会显示处理后的样式。仅使用入口自己的样式时，可以省略共享文件和标记。
 
 ### 4. 在 Markdown 内放置切换器并引用示例
 
@@ -236,6 +236,8 @@ export class Demo {
 `<<<` 的相对路径从当前 Markdown 文件所在目录计算。这里从 `src/components/` 回到站点根目录，再进入 `examples/button/basic/`。如果改用 VitePress 的 `@/`，它会从 `srcDir` 指定的源码根目录解析，本例中对应 `src/`。把三个插槽都指向 `example` 对应目录里的三端入口，预览和源码就会同步切换。[VitePress 源码引用语法](https://vitepress.dev/guide/markdown#import-code-snippets)
 
 同一页有多个用例时，可继续在这一个 `MultiFrameworkSwitcher` 内添加 `MultiFrameworkExamplePreview`。每个预览使用自己的用例 ID 和源码路径，共用插槽提供的 `framework`。
+
+`description` 在预览和操作栏之间显示一段说明。需要自行排版标题和说明时，用 `details` 插槽替换这一区域。
 
 ### 5. 启动和验证
 
@@ -350,7 +352,7 @@ flowchart LR
 
 1. **准备示例。** Vite 插件扫描 `examplesDir`，收集入口和本地依赖，按用例 ID 和框架生成注册表。Vue 单文件组件和 React TSX 由 Vite 转换。Angular 组件及其模板先由 Angular 编译器生成 JavaScript，再交给 Vite。[示例准备与编译](./src/build/snapshot.ts)
 2. **生成代码区。** Markdown 插件把 `<<<` 引用指向处理后的源码。入口引用了可展示的本地文件时，插件可以将它们和入口一起展开为文件标签页。[Markdown 插件](./src/index.ts)
-3. **运行预览。** `MultiFrameworkExamplePreview` 用同一个框架值选择源码插槽和 iframe 地址。预览靠近视口时加载，例如 `_examples/index.html?example=button-basic&framework=react`。预览页按这两个参数找到入口，在自己的文档中挂载对应框架。依赖视口高度布局的示例可以给 `MultiFrameworkExamplePreview` 设置 `:height`，以像素指定 iframe 高度。[预览组件](./src/components/ExamplePreview.vue) · [预览运行时](./src/preview/preview.ts)
+3. **运行预览。** `MultiFrameworkExamplePreview` 用同一个框架值选择源码插槽和 iframe 地址。预览靠近视口时加载，例如 `_examples/index.html?example=button-basic&framework=react`。预览页按这两个参数找到入口，在自己的文档中挂载对应框架。依赖视口高度布局的示例可以给 `MultiFrameworkExamplePreview` 设置 `:height`，以像素指定 iframe 高度。需要随内容增长时用 `:min-height` 设置下限。原生 HTML 可以通过 `src` 指向同源的独立页面。[预览组件](./src/components/ExamplePreview.vue) · [预览运行时](./src/preview/preview.ts)
 
 开发时，VitePress 将预览请求代理到本地 Vite 服务，示例文件变化会触发重新准备。生产构建将预览 HTML、脚本和样式写入站点的静态输出，默认位于 `_examples/`。[Vite 插件](./src/build/vitepress.ts)
 
@@ -361,3 +363,5 @@ flowchart LR
 开发预览默认监听 `4318`，并行运行多个站点时可用 `previewPort` 指定不同端口。`previewPath` 默认是 `_examples`，可改为一个独立目录名。这个目录由预览独占，站点路由、公共文件或构建资产占用该路径时，插件会报错。
 
 插件使用 VitePress 的 SPA 构建模式。代码区沿用默认主题的多文件标签样式，自定义主题需要提供相应样式。
+
+站点可通过 `previewVite` 向独立预览构建传入 `resolve`、`define` 和 `plugins`，例如复用站点的模块别名。

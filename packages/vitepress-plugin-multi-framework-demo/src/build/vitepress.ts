@@ -5,13 +5,14 @@ import type { SiteConfig, UserConfig } from 'vitepress'
 import type { DemoSnippet } from './dependencies.js'
 import { demoRegistryPath } from './prepare.js'
 import { createDemoSnapshot, publishDevSnapshot } from './snapshot.js'
-import { createDemoPreviewConfig } from './vite.config.js'
+import { createDemoPreviewConfig, type PreviewViteOptions } from './vite.config.js'
 
 export type DemoOptions = {
   examplesDir: string
   registry?: string
   previewPort?: number
   previewPath?: string
+  previewVite?: PreviewViteOptions
   playground?: { path: string; examples: readonly string[] }
 }
 
@@ -171,6 +172,7 @@ export function createDemoVitePlugin(
             registry: customRegistry || demoRegistryPath(directory),
             port,
             devBase: getDevBase(server.config.base),
+            vite: options.previewVite,
             plugins: registryPlugins(directory),
           }),
         )
@@ -246,6 +248,7 @@ export function createDemoVitePlugin(
             registry: customRegistry || demoRegistryPath(snapshot.directory),
             port,
             outDir,
+            vite: options.previewVite,
             plugins: registryPlugins(snapshot.directory),
           }),
         )

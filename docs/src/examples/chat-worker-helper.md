@@ -1,13 +1,9 @@
-<demo
-  vue="../../demos/chat/worker-helper/Demo.vue"
-  :vueFiles="[
-    '../../demos/chat/worker-helper/Demo.vue',
-    '../../demos/chat/ChatDemoShell.vue',
-    '../../demos/chat/worker-helper/WorkHelperCase.vue',
-    '../../demos/chat/shared/createChatRuntime.ts',
-    '../../demos/chat/shared/mockConversationStorage.ts',
-    '../../demos/chat/shared/modelProviders.ts',
-    '../../demos/chat/shared/base.css'
-  ]"
+---
+pageClass: chat-example-page
+---
+
+<DocsDemo
+  entry="chat/worker-helper/Demo.vue"
+  files="chat/ChatDemoShell.vue, chat/worker-helper/WorkHelperCase.vue, chat/shared/createChatRuntime.ts, chat/shared/mockConversationStorage.ts, chat/shared/modelProviders.ts, chat/shared/base.css"
   playground="false"
 />

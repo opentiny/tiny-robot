@@ -92,13 +92,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue'
+import { computed } from 'vue'
 import { useData, useRoute, useRouter } from 'vitepress'
 import TabNavigation from './TabNavigation.vue'
 import { normalizeLink, isActiveRoute, isHomePage } from '../utils/router'
 
 // 获取 VitePress 数据
-const { site, theme } = useData()
+const { site, theme, isDark } = useData()
 const route = useRoute()
 const router = useRouter()
 
@@ -162,28 +162,8 @@ const handleNavTabClick = (tab: TabItem) => {
   }
 }
 
-// 暗色模式状态
-const isDark = ref(false)
-
-// 初始化暗色模式状态
-onMounted(() => {
-  isDark.value = document.documentElement.classList.contains('dark')
-})
-
-// 切换暗色模式
 const toggleDark = () => {
-  const html = document.documentElement
-  const isDarkMode = html.classList.contains('dark')
-
-  if (isDarkMode) {
-    html.classList.remove('dark')
-    localStorage.setItem('vitepress-theme-appearance', 'light')
-    isDark.value = false
-  } else {
-    html.classList.add('dark')
-    localStorage.setItem('vitepress-theme-appearance', 'dark')
-    isDark.value = true
-  }
+  isDark.value = !isDark.value
 }
 
 interface NavItem {

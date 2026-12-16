@@ -89,7 +89,7 @@ function openPanel(panelId: 'preview' | 'sources') {
 <style scoped>
 .chat-workbench {
   --tr-layout-height: 100%;
-  height: min(700px, calc(100vh - 240px));
+  height: min(700px, calc(var(--docs-viewport-height, 100vh) - 240px));
   min-height: 480px;
 }
 

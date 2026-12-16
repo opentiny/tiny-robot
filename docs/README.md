@@ -10,7 +10,7 @@
 
 ### 示例代码中编写规范
 
-demo推荐写在`demos`目录下
+将交互示例放在 `docs/demos/`，在 Markdown 中用 `<DocsDemo entry="组件目录/示例.vue" />` 引入。三端示例采用独立入口和共享样式，参见[三端示例源文件](src/examples/multi-framework.md)。
 ```vue
 <!-- Xxx.vue -->
 <template>

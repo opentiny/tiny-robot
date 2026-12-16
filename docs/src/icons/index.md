@@ -32,25 +32,25 @@ npm install @opentiny/tiny-robot-svgs
 
 适合直接在页面中摆放独立图标，通过 `fontSize` 和 `color` 控制尺寸与颜色即可。
 
-<demo vue="../../demos/icons/DirectRender.vue" />
+<DocsDemo entry="icons/DirectRender.vue" />
 
 ### 作为组件 props 传递
 
 适合 `TrIconButton`、`TrSender`、`TrHistory` 等支持 `icon` 属性的组件。
 
-<demo vue="../../demos/icons/PropsUsage.vue" />
+<DocsDemo entry="icons/PropsUsage.vue" />
 
 ### 作为 VNode 传递
 
 适合 icon 需要在运行时动态组装，或者第三方/业务组件要求接收 VNode 的场景。
 
-<demo vue="../../demos/icons/VNodeUsage.vue" />
+<DocsDemo entry="icons/VNodeUsage.vue" />
 
 ## 图标集合
 
 图标集合按常用场景分类展示，支持按图标名、分类名和关键词筛选。点击图标卡片可以快速复制图标名称；插画型和场景态图标会单独分组展示。
 
-<demo vue="../../demos/icons/IconGallery.vue" />
+<DocsDemo entry="icons/IconGallery.vue" files="icons/iconMeta.ts" />
 
 ## 常用属性
 

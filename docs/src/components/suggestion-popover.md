@@ -10,35 +10,35 @@ outline: deep
 
 使用 `data` 传入数据，
 
-<demo vue="../../demos/suggestion/popover-basic.vue" />
+<DocsDemo entry="suggestion/popover-basic.vue" />
 
 ### 触发方式
 
 使用 `trggier` 来决定弹出框的触发方式。目前有 `click` 和 `manual` 两种方式，默认为 `click`。`trggier` 为 `manual` 时，需要你手动修改弹出框显示状态
 
-<demo vue="../../demos/suggestion/popover-trigger.vue" />
+<DocsDemo entry="suggestion/popover-trigger.vue" />
 
 ### 分组数据
 
 `data` 数组中的项，添加 `group` 字段来表示为分组数据。分组数据和普通数据不能混合
 
-<demo vue="../../demos/suggestion/popover-grouped.vue" />
+<DocsDemo entry="suggestion/popover-grouped.vue" />
 
 ### 自定义渲染列表项
 
 使用 `item` 插槽自定义渲染列表项
 
-<demo vue="../../demos/suggestion/popover-custom-item.vue" />
+<DocsDemo entry="suggestion/popover-custom-item.vue" />
 
 ### 加载中和空数据
 
-<demo vue="../../demos/suggestion/popover-other-status.vue" />
+<DocsDemo entry="suggestion/popover-other-status.vue" />
 
 ### 其他插槽
 
 另外还提供了 `header` 和 `body` 插槽，方便开发者扩展
 
-<demo vue="../../demos/suggestion/popover-slots.vue" />
+<DocsDemo entry="suggestion/popover-slots.vue" />
 
 ### 移动端适配
 
