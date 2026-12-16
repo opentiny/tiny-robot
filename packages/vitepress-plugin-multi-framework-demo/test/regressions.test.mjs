@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { runInNewContext } from 'node:vm'
+import ts from 'typescript'
 import { demoFiles } from '../dist/build/dependencies.js'
 import { prepareExamples } from '../dist/build/prepare.js'
 import { createDemoSnapshot, publishDevSnapshot } from '../dist/build/snapshot.js'
@@ -110,7 +112,9 @@ test('publishes local assets referenced by a scoped Angular stylesheet', async (
   write(
     'parts/demo.css',
     `
+    @import 'https://example.test/first.css';
     @import url('./nested/extra.css') screen;
+    @import 'https://example.test/remote.css' layer(remote) supports(display: grid);
     .icon { background: url('../assets/demo icon.svg?v=1#mark') }
     .label::before { content: "url('../assets/demo icon.svg')" }
     .external { background: url('https://example.test/icon.svg') }
@@ -125,14 +129,43 @@ test('publishes local assets referenced by a scoped Angular stylesheet', async (
   const snapshot = await createDemoSnapshot(examples, false, join(root, 'cache'))
   try {
     const compiled = snapshot.output.get(join('.angular', 'button', 'basic', 'demo.component.js'))
-    assert.match(compiled, /\.icon\[_ngcontent-%COMP%\]/)
-    assert.match(compiled, /@media screen.*@layer theme.*@supports \(display: grid\).*\.nested\[_ngcontent-%COMP%\]/s)
-    assert.match(compiled, /\.\/angular-assets\/button\/basic\/parts\/nested\/nested\.svg/)
-    assert.match(compiled, /content: .*url\('\.\.\/assets\/demo icon\.svg'\)/)
+    const source = ts.createSourceFile('demo.js', compiled, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
+    let emittedStyles
+    function findStyles(node) {
+      if (ts.isPropertyAssignment(node) && node.name.getText(source) === 'styles') {
+        emittedStyles ??= node.initializer.getText(source)
+      }
+      ts.forEachChild(node, findStyles)
+    }
+    findStyles(source)
+    const [styles] = runInNewContext(emittedStyles, {
+      document: { baseURI: 'https://preview.example.test/review/_examples/index.html' },
+      URL,
+    })
+    const [localImport, extraUrl] = /@import url\("(data:text\/css[^"]+)"\) screen;/.exec(styles)
+    const remoteImport = "@import 'https://example.test/remote.css' layer(remote) supports(display: grid);"
+    const firstImport = "@import 'https://example.test/first.css';"
+    assert.equal(styles.slice(0, styles.indexOf(localImport)).trim(), firstImport)
+    assert.ok(
+      styles
+        .slice(styles.indexOf(localImport) + localImport.length)
+        .trimStart()
+        .startsWith(remoteImport),
+    )
+    const extra = decodeURIComponent(extraUrl.split(',')[1].replaceAll('%COMP%', 'ng-test'))
+    const [, themeUrl] = /@import url\("(data:text\/css[^"]+)"\) layer\(theme\) supports\(display: grid\);/.exec(extra)
+    const theme = decodeURIComponent(themeUrl.split(',')[1])
+    assert.match(theme, /\.nested\[_ngcontent-ng-test\]/)
+    assert.match(
+      theme,
+      /https:\/\/preview\.example\.test\/review\/_examples\/angular-assets\/button\/basic\/parts\/nested\/nested\.svg/,
+    )
+    assert.match(styles, /\.icon\[_ngcontent-%COMP%\]/)
+    assert.match(styles, /content: "url\('\.\.\/assets\/demo icon\.svg'\)"/)
     assert.ok(snapshot.output.has(join('public', 'angular-assets', 'button', 'basic', 'parts', 'nested', 'nested.svg')))
-    assert.match(compiled, /\.\/angular-assets\/button\/basic\/assets\/demo%20icon\.svg\?v=1#mark/)
-    assert.match(compiled, /https:\/\/example\.test\/icon\.svg/)
-    assert.match(compiled, /url\(.*#local/)
+    assert.match(styles, /\.\/angular-assets\/button\/basic\/assets\/demo%20icon\.svg\?v=1#mark/)
+    assert.match(styles, /https:\/\/example\.test\/icon\.svg/)
+    assert.match(styles, /url\(.*#local/)
     assert.equal(
       snapshot.output.get(join('public', 'angular-assets', 'button', 'basic', 'assets', 'demo icon.svg')).toString(),
       svg,

@@ -44,22 +44,20 @@ const cssComment = /\/\*[\s\S]*?\*\//.source
 const cssReference =
   /(?:(@import)\s+)?\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^\s)]+))\s*\)|@import\s+(?:"([^"]*)"|'([^']*)')/.source
 
-function cssBoundary(source: string, start: number, separator: ')' | ';') {
+function cssImportEnd(source: string, start: number) {
   const tokens = new RegExp(`${cssString}|[();]`, 'g')
   tokens.lastIndex = start
   let depth = 0
   for (let match = tokens.exec(source); match; match = tokens.exec(source)) {
     const [token] = match
-    if (!depth && token === separator) return match.index
+    if (!depth && token === ';') return match.index
     if (token === '(') depth++
     if (token === ')') depth--
   }
   return source.length
 }
 
-function* scanCssReferences(
-  source: string,
-): IterableIterator<Reference & { start: number; end: number; conditions: string }> {
+export function* scanCssReferences(source: string): IterableIterator<Reference & { start: number; targetEnd: number }> {
   // Mask comments without changing offsets or the contents of strings.
   const css = source.replace(new RegExp(`${cssComment}|${cssString}`, 'g'), (token) =>
     token.startsWith('/*') ? ' '.repeat(token.length) : token,
@@ -70,16 +68,13 @@ function* scanCssReferences(
     const name = doubleUrl ?? singleUrl ?? bareUrl ?? doubleImport ?? singleImport
     if (name === undefined) continue
     const stylesheet = importUrl !== undefined || doubleImport !== undefined || singleImport !== undefined
-    const urlEnd = pattern.lastIndex
-    const ruleEnd = stylesheet ? cssBoundary(css, urlEnd, ';') : urlEnd
-    const end = stylesheet ? Math.min(ruleEnd + 1, css.length) : urlEnd
-    pattern.lastIndex = end
+    const targetEnd = pattern.lastIndex
+    if (stylesheet) pattern.lastIndex = Math.min(cssImportEnd(css, targetEnd) + 1, css.length)
     yield {
       name,
       kind: stylesheet ? 'stylesheet' : 'resource',
       start: match.index,
-      end,
-      conditions: css.slice(urlEnd, ruleEnd).trim(),
+      targetEnd,
     }
   }
 }
@@ -88,34 +83,16 @@ function cssReferences(source: string, output: Reference[]) {
   for (const { name, kind } of scanCssReferences(source)) output.push({ name, kind })
 }
 
-function wrapImportedStyles(source: string, conditions: string) {
-  const wrappers: string[] = []
-  const layer = /^layer(?:\(([^)]*)\))?(?=\s|$)/i.exec(conditions)
-  if (layer) {
-    wrappers.push(layer[1] ? `@layer ${layer[1]}` : '@layer')
-    conditions = conditions.slice(layer[0].length).trimStart()
-  }
-  const supports = /^supports\(/i.exec(conditions)
-  if (supports) {
-    const end = cssBoundary(conditions, supports[0].length, ')')
-    wrappers.push(`@supports (${conditions.slice(supports[0].length, end)})`)
-    conditions = conditions.slice(end + 1).trimStart()
-  }
-  if (conditions) wrappers.push(`@media ${conditions}`)
-  return wrappers.reduceRight((css, rule) => `${rule} {\n${css}\n}`, source)
-}
-
 export function rewriteCssReferences(source: string, resolveReference: (reference: Reference) => string | undefined) {
   let rewritten = ''
   let offset = 0
-  for (const { name, kind, start, end, conditions } of scanCssReferences(source)) {
+  for (const { name, kind, start, targetEnd } of scanCssReferences(source)) {
     if (isExternalResource(name)) continue
     const replacement = resolveReference({ name, kind })
     if (replacement === undefined) continue
-    rewritten += source.slice(offset, start)
-    rewritten +=
-      kind === 'stylesheet' ? wrapImportedStyles(replacement, conditions) : `url(${JSON.stringify(replacement)})`
-    offset = end
+    const directive = kind === 'stylesheet' ? '@import ' : ''
+    rewritten += source.slice(offset, start) + directive + `url(${JSON.stringify(replacement)})`
+    offset = targetEnd
   }
   return rewritten + source.slice(offset)
 }

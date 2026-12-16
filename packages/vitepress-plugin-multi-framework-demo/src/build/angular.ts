@@ -1,6 +1,64 @@
 import { dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { rewriteCssReferences } from './dependencies.js'
+import ts from 'typescript'
+import { rewriteCssReferences, scanCssReferences } from './dependencies.js'
+
+const stylesheetMarker = '--multi-framework-demo-styles-'
+const stylesheetBoundary = /^\s*@layer\s+(--multi-framework-demo-styles-\d+)\s*;/gm
+
+function renderStylesheet(css: string, importedSheets: ReadonlyMap<string, string>, imported = false): string {
+  const parts: string[] = []
+  let offset = 0
+  for (const { name, kind, start, targetEnd } of scanCssReferences(css)) {
+    const sheet = kind === 'stylesheet' ? importedSheets.get(name) : undefined
+    let url: string
+    if (sheet !== undefined) {
+      const child = renderStylesheet(sheet, importedSheets, true)
+      // Leave Angular's component ID placeholder visible to its runtime style shim.
+      url = `("data:text/css;charset=utf-8," + globalThis.encodeURIComponent(${child}).replaceAll("%25COMP%25", "%COMP%"))`
+    } else if (imported && name && !/^[a-z][a-z\d+.-]*:/i.test(name)) {
+      // Imported data URLs have no base for resolving assets or protocol-relative imports.
+      url = `new globalThis.URL(${JSON.stringify(name)}, globalThis.document.baseURI).href`
+    } else {
+      continue
+    }
+    const directive = kind === 'stylesheet' ? '@import ' : ''
+    parts.push(
+      JSON.stringify(css.slice(offset, start) + directive + 'url('),
+      `globalThis.JSON.stringify(${url})`,
+      JSON.stringify(')'),
+    )
+    offset = targetEnd
+  }
+  parts.push(JSON.stringify(css.slice(offset)))
+  return parts.join(' + ')
+}
+
+function restoreStyleImports(filename: string, code: string) {
+  if (!code.includes(stylesheetMarker) || !filename.endsWith('.js')) return code
+  const source = ts.createSourceFile(filename, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
+  const replacements: { start: number; end: number; value: string }[] = []
+  function visit(node: ts.Node) {
+    if (
+      ts.isStringLiteral(node) &&
+      ts.isArrayLiteralExpression(node.parent) &&
+      ts.isPropertyAssignment(node.parent.parent) &&
+      node.parent.parent.name.getText(source) === 'styles' &&
+      node.text.includes(stylesheetMarker)
+    ) {
+      const [parent, ...imports] = node.text.split(stylesheetBoundary)
+      if (imports.length) {
+        const sheets = new Map<string, string>()
+        for (let index = 0; index < imports.length; index += 2) sheets.set(imports[index], imports[index + 1])
+        replacements.push({ start: node.getStart(source), end: node.getEnd(), value: renderStylesheet(parent, sheets) })
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  for (const { start, end, value } of replacements.reverse()) code = code.slice(0, start) + value + code.slice(end)
+  return code
+}
 
 const configPath = fileURLToPath(new URL('./tsconfig.angular.json', import.meta.url))
 
@@ -39,33 +97,47 @@ export async function compileAngular(
       return content
     }
 
-    function readStylesheet(filename: string, importing = new Set<string>()): string {
-      filename = resolve(filename)
-      if (importing.has(filename)) return ''
-      importing.add(filename)
+    let nextStyle = 0
+    function readStylesheet(filename: string): string {
+      const importedSheets = new Map<string, string>()
+      const importing = new Set<string>()
       const [component, example] = relative(generatedDir, filename).split(sep)
       const caseDir = join(generatedDir, component, example ?? '')
-      try {
-        // Inline local imports before Angular scopes the component's styles.
-        return rewriteCssReferences(readResource(filename), ({ name, kind }) => {
-          const [path] = name.split(/[?#]/, 1)
-          const file = resolve(dirname(filename), path)
-          if (!file.startsWith(caseDir + sep) || !caseDir.startsWith(generatedDir + sep)) {
-            throw new Error(`Angular 示例样式引用了当前用例目录外的文件：${name}（${filename}）`)
-          }
-          if (kind === 'stylesheet') {
-            return host.fileExists(file) ? readStylesheet(file, importing) : undefined
-          }
-          return publishAsset(file) + name.slice(path.length)
-        })
-      } finally {
-        importing.delete(filename)
+
+      function read(file: string): string {
+        if (importing.has(file)) return ''
+        importing.add(file)
+        try {
+          return rewriteCssReferences(readResource(file), ({ name, kind }) => {
+            const [path] = name.split(/[?#]/, 1)
+            const dependency = resolve(dirname(file), path)
+            if (!dependency.startsWith(caseDir + sep) || !caseDir.startsWith(generatedDir + sep)) {
+              throw new Error(`Angular 示例样式引用了当前用例目录外的文件：${name}（${file}）`)
+            }
+            if (kind === 'stylesheet') {
+              if (!host.fileExists(dependency)) return
+              const marker = stylesheetMarker + nextStyle++
+              importedSheets.set(marker, read(dependency))
+              return marker
+            }
+            return publishAsset(dependency) + name.slice(path.length)
+          })
+        } finally {
+          importing.delete(file)
+        }
       }
+
+      const primary = read(resolve(filename))
+      // Angular scopes all sheets in one pass. Split the compiled styles back into
+      // their original imports so the browser applies native import order and conditions.
+      const imports = [...importedSheets].map(([marker, content]) => `@layer ${marker};\n${content}`)
+      return [primary, ...imports].join('\n')
     }
 
     host.readResource = (filename) => (extname(filename) === '.css' ? readStylesheet(filename) : readResource(filename))
     host.writeFile = (fileName, data, writeByteOrderMark) => {
-      output.set(resolve(fileName), writeByteOrderMark ? `\ufeff${data}` : data)
+      const code = restoreStyleImports(fileName, data)
+      output.set(resolve(fileName), writeByteOrderMark ? `\ufeff${code}` : code)
     }
 
     const { diagnostics } = performCompilation({ rootNames: angularFiles, options, host, emitFlags })
