@@ -586,11 +586,12 @@ export function createModelSelectorStore<TIcon = unknown>(
   }
 
   function setQuery(query: string) {
-    updateInternal({ query })
+    const nextDerived = deriveModelSelectorSnapshot({ ...internalState, query }, config, flags)
+    updateInternal({ query, highlightedKey: nextDerived.highlightedKey })
   }
 
   function clearQuery() {
-    updateInternal({ query: '' })
+    setQuery('')
   }
 
   function setHighlightedKey(key: string | null) {

@@ -276,6 +276,31 @@ describe('createModelSelectorStore — shared Core store contract', () => {
     expect(store.getSnapshot().selectedValue).toBe('c')
     expect(changes).toEqual(['b', 'c'])
   })
+
+  it('retains a visible highlight across search clear and prefers selected option when highlight becomes hidden', () => {
+    const models: readonly ModelSelectorOption[] = [
+      { id: 'alpha', label: 'Alpha' },
+      { id: 'bravo', label: 'Bravo' },
+      { id: 'charlie', label: 'Charlie' },
+      { id: 'locked', label: 'Locked', disabled: true },
+      { id: 'delta', label: 'Delta' },
+    ]
+    const store = createModelSelectorStore({
+      models,
+      defaultValue: 'delta',
+      defaultOpen: true,
+      searchable: true,
+    })
+
+    store.setQuery('bravo')
+    expect(store.getSnapshot().highlightedOption?.id).toBe('bravo')
+
+    store.setQuery('')
+    expect(store.getSnapshot().highlightedOption?.id).toBe('bravo')
+
+    store.setQuery('l')
+    expect(store.getSnapshot().highlightedOption?.id).toBe('delta')
+  })
 })
 
 describe('createModelSelectorStore — behavior & edge cases', () => {
