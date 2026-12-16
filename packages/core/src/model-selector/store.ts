@@ -232,6 +232,47 @@ export function createModelSelectorStore<TIcon = unknown>(
   let warnedOpenModeSwitch = false
 
   const listeners = new Set<() => void>()
+  const pendingEvents: Array<() => void> = []
+  let commandDepth = 0
+  let flushingEvents = false
+
+  function flushPendingEvents() {
+    if (flushingEvents || commandDepth > 0) {
+      return
+    }
+    flushingEvents = true
+    try {
+      while (pendingEvents.length > 0) {
+        const deliver = pendingEvents.shift()!
+        deliver()
+      }
+    } catch (error) {
+      pendingEvents.length = 0
+      throw error
+    } finally {
+      flushingEvents = false
+    }
+  }
+
+  function runCommand<T>(fn: () => T): T {
+    commandDepth += 1
+    let failed = false
+    try {
+      return fn()
+    } catch (error) {
+      failed = true
+      throw error
+    } finally {
+      commandDepth -= 1
+      if (commandDepth === 0) {
+        if (failed) {
+          pendingEvents.length = 0
+        } else {
+          flushPendingEvents()
+        }
+      }
+    }
+  }
 
   function maybeWarnDuplicates(derived: ModelSelectorDerivedState<TIcon>) {
     if (!config.devWarnings) return
@@ -308,177 +349,192 @@ export function createModelSelectorStore<TIcon = unknown>(
   }
 
   function setOpen(nextOpen: boolean): boolean {
-    const derived = getSnapshot()
-    if (nextOpen && derived.disabled) {
-      return false
-    }
-    if (derived.rawOpen === nextOpen) {
-      return false
-    }
+    return runCommand(() => {
+      const derived = getSnapshot()
+      if (nextOpen && derived.disabled) {
+        return false
+      }
+      if (derived.rawOpen === nextOpen) {
+        return false
+      }
 
-    if (!openControlled) {
-      updateInternal(nextOpen ? { internalOpen: true } : { internalOpen: false, query: '', highlightedKey: null })
-    }
+      const onOpenChange = config.onOpenChange
+      pendingEvents.push(() => onOpenChange?.(nextOpen))
 
-    config.onOpenChange?.(nextOpen)
-    return true
+      if (!openControlled) {
+        updateInternal(nextOpen ? { internalOpen: true } : { internalOpen: false, query: '', highlightedKey: null })
+      }
+
+      return true
+    })
   }
 
   function syncConfig(
     nextConfig: ModelSelectorCoreConfig<TIcon>,
     options?: { silent?: boolean; silentConfigOnly?: boolean; force?: boolean },
   ) {
-    const prevConfig = config
-    const prevDerived = getSnapshot()
+    runCommand(() => {
+      const prevConfig = config
+      const prevDerived = getSnapshot()
 
-    if (nextConfig.devWarnings) {
-      const nextValueControlled = nextConfig.valueControlled ?? nextConfig.value !== undefined
-      if (!warnedValueModeSwitch && nextValueControlled !== valueControlled) {
-        warnedValueModeSwitch = true
-        console.warn(
-          '[TrModelSelector] modelValue cannot switch between controlled and uncontrolled modes during the component lifetime.',
-        )
+      if (nextConfig.devWarnings) {
+        const nextValueControlled = nextConfig.valueControlled ?? nextConfig.value !== undefined
+        if (!warnedValueModeSwitch && nextValueControlled !== valueControlled) {
+          warnedValueModeSwitch = true
+          console.warn(
+            '[TrModelSelector] modelValue cannot switch between controlled and uncontrolled modes during the component lifetime.',
+          )
+        }
+
+        const nextOpenControlled = nextConfig.openControlled ?? nextConfig.open !== undefined
+        if (!warnedOpenModeSwitch && nextOpenControlled !== openControlled) {
+          warnedOpenModeSwitch = true
+          console.warn(
+            '[TrModelSelector] open cannot switch between controlled and uncontrolled modes during the component lifetime.',
+          )
+        }
       }
 
-      const nextOpenControlled = nextConfig.openControlled ?? nextConfig.open !== undefined
-      if (!warnedOpenModeSwitch && nextOpenControlled !== openControlled) {
-        warnedOpenModeSwitch = true
-        console.warn(
-          '[TrModelSelector] open cannot switch between controlled and uncontrolled modes during the component lifetime.',
-        )
-      }
-    }
+      const configChanged =
+        Boolean(options?.force) ||
+        prevConfig.models !== nextConfig.models ||
+        !Object.is(prevConfig.value, nextConfig.value) ||
+        prevConfig.open !== nextConfig.open ||
+        prevConfig.featureValues !== nextConfig.featureValues ||
+        prevConfig.disabled !== nextConfig.disabled ||
+        prevConfig.searchable !== nextConfig.searchable ||
+        prevConfig.placeholder !== nextConfig.placeholder ||
+        prevConfig.searchPlaceholder !== nextConfig.searchPlaceholder ||
+        prevConfig.emptyText !== nextConfig.emptyText ||
+        prevConfig.closeOnSelect !== nextConfig.closeOnSelect ||
+        prevConfig.filterMethod !== nextConfig.filterMethod ||
+        prevConfig.renderTriggerText !== nextConfig.renderTriggerText ||
+        prevConfig.unwrapIcon !== nextConfig.unwrapIcon ||
+        prevConfig.devWarnings !== nextConfig.devWarnings
 
-    const configChanged =
-      Boolean(options?.force) ||
-      prevConfig.models !== nextConfig.models ||
-      !Object.is(prevConfig.value, nextConfig.value) ||
-      prevConfig.open !== nextConfig.open ||
-      prevConfig.featureValues !== nextConfig.featureValues ||
-      prevConfig.disabled !== nextConfig.disabled ||
-      prevConfig.searchable !== nextConfig.searchable ||
-      prevConfig.placeholder !== nextConfig.placeholder ||
-      prevConfig.searchPlaceholder !== nextConfig.searchPlaceholder ||
-      prevConfig.emptyText !== nextConfig.emptyText ||
-      prevConfig.closeOnSelect !== nextConfig.closeOnSelect ||
-      prevConfig.filterMethod !== nextConfig.filterMethod ||
-      prevConfig.renderTriggerText !== nextConfig.renderTriggerText ||
-      prevConfig.unwrapIcon !== nextConfig.unwrapIcon ||
-      prevConfig.devWarnings !== nextConfig.devWarnings
+      config = { ...nextConfig }
 
-    config = { ...nextConfig }
+      let internalMutated = false
 
-    let internalMutated = false
-
-    // Only emit close when disabled actually transitions from false -> true while open.
-    const disabledTransitionedToTrue = Boolean(nextConfig.disabled) && !prevDerived.disabled
-    if (disabledTransitionedToTrue && prevDerived.rawOpen) {
-      if (!openControlled) {
+      // Only emit close when disabled actually transitions from false -> true while open.
+      const disabledTransitionedToTrue = Boolean(nextConfig.disabled) && !prevDerived.disabled
+      const shouldEmitDisabledClose = disabledTransitionedToTrue && prevDerived.rawOpen
+      if (shouldEmitDisabledClose && !openControlled) {
         internalMutated =
           updateInternal({ internalOpen: false, query: '', highlightedKey: null }, false) || internalMutated
       }
-      config.onOpenChange?.(false)
-    }
 
-    // If searchable mode changes, clear query just like Vue's watch(searchable).
-    if (Boolean(prevConfig.searchable) !== Boolean(nextConfig.searchable) && internalState.query !== '') {
-      internalMutated = updateInternal({ query: '' }, false) || internalMutated
-    }
+      // If searchable mode changes, clear query just like Vue's watch(searchable).
+      if (Boolean(prevConfig.searchable) !== Boolean(nextConfig.searchable) && internalState.query !== '') {
+        internalMutated = updateInternal({ query: '' }, false) || internalMutated
+      }
 
-    // If panel transitioned from open -> closed (e.g. controlled open became false), reset transient panel state.
-    const nextDerivedPreview = deriveModelSelectorSnapshot(internalState, config, flags)
-    if (prevDerived.isOpen && !nextDerivedPreview.isOpen) {
-      internalMutated = updateInternal({ query: '', highlightedKey: null }, false) || internalMutated
-    }
+      // If panel transitioned from open -> closed (e.g. controlled open became false or disabled became true), reset transient panel state.
+      const nextDerivedPreview = deriveModelSelectorSnapshot(internalState, config, flags)
+      if (prevDerived.isOpen && !nextDerivedPreview.isOpen) {
+        internalMutated = updateInternal({ query: '', highlightedKey: null }, false) || internalMutated
+      }
 
-    // Track selectedValue changes for highlight synchronization.
-    if (!Object.is(nextDerivedPreview.selectedValue, internalState.lastTrackedSelectedValue)) {
-      const selectedOption = nextDerivedPreview.visibleOptions.find(
-        (option) => option.id === nextDerivedPreview.selectedValue && !option.disabled,
-      )
-      internalMutated =
-        updateInternal(
-          {
-            lastTrackedSelectedValue: nextDerivedPreview.selectedValue,
-            highlightedKey: selectedOption ? selectedOption.key : internalState.highlightedKey,
-          },
-          false,
-        ) || internalMutated
-    }
-
-    // Keep uncontrolled storedFeatureValues seeded with defaults for the active model.
-    if (!featureValuesControlled) {
-      const latestDerived = deriveModelSelectorSnapshot(internalState, config, flags)
-      if (
-        Object.entries(latestDerived.currentValues).some(
-          ([key, value]) => internalState.storedFeatureValues[key] !== value,
+      // Track selectedValue changes for highlight synchronization.
+      if (!Object.is(nextDerivedPreview.selectedValue, internalState.lastTrackedSelectedValue)) {
+        const selectedOption = nextDerivedPreview.visibleOptions.find(
+          (option) => option.id === nextDerivedPreview.selectedValue && !option.disabled,
         )
-      ) {
         internalMutated =
           updateInternal(
             {
-              storedFeatureValues: {
-                ...internalState.storedFeatureValues,
-                ...latestDerived.currentValues,
-              },
+              lastTrackedSelectedValue: nextDerivedPreview.selectedValue,
+              highlightedKey: selectedOption ? selectedOption.key : internalState.highlightedKey,
             },
             false,
           ) || internalMutated
       }
-    }
 
-    if (configChanged || internalMutated) {
-      cachedSnapshot = null
-      const shouldNotify = !options?.silent && !options?.silentConfigOnly
-      if (shouldNotify) {
-        notify()
+      // Keep uncontrolled storedFeatureValues seeded with defaults for the active model.
+      if (!featureValuesControlled) {
+        const latestDerived = deriveModelSelectorSnapshot(internalState, config, flags)
+        if (
+          Object.entries(latestDerived.currentValues).some(
+            ([key, value]) => internalState.storedFeatureValues[key] !== value,
+          )
+        ) {
+          internalMutated =
+            updateInternal(
+              {
+                storedFeatureValues: {
+                  ...internalState.storedFeatureValues,
+                  ...latestDerived.currentValues,
+                },
+              },
+              false,
+            ) || internalMutated
+        }
       }
-    }
+
+      if (shouldEmitDisabledClose) {
+        const onOpenChange = config.onOpenChange
+        pendingEvents.push(() => onOpenChange?.(false))
+      }
+
+      if (configChanged || internalMutated) {
+        cachedSnapshot = null
+        const shouldNotify = !options?.silent && !options?.silentConfigOnly
+        if (shouldNotify) {
+          notify()
+        }
+      }
+    })
   }
 
   function selectOption(optionId: string): SelectOptionResult {
-    const derived = getSnapshot()
-    if (derived.disabled) {
-      return { changed: false, shouldClose: false }
-    }
-
-    const normalizedOption = derived.normalizedOptions.find((item) => item.id === optionId)
-
-    if (!normalizedOption || normalizedOption.disabled) {
-      return { changed: false, shouldClose: false }
-    }
-
-    const previous = getCurrentPublicSnapshot(derived)
-    const inputValues = featureValuesControlled ? (config.featureValues ?? {}) : internalState.storedFeatureValues
-    const nextFeatureValues = resolveModelFeatureValues(normalizedOption.raw.features, inputValues)
-    const current: ModelSelectorSnapshot = Object.freeze({
-      modelId: normalizedOption.id,
-      featureValues: nextFeatureValues,
-    })
-
-    let changed = false
-    if (!Object.is(derived.selectedValue, normalizedOption.id)) {
-      changed = true
-      if (!valueControlled) {
-        const nextStoredFeatureValues = !featureValuesControlled
-          ? { ...internalState.storedFeatureValues, ...nextFeatureValues }
-          : internalState.storedFeatureValues
-        updateInternal({
-          internalValue: normalizedOption.id,
-          lastTrackedSelectedValue: normalizedOption.id,
-          highlightedKey: normalizedOption.key,
-          storedFeatureValues: nextStoredFeatureValues,
-        })
+    return runCommand(() => {
+      const derived = getSnapshot()
+      if (derived.disabled) {
+        return { changed: false, shouldClose: false }
       }
-      config.onValueChange?.(normalizedOption.id)
-      config.onChange?.(current, previous)
-    }
 
-    const closeOnSelect = config.closeOnSelect ?? MODEL_SELECTOR_DEFAULTS.closeOnSelect
-    return {
-      changed,
-      shouldClose: closeOnSelect,
-    }
+      const normalizedOption = derived.normalizedOptions.find((item) => item.id === optionId)
+
+      if (!normalizedOption || normalizedOption.disabled) {
+        return { changed: false, shouldClose: false }
+      }
+
+      const previous = getCurrentPublicSnapshot(derived)
+      const inputValues = featureValuesControlled ? (config.featureValues ?? {}) : internalState.storedFeatureValues
+      const nextFeatureValues = resolveModelFeatureValues(normalizedOption.raw.features, inputValues)
+      const current: ModelSelectorSnapshot = Object.freeze({
+        modelId: normalizedOption.id,
+        featureValues: nextFeatureValues,
+      })
+
+      let changed = false
+      if (!Object.is(derived.selectedValue, normalizedOption.id)) {
+        changed = true
+        const onValueChange = config.onValueChange
+        const onChange = config.onChange
+        pendingEvents.push(
+          () => onValueChange?.(normalizedOption.id),
+          () => onChange?.(current, previous),
+        )
+        if (!valueControlled) {
+          const nextStoredFeatureValues = !featureValuesControlled
+            ? { ...internalState.storedFeatureValues, ...nextFeatureValues }
+            : internalState.storedFeatureValues
+          updateInternal({
+            internalValue: normalizedOption.id,
+            lastTrackedSelectedValue: normalizedOption.id,
+            highlightedKey: normalizedOption.key,
+            storedFeatureValues: nextStoredFeatureValues,
+          })
+        }
+      }
+
+      const closeOnSelect = config.closeOnSelect ?? MODEL_SELECTOR_DEFAULTS.closeOnSelect
+      return {
+        changed,
+        shouldClose: closeOnSelect,
+      }
+    })
   }
 
   function selectHighlightedOption(): SelectOptionResult {
@@ -490,43 +546,43 @@ export function createModelSelectorStore<TIcon = unknown>(
   }
 
   function setFeatureValue(key: string, value: ModelSelectorFeatureValue): boolean {
-    const derived = getSnapshot()
-    const option = derived.currentOption
-    const field = derived.currentFields.find((item) => item.key === key)
+    return runCommand(() => {
+      const derived = getSnapshot()
+      const option = derived.currentOption
+      const field = derived.currentFields.find((item) => item.key === key)
 
-    if (
-      !option ||
-      derived.disabled ||
-      option.disabled ||
-      !field ||
-      !canSetModelFieldValue(field, value) ||
-      derived.currentValues[key] === value
-    ) {
-      return false
-    }
+      if (
+        !option ||
+        derived.disabled ||
+        option.disabled ||
+        !field ||
+        !canSetModelFieldValue(field, value) ||
+        derived.currentValues[key] === value
+      ) {
+        return false
+      }
 
-    const previous = getCurrentPublicSnapshot(derived)
-    const nextFeatureValues = Object.freeze({ ...previous.featureValues, [key]: value })
-
-    if (!featureValuesControlled) {
-      updateInternal({
-        storedFeatureValues: {
-          ...internalState.storedFeatureValues,
-          ...previous.featureValues,
-          [key]: value,
-        },
-      })
-    }
-
-    config.onChange?.(
-      Object.freeze({
+      const previous = getCurrentPublicSnapshot(derived)
+      const nextFeatureValues = Object.freeze({ ...previous.featureValues, [key]: value })
+      const currentSnapshot = Object.freeze({
         modelId: option.id,
         featureValues: nextFeatureValues,
-      }),
-      previous,
-    )
+      })
+      const onChange = config.onChange
+      pendingEvents.push(() => onChange?.(currentSnapshot, previous))
 
-    return true
+      if (!featureValuesControlled) {
+        updateInternal({
+          storedFeatureValues: {
+            ...internalState.storedFeatureValues,
+            ...previous.featureValues,
+            [key]: value,
+          },
+        })
+      }
+
+      return true
+    })
   }
 
   function setQuery(query: string) {

@@ -214,6 +214,68 @@ describe('createModelSelectorStore — shared Core store contract', () => {
       'onOpenChange:false:open=false',
     ])
   })
+
+  it('commits full snapshot and clears transient state before firing disabled onOpenChange(false)', () => {
+    const config: ModelSelectorCoreConfig = { open: true, searchable: true }
+    const store = createModelSelectorStore(config)
+    store.setQuery('a')
+
+    const silentSnapshots: unknown[] = []
+    let silentNotifications = 0
+    store.subscribe(() => {
+      silentNotifications += 1
+    })
+
+    store.syncConfig(
+      {
+        ...config,
+        disabled: true,
+        onOpenChange: (nextOpen) => {
+          const { isOpen, disabled, query } = store.getSnapshot()
+          silentSnapshots.push({ nextOpen, isOpen, disabled, query })
+        },
+      },
+      { silentConfigOnly: true },
+    )
+
+    expect(silentNotifications).toBe(0)
+    expect(silentSnapshots).toEqual([{ nextOpen: false, isOpen: false, disabled: true, query: '' }])
+
+    // Also verify standard (non-silent) syncConfig commits snapshot before callback.
+    const regularStore = createModelSelectorStore({ open: true, searchable: true })
+    regularStore.setQuery('hello')
+    const regularSnapshots: unknown[] = []
+    regularStore.syncConfig({
+      open: true,
+      searchable: true,
+      disabled: true,
+      onOpenChange: () => {
+        const { isOpen, disabled, query } = regularStore.getSnapshot()
+        regularSnapshots.push({ isOpen, disabled, query })
+      },
+    })
+    expect(regularSnapshots).toEqual([{ isOpen: false, disabled: true, query: '' }])
+  })
+
+  it('delivers semantic events in commit order when a subscriber triggers a re-entrant command', () => {
+    const changes: Array<string | null> = []
+    const store = createModelSelectorStore({
+      models: ['a', 'b', 'c'].map((id) => ({ id, label: id })),
+      defaultValue: 'a',
+      onValueChange: (id) => changes.push(id),
+    })
+
+    store.subscribe(() => {
+      if (store.getSnapshot().selectedValue === 'b') {
+        store.selectOption('c')
+        expect(store.getSnapshot().selectedValue).toBe('c')
+      }
+    })
+
+    store.selectOption('b')
+    expect(store.getSnapshot().selectedValue).toBe('c')
+    expect(changes).toEqual(['b', 'c'])
+  })
 })
 
 describe('createModelSelectorStore — behavior & edge cases', () => {
