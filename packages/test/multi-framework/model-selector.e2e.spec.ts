@@ -224,11 +224,22 @@ test.describe('ModelSelector Cross-Framework Contract (Vue 3 / React 18 / Angula
     const disabledTrigger = page.getByTestId('model-selector-disabled').getByRole('button')
     await expect(disabledTrigger).toBeDisabled()
 
-    // Theme switching updates tokens on panel and trigger
+    // Theme switching updates tokens on trigger and open floating panel
     await expectColorMode(page, 'light')
     const lightBg = await primary.evaluate((el) => getComputedStyle(el).backgroundColor)
+    await primary.click()
+    const lightPanel = await getPanel(page, 'model-selector-primary')
+    await expect(lightPanel).toBeVisible()
+    const lightPanelBg = await lightPanel.evaluate((el) => getComputedStyle(el).backgroundColor)
+    await lightPanel.press('Escape')
+
     await toggleTheme(page, 'dark')
     await expect.poll(() => primary.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(lightBg)
+    await primary.click()
+    const darkPanel = await getPanel(page, 'model-selector-primary')
+    await expect(darkPanel).toBeVisible()
+    await expect.poll(() => darkPanel.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(lightPanelBg)
+    await darkPanel.press('Escape')
 
     // Unmount cleanup while panel is open removes trigger & portal listbox cleanly
     const mountableTrigger = page.getByTestId('model-selector-mountable').getByRole('button')
