@@ -40,6 +40,7 @@ test.describe('Trace vanilla component', () => {
           details: {
             status: 'success',
             model: 'DeepSeek-V3',
+            request: { endpoint: '/orders/TR-1001' },
             tool: {
               name: 'read_file',
               input: { path: 'README.md' },
@@ -63,6 +64,7 @@ test.describe('Trace vanilla component', () => {
     await expect(details).toContainText('README.md')
     await expect(details).toContainText('42')
     await expect(details).toContainText('DeepSeek-V3')
+    await expect(details).toContainText('/orders/TR-1001')
     await expect(details).not.toContainText('Meta · requestId')
     await expect(details.getByRole('button', { name: '请求内容' })).toHaveCount(0)
 
@@ -83,10 +85,15 @@ test.describe('Trace vanilla component', () => {
     expect(layout.detailLeft).toBeGreaterThanOrEqual(layout.listRight - 1)
     const detailSizing = await details.evaluate((element) => {
       const style = getComputedStyle(element)
-      return { height: element.getBoundingClientRect().height, overflowY: style.overflowY }
+      return {
+        height: element.getBoundingClientRect().height,
+        overflowY: style.overflowY,
+        borderLeftWidth: style.borderLeftWidth,
+      }
     })
     expect(detailSizing.height).toBeLessThanOrEqual(460)
     expect(detailSizing.overflowY).toBe('hidden')
+    expect(detailSizing.borderLeftWidth).toBe('1px')
     const bodySizing = await details.locator('.tr-trajectory__details-body').evaluate((element) => {
       const style = getComputedStyle(element)
       return {
@@ -151,6 +158,31 @@ test.describe('Trace vanilla component', () => {
     await expect(details.locator('[data-testid="custom-trace-details"]')).toHaveText('custom:custom-details')
     await expect(details).not.toContainText('default source')
     await expect(details).not.toContainText('default model')
+  })
+
+  test('keeps cyclic tool details renderable while deduplicating values', async ({ page }) => {
+    await page.evaluate(() => {
+      const circular: Record<string, unknown> = {}
+      circular.self = circular
+      window.traceFixture.trace.setItems([
+        {
+          id: 'cyclic-tool',
+          type: 'tool_call',
+          label: 'tool_call',
+          message: 'Cyclic tool input',
+          startTime: 1000,
+          endTime: 1200,
+          details: {
+            tool: { name: 'inspect', input: circular },
+            input: circular,
+          },
+        },
+      ])
+      window.traceFixture.trace.select('cyclic-tool')
+    })
+
+    await expect(page.locator('.tr-trajectory__details')).toBeVisible()
+    await expect(page.locator('.tr-trajectory__error')).toHaveCount(0)
   })
 
   test('shows and selects input points on the same lane as execution phases', async ({ page }) => {

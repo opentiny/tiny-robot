@@ -57,22 +57,29 @@ function formatDetailValue(value: unknown): string {
   return displayValue(value)
 }
 
-function normalizeDetailValue(value: unknown): unknown {
+function normalizeDetailValue(value: unknown, stack = new WeakSet<object>()): unknown {
   if (typeof value === 'string') {
     const trimmed = value.trim()
     try {
-      return normalizeDetailValue(JSON.parse(trimmed))
+      return normalizeDetailValue(JSON.parse(trimmed), stack)
     } catch {
       return trimmed
     }
   }
-  if (Array.isArray(value)) return value.map(normalizeDetailValue)
   if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value)
-        .sort(([left], [right]) => left.localeCompare(right))
-        .map(([key, entry]) => [key, normalizeDetailValue(entry)]),
-    )
+    if (stack.has(value)) return '[circular]'
+    stack.add(value)
+    try {
+      if (Object.prototype.toString.call(value) === '[object Date]') return String(value)
+      if (Array.isArray(value)) return value.map((entry) => normalizeDetailValue(entry, stack))
+      return Object.fromEntries(
+        Object.entries(value)
+          .sort(([left], [right]) => left.localeCompare(right))
+          .map(([key, entry]) => [key, normalizeDetailValue(entry, stack)]),
+      )
+    } finally {
+      stack.delete(value)
+    }
   }
   return value
 }
@@ -467,6 +474,7 @@ function renderDetails(document: Document, model: TrajectoryRenderModel, onClose
   if (details?.status !== undefined) fields.append(renderDetailField(document, '状态', formatStatus(details.status)))
   if (totalTokens > 0) fields.append(renderDetailField(document, 'Token', `${totalTokens} tok`))
   if (details?.model !== undefined) fields.append(renderDetailField(document, '模型', details.model))
+  if (details?.request !== undefined) fields.append(renderDetailField(document, '请求', details.request))
 
   const preview = details?.preview ?? selected.message
   const previewContent = createElement(document, 'div', 'tr-trajectory__detail-preview')

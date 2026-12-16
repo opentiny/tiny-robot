@@ -12,6 +12,8 @@ Trace 的公开类型见 `src/vanilla/trace/types.ts`。默认时间轴按真实
 
 传入 `renderDetails` 时，选中记录的详情主体由宿主返回的 DOM 节点替换，详情标题和关闭按钮仍由组件维护；未传入时使用内置详情字段渲染。
 
+内置详情面板会展示 `details.request`，并保留 `details.input`、`details.output` 与工具输入输出的去重规则。
+
 压缩后的范围边界对应被收起的间隔时，选择范围包含整个间隔；只有零时长记录时，点标记居中排列，不能拖选时间范围。无效配置不得替换已生效的状态。
 
 契约由 `packages/test/trace-time.spec.ts` 和 `packages/test/trace.spec.ts` 验证。

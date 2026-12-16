@@ -545,7 +545,36 @@ onBeforeUnmount(() => {
   grid-column: 2;
   grid-row: 2;
   width: auto;
-  border-left: 1px solid var(--tr-border-color-default);
+  border-left: 1px solid var(--tr-trajectory-border);
+}
+
+@media (max-width: 720px) {
+  .trace-kit-demo__trace-scroll :deep(.tr-trajectory__content.has-details) {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+
+  .trace-kit-demo__trace-scroll :deep(.tr-trajectory__content.has-details > .tr-trajectory__main) {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+  }
+
+  .trace-kit-demo__trace-scroll
+    :deep(.tr-trajectory__content.has-details > .tr-trajectory__main > .tr-trajectory__list) {
+    flex: 0 0 auto;
+    height: auto;
+    overflow: visible;
+  }
+
+  .trace-kit-demo__trace-scroll :deep(.tr-trajectory__details) {
+    flex: 0 0 auto;
+    height: auto;
+    max-height: 360px;
+    border-top: 1px solid var(--tr-trajectory-border);
+    border-left: 0;
+  }
 }
 
 .trace-kit-demo__timeline-note {
