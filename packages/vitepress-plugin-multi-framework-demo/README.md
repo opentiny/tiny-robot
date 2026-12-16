@@ -301,7 +301,7 @@ import DefaultTheme from 'vitepress/theme'
 
 共享样式含相对资源时，React 和 Angular 的入口会导入独立的 `styles.css`，代码区也会列出它。JSX 中以字符串直接填写的本地图片地址（如 `<img src="./assets/icon.svg" />`）会转换为 `new URL(..., import.meta.url)`。使用 JSX 表达式传值时，可以自行调用该 API 并将结果的 `.href` 传给图片。Angular 模板中的图片可以在组件里用同样的方式生成 URL，再通过 `[src]` 绑定。
 
-Angular 组件通过 `styleUrl` 或 `styleUrls` 引用 CSS 时，本地 `@import` 样式使用组件的样式作用域。浏览器按源码中的顺序和条件加载本地及远程导入，相对资源路径以各自的 CSS 文件为基准。若预览页面配置了内容安全策略（CSP），本地 `@import` 需要预览页面的 `style-src` 允许 `data:` 样式表。
+Angular 组件在 `styles` 中内联 CSS 时，相对资源路径以组件文件为基准。通过 `styleUrl` 或 `styleUrls` 引用 CSS 时，相对资源路径以包含引用的 CSS 文件为基准。本地 `@import` 样式使用组件的样式作用域，浏览器按源码中的顺序和条件加载本地及远程导入。若预览页面配置了内容安全策略（CSP），本地 `@import` 需要预览页面的 `style-src` 允许 `data:` 样式表。
 
 ## 框架切换器样式
 

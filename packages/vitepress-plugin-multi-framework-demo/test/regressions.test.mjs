@@ -187,6 +187,62 @@ test('publishes local assets referenced by a scoped Angular stylesheet', async (
   }
 })
 
+test('publishes local assets from inline Angular styles relative to their declaring component', async (t) => {
+  const { write, root, examples } = fixture(t)
+  symlinkSync(fileURLToPath(new URL('../node_modules', import.meta.url)), join(root, 'node_modules'), 'junction')
+  write(
+    'demo.component.ts',
+    `
+    import { Component } from '@angular/core'
+    import { Detail } from './parts/detail'
+    @Component({
+      selector: 'demo-inline',
+      template: '<span class="icon"></span><demo-detail/>',
+      imports: [Detail],
+      styles: \`
+        /* @example-styles */
+        .icon { background: url('./plain.svg') }
+        .icon::after { content: "url(./missing.svg)" }
+      \`,
+    })
+    export class Demo {}
+  `,
+  )
+  write(
+    'parts/detail.ts',
+    `
+    import { Component } from '@angular/core'
+    @Component({
+      selector: 'demo-detail',
+      template: '<span class="detail"></span>',
+      styles: ['.detail { background: url("./encoded%20icon.svg?v=a%20b#mark") }'],
+    })
+    export class Detail {}
+  `,
+  )
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"><path id="mark"/></svg>'
+  write('plain.svg', svg)
+  write('parts/encoded icon.svg', svg)
+
+  const snapshot = await createDemoSnapshot(examples, false, join(root, 'cache'))
+  try {
+    const preview = snapshot.output.get(join('.angular', 'button', 'basic', 'demo.component.js'))
+    const detail = snapshot.output.get(join('.angular', 'button', 'basic', 'parts', 'detail.js'))
+    assert.match(preview, /\.icon\[_ngcontent-%COMP%\].*\.\/angular-assets\/button\/basic\/plain\.svg/)
+    assert.match(preview, /content: .*url\(\.\/missing\.svg\)/)
+    assert.match(
+      detail,
+      /\.detail\[_ngcontent-%COMP%\].*\.\/angular-assets\/button\/basic\/parts\/encoded%20icon\.svg\?v=a%20b#mark/,
+    )
+    for (const file of ['plain.svg', 'parts/encoded icon.svg']) {
+      const output = snapshot.output.get(join('public', 'angular-assets', 'button', 'basic', file))
+      assert.equal(output.toString(), svg)
+    }
+  } finally {
+    snapshot.dispose()
+  }
+})
+
 for (const [before, after] of [
   ['helper', 'helper/note.txt'],
   ['helper/note.txt', 'helper'],

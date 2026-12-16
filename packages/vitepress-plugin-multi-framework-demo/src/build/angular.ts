@@ -71,24 +71,35 @@ export async function compileAngular(
   const output = new Map<string, string>()
 
   if (angularFiles.length) {
-    const { createCompilerHost, exitCodeFromResult, formatDiagnostics, performCompilation, readConfiguration } =
-      await import('@angular/compiler-cli').catch((error: NodeJS.ErrnoException) => {
-        if (
-          error.code === 'ERR_MODULE_NOT_FOUND' &&
-          error.message.startsWith("Cannot find package '@angular/compiler-cli'")
-        ) {
-          throw new Error('缺少 Angular 构建依赖 @angular/compiler-cli。请安装与 Angular 运行时版本一致的编译器。', {
-            cause: error,
-          })
-        }
-        throw error
-      })
+    const {
+      createCompilerHost,
+      createProgram,
+      defaultGatherDiagnostics,
+      exitCodeFromResult,
+      formatDiagnostics,
+      readConfiguration,
+    } = await import('@angular/compiler-cli').catch((error: NodeJS.ErrnoException) => {
+      if (
+        error.code === 'ERR_MODULE_NOT_FOUND' &&
+        error.message.startsWith("Cannot find package '@angular/compiler-cli'")
+      ) {
+        throw new Error('缺少 Angular 构建依赖 @angular/compiler-cli。请安装与 Angular 运行时版本一致的编译器。', {
+          cause: error,
+        })
+      }
+      throw error
+    })
+    function checkDiagnostics(diagnostics: readonly ts.Diagnostic[]) {
+      if (exitCodeFromResult(diagnostics)) throw new Error(formatDiagnostics(diagnostics))
+    }
+
+    const sourceRoot = resolve(generatedDir)
     const { options, errors, emitFlags } = readConfiguration(configPath, {
-      rootDir: generatedDir,
+      rootDir: sourceRoot,
       outDir,
       noEmitOnError: true,
     })
-    if (exitCodeFromResult(errors)) throw new Error(formatDiagnostics(errors))
+    checkDiagnostics(errors)
 
     const host = createCompilerHost({ options })
     function readResource(filename: string) {
@@ -98,21 +109,21 @@ export async function compileAngular(
     }
 
     let nextStyle = 0
-    function readStylesheet(filename: string): string {
+    function rewriteStylesheet(filename: string, content: string): string {
       const importedSheets = new Map<string, string>()
       const importing = new Set<string>()
-      const [component, example] = relative(generatedDir, filename).split(sep)
-      const caseDir = join(generatedDir, component, example ?? '')
+      const [component, example] = relative(sourceRoot, filename).split(sep)
+      const caseDir = join(sourceRoot, component, example ?? '')
 
-      function read(file: string): string {
+      function read(file: string, source?: string): string {
         if (importing.has(file)) return ''
         importing.add(file)
         try {
-          return rewriteCssReferences(readResource(file), (reference) => {
+          return rewriteCssReferences(source ?? readResource(file), (reference) => {
             const { name, kind } = reference
             const { path, suffix } = splitReferencePath(reference)
             const dependency = resolve(dirname(file), path)
-            if (!dependency.startsWith(caseDir + sep) || !caseDir.startsWith(generatedDir + sep)) {
+            if (!dependency.startsWith(caseDir + sep) || !caseDir.startsWith(sourceRoot + sep)) {
               throw new Error(`Angular 示例样式引用了当前用例目录外的文件：${name}（${file}）`)
             }
             if (kind === 'stylesheet') {
@@ -128,21 +139,29 @@ export async function compileAngular(
         }
       }
 
-      const primary = read(resolve(filename))
+      const primary = read(filename, content)
       // Angular scopes all sheets in one pass. Split the compiled styles back into
       // their original imports so the browser applies native import order and conditions.
       const imports = [...importedSheets].map(([marker, content]) => `@layer ${marker};\n${content}`)
       return [primary, ...imports].join('\n')
     }
 
-    host.readResource = (filename) => (extname(filename) === '.css' ? readStylesheet(filename) : readResource(filename))
+    host.readResource = readResource
+    host.transformResource = async (content, { containingFile, resourceFile }) => {
+      if (resourceFile !== null && extname(resourceFile) !== '.css') return null
+      const filename = resolve(resourceFile ?? containingFile)
+      if (!filename.startsWith(sourceRoot + sep)) return null
+      return { content: rewriteStylesheet(filename, content) }
+    }
     host.writeFile = (fileName, data, writeByteOrderMark) => {
       const code = restoreStyleImports(fileName, data)
       output.set(resolve(fileName), writeByteOrderMark ? `\ufeff${code}` : code)
     }
 
-    const { diagnostics } = performCompilation({ rootNames: angularFiles, options, host, emitFlags })
-    if (exitCodeFromResult(diagnostics)) throw new Error(formatDiagnostics(diagnostics))
+    const program = createProgram({ rootNames: angularFiles, options, host })
+    await program.loadNgStructureAsync()
+    checkDiagnostics(defaultGatherDiagnostics(program))
+    checkDiagnostics(program.emit({ emitFlags }).diagnostics)
   }
 
   return output
