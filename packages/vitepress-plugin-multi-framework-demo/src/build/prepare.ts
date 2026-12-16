@@ -2,7 +2,13 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import ts from 'typescript'
 import type { Framework } from '../frameworks.js'
-import { demoFiles, rewriteJsxAssets, usesBundledStyles, type DemoSnippet } from './dependencies.js'
+import {
+  createDemoFileScope,
+  demoFiles,
+  rewriteJsxAssets,
+  usesBundledStyles,
+  type DemoSnippet,
+} from './dependencies.js'
 import type { GeneratedContent } from './generated-files.js'
 
 const styleMarker = /^([ \t]*)\/\* @example-styles \*\/$/m
@@ -19,9 +25,11 @@ function directories(path: string) {
     .sort()
 }
 
-function readStyles(path: string) {
+function readStyles(path: string, checkFile: (file: string) => string) {
   const filename = join(path, 'styles.css')
-  return existsSync(filename) ? readFileSync(filename, 'utf8').trim() : ''
+  if (!existsSync(filename)) return ''
+  checkFile(filename)
+  return readFileSync(filename, 'utf8').trim()
 }
 
 function namedExport(filename: string) {
@@ -138,7 +146,8 @@ export function prepareExamples(examplesDir: string, autoRegister = true, playgr
 
     for (const example of directories(componentPath)) {
       const examplePath = join(componentPath, example)
-      const styles = readStyles(examplePath)
+      const { checkFile } = createDemoFileScope(examplePath, examplesDir)
+      const styles = readStyles(examplePath, checkFile)
       const names = new Map<Framework, string>()
 
       for (const filename of readdirSync(examplePath).sort()) {
@@ -152,6 +161,7 @@ export function prepareExamples(examplesDir: string, autoRegister = true, playgr
         names.set(framework, filename)
 
         const input = join(examplePath, filename)
+        checkFile(input)
         const source = readFileSync(input, 'utf8')
         if (!styleMarker.test(source)) throw new Error(`缺少示例样式标记：${input}`)
         const importStyles = framework !== 'vue' && usesBundledStyles(styles)

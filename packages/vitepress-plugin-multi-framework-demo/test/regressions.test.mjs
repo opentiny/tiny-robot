@@ -49,6 +49,31 @@ test('collects local CSS imports and leaves both forms of package imports for Vi
   )
 })
 
+test('collects real CSS dependencies without interpreting quoted declaration text', (t) => {
+  const { write, useCase, examples } = fixture(t)
+  const entry = write('Demo.tsx', 'export default () => null')
+  write('real.svg', '<svg/>')
+  const styles = String.raw`
+    .label::before { content: "before \"url(missing.svg)\"" }
+    .label::after { content: '@import "missing.css"' }
+    .icon { background: url("./real.svg") }
+  `
+  assert.deepEqual(demoFiles(entry, useCase, examples, styles), ['real.svg'])
+})
+
+for (const filename of ['Demo.vue', 'styles.css']) {
+  test(`refuses a symbolic link outside the examples root for ${filename}`, (t) => {
+    const { write, root, examples, useCase } = fixture(t)
+    const demo = '<template>Demo</template>\n<style>\n/* @example-styles */\n</style>'
+    if (filename === 'styles.css') write('Demo.vue', demo)
+    const outside = join(root, 'outside.txt')
+    writeFileSync(outside, filename === 'Demo.vue' ? demo : '.external { color: red }')
+    mkdirSync(useCase, { recursive: true })
+    symlinkSync(outside, join(useCase, filename), 'file')
+    assert.throws(() => prepareExamples(examples, false), /示例根目录外/)
+  })
+}
+
 for (const [runtimeExt, sourceExt] of [
   ['mjs', 'mts'],
   ['jsx', 'tsx'],
@@ -85,17 +110,26 @@ test('publishes local assets referenced by a scoped Angular stylesheet', async (
   write(
     'parts/demo.css',
     `
+    @import url('./nested/extra.css') screen;
     .icon { background: url('../assets/demo icon.svg?v=1#mark') }
+    .label::before { content: "url('../assets/demo icon.svg')" }
     .external { background: url('https://example.test/icon.svg') }
     .local-fragment { filter: url('#local') }
   `,
   )
+  write('parts/nested/extra.css', `@import './theme.css' layer(theme) supports(display: grid);`)
+  write('parts/nested/theme.css', `.nested { background: url('./nested.svg') }`)
+  write('parts/nested/nested.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')
   const svg = '<svg xmlns="http://www.w3.org/2000/svg"><path id="mark"/></svg>'
   write('assets/demo icon.svg', svg)
   const snapshot = await createDemoSnapshot(examples, false, join(root, 'cache'))
   try {
     const compiled = snapshot.output.get(join('.angular', 'button', 'basic', 'demo.component.js'))
     assert.match(compiled, /\.icon\[_ngcontent-%COMP%\]/)
+    assert.match(compiled, /@media screen.*@layer theme.*@supports \(display: grid\).*\.nested\[_ngcontent-%COMP%\]/s)
+    assert.match(compiled, /\.\/angular-assets\/button\/basic\/parts\/nested\/nested\.svg/)
+    assert.match(compiled, /content: .*url\('\.\.\/assets\/demo icon\.svg'\)/)
+    assert.ok(snapshot.output.has(join('public', 'angular-assets', 'button', 'basic', 'parts', 'nested', 'nested.svg')))
     assert.match(compiled, /\.\/angular-assets\/button\/basic\/assets\/demo%20icon\.svg\?v=1#mark/)
     assert.match(compiled, /https:\/\/example\.test\/icon\.svg/)
     assert.match(compiled, /url\(.*#local/)
@@ -138,6 +172,33 @@ for (const [before, after] of [
     assert.throws(() => readFileSync(join(output, 'stale.txt')), { code: 'ENOENT' })
   })
 }
+
+test('keeps the last usable files when a development publish fails mid-update', (t) => {
+  const { root } = fixture(t)
+  const out = join(root, 'live')
+  const old = {
+    output: new Map([
+      ['.generated/demo.vue', 'old source'],
+      ['.angular/helper/file', 'old helper'],
+    ]),
+  }
+  publishDevSnapshot(out, old)
+  const updated = {
+    output: new Map([
+      ['.generated/demo.vue', 'new source'],
+      ['.angular/helper', 'new helper'],
+      [join('public', 'x'.repeat(300)), 'cannot be written'],
+    ]),
+  }
+  assert.throws(() => publishDevSnapshot(out, updated), { code: 'ENAMETOOLONG' })
+  assert.equal(readFileSync(join(out, '.generated/demo.vue'), 'utf8'), 'old source')
+  assert.equal(readFileSync(join(out, '.angular/helper/file'), 'utf8'), 'old helper')
+
+  const recovered = { output: new Map([...updated.output].slice(0, 2)) }
+  publishDevSnapshot(out, recovered)
+  assert.equal(readFileSync(join(out, '.generated/demo.vue'), 'utf8'), 'new source')
+  assert.equal(readFileSync(join(out, '.angular/helper'), 'utf8'), 'new helper')
+})
 
 const exportCases = [
   { name: 'type-only star', source: "export type * from './parts/demo'", runtime: false },

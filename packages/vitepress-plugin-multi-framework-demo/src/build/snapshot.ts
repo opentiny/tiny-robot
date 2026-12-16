@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { compileAngular } from './angular.js'
 import {
@@ -73,7 +73,7 @@ export async function createDemoSnapshot(
 
 export function publishDevSnapshot(outputDir: string, snapshot: Awaited<ReturnType<typeof createDemoSnapshot>>) {
   const root = resolve(outputDir)
-  const managed = ['.generated', '.angular', 'public'].map((name) => join(root, name))
+  const managed = ['.generated', '.angular', 'public']
   const expected = new Set([...snapshot.output.keys()].map((path) => join(root, path)))
   const directories = new Set<string>()
   for (const file of expected) {
@@ -81,9 +81,48 @@ export function publishDevSnapshot(outputDir: string, snapshot: Awaited<ReturnTy
       directories.add(parent)
     }
   }
-  for (const directory of managed) removeGeneratedPathConflicts(directory, expected, directories)
+  // Keep the live tree in place on success so Vite can detect individual file changes.
+  const backup = mkdtempSync(join(dirname(root), '.demo-backup-'))
+  let preserveBackup = false
+  try {
+    for (const name of managed) {
+      const directory = join(root, name)
+      if (existsSync(directory)) {
+        cpSync(directory, join(backup, name), {
+          recursive: true,
+          mode: constants.COPYFILE_FICLONE,
+          preserveTimestamps: true,
+        })
+      }
+    }
 
-  // Publish a registry only after its files are ready, then remove stale modules.
-  for (const [path, content] of snapshot.output) writeGeneratedFile(join(root, path), content)
-  for (const directory of managed) pruneGeneratedFiles(directory, expected)
+    try {
+      for (const name of managed) removeGeneratedPathConflicts(join(root, name), expected, directories)
+      // Publish a registry only after its files are ready, then remove stale modules.
+      for (const [path, content] of snapshot.output) writeGeneratedFile(join(root, path), content)
+      for (const name of managed) pruneGeneratedFiles(join(root, name), expected)
+    } catch (error) {
+      try {
+        for (const name of managed) {
+          const directory = join(root, name)
+          const saved = join(backup, name)
+          if (existsSync(directory)) renameSync(directory, join(backup, `failed-${name}`))
+          if (existsSync(saved)) renameSync(saved, directory)
+        }
+      } catch (rollbackError) {
+        preserveBackup = true
+        throw new AggregateError([error, rollbackError], `无法恢复上一次预览输出，备份目录：${backup}`)
+      }
+      throw error
+    }
+  } finally {
+    if (!preserveBackup) {
+      try {
+        rmSync(backup, { recursive: true, force: true, maxRetries: 2 })
+      } catch (error) {
+        // Cleanup cannot change the result of publishing the live files.
+        process.emitWarning(`无法清理预览备份目录：${backup}（${error}）`)
+      }
+    }
+  }
 }

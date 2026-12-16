@@ -39,19 +39,47 @@ function inside(directory: string, path: string) {
   return !isAbsolute(offset) && offset !== '..' && !offset.startsWith(`..${sep}`)
 }
 
-function* scanCssReferences(source: string): IterableIterator<Reference & { start: number; end: number }> {
-  const css = source.replace(/\/\*[\s\S]*?\*\//g, (comment) => ' '.repeat(comment.length))
-  const pattern = /(?:(@import)\s+)?url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s)]+))\s*\)|@import\s+(?:"([^"]*)"|'([^']*)')/gi
-  for (const match of css.matchAll(pattern)) {
-    const [text, importUrl, doubleUrl, singleUrl, bareUrl, doubleImport, singleImport] = match
+const cssString = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/.source
+const cssComment = /\/\*[\s\S]*?\*\//.source
+const cssReference =
+  /(?:(@import)\s+)?\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^\s)]+))\s*\)|@import\s+(?:"([^"]*)"|'([^']*)')/.source
+
+function cssBoundary(source: string, start: number, separator: ')' | ';') {
+  const tokens = new RegExp(`${cssString}|[();]`, 'g')
+  tokens.lastIndex = start
+  let depth = 0
+  for (let match = tokens.exec(source); match; match = tokens.exec(source)) {
+    const [token] = match
+    if (!depth && token === separator) return match.index
+    if (token === '(') depth++
+    if (token === ')') depth--
+  }
+  return source.length
+}
+
+function* scanCssReferences(
+  source: string,
+): IterableIterator<Reference & { start: number; end: number; conditions: string }> {
+  // Mask comments without changing offsets or the contents of strings.
+  const css = source.replace(new RegExp(`${cssComment}|${cssString}`, 'g'), (token) =>
+    token.startsWith('/*') ? ' '.repeat(token.length) : token,
+  )
+  const pattern = new RegExp(`${cssReference}|${cssString}`, 'gi')
+  for (let match = pattern.exec(css); match; match = pattern.exec(css)) {
+    const [, importUrl, doubleUrl, singleUrl, bareUrl, doubleImport, singleImport] = match
     const name = doubleUrl ?? singleUrl ?? bareUrl ?? doubleImport ?? singleImport
     if (name === undefined) continue
     const stylesheet = importUrl !== undefined || doubleImport !== undefined || singleImport !== undefined
+    const urlEnd = pattern.lastIndex
+    const ruleEnd = stylesheet ? cssBoundary(css, urlEnd, ';') : urlEnd
+    const end = stylesheet ? Math.min(ruleEnd + 1, css.length) : urlEnd
+    pattern.lastIndex = end
     yield {
       name,
       kind: stylesheet ? 'stylesheet' : 'resource',
       start: match.index,
-      end: match.index + text.length,
+      end,
+      conditions: css.slice(urlEnd, ruleEnd).trim(),
     }
   }
 }
@@ -60,12 +88,33 @@ function cssReferences(source: string, output: Reference[]) {
   for (const { name, kind } of scanCssReferences(source)) output.push({ name, kind })
 }
 
-export function rewriteCssAssetUrls(source: string, assetUrl: (name: string) => string) {
+function wrapImportedStyles(source: string, conditions: string) {
+  const wrappers: string[] = []
+  const layer = /^layer(?:\(([^)]*)\))?(?=\s|$)/i.exec(conditions)
+  if (layer) {
+    wrappers.push(layer[1] ? `@layer ${layer[1]}` : '@layer')
+    conditions = conditions.slice(layer[0].length).trimStart()
+  }
+  const supports = /^supports\(/i.exec(conditions)
+  if (supports) {
+    const end = cssBoundary(conditions, supports[0].length, ')')
+    wrappers.push(`@supports (${conditions.slice(supports[0].length, end)})`)
+    conditions = conditions.slice(end + 1).trimStart()
+  }
+  if (conditions) wrappers.push(`@media ${conditions}`)
+  return wrappers.reduceRight((css, rule) => `${rule} {\n${css}\n}`, source)
+}
+
+export function rewriteCssReferences(source: string, resolveReference: (reference: Reference) => string | undefined) {
   let rewritten = ''
   let offset = 0
-  for (const { name, kind, start, end } of scanCssReferences(source)) {
-    if (kind !== 'resource' || isExternalResource(name)) continue
-    rewritten += source.slice(offset, start) + `url(${JSON.stringify(assetUrl(name))})`
+  for (const { name, kind, start, end, conditions } of scanCssReferences(source)) {
+    if (isExternalResource(name)) continue
+    const replacement = resolveReference({ name, kind })
+    if (replacement === undefined) continue
+    rewritten += source.slice(offset, start)
+    rewritten +=
+      kind === 'stylesheet' ? wrapImportedStyles(replacement, conditions) : `url(${JSON.stringify(replacement)})`
     offset = end
   }
   return rewritten + source.slice(offset)
@@ -220,17 +269,40 @@ function references(file: string) {
   return output
 }
 
-export function demoFiles(entry: string, caseDir: string, examplesDir: string, styles: string): string[] {
-  const visited = new Set<string>([entry])
-  const files: string[] = []
+export function createDemoFileScope(caseDir: string, examplesDir: string) {
   const canonicalCase = realpathSync(caseDir)
   const canonicalExamples = realpathSync(examplesDir)
 
-  function checkScope(path: string, importer: string, reference: string, root = caseDir, examples = examplesDir) {
+  function checkPath(path: string, importer: string, reference: string, root = caseDir, examples = examplesDir) {
     if (inside(root, path)) return
     const scope = inside(examples, path) ? '示例根目录内、当前用例目录外' : '示例根目录外'
     throw new Error(`Demo 引用了${scope}的文件：${reference}（${importer}）`)
   }
+
+  function checkFile(file: string, importer = file, reference = file) {
+    checkPath(file, importer, reference)
+    const canonicalFile = realpathSync(file)
+    checkPath(canonicalFile, importer, reference, canonicalCase, canonicalExamples)
+    const segments = relative(caseDir, file).split(sep)
+    if (canonicalFile !== join(canonicalCase, ...segments)) {
+      throw new Error(`Demo 请引用用例目录中的实际文件：${reference}（${importer}）`)
+    }
+    if (
+      !statSync(canonicalFile).isFile() ||
+      segments.some((segment) => segment.startsWith('.') || segment === 'node_modules')
+    ) {
+      throw new Error(`Demo 请引用用例目录中的普通文件：${reference}（${importer}）`)
+    }
+    return segments.join('/')
+  }
+
+  return { checkPath, checkFile }
+}
+
+export function demoFiles(entry: string, caseDir: string, examplesDir: string, styles: string): string[] {
+  const visited = new Set<string>([entry])
+  const files: string[] = []
+  const scope = createDemoFileScope(caseDir, examplesDir)
 
   function follow({ name, kind }: Reference, importer: string) {
     if (!name || (kind !== 'module' && isExternalResource(name))) return
@@ -248,7 +320,7 @@ export function demoFiles(entry: string, caseDir: string, examplesDir: string, s
       throw new Error(`Demo 的本地文件须使用相对路径：${name}（${importer}）`)
     }
     const path = resolve(dirname(importer), value)
-    checkScope(path, importer, name)
+    scope.checkPath(path, importer, name)
     if (isAbsolute(value)) throw new Error(`Demo 的本地文件须使用相对路径：${name}（${importer}）`)
 
     const candidates =
@@ -267,19 +339,11 @@ export function demoFiles(entry: string, caseDir: string, examplesDir: string, s
     if (!file && kind === 'stylesheet' && bareSpecifier) return
     if (!file) throw new Error(`找不到 Demo 引用的文件：${name}（${importer}）`)
 
-    const canonicalFile = realpathSync(file)
-    checkScope(canonicalFile, importer, name, canonicalCase, canonicalExamples)
-    if (canonicalFile !== join(canonicalCase, relative(caseDir, file))) {
-      throw new Error(`Demo 请引用用例目录中的实际文件：${name}（${importer}）`)
-    }
-    const segments = relative(caseDir, file).split(sep)
-    if (segments.some((segment) => segment.startsWith('.') || segment === 'node_modules')) {
-      throw new Error(`Demo 请引用用例目录中的普通文件：${name}（${importer}）`)
-    }
+    const label = scope.checkFile(file, importer, name)
     if (visited.has(file)) return
 
     visited.add(file)
-    if (textExtensions.has(extname(file))) files.push(segments.join('/'))
+    if (textExtensions.has(extname(file))) files.push(label)
     for (const dependency of references(file)) follow(dependency, file)
   }
 
