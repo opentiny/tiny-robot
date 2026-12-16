@@ -1,0 +1,59 @@
+name: 'CI: Verify'
+
+on:
+  workflow_call:
+
+jobs:
+  verify-job:
+    name: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up workspace
+        uses: ./.github/actions/setup-workspace
+
+      - name: Test release scripts
+        run: pnpm test:release-scripts
+
+      - name: Test kit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: pnpm -F @opentiny/tiny-robot-kit test
+
+      - name: Test Kit types
+        run: pnpm -F @opentiny/tiny-robot-kit test:types
+
+      - name: Test CLI
+        run: pnpm -F @opentiny/tiny-robot-cli test
+
+      - name: Test vanilla theme
+        run: pnpm -F @opentiny/tiny-robot test:vanilla-theme
+
+      - name: Check multi-framework testing guardrails
+        run: pnpm test:multi-framework:guards
+
+      - name: Test VitePress multi-framework demo plugin
+        run: pnpm -F @opentiny/vitepress-plugin-multi-framework-demo test
+
+      - name: Download browser and package build artifacts
+        uses: actions/download-artifact@v7
+        with:
+          name: runtime-${{ github.event.pull_request.head.sha || github.sha }}
+          path: packages
+
+      - name: Test chat
+        run: pnpm -F @opentiny/tiny-robot-chat test
+
+      - name: Test vanilla
+        run: pnpm test:vanilla
+
+      - name: Type check component tests
+        run: pnpm -F tiny-robot-test type-check:ct
+
+      - name: Verify multi-framework tarballs and Vue-free isolation
+        run: node scripts/verify-multi-framework-tarballs.mjs
+
+      - name: Test npm and pnpm package installation
+        run: pnpm test:package-install
