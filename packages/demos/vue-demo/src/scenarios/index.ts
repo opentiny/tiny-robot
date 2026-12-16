@@ -1,4 +1,6 @@
 import type { Component } from 'vue'
+import AttachmentsScenario from './AttachmentsScenario.vue'
+import DragOverlayScenario from './DragOverlayScenario.vue'
 import InfrastructureScenario from './InfrastructureScenario.vue'
 
 /**
@@ -8,4 +10,6 @@ import InfrastructureScenario from './InfrastructureScenario.vue'
  */
 export const VUE_SCENARIOS: Record<string, Component> = Object.assign(Object.create(null), {
   infrastructure: InfrastructureScenario,
+  attachments: AttachmentsScenario,
+  'drag-overlay': DragOverlayScenario,
 })

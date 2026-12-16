@@ -3,7 +3,14 @@ import { computed, reactive, ref, shallowRef } from 'vue'
 import { TrDragOverlay, vDropzone, type DropzoneBinding } from '@opentiny/tiny-robot'
 
 const props = withDefaults(
-  defineProps<{ disabled?: boolean; revised?: boolean; bound?: boolean; reactiveOptions?: boolean }>(),
+  defineProps<{
+    disabled?: boolean
+    revised?: boolean
+    bound?: boolean
+    reactiveOptions?: boolean
+    maxSize?: number
+    multiple?: boolean
+  }>(),
   { bound: true },
 )
 const zone = shallowRef<HTMLElement | null>(null)
@@ -28,8 +35,9 @@ const binding = computed<DropzoneBinding>(() => {
   return {
     disabled: props.disabled,
     accept: props.revised ? '.csv' : '.txt',
-    maxSize: props.revised ? 2 : 8,
+    maxSize: props.revised ? 2 : (props.maxSize ?? 8),
     maxFiles: props.revised ? 2 : 3,
+    multiple: props.multiple,
     onDrop: (files) => calls.value.push([source, 'drop', describeFiles(files)]),
     onError: ({ files, code, message }) =>
       calls.value.push([source, 'error', { files: describeFiles(files), code, message }]),

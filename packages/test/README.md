@@ -70,12 +70,16 @@ pnpm test:visual
 >
 > 正式 PNG 基线（`packages/test/visual/baselines/`）仅允许通过 GitHub Actions 受控工作流 `.github/workflows/visual-update.yml` 生成并经维护者审核后提交。
 
+VIS-03（`attachments/no-wrap-end`）在只读模式下先验收亮暗窄屏的横滚末端状态。候选图使用 `visual-update.yml`，指定受信任提交、项目 `vue`、模式 `all` 和过滤器 `attachments/no-wrap-end`。正式图纳入仓库后移除场景的 `pendingBaseline` 标记。
+
 > 运行 `pnpm test:multi-framework` 前，需先在仓库根目录构建主包、多框架适配包与三个消费 Demo：
 >
 > ```bash
 > pnpm build
 > pnpm -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular -F demo-vue -F demo-react -F demo-angular build
 > ```
+
+Attachments 与 DragOverlay 的共享用例当前只运行 `vue` 项目。PR3、PR4 接入对应 React 和 Angular 场景后，分别从 `vueBaselineSpecs` 移除对应 spec。
 
 ### 运行带界面的测试
 

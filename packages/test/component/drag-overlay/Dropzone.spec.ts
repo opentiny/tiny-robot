@@ -212,3 +212,85 @@ test('reacts when disabled changes in place on a reactive binding object', async
     ['direct', 'drop', [textFile]],
   ])
 })
+
+const okFile = { ...textFile, name: 'ok.txt', size: 4 }
+const pngFile = { name: 'bad.png', size: 4, type: 'image/png' }
+
+test('DZ-01 stays active across nested drag events and reports mixed results in order', async ({ mount }) => {
+  const component = await mount(DropzoneFixture, { props: { maxSize: 4, multiple: true } })
+  const zone = component.getByTestId('zone')
+  const child = zone.getByTestId('child')
+  const overlay = component.getByTestId('overlay')
+  const files = [okFile, pngFile]
+
+  await dispatchDrag(zone, 'dragenter', files)
+  await dispatchDrag(child, 'dragenter', files)
+  await dispatchDrag(child, 'dragleave', files)
+  await expect(overlay).toBeVisible()
+  await expectCalls(component, [initialStart])
+  expect(await dispatchDrag(zone, 'dragover', files)).toBe(true)
+  expect(await dispatchDrag(zone, 'drop', files)).toBe(true)
+  await expectCalls(component, [
+    initialStart,
+    initialEnd,
+    ['initial', 'error', { files: [pngFile], code: 'file-type-not-allowed', message: '文件类型不匹配 (accept: .txt)' }],
+    ['initial', 'drop', [okFile]],
+  ])
+  await expect(overlay).toBeHidden()
+})
+
+for (const { name, files, code, message, multiple = true } of [
+  {
+    name: 'four files for a three-file zone',
+    files: [okFile, ...['two', 'three', 'four'].map((name) => ({ ...okFile, name: name + '.txt' }))],
+    code: 'file-count-exceeded',
+    message: '文件数量不能超过 3 个',
+  },
+  {
+    name: 'a TXT over four bytes',
+    files: [{ ...okFile, name: 'large.txt', size: 5 }],
+    code: 'file-size-exceeded',
+    message: '文件大小不能超过 0.000003814697265625MB',
+  },
+  {
+    name: 'two valid files in single-file mode',
+    files: [okFile, { ...okFile, name: 'two.txt' }],
+    code: 'file-count-exceeded',
+    message: '只允许上传一个文件',
+    multiple: false,
+  },
+]) {
+  test(`DZ-02 rejects ${name} and accepts nothing`, async ({ mount }) => {
+    const component = await mount(DropzoneFixture, { props: { maxSize: 4, multiple } })
+    const zone = component.getByTestId('zone')
+    const overlay = component.getByTestId('overlay')
+
+    await dispatchDrag(zone, 'dragenter', files)
+    await expect(overlay).toBeVisible()
+    expect(await dispatchDrag(zone, 'drop', files)).toBe(true)
+    await expectCalls(component, [initialStart, initialEnd, ['initial', 'error', { files, code, message }]])
+    await expect(overlay).toBeHidden()
+  })
+}
+
+test('DZ-03 stops watching the reactive binding after unbinding during a drag', async ({ mount }) => {
+  const component = await mount(DropzoneFixture, { props: { reactiveOptions: true } })
+  const zone = component.getByTestId('zone')
+  const overlay = component.getByTestId('overlay')
+  const toggle = component.getByTestId('toggle-reactive-binding')
+  const started = ['direct', 'dragging', true, 'zone']
+  const ended = ['direct', 'dragging', false, null]
+
+  await dispatchDrag(zone, 'dragenter', [okFile])
+  await expect(overlay).toBeVisible()
+  await expectCalls(component, [started])
+
+  await component.update({ props: { bound: false, reactiveOptions: true } })
+  await expect(zone).toHaveCount(0)
+  await expect(overlay).toBeHidden()
+  await expectCalls(component, [started, ended])
+
+  await toggle.click()
+  await expectCalls(component, [started, ended])
+  await expect(overlay).toBeHidden()
+})

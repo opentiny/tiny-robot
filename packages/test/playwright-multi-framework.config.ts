@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
+// Remove each spec from this list when its React and Angular scenarios are registered.
+const vueBaselineSpecs = ['**/attachments.e2e.spec.ts', '**/drag-overlay.e2e.spec.ts']
+
 export default defineConfig({
   testDir: './multi-framework',
   testMatch: '**/*.spec.ts',
@@ -23,6 +26,7 @@ export default defineConfig({
     },
     {
       name: 'react',
+      testIgnore: vueBaselineSpecs,
       use: {
         ...devices['Desktop Chrome'],
         baseURL: 'http://127.0.0.1:4102',
@@ -30,6 +34,7 @@ export default defineConfig({
     },
     {
       name: 'angular',
+      testIgnore: vueBaselineSpecs,
       use: {
         ...devices['Desktop Chrome'],
         baseURL: 'http://127.0.0.1:4103',
