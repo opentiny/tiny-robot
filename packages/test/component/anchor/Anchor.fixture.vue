@@ -33,7 +33,9 @@ const items = computed(() =>
     <output data-testid="selected">{{ selected }}</output>
     <div data-testid="frame" class="anchor-frame" :style="{ height: `${height}px` }">
       <div ref="container" data-testid="messages" class="anchor-messages">
-        <section v-for="item in items" :id="item.id" :key="item.id" class="target">{{ item.label }}</section>
+        <section v-for="item in items" :id="item.id" :key="item.id" :data-anchor-id="item.id" class="target">
+          {{ item.label }}
+        </section>
       </div>
       <Anchor
         :items="items"
