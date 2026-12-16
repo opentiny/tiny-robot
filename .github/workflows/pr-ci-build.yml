@@ -50,6 +50,7 @@ jobs:
           pnpm -F @opentiny/tiny-robot-core -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular type-check
           pnpm test:multi-framework:unit
 
+      # The archive is relative to packages/, the common parent of these paths.
       - name: Upload browser and package build artifacts
         uses: actions/upload-artifact@v6
         with:

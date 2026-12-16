@@ -49,7 +49,7 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           name: runtime-${{ github.event.pull_request.head.sha || github.sha }}
-          path: .
+          path: packages
 
       - name: Install Playwright Browser
         run: |
