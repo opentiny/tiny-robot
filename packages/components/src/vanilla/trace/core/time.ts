@@ -2,6 +2,7 @@ import type { TrajectoryAxisOptions, TrajectoryItem, TrajectoryLabelStyle, Traje
 
 export const DEFAULT_LABEL_STYLES: Record<string, TrajectoryLabelStyle> = {
   info: { text: 'info', color: '#bfdbfe', textColor: '#2563eb' },
+  model: { text: 'model', color: '#e2e8f0', textColor: '#475569' },
   success: { text: 'success', color: '#bbf7d0', textColor: '#16a34a' },
   warning: { text: 'warning', color: '#fef3c7', textColor: '#a16207' },
   error: { text: 'error', color: '#fecaca', textColor: '#dc2626' },
@@ -17,6 +18,7 @@ export interface NormalizedTrajectoryItem {
   readonly start: number
   readonly end: number
   readonly duration: number
+  readonly overlay: boolean
   readonly visible: boolean
   readonly lane: number
   readonly left: number
@@ -31,6 +33,9 @@ export interface TrajectoryTimeModel {
   readonly start: number
   readonly end: number
   readonly total: number
+  readonly displayTotal: number
+  readonly toPosition: (timestamp: number) => number
+  readonly fromPosition: (position: number, edge: 'start' | 'end') => number
   readonly laneCount: number
   readonly items: readonly NormalizedTrajectoryItem[]
 }
@@ -71,48 +76,68 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
 }
 
-interface LaneState {
-  readonly end: number
-  readonly lane: number
-  readonly zeroDuration: boolean
-}
-
-function compareLaneState(left: LaneState, right: LaneState): number {
-  if (left.end !== right.end) return left.end - right.end
-  if (left.zeroDuration !== right.zeroDuration) return left.zeroDuration ? 1 : -1
-  return left.lane - right.lane
-}
-
-function pushLaneState(heap: LaneState[], state: LaneState): void {
-  heap.push(state)
-  let index = heap.length - 1
-  while (index > 0) {
-    const parent = Math.floor((index - 1) / 2)
-    if (compareLaneState(heap[parent], heap[index]) <= 0) break
-    ;[heap[parent], heap[index]] = [heap[index], heap[parent]]
-    index = parent
-  }
-}
-
-function popLaneState(heap: LaneState[]): LaneState | undefined {
-  if (!heap.length) return undefined
-  const first = heap[0]
-  const last = heap.pop()!
-  if (heap.length) {
-    heap[0] = last
-    let index = 0
-    while (true) {
-      const left = index * 2 + 1
-      const right = left + 1
-      let smallest = index
-      if (left < heap.length && compareLaneState(heap[left], heap[smallest]) < 0) smallest = left
-      if (right < heap.length && compareLaneState(heap[right], heap[smallest]) < 0) smallest = right
-      if (smallest === index) break
-      ;[heap[index], heap[smallest]] = [heap[smallest], heap[index]]
-      index = smallest
+function createTimeScale(
+  start: number,
+  end: number,
+  entries: readonly { start: number; end: number }[],
+  compact: boolean,
+) {
+  const total = end - start
+  const gaps: { start: number; end: number; displayAt: number; removedAfter: number }[] = []
+  let removed = 0
+  if (compact) {
+    const spans = entries
+      .filter((entry) => entry.end >= start && entry.start <= end)
+      .map((entry) => ({ start: Math.max(start, entry.start), end: Math.min(end, entry.end) }))
+      .sort((a, b) => a.start - b.start || a.end - b.end)
+    let covered = start
+    const addGap = (gapEnd: number) => {
+      if (gapEnd <= covered) return
+      const gapStart = covered
+      const displayAt = gapStart - start - removed
+      removed += gapEnd - gapStart
+      gaps.push({ start: gapStart, end: gapEnd, displayAt, removedAfter: removed })
     }
+    for (const span of spans) {
+      addGap(span.start)
+      covered = Math.max(covered, span.end)
+    }
+    addGap(end)
   }
-  return first
+  const displayTotal = total - removed
+  const toPosition = (timestamp: number): number => {
+    if (displayTotal <= 0) return 0.5
+    const time = clamp(timestamp, start, end)
+    let low = 0
+    let high = gaps.length
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2)
+      if (gaps[middle].start < time) low = middle + 1
+      else high = middle
+    }
+    const gap = gaps[low - 1]
+    const removedAtTime = gap ? gap.removedAfter - Math.max(0, gap.end - time) : 0
+    return clamp((time - start - removedAtTime) / displayTotal, 0, 1)
+  }
+  const fromPosition = (position: number, edge: 'start' | 'end'): number => {
+    if (displayTotal <= 0) return edge === 'start' ? start : end
+    const displayTime = clamp(position, 0, 1) * displayTotal
+    let low = 0
+    let high = gaps.length
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2)
+      if (gaps[middle].displayAt < displayTime) low = middle + 1
+      else high = middle
+    }
+    if (low < gaps.length && Math.abs(gaps[low].displayAt - displayTime) < 1e-7) {
+      if (edge === 'start') return gaps[low].start
+      let last = low
+      while (last + 1 < gaps.length && gaps[last + 1].displayAt === gaps[low].displayAt) last++
+      return gaps[last].end
+    }
+    return clamp(start + displayTime + (low ? gaps[low - 1].removedAfter : 0), start, end)
+  }
+  return { displayTotal, toPosition, fromPosition }
 }
 
 function resolveLabelStyle(
@@ -133,6 +158,9 @@ export function normalizeTrajectory(
   axis: TrajectoryAxisOptions | undefined,
   labels: Readonly<Record<string, TrajectoryLabelStyle>>,
 ): TrajectoryTimeModel {
+  if (axis?.compact !== undefined && typeof axis.compact !== 'boolean') {
+    throw new Error('Trajectory axis compact must be a boolean')
+  }
   const seenIds = new Set<string>()
   const parsed = items.map((item) => {
     if (!item || typeof item !== 'object') throw new Error('Trajectory items must be objects')
@@ -163,17 +191,19 @@ export function normalizeTrajectory(
   if (end < start) throw new Error('Trajectory axis endTime must be >= startTime')
 
   const total = end - start
-  const scale = total > 0 ? total : 1
+  const compact = axis?.compact !== false
+  const scale = createTimeScale(start, end, parsed, compact)
   const normalized = parsed.map(({ item, start: itemStartTime, end: itemEndTime }) => {
     const visible = itemEndTime >= start && itemStartTime <= end
-    const left = total > 0 ? clamp((itemStartTime - start) / scale, 0, 1) : visible ? 0.5 : 0
-    const right = total > 0 ? clamp((itemEndTime - start) / scale, 0, 1) : left
+    const left = scale.toPosition(itemStartTime)
+    const right = scale.toPosition(itemEndTime)
     const style = resolveLabelStyle(item, labels)
     return {
       item,
       start: itemStartTime,
       end: itemEndTime,
       duration: itemEndTime - itemStartTime,
+      overlay: compact && itemEndTime === itemStartTime,
       visible,
       lane: 0,
       left,
@@ -183,31 +213,9 @@ export function normalizeTrajectory(
     }
   })
 
-  const availableLanes: LaneState[] = []
-  const laneById = new Map<string, number>()
-  let laneCount = 0
-  const layoutOrder = normalized
-    .filter((item) => item.visible)
-    .slice()
-    .sort((left, right) => left.start - right.start || left.end - right.end)
+  const laneCount = normalized.some((item) => item.visible) ? 1 : 0
 
-  for (const item of layoutOrder) {
-    const visibleStart = Math.max(item.start, start)
-    const visibleEnd = Math.min(item.end, end)
-    const zeroDuration = visibleStart === visibleEnd
-    const firstAvailable = availableLanes[0]
-    const canReuse =
-      firstAvailable &&
-      (firstAvailable.end < visibleStart ||
-        (firstAvailable.end === visibleStart && !firstAvailable.zeroDuration && !zeroDuration))
-    const lane = canReuse ? popLaneState(availableLanes)!.lane : laneCount++
-    pushLaneState(availableLanes, { end: visibleEnd, lane, zeroDuration })
-    laneById.set(item.item.id, lane)
-  }
-
-  const laidOut = normalized.map((item) => (item.visible ? { ...item, lane: laneById.get(item.item.id) ?? 0 } : item))
-
-  return { start, end, total, laneCount, items: laidOut }
+  return { start, end, total, ...scale, laneCount, items: normalized }
 }
 
 function compactNumber(value: number): string {

@@ -28,6 +28,8 @@ export interface TrajectoryLabelStyle {
 export interface TrajectoryAxisOptions {
   readonly startTime?: TrajectoryTime
   readonly endTime?: TrajectoryTime
+  /** Collapse idle intervals while keeping event timestamps and selections in actual time. Defaults to true. */
+  readonly compact?: boolean
 }
 
 export type TrajectoryItemStatus = 'pending' | 'running' | 'success' | 'error' | 'cancelled'
@@ -72,6 +74,14 @@ export interface TrajectoryItemDetails {
   readonly [key: string]: unknown
 }
 
+export interface TrajectoryDetailsRenderContext {
+  readonly document: Document
+  readonly item: TrajectoryItem
+}
+
+/** Replaces the built-in selected-record details body. Return `null` to render an empty body. */
+export type TrajectoryDetailsRenderer = (context: TrajectoryDetailsRenderContext) => Node | null
+
 export type TrajectoryFormatDuration = (durationMs: number, item: TrajectoryItem) => string
 
 /** Built-in duration display styles. `none` removes the duration column. */
@@ -91,6 +101,7 @@ export interface TrajectoryOptions {
   readonly formatDuration?: TrajectoryFormatDuration
   readonly messages?: Partial<TrajectoryMessages>
   readonly selectedId?: string | null
+  readonly renderDetails?: TrajectoryDetailsRenderer
   readonly onEvent?: (event: TrajectoryEvent) => void
 }
 

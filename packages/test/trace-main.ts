@@ -1,7 +1,7 @@
-import { configureVanillaTheme, createTrace } from '../components/src/vanilla'
+import { configureVanillaTheme, createTrace } from '@opentiny/tiny-robot/vanilla'
 import { createTrace as createUMDTrace } from '../components/src/vanilla/trace/umd'
-import type { TrajectoryEvent, TrajectoryInstance, TrajectoryItem } from '../components/src/vanilla'
-import '../components/src/vanilla/style.css'
+import type { TrajectoryEvent, TrajectoryInstance, TrajectoryItem } from '@opentiny/tiny-robot/vanilla'
+import '@opentiny/tiny-robot/vanilla/style.css'
 
 declare global {
   interface Window {

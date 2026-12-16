@@ -114,7 +114,7 @@ window.addEventListener('pagehide', (event) => {
 
 ### 标签与颜色
 
-`type` 用于匹配标签类型的默认样式，组件内置 `info`、`success`、`warning`、`error` 和 `analysis` 类型。
+`type` 用于匹配标签类型的默认样式，组件内置 `info`、`model`、`success`、`warning`、`error` 和 `analysis` 类型。
 
 #### 默认标签颜色
 
@@ -147,9 +147,15 @@ item.color / item.textColor
 
 <demo vue="../../demos/trace/range-selection.vue" title="时间范围选择" description="点击时间轴背景创建默认范围，或拖拽选择自定义范围，并查看 rangeSelect 事件。" />
 
-时间轴范围默认取所有数据的最早开始时间和最晚结束时间，也可以通过 `axis.startTime` 和 `axis.endTime` 指定范围。单轴允许时间区间重叠，重叠记录会自动排列到不同的时间轴层级，保证每条记录都可以从时间轴点击选中。与轴范围相交的记录会裁剪到轴范围内显示，但消息列表中的时长仍按原始 `startTime` 和 `endTime` 计算；完全位于轴范围之外的记录只保留在消息列表中，不显示时间轴片段。拖拽时间轴区域可以选择一个时间范围，选区边界线会覆盖时间轴白色区域，选区内的消息会同步高亮。时间轴只展示颜色轨道，不展示时间刻度文字。
+时间轴范围默认取所有记录的最早开始时间和最晚结束时间，也可以通过 `axis.startTime` 和 `axis.endTime` 指定范围。所有记录都绘制在同一条时间轴中，重叠记录会直接覆盖在对应的时间区间内，用颜色表达并行关系；消息列表仍可独立选择每条记录。与轴范围相交的记录会裁剪到轴范围内显示，但消息列表中的时长仍按原始 `startTime` 和 `endTime` 计算；完全位于轴范围之外的记录只保留在消息列表中，不显示时间轴片段。拖拽时间轴区域可以选择一个时间范围，选区边界线会覆盖时间轴白色区域，选区内的消息会同步高亮。时间轴只展示颜色轨道，不展示时间刻度文字。
+
+时间轴默认收起没有记录的空闲间隔，零时长记录会自动作为点标记显示在第一条轨道上，相邻标记之间保留 2px 间距。点标记具有最小可见宽度，因此位置只表示先后顺序。记录的实际时间和时长不变，范围选择返回真实时间；如果选区边界恰好落在收起的间隔处，会包含该间隔。所有可见记录均为零时长时，点标记居中排列，无法拖选时间范围。如需按真实时间比例保留空闲间隔，请设置 `axis: { compact: false }`。
 
 当 `axis.startTime` 和 `axis.endTime` 相同时，相交记录会以居中的点标记显示。
+
+固定时间窗口适合放大某个请求阶段或工具调用，时间轴只显示窗口内相交的区段，消息列表仍保留完整记录，记录的原始时长也不会改变。相同的 `axis.startTime` 和 `axis.endTime` 可以用于表示某个时间点，但它更适合精确定位事件，不作为常规浏览方式。
+
+<demo vue="../../demos/trace/axis.vue" title="并发任务时间轴" description="在一条完整时间轴中查看模型请求与并行工具区段，消息列表保留每条记录。" />
 
 #### 时长格式
 
@@ -161,11 +167,71 @@ item.color / item.textColor
 
 <demo vue="../../demos/trace/duration-format.vue" title="时长格式" description="在同一条轨迹中切换 compact、clock 和 none。" />
 
-### 典型场景
+### 选中状态与事件
 
-下面的 Demo 展示多轮会话，包括用户消息、模型请求、推理摘要、工具调用、工具结果和最终回复，并支持按轮次追加对话。
+通过 `selectedId` 设置初始选中记录，调用 `select()` 和 `clearSelection()` 可以程序化切换选中状态；`onEvent` 用于监听记录选中、时间范围选中、更新和错误事件。
 
-<demo vue="../../demos/trace/conversation.vue" title="综合场景" description="按轮次追加真实会话，并展示多种事件标签和渐变样式。" />
+<demo vue="../../demos/trace/selection-events.vue" title="选中状态与事件" description="通过 selectedId 设置初始选中，并使用 select、clearSelection 和 onEvent 控制和观察选中状态。" />
+
+### 空状态与时长
+
+通过 `messages.empty` 自定义空列表文案，`formatDuration(durationMs, item)` 可以结合记录类型和业务状态定制时长文本；当 `durationFormat` 为 `none` 时不会调用自定义格式化函数。
+
+<demo vue="../../demos/trace/empty-duration.vue" title="空状态与时长格式" description="切换空状态并查看业务化时长文案，演示 messages.empty 和 formatDuration。" />
+
+### 详情数据
+
+通过 `details` 传入状态、模型、请求、用量、计时和工具输入输出，通过 `meta` 保存请求 ID、Trace ID 等扩展字段。选中记录后，组件会在详情面板中展示 `details` 数据；`meta` 保留在记录中供宿主业务关联使用。
+
+<demo vue="../../demos/trace/details.vue" title="详情数据" description="选中记录查看 details 中的请求信息、计时和用量。" />
+
+### 自定义详情内容
+
+如果不同业务需要展示不同字段，可以通过 `renderDetails` 替换选中记录的详情内容。渲染函数接收当前记录和 `document`，返回一个 DOM 节点；详情标题和关闭按钮仍由 Trace 统一提供，返回 `null` 时显示空内容。
+
+```ts
+createTrace({
+  container,
+  items,
+  renderDetails: ({ document, item }) => {
+    const content = document.createElement('div')
+    content.textContent = `业务状态：${String(item.details?.status ?? '未知')}`
+    return content
+  },
+})
+```
+
+<demo vue="../../demos/trace/details-custom.vue" title="自定义详情内容" description="使用 renderDetails 按业务字段渲染选中记录的详情面板。" />
+
+<a id="kit-integration"></a>
+
+### 集成 TinyRobot Kit：流式对话与接口性能诊断
+
+Trace 不依赖 TinyRobot Kit，直接传入 `TrajectoryItem[]` 即可使用。已有 TinyRobot Kit 消息引擎的项目，可以将 `createCompletionTraceCollector()` 返回的采集器传给 Kit 的 `useMessage({ trace })`，再订阅快照调用 `createTrace` 实例的 `setItems()`，展示消息引擎实际产生的轨迹。请求、状态和计时由 Kit 维护，组件负责展示。
+
+使用下面的 Kit 集成示例时，需要额外安装 `@opentiny/tiny-robot-kit`：
+
+```bash
+npm install @opentiny/tiny-robot-kit
+```
+
+下面以“订单查询接口延迟升高”为场景：用户提供接口 P95、数据库耗时和连接池使用率，助手分析可能的瓶颈并给出排查建议。示例使用本地模拟 Provider 返回预设的推理、正文分片及 Token 用量，发送、合并消息和请求指标采集均由 Kit 执行。
+
+标签根据请求消息的实际 `role` 显示，并映射到 Trace 内置的默认颜色：`user` 使用 `info`，“助手”使用 `analysis`，`system` / `developer` 使用 `success`，`tool` 使用 `warning`，模型等待使用独立的 `model` 中性色。模型等待是独立的“模型”记录。本例首轮展示欢迎语、用户问题、模型等待、助手推理和回答，后续轮次只追加本轮输入与输出。
+
+<demo vue="../../demos/trace/kit-message.vue" :vueFiles="['../../demos/trace/kit-message.vue', '../../demos/trace/streaming-trace.ts']" title="Kit 集成：性能诊断 Trace" description="将 TinyRobot Kit 的真实请求、工具调用和响应事件接入 Trace，展示模型等待、推理、工具执行、回复及失败和取消状态。" />
+
+示例将对话和运行轨迹放在两个 Tab 中：对话消息区和轨迹区都有固定高度，内容较多时在各自区域内滚动，避免长对话把文档页面整体撑开。
+
+完整实现请直接查看上方主示例的源码面板。
+
+Kit 采集器返回的 `TraceItem` 与 Vanilla Trace 的 `TrajectoryItem` 使用相同的数据结构，可以直接传给 `setItems()`。如果应用还注册了 `toolPlugin`，采集器也会自动收集工具调用、工具结果和失败状态。
+
+`streaming-trace.ts` 从公开的 `request.prepared` 事件读取实际输入，使用 `completionToTraceItems()` 转换消息并按角色设置标签；每次用户发送对应一次模型请求。示例还注册 `toolPlugin` 查询订单接口的监控指标，Kit 会把工具调用、工具执行结果和后续模型请求一起写入 Trace。示例分别记录欢迎语创建和用户提交的时间，并在时间轴上以点标记展示。Kit 默认从请求消息中排除 `metadata`，对于未记录创建时间的输入，示例使用首次在请求中观察到的时间，并在详情中标明时间来源。首次收到推理分片时切换到推理阶段，工具调用结束后继续下一次模型请求，首次收到正文分片时切换到回复阶段，请求结束、失败或取消时结束当前阶段。示例 Provider 固定返回 `index: 0` 的单个 choice。
+
+这些时间表示客户端观察到的阶段边界，不代表模型服务内部的精确计算时间。示例使用默认的紧凑时间轴收起无事件的空闲间隔，时间轴因此不再全程按实际时间等比例显示；记录详情和时间范围选择仍使用实际时间。各阶段详情中的“请求汇总”保留总耗时、首个 Token 延迟及用量。
+
+接入自己的模型服务时，替换示例的 `responseProvider` 并把 `abortSignal` 传给请求即可，返回值格式见 [useMessage 的 responseProvider](../tools/message#responseprovider)。无需在 Provider 中手工调用采集器的 `pushChunk()` 或 `complete()`。
 
 ## 可访问性与设计约束
 
@@ -189,17 +255,18 @@ Trace 是命令式 vanilla 组件，以下 Props 对应 `createTrace(options)` �
 const trace = createTrace(options)
 ```
 
-| 属性名           | 说明                                         | 类型                                   | 默认值       | 必填 |
-| ---------------- | -------------------------------------------- | -------------------------------------- | ------------ | ---- |
-| `container`      | 组件挂载容器。                               | `HTMLElement`                          | -            | 是   |
-| `items`          | 要展示的轨迹记录数组。                       | `readonly TrajectoryItem[]`            | -            | 是   |
-| `labels`         | 自定义标签类型、背景色和文字颜色。           | `Record<string, TrajectoryLabelStyle>` | 内置类型     | 否   |
-| `axis`           | 指定时间轴范围。                             | `TrajectoryAxisOptions`                | 自动计算     | 否   |
-| `durationFormat` | 时长显示格式，`none` 隐藏时长列。            | `'compact' \| 'clock' \| 'none'`       | `'compact'`  | 否   |
-| `formatDuration` | 自定义时长文本，`none` 时不会调用。          | `(durationMs, item) => string`         | 内置格式化   | 否   |
-| `messages`       | 空状态文案。                                 | `{ empty?: string }`                   | `'暂无轨迹'` | 否   |
-| `selectedId`     | 初始选中的记录 ID。                          | `string \| null`                       | `null`       | 否   |
-| `onEvent`        | 监听记录选中、时间范围选中、更新和错误事件。 | `(event: TrajectoryEvent) => void`     | -            | 否   |
+| 属性名                            | 说明                                         | 类型                                   | 默认值       | 必填 |
+| --------------------------------- | -------------------------------------------- | -------------------------------------- | ------------ | ---- |
+| `container`                       | 组件挂载容器。                               | `HTMLElement`                          | -            | 是   |
+| [`items`](#基础用法)              | 要展示的轨迹记录数组。                       | `readonly TrajectoryItem[]`            | -            | 是   |
+| [`labels`](#标签与颜色)           | 自定义标签类型、背景色和文字颜色。           | `Record<string, TrajectoryLabelStyle>` | 内置类型     | 否   |
+| [`axis`](#时间轴与时长)           | 指定时间轴范围。                             | `TrajectoryAxisOptions`                | 自动计算     | 否   |
+| [`durationFormat`](#时长格式)     | 时长显示格式，`none` 隐藏时长列。            | `'compact' \| 'clock' \| 'none'`       | `'compact'`  | 否   |
+| [`formatDuration`](#空状态与时长) | 自定义时长文本，`none` 时不会调用。          | `(durationMs, item) => string`         | 内置格式化   | 否   |
+| [`messages`](#空状态与时长)       | 空状态文案。                                 | `{ empty?: string }`                   | `'暂无轨迹'` | 否   |
+| [`selectedId`](#选中状态与事件)   | 初始选中的记录 ID。                          | `string \| null`                       | `null`       | 否   |
+| `renderDetails`                   | 自定义选中记录的详情内容，返回 DOM 节点。    | `TrajectoryDetailsRenderer`            | 内置详情     | 否   |
+| [`onEvent`](#选中状态与事件)      | 监听记录选中、时间范围选中、更新和错误事件。 | `(event: TrajectoryEvent) => void`     | -            | 否   |
 
 ### Events
 
@@ -231,7 +298,7 @@ const trace = createTrace(options)
 
 ### 详细信息
 
-选中时间轴片段或消息后，Trace 会在宽屏布局的右侧显示紧凑检查器，列表和详情可以分别滚动；窄屏会自动切换为上下布局。检查器顶部展示来源、状态和 Token，中间可以展开预览，下面展示请求计时、首个 token 延迟、生成耗时和吞吐量。工具记录还会展示工具名称、输入和输出。点击详情右上角的关闭按钮可以隐藏检查器并清除当前单条记录选中状态。
+选中时间轴片段或消息后，Trace 会在宽屏布局的右侧显示固定高度的紧凑检查器，详情内容超过面板高度时在面板内部滚动，列表不会被详情内容撑高；窄屏会自动切换为上下布局。检查器顶部展示来源、状态和 Token，中间可以展开预览，下面展示请求计时、首个 token 延迟、生成耗时和吞吐量。工具记录还会展示工具名称、输入和输出。点击详情右上角的关闭按钮可以隐藏检查器并清除当前单条记录选中状态。
 
 通过 `details` 传入结构化数据：
 
@@ -258,11 +325,9 @@ const trace = createTrace(options)
 }
 ```
 
-`details` 中的标准字段会被优先按结构化方式展示；其他字段也会自动显示。`meta` 中的字段会作为扩展信息展示，适合放置 `requestId`、traceId 或宿主应用自定义数据。
+`details` 中的标准字段会被优先按结构化方式展示；其他字段也会自动显示。`meta` 中的字段不会在详情面板中渲染，适合放置 `requestId`、traceId 或供宿主应用关联的自定义数据。
 
-### Slots
-
-Trace 是原生 DOM 组件，不提供 Vue Slots。需要扩展内容时，请通过宿主容器或 `meta` 数据实现应用层展示。
+Trace 是原生 DOM 组件，不提供 Vue Slots；需要扩展时间轴详情时使用 `renderDetails`，`meta` 仍可保存宿主应用需要关联的业务数据。
 
 ### Methods / Expose
 
@@ -320,6 +385,7 @@ interface TrajectoryLabelStyle {
 interface TrajectoryAxisOptions {
   readonly startTime?: TrajectoryTime
   readonly endTime?: TrajectoryTime
+  readonly compact?: boolean
 }
 
 type TrajectoryItemStatus = 'pending' | 'running' | 'success' | 'error' | 'cancelled'
@@ -380,8 +446,16 @@ interface TrajectoryOptions {
   readonly formatDuration?: TrajectoryFormatDuration
   readonly messages?: Partial<TrajectoryMessages>
   readonly selectedId?: string | null
+  readonly renderDetails?: TrajectoryDetailsRenderer
   readonly onEvent?: (event: TrajectoryEvent) => void
 }
+
+interface TrajectoryDetailsRenderContext {
+  readonly document: Document
+  readonly item: TrajectoryItem
+}
+
+type TrajectoryDetailsRenderer = (context: TrajectoryDetailsRenderContext) => Node | null
 
 type TrajectoryUpdateOptions = Partial<Omit<TrajectoryOptions, 'container' | 'items'>>
 
@@ -435,7 +509,7 @@ interface TrajectoryInstance {
 
 ## 交互与限制
 
-- 当前版本是单轴模型；重叠记录会在同一时间轴内分层显示，不支持独立的多轴时间范围。
+- 当前版本是单轴模型；重叠记录会在同一条主时间轴内叠加显示，不支持独立的多轴时间范围。
 - `endTime` 必须大于等于 `startTime`；相同时间点会使用最小可见宽度显示。
 - `axis` 可以只配置 `startTime` 或 `endTime`；另一侧会根据数据范围计算。
 - 记录按照传入数组顺序渲染，建议开发者按时间顺序传入数据。

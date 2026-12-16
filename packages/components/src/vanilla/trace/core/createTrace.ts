@@ -42,6 +42,9 @@ function validateOptions(input: TrajectoryOptions): void {
   if (input.onEvent !== undefined && typeof input.onEvent !== 'function') {
     throw new Error('Trajectory onEvent must be a function')
   }
+  if (input.renderDetails !== undefined && typeof input.renderDetails !== 'function') {
+    throw new Error('Trajectory renderDetails must be a function')
+  }
 }
 
 export function isHTMLElement(value: unknown): value is HTMLElement {
@@ -76,6 +79,7 @@ function createModel(
     selectedRange,
     durationFormat: options.durationFormat ?? 'compact',
     messages: { ...DEFAULT_MESSAGES, ...(options.messages ?? {}) },
+    renderDetails: options.renderDetails,
     formatDuration:
       options.formatDuration ??
       (options.durationFormat === 'clock'

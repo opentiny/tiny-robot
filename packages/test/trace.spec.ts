@@ -45,6 +45,8 @@ test.describe('Trace vanilla component', () => {
               input: { path: 'README.md' },
               output: { lines: 42 },
             },
+            input: { path: 'README.md' },
+            output: { lines: 42 },
             usage: { inputTokens: 120, outputTokens: 35 },
           },
           meta: { requestId: 'req-1' },
@@ -61,14 +63,39 @@ test.describe('Trace vanilla component', () => {
     await expect(details).toContainText('README.md')
     await expect(details).toContainText('42')
     await expect(details).toContainText('DeepSeek-V3')
-    await expect(details).toContainText('req-1')
+    await expect(details).not.toContainText('Meta · requestId')
+    await expect(details.getByRole('button', { name: '请求内容' })).toHaveCount(0)
 
     const layout = await page.evaluate(() => {
+      const axis = document.querySelector<HTMLElement>('.tr-trajectory__axis')!.getBoundingClientRect()
       const list = document.querySelector<HTMLElement>('.tr-trajectory__list')!.getBoundingClientRect()
       const detail = document.querySelector<HTMLElement>('.tr-trajectory__details')!.getBoundingClientRect()
-      return { listRight: list.right, detailLeft: detail.left }
+      return {
+        axisLeft: axis.left,
+        axisRight: axis.right,
+        listLeft: list.left,
+        listRight: list.right,
+        detailLeft: detail.left,
+      }
     })
+    expect(layout.axisLeft).toBeCloseTo(layout.listLeft, 0)
+    expect(layout.axisRight).toBeCloseTo(layout.listRight, 0)
     expect(layout.detailLeft).toBeGreaterThanOrEqual(layout.listRight - 1)
+    const detailSizing = await details.evaluate((element) => {
+      const style = getComputedStyle(element)
+      return { height: element.getBoundingClientRect().height, overflowY: style.overflowY }
+    })
+    expect(detailSizing.height).toBeLessThanOrEqual(460)
+    expect(detailSizing.overflowY).toBe('hidden')
+    const bodySizing = await details.locator('.tr-trajectory__details-body').evaluate((element) => {
+      const style = getComputedStyle(element)
+      return {
+        overflowY: style.overflowY,
+        headerHeight: element.previousElementSibling?.getBoundingClientRect().height,
+      }
+    })
+    expect(bodySizing.overflowY).toBe('auto')
+    expect(bodySizing.headerHeight).toBeGreaterThan(0)
 
     await page.getByRole('button', { name: '预览' }).click()
     await expect(page.locator('.tr-trajectory__detail-preview')).toBeHidden()
@@ -76,6 +103,203 @@ test.describe('Trace vanilla component', () => {
     await page.getByRole('button', { name: '关闭详情' }).click()
     await expect(details).toHaveCount(0)
     await expect(page.locator('.tr-trajectory__item')).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  test('shows actual timing in details when idle time is compacted', async ({ page }) => {
+    await page.evaluate(() => window.traceFixture.trace.updateOptions({ axis: { compact: true } }))
+    await page.evaluate(() =>
+      window.traceFixture.trace.setItems([
+        {
+          id: 'compressed',
+          type: 'info',
+          message: 'compressed display',
+          startTime: 10000,
+          endTime: 10500,
+        },
+      ]),
+    )
+    await page.getByRole('button', { name: /^info compressed display/ }).click()
+    const details = page.getByRole('region', { name: 'Selected trajectory details' })
+    await expect(details).toContainText('+10.00 秒')
+    await expect(details).toContainText('500 毫秒')
+  })
+
+  test('renders custom details content when configured', async ({ page }) => {
+    await page.evaluate(() => {
+      window.traceFixture.trace.updateOptions({
+        renderDetails: ({ document, item }) => {
+          const content = document.createElement('div')
+          content.dataset.testid = 'custom-trace-details'
+          content.textContent = `custom:${item.id}`
+          return content
+        },
+      })
+      window.traceFixture.trace.setItems([
+        {
+          id: 'custom-details',
+          type: 'info',
+          message: 'Custom details record',
+          startTime: 1000,
+          endTime: 1200,
+          details: { source: 'default source', model: 'default model' },
+        },
+      ])
+      window.traceFixture.trace.select('custom-details')
+    })
+
+    const details = page.locator('.tr-trajectory__details')
+    await expect(details.locator('[data-testid="custom-trace-details"]')).toHaveText('custom:custom-details')
+    await expect(details).not.toContainText('default source')
+    await expect(details).not.toContainText('default model')
+  })
+
+  test('shows and selects input points on the same lane as execution phases', async ({ page }) => {
+    await page.evaluate(() => {
+      window.traceFixture.items = [
+        {
+          id: 'welcome',
+          type: 'info',
+          label: '助手',
+          message: '欢迎提供接口数据',
+          startTime: 1000,
+          endTime: 1000,
+        },
+        {
+          id: 'question',
+          type: 'info',
+          label: '用户',
+          message: '请分析接口延迟',
+          startTime: 10000,
+          endTime: 10000,
+          details: { source: 'user', preview: '请分析接口延迟' },
+        },
+        { id: 'wait', type: 'model', label: '模型', message: '等待响应', startTime: 10000, endTime: 11000 },
+        { id: 'think', type: 'analysis', label: '助手', message: '分析监控数据', startTime: 11000, endTime: 12000 },
+        { id: 'reply', type: 'message', label: '助手', message: '给出排查建议', startTime: 12000, endTime: 13000 },
+      ]
+      window.traceFixture.trace.updateOptions({ durationFormat: 'compact', axis: { compact: true } })
+      window.traceFixture.trace.setItems(window.traceFixture.items)
+    })
+
+    const timeline = page.getByRole('region', { name: 'Trajectory timeline' })
+    const segments = timeline.getByRole('button')
+    await expect(segments).toHaveCount(5)
+    await expect(page.getByRole('button', { name: /^助手 欢迎提供接口数据/ })).toBeVisible()
+    const question = page.getByRole('button', { name: /^用户 请分析接口延迟/ })
+    await expect(question).toBeVisible()
+    const execution = timeline.getByRole('button', { name: /^(模型: 等待响应|助手: 分析监控数据|助手: 给出排查建议)/ })
+    const layout = await execution.evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const rect = button.getBoundingClientRect()
+        const style = getComputedStyle(button)
+        return {
+          top: rect.top,
+          left: rect.left,
+          right: rect.right,
+          width: rect.width,
+          borderLeft: style.borderLeftWidth,
+          borderRight: style.borderRightWidth,
+        }
+      }),
+    )
+    expect(new Set(layout.map((segment) => segment.top)).size).toBe(1)
+    expect(
+      Math.max(...layout.map((segment) => segment.width)) - Math.min(...layout.map((segment) => segment.width)),
+    ).toBeLessThan(2)
+    expect(layout.every((segment) => segment.borderLeft === '1px' && segment.borderRight === '1px')).toBe(true)
+
+    const welcomePoint = timeline.getByRole('button', { name: '助手: 欢迎提供接口数据', exact: true })
+    const questionPoint = timeline.getByRole('button', { name: '用户: 请分析接口延迟', exact: true })
+    const pointBoxes = await Promise.all([welcomePoint.boundingBox(), questionPoint.boundingBox()])
+    expect(pointBoxes[0]!.x + pointBoxes[0]!.width).toBeLessThanOrEqual(pointBoxes[1]!.x)
+    expect(pointBoxes[0]!.y).toBe(pointBoxes[1]!.y)
+    await expect(welcomePoint).toHaveCSS('border-left-width', '1px')
+    await expect(welcomePoint).toHaveCSS('border-right-width', '1px')
+    expect((await welcomePoint.boundingBox())!.width).toBeLessThanOrEqual(10)
+    await expect(welcomePoint).toHaveCSS('border-top-left-radius', '6px')
+    await expect(welcomePoint).toHaveCSS('opacity', '1')
+    await expect(welcomePoint).toHaveCSS('box-shadow', 'none')
+    await expect(questionPoint).toHaveCSS('border-left-width', '1px')
+    await expect(questionPoint).toHaveCSS('border-right-width', '1px')
+    const colors = await page.evaluate(() => {
+      const point = document.querySelector<HTMLButtonElement>(
+        '[data-tr-trajectory-id="question"][data-tr-trajectory-source="timeline"]',
+      )!
+      const row = document.querySelector<HTMLButtonElement>(
+        '[data-tr-trajectory-id="question"][data-tr-trajectory-source="message"] .tr-trajectory__label',
+      )!
+      return { point: getComputedStyle(point).backgroundColor, label: getComputedStyle(row).backgroundColor }
+    })
+    expect(colors.point).toBe(colors.label)
+    const modelColors = await page.evaluate(() => {
+      const segment = document.querySelector<HTMLButtonElement>(
+        '[data-tr-trajectory-id="wait"][data-tr-trajectory-source="timeline"]',
+      )!
+      const label = document.querySelector<HTMLButtonElement>(
+        '[data-tr-trajectory-id="wait"][data-tr-trajectory-source="message"] .tr-trajectory__label',
+      )!
+      return { segment: getComputedStyle(segment).backgroundColor, label: getComputedStyle(label).backgroundColor }
+    })
+    expect(modelColors.segment).toBe(modelColors.label)
+    expect(modelColors.segment).not.toBe(colors.point)
+    await expect(timeline.locator('[data-tr-trajectory-id="wait"][data-tr-trajectory-source="timeline"]')).toHaveCSS(
+      'border-top-left-radius',
+      '6px',
+    )
+    await welcomePoint.click()
+    await expect(page.getByRole('button', { name: /^助手 欢迎提供接口数据/ })).toHaveAttribute('aria-pressed', 'true')
+    await questionPoint.click()
+    await expect(question).toHaveAttribute('aria-pressed', 'true')
+    await expect(questionPoint).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('region', { name: 'Selected trajectory details' })).toContainText('请分析接口延迟')
+    expect(await page.evaluate(() => window.traceFixture.trace.getSelectedId())).toBe('question')
+
+    await page.evaluate(() =>
+      window.traceFixture.trace.setItems([window.traceFixture.items.find((item) => item.id === 'question')!]),
+    )
+    await expect(segments).toHaveCount(1)
+    await expect(question).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('region', { name: 'Selected trajectory details' })).toContainText('请分析接口延迟')
+  })
+
+  test('preserves a gradient color for a point marker', async ({ page }) => {
+    await page.evaluate(() => {
+      window.traceFixture.trace.updateOptions({ axis: { compact: true } })
+      window.traceFixture.trace.setItems([
+        {
+          id: 'gradient-point',
+          type: 'analysis',
+          label: '助手',
+          message: 'gradient point',
+          color: 'linear-gradient(90deg, #ddd6fe 0%, #fbcfe8 100%)',
+          startTime: 0,
+          endTime: 0,
+        },
+        { id: 'duration', type: 'model', label: '模型', message: 'duration', startTime: 0, endTime: 1000 },
+      ])
+    })
+
+    const point = page.locator('[data-tr-trajectory-id="gradient-point"][data-tr-trajectory-source="timeline"]')
+    await expect(point).toHaveCSS('background-image', /linear-gradient/)
+  })
+
+  test('returns actual timestamps when selecting across compacted idle time', async ({ page }) => {
+    await page.evaluate(() => {
+      window.traceFixture.trace.updateOptions({ axis: { compact: true } })
+      window.traceFixture.trace.setItems([
+        { id: 'first', type: 'info', message: 'first', startTime: 10000, endTime: 11000 },
+        { id: 'second', type: 'info', message: 'second', startTime: 20000, endTime: 21000 },
+      ])
+    })
+    const track = page.locator('.tr-trajectory__track')
+    const box = (await track.boundingBox())!
+    await page.mouse.move(box.x + box.width * 0.25, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * 0.75, box.y + box.height / 2, { steps: 3 })
+    await page.mouse.up()
+    const range = await page.evaluate(() => window.traceFixture.trace.getSelectedRange())
+    expect(range!.startTime).toBeCloseTo(10500, -1)
+    expect(range!.endTime).toBeCloseTo(20500, -1)
   })
 
   test('selects a timeline range and highlights the matching message rows', async ({ page }) => {
@@ -139,6 +363,7 @@ test.describe('Trace vanilla component', () => {
   })
 
   test('selects ranges from timeline gaps and keeps dragging after leaving a segment', async ({ page }) => {
+    await page.evaluate(() => window.traceFixture.trace.updateOptions({ axis: { compact: false } }))
     await page.evaluate(() => {
       window.traceFixture.trace.setItems([
         { id: 'first', type: 'info', message: 'first', startTime: 0, endTime: 200 },
@@ -392,7 +617,7 @@ test.describe('Trace vanilla component', () => {
     const result = await page.evaluate(() => {
       window.traceFixture.resetEvents()
       window.traceFixture.trace.updateOptions({
-        axis: { startTime: 0, endTime: 20_000 },
+        axis: { startTime: 0, endTime: 20_000, compact: false },
         labels: { info: { text: '信息', color: '#fef3c7', textColor: '#a16207' } },
       })
       const label = document.querySelector<HTMLElement>('[data-tr-trajectory-id="prepare"] .tr-trajectory__label')
@@ -411,7 +636,7 @@ test.describe('Trace vanilla component', () => {
     await expect(page.locator('.tr-trajectory__segment')).toHaveCount(4)
   })
 
-  test('renders overlapping timeline items on separate clickable lanes', async ({ page }) => {
+  test('renders overlapping timeline items in one clickable timeline', async ({ page }) => {
     await page.evaluate(() => {
       window.traceFixture.trace.setItems([
         { id: 'outer', type: 'info', message: 'outer', startTime: 0, endTime: 100 },
@@ -421,17 +646,36 @@ test.describe('Trace vanilla component', () => {
 
     const segments = page.locator('.tr-trajectory__segment')
     await expect(segments).toHaveCount(2)
-    expect(await segments.nth(0).evaluate((element) => element.style.top)).not.toBe(
+    expect(await segments.nth(0).evaluate((element) => element.style.top)).toBe(
       await segments.nth(1).evaluate((element) => element.style.top),
     )
 
-    await segments.nth(0).click()
+    await page.locator('.tr-trajectory__item').nth(0).click()
     await expect(segments.nth(0)).toHaveAttribute('aria-pressed', 'true')
-    await segments.nth(1).click()
+    await page.locator('.tr-trajectory__item').nth(1).click()
     await expect(segments.nth(1)).toHaveAttribute('aria-pressed', 'true')
   })
 
-  test('assigns lanes chronologically while preserving message order', async ({ page }) => {
+  test('keeps parallel branches inside the single main timeline', async ({ page }) => {
+    await page.evaluate(() => {
+      window.traceFixture.trace.setItems([
+        { id: 'prepare', type: 'info', message: 'prepare', startTime: 0, endTime: 800 },
+        { id: 'request', type: 'analysis', message: 'request', startTime: 800, endTime: 3400 },
+        { id: 'tool', type: 'warning', message: 'parallel tool', startTime: 1500, endTime: 2600 },
+        { id: 'reply', type: 'success', message: 'reply', startTime: 3400, endTime: 4000 },
+      ])
+    })
+
+    const tops = await page
+      .locator('.tr-trajectory__segment')
+      .evaluateAll((segments) => segments.map((segment) => segment.getBoundingClientRect().top))
+    expect(tops[0]).toBe(tops[1])
+    expect(tops[2]).toBe(tops[0])
+    expect(tops[3]).toBe(tops[0])
+    await expect(page.locator('.tr-trajectory__track')).toHaveAttribute('style', /height: 18px/)
+  })
+
+  test('preserves chronological message order on one timeline', async ({ page }) => {
     await page.evaluate(() => {
       window.traceFixture.trace.setItems(
         Array.from({ length: 100 }, (_, index) => {
@@ -453,7 +697,7 @@ test.describe('Trace vanilla component', () => {
     await expect(page.locator('.tr-trajectory__item').last()).toHaveAttribute('data-tr-trajectory-id', 'item-0')
   })
 
-  test('keeps coincident zero-duration timeline items separately selectable', async ({ page }) => {
+  test('keeps coincident zero-duration timeline items selectable from the list', async ({ page }) => {
     await page.evaluate(() => {
       window.traceFixture.trace.setItems([
         { id: 'zero-a', type: 'info', message: 'zero-a', startTime: 5, endTime: 5 },
@@ -463,17 +707,17 @@ test.describe('Trace vanilla component', () => {
 
     const segments = page.locator('.tr-trajectory__segment')
     await expect(segments).toHaveCount(2)
-    expect(await segments.nth(0).evaluate((element) => element.style.top)).not.toBe(
+    expect(await segments.nth(0).evaluate((element) => element.style.top)).toBe(
       await segments.nth(1).evaluate((element) => element.style.top),
     )
 
-    await segments.nth(0).click()
+    await page.locator('.tr-trajectory__item').nth(0).click()
     await expect(segments.nth(0)).toHaveAttribute('aria-pressed', 'true')
-    await segments.nth(1).click()
+    await page.locator('.tr-trajectory__item').nth(1).click()
     await expect(segments.nth(1)).toHaveAttribute('aria-pressed', 'true')
   })
 
-  test('keeps a zero-duration item separate from a record starting at the same time', async ({ page }) => {
+  test('keeps a zero-duration item visible with a record starting at the same time', async ({ page }) => {
     await page.evaluate(() => {
       window.traceFixture.trace.setItems([
         { id: 'point', type: 'info', message: 'point', startTime: 5, endTime: 5 },
@@ -483,13 +727,13 @@ test.describe('Trace vanilla component', () => {
 
     const segments = page.locator('.tr-trajectory__segment')
     await expect(segments).toHaveCount(2)
-    expect(await segments.nth(0).evaluate((element) => element.style.top)).not.toBe(
+    expect(await segments.nth(0).evaluate((element) => element.style.top)).toBe(
       await segments.nth(1).evaluate((element) => element.style.top),
     )
 
-    await segments.nth(0).click()
+    await page.locator('.tr-trajectory__item').nth(0).click()
     await expect(segments.nth(0)).toHaveAttribute('aria-pressed', 'true')
-    await segments.nth(1).click()
+    await page.locator('.tr-trajectory__item').nth(1).click()
     await expect(segments.nth(1)).toHaveAttribute('aria-pressed', 'true')
   })
 
@@ -625,7 +869,7 @@ test.describe('Trace vanilla component', () => {
 
   test('renders intersecting records as separate point markers on a zero-length axis', async ({ page }) => {
     await page.evaluate(() => {
-      window.traceFixture.trace.updateOptions({ axis: { startTime: 5, endTime: 5 } })
+      window.traceFixture.trace.updateOptions({ axis: { startTime: 5, endTime: 5, compact: false } })
       window.traceFixture.trace.setItems([
         { id: 'crossing', type: 'info', message: 'crossing', startTime: 0, endTime: 10 },
         { id: 'point', type: 'success', message: 'point', startTime: 5, endTime: 5 },
@@ -639,7 +883,7 @@ test.describe('Trace vanilla component', () => {
     await expect(segments.nth(0)).toHaveAttribute('style', /width: 4px/)
     await expect(segments.nth(1)).toHaveAttribute('style', /width: 4px/)
     await expect(segments.nth(0)).toHaveAttribute('style', /transform: translateX\(-50%\)/)
-    expect(await segments.nth(0).evaluate((element) => element.style.top)).not.toBe(
+    expect(await segments.nth(0).evaluate((element) => element.style.top)).toBe(
       await segments.nth(1).evaluate((element) => element.style.top),
     )
   })
@@ -880,7 +1124,12 @@ test.describe('Trace vanilla component', () => {
       const messages: string[] = []
       const container = document.createElement('div')
       const options = { container, items: window.traceFixture.items }
-      for (const invalid of [{ durationFormat: 'invalid' }, { formatDuration: 'invalid' }, { onEvent: 'invalid' }]) {
+      for (const invalid of [
+        { durationFormat: 'invalid' },
+        { formatDuration: 'invalid' },
+        { onEvent: 'invalid' },
+        { axis: { compact: 'invalid' } },
+      ]) {
         try {
           window.traceFixture.createUMDTrace({ ...options, ...invalid } as never)
         } catch (error) {
@@ -900,6 +1149,7 @@ test.describe('Trace vanilla component', () => {
       'Trajectory durationFormat must be compact, clock, or none',
       'Trajectory formatDuration must be a function',
       'Trajectory onEvent must be a function',
+      'Trajectory axis compact must be a boolean',
       'Trajectory durationFormat must be compact, clock, or none',
     ])
   })
@@ -915,7 +1165,7 @@ test.describe('Trace vanilla component', () => {
     await expect(page.locator('.tr-trajectory__error')).toHaveText('Trajectory update options must be an object')
   })
 
-  test('keeps a point marker separate when it starts at a positive segment endpoint', async ({ page }) => {
+  test('keeps a point marker inside the main timeline at a segment endpoint', async ({ page }) => {
     await page.evaluate(() => {
       window.traceFixture.trace.setItems([
         { id: 'point', type: 'info', message: 'point', startTime: 5, endTime: 5 },
@@ -925,13 +1175,13 @@ test.describe('Trace vanilla component', () => {
 
     const segments = page.locator('.tr-trajectory__segment')
     await expect(segments).toHaveCount(2)
-    expect(await segments.nth(0).evaluate((element) => element.style.top)).not.toBe(
+    expect(await segments.nth(0).evaluate((element) => element.style.top)).toBe(
       await segments.nth(1).evaluate((element) => element.style.top),
     )
 
-    await segments.nth(0).click()
+    await page.locator('.tr-trajectory__item').nth(0).click()
     await expect(segments.nth(0)).toHaveAttribute('aria-pressed', 'true')
-    await segments.nth(1).click()
+    await page.locator('.tr-trajectory__item').nth(1).click()
     await expect(segments.nth(1)).toHaveAttribute('aria-pressed', 'true')
   })
 
@@ -971,7 +1221,7 @@ test.describe('Trace vanilla component', () => {
     ])
   })
 
-  test('keeps contiguous timeline segments on the same pixel lane with visual gaps', async ({ page }) => {
+  test('keeps contiguous timeline segments on one timeline with 2px separators', async ({ page }) => {
     const layout = await page.evaluate(() => {
       const container = document.createElement('div')
       container.style.width = '1200px'
@@ -987,22 +1237,20 @@ test.describe('Trace vanilla component', () => {
       })
       const segments = Array.from(container.querySelectorAll<HTMLElement>('.tr-trajectory__segment'))
       const values = segments.map((segment) => segment.style.top)
-      const rects = segments.map((segment) => {
-        const rect = segment.getBoundingClientRect()
-        return { left: rect.left, right: rect.right }
+      const borders = segments.map((segment) => {
+        const style = getComputedStyle(segment)
+        return { left: style.borderLeftWidth, right: style.borderRightWidth }
       })
       instance.destroy()
       container.remove()
-      return { values, rects }
+      return { values, borders }
     })
 
     expect(new Set(layout.values).size).toBe(1)
-    for (let index = 1; index < layout.rects.length; index += 1) {
-      expect(layout.rects[index]!.left - layout.rects[index - 1]!.right).toBeGreaterThanOrEqual(1)
-    }
+    expect(layout.borders).toEqual(layout.borders.map(() => ({ left: '1px', right: '1px' })))
   })
 
-  test('lays out many overlapping timeline segments without losing their lanes', async ({ page }) => {
+  test('lays out many overlapping timeline segments without losing records', async ({ page }) => {
     const count = await page.evaluate(() => {
       const container = document.createElement('div')
       container.style.width = '390px'
