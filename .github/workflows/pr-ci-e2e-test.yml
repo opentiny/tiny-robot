@@ -48,7 +48,7 @@ jobs:
       - name: Download build artifacts
         uses: actions/download-artifact@v7
         with:
-          name: build-${{ github.event.pull_request.head.sha || github.sha }}
+          name: runtime-${{ github.event.pull_request.head.sha || github.sha }}
           path: .
 
       - name: Install Playwright Browser

@@ -80,3 +80,5 @@ pnpm exec playwright test -c playwright-multi-framework.config.ts
 最后一条命令执行 `packages/test/multi-framework` 下的共享用例，运行前按开发技能构建 Vue、React、Angular 的依赖和示例。本地涉及多框架行为改动时，也应按上述步骤构建后单独运行共享用例验证。
 
 PR 工作流 [CI: E2E Test](.github/workflows/pr-ci-e2e-test.yml) 将组件测试分为两个分片，与常规及跨框架 E2E 测试并行。分片和 E2E job 分别上传 Playwright 报告，`e2e-test` 汇总全部测试结果。
+
+[PR CI](.github/workflows/pr-ci.yml) 生成组件和 Demo 产物后，并行运行 Playwright 测试、视觉回归、产物校验和文档构建。包预览在产物校验和文档构建通过后发布。
