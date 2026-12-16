@@ -192,6 +192,7 @@ export const useConversation = (
         ...engine,
         send: (...args) => trackTurn(id, () => engine.send(...args)),
         sendMessage: (...args) => trackTurn(id, () => engine.sendMessage(...args)),
+        rerun: (...args) => trackTurn(id, () => engine.rerun(...args)),
         dispatchCommand: (...args) => trackTurn(id, () => engine.dispatchCommand(...args)),
       }
     } catch (error) {
@@ -454,6 +455,12 @@ export const useConversation = (
     return activeConversation.value?.engine.sendMessage(content) ?? Promise.resolve()
   }
 
+  const rerunMessage = (id: string, target: ChatMessage, replacement?: ChatMessage): Promise<boolean> => {
+    const engine = workingEngines.get(id)
+    if (!engine) return Promise.resolve(false)
+    return engine.rerun(target, replacement)
+  }
+
   /**
    * Convenience method: abort request of active conversation.
    */
@@ -470,7 +477,13 @@ export const useConversation = (
     closing = Promise.resolve().then(async () => {
       const failures: unknown[] = []
       try {
-        const stopped = await Promise.allSettled(engines.map(([, engine]) => engine.abortRequest()))
+        // Failed turns may still be appending an error message. Wait for those hooks
+        // without aborting their signal; other pending hooks can depend on cancellation.
+        const stopped = await Promise.allSettled(
+          engines
+            .filter(([, engine]) => engine.requestState.value !== 'error')
+            .map(([, engine]) => engine.abortRequest()),
+        )
         stopped.forEach((result) => {
           if (result.status === 'rejected') failures.push(result.reason)
         })
@@ -510,6 +523,7 @@ export const useConversation = (
     clear,
     updateConversationTitle,
     saveMessages,
+    rerunMessage,
 
     sendMessage,
     abortActiveRequest,

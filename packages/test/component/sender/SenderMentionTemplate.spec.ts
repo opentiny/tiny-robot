@@ -50,10 +50,11 @@ test('submits a mention node without surrounding text when Template is enabled',
     props: {
       template: true,
       maxLength: 1,
-      defaultValue: '<p><span data-mention data-id="user-1" data-label="张三" data-value="user-123">@张三</span></p>',
+      initialHtml: '<p><span data-mention data-id="user-1" data-label="张三" data-value="user-123">@张三</span></p>',
     },
   })
 
+  await component.getByTestId('set-initial-html').click()
   await expect(component.locator('.tr-sender-word-counter')).toHaveText('0/1')
   await expect(component.locator('.tr-sender-submit-button')).not.toHaveClass(/is-disabled/)
   await component.locator('.tr-sender-submit-button').click()
@@ -139,10 +140,11 @@ test('submits nonempty Template and Mention data in document order', async ({ mo
   const component = await mount(SenderMentionTemplateFixture, {
     props: {
       template: true,
-      defaultValue:
+      initialHtml:
         '<p><span data-mention data-id="user-1" data-label="张三" data-value="user-123">@张三</span>分析一下<span data-template data-id="template-1" data-content="背景资料">背景资料</span></p>',
     },
   })
+  await component.getByTestId('set-initial-html').click()
   await component.locator('.tr-sender-submit-button').click()
 
   await expect(component.getByTestId('submit-output')).toHaveText(
@@ -176,4 +178,38 @@ test('submits mention data when Template is not enabled', async ({ mount, page }
       ],
     }),
   )
+})
+
+test('preserves paragraph boundaries in structured Mention data for restored and pasted drafts', async ({ mount }) => {
+  const restored = await mount(SenderMentionTemplateFixture, {
+    props: { template: false, mode: 'multiple', modelValue: 'hello\nworld' },
+  })
+  await restored.locator('.tr-sender-submit-button').click()
+
+  const restoredSubmit = JSON.parse((await restored.getByTestId('submit-output').textContent()) ?? '')
+  expect(restoredSubmit.data.map((item: { content: string }) => item.content).join('')).toBe('hello\nworld')
+
+  const pasted = await mount(SenderMentionTemplateFixture, {
+    props: { template: false, mode: 'multiple' },
+  })
+  await pasted.locator('.tiptap').evaluate((element) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', 'hello\nworld')
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+  })
+  await pasted.locator('.tr-sender-submit-button').click()
+
+  const pastedSubmit = JSON.parse((await pasted.getByTestId('submit-output').textContent()) ?? '')
+  expect(pastedSubmit.data.map((item: { content: string }) => item.content).join('')).toBe('hello\nworld')
+})
+
+test('preserves paragraph boundaries in structured Template data', async ({ mount }) => {
+  const component = await mount(SenderMentionTemplateFixture, {
+    props: { template: true, mode: 'multiple', modelValue: 'hello\nworld' },
+  })
+
+  await component.locator('.tr-sender-submit-button').click()
+
+  const submitted = JSON.parse((await component.getByTestId('submit-output').textContent()) ?? '')
+  expect(submitted.data.map((item: { content: string }) => item.content).join('')).toBe('hello\nworld')
 })

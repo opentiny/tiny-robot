@@ -184,6 +184,12 @@ TrSender.Suggestion.configure({ items: suggestions, filterFn: customFilter })
 
 <demo vue="../../demos/sender/actions-config-basic.vue" title="默认按钮配置" description="通过 defaultActions 统一配置默认按钮的状态和提示。" />
 
+#### 始终显示发送按钮
+
+设置 `alwaysShowSubmit` 后，即使输入为空也会显示发送按钮；无可提交内容时按钮保持禁用。默认不设置时维持原有行为。
+
+<demo vue="../../demos/sender/always-show-submit.vue" title="始终显示发送按钮" description="对比默认空输入状态与 alwaysShowSubmit 启用后的按钮显示状态。" />
+
 #### 增强按钮
 
 通过插槽添加增强按钮（Upload、Voice 等），每个按钮都有独立的配置。
@@ -241,26 +247,28 @@ TrSender.Suggestion.configure({ items: suggestions, filterFn: customFilter })
 
 #### 自定义插槽
 
-Sender 提供了多个插槽位置，方便扩展功能：
+Sender 提供了多个插槽位置，方便扩展功能。`header` 和 `prefix` 没有作用域参数；`content` 仅提供编辑器实例。`actions-inline` 在多行模式下移至底部右侧，`footer` 和 `footer-right` 仅在多行模式渲染。
 
 - **`header`** - 顶部区域，可添加标题、提示信息等
 - **`prefix`** - 输入框前缀区域，可添加图标、标签等（位于输入框内部）
-- **`input-prefix`** - 多行模式首行前置区域，支持自定义交互内容
+- **`input-prefix`** - 输入文字前置区域；单行作用于当前行，多行仅作用于首行，支持自定义交互内容
 - **`footer`** - 底部左侧区域，可添加功能按钮
 - **`footer-right`** - 底部右侧区域，可添加操作按钮
 
+:::tip 插槽作用域
+`actions-inline`、`footer` 和 `footer-right` 使用相同的 `SenderSlotScope`：`editor`、`insert`、`append`、`replace`、`focus`、`blur`、`disabled`、`loading`、`hasContent`。`insert(text)` 会在当前光标位置插入文本、补一个尾随空格并聚焦编辑器；`append(text)` 会在末尾追加文本且不补空格。
+
 `header` 内容为空时不显示顶部留白和分隔线。条件显示时，请在插槽声明或直接子节点上使用 `v-if`；使用 `v-show` 或仅在子组件内部隐藏内容仍可能占位。
 
-:::info 当前插槽作用域
-`content` 插槽提供 `editor`。`actions-inline` 在单行和多行模式下均提供 `SenderSlotScope`，包含 `editor`、`focus`、`blur`、`insert`、`append`、`replace`、`disabled`、`loading` 和 `hasContent`；其中 `insert(text)` 在当前光标位置插入文本并补一个空格，然后聚焦编辑器。`footer` 和 `footer-right` 不提供作用域参数，需要操作输入内容时，请通过 Sender 实例公开的方法接入。
+`content` 插槽只提供 `editor`。在多行模式下，`editor` 是 `Editor | undefined`，与单行模式的插槽契约一致；若此前使用 `editor.value`，请改为直接使用 `editor`。
 :::
 
 <demo vue="../../demos/sender/custom-slots.vue" title="自定义插槽" description="在插槽区域添加自定义按钮，如深度思考、网络搜索等功能。" />
 
 <demo
   vue="../../demos/sender/input-prefix-placeholder.vue"
-  title="首行前置插槽与超长占位文本"
-  description="展示多行模式下超长占位文本的换行，以及首行前置插槽的动态添加和移除。"
+  title="input-prefix 单行与多行模式"
+  description="切换模式观察同一个 input-prefix 插槽的位置。"
 />
 
 #### 方法调用
@@ -305,8 +313,9 @@ Sender 提供了多个插槽位置，方便扩展功能：
 
 | 属性名                           | 说明                                                                                                                               | 类型                  | 默认值                       | 必填 |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------- | ---------------------------- | ---- |
-| `model-value`                    | 受控输入内容；父组件收到 `update:model-value` 后需要更新绑定值                                                                     | `string`              | —                            | 否   |
-| `default-value`                  | 非受控初始内容，只在初始化时读取；同时提供 `model-value` 时以受控值为准                                                            | `string`              | `''`                         | 否   |
+| `model-value`                    | 受控纯文本；换行按段落保留；父组件收到 `update:model-value` 后需要更新绑定值                                                       | `string`              | —                            | 否   |
+| `default-value`                  | 非受控初始纯文本，只在初始化时读取；同时提供 `model-value` 时以受控值为准                                                          | `string`              | `''`                         | 否   |
+| `value-format` | 初始值或外部绑定值的格式；HTML 模式解析标签，输入事件仍返回文本 | `'text' \| 'html'` | `'text'` | 否 |
 | `placeholder`                    | 编辑器为空时显示的占位文本                                                                                                         | `string`              | `'请输入内容...'`            | 否   |
 | `mode`                           | 输入布局；单行内容溢出或插入换行时可自动切换为多行                                                                                 | `InputMode`           | `'single'`                   | 否   |
 | `size`                           | Sender 及其默认操作按钮的尺寸                                                                                                      | `'normal' \| 'small'` | `'normal'`                   | 否   |
@@ -316,6 +325,7 @@ Sender 提供了多个插槽位置，方便扩展功能：
 | `enterkeyhint`                   | 设置移动端虚拟键盘的回车键提示                                                                                                     | `EnterKeyHint`        | `'send'`                     | 否   |
 | `auto-size`                      | 多行模式的自动高度范围；传 `true` 时使用 1～5 行                                                                                   | `AutoSize`            | `{ minRows: 1, maxRows: 5 }` | 否   |
 | `clearable`                      | 有编辑器文本时显示清空按钮                                                                                                         | `boolean`             | `false`                      | 否   |
+| `always-show-submit`             | 始终显示发送按钮；无可提交内容时按钮仍为禁用状态                                                                                   | `boolean`             | `false`                      | 否   |
 | `has-external-content`（已弃用） | 兼容性地把空文本视为可提交；1.0 仍保留该属性但不推荐新代码使用；不会生成 `externalPayloads`，请改用 `useSenderContentRegistration` | `boolean`             | `false`                      | 否   |
 | `max-length`                     | 最大字素数；超出后保留输入但禁止提交                                                                                               | `number`              | `Infinity`                   | 否   |
 | `show-word-limit`                | 提供 `max-length` 时显示字数统计                                                                                                   | `boolean`             | `false`                      | 否   |
@@ -323,6 +333,10 @@ Sender 提供了多个插槽位置，方便扩展功能：
 | `stop-text`                      | `loading` 状态下停止操作旁的文字；省略或传空字符串时只显示图标                                                                     | `string`              | `''`（仅图标）               | 否   |
 | `default-actions`                | 配置默认提交和清空按钮的禁用状态与 Tooltip；提交按钮禁用会参与 `canSubmit` 计算                                                    | `DefaultActions`      | —                            | 否   |
 | `extensions`                     | Tiptap 扩展列表，例如 Template、Mention 和 Suggestion                                                                              | `Extension[]`         | `[]`                         | 否   |
+
+:::warning HTML 内容迁移
+`model-value` 和 `default-value` 按纯文本解析。旧代码若用它们加载 HTML 字符串，请改用 `setContent()`；该方法仍支持 HTML。
+:::
 
 :::tip 扩展系统
 使用 `extensions` 属性配置功能扩展，提供灵活的配置和完整的类型支持。
@@ -488,15 +502,15 @@ Sender Actions 的基础图标按钮，也可以独立用于自定义操作区�
 
 #### Sender Slots
 
-| 插槽名           | 用途                                 | 作用域参数            |
-| ---------------- | ------------------------------------ | --------------------- |
-| `header`         | 在输入区域上方添加内容               | —                     |
-| `prefix`         | 在编辑器左侧添加内容                 | —                     |
-| input-prefix | 多行模式首行前置插槽 | - |
-| `content`        | 完全替换默认编辑器内容               | `{ editor: unknown }` |
-| `actions-inline` | 在默认操作按钮前添加内容，多行模式下移至底部右侧 | `SenderSlotScope`      |
-| `footer`         | 在多行模式底部左侧添加内容           | —                     |
-| `footer-right`   | 在多行模式底部默认操作按钮前添加内容 | —                     |
+| 插槽名           | 用途                                             | 作用域参数                        |
+| ---------------- | ------------------------------------------------ | --------------------------------- |
+| `header`         | 在输入区域上方添加内容                           | —                                 |
+| `prefix`         | 在编辑器左侧添加内容                             | —                                 |
+| `input-prefix`   | 输入文字前置；多行模式下仅作用于首行             | —                                 |
+| `content`        | 完全替换默认编辑器内容                           | `{ editor: Editor \| undefined }` |
+| `actions-inline` | 在默认操作按钮前添加内容，多行模式下移至底部右侧 | `SenderSlotScope`                 |
+| `footer`         | 在多行模式底部左侧添加内容                       | `SenderSlotScope`                 |
+| `footer-right`   | 在多行模式底部默认操作按钮前添加内容             | `SenderSlotScope`                 |
 
 #### ActionButton Slots
 
@@ -770,7 +784,7 @@ interface SpeechHandler {
 | 编辑器         | `editor`、`editorRef`                                                                 |
 | 输入与布局状态 | `mode`、`isAutoSwitching`、`disabled`、`loading`、`size`                              |
 | 提交派生状态   | `hasContent`、`hasEditorContent`、`canSubmit`、`isOverLimit`、`characterCount`        |
-| 配置状态       | `maxLength`、`showWordLimit`、`clearable`、`defaultActions`、`submitType`、`stopText` |
+| 配置状态       | `maxLength`、`showWordLimit`、`clearable`、`alwaysShowSubmit`、`defaultActions`、`submitType`、`stopText` |
 | 动作           | `submit`、`clear`、`cancel`、`focus`、`blur`、`setContent`、`getContent`              |
 
 Context 动作与同名 Expose 方法具有相同行为；它们会修改编辑器内部状态或触发对应事件，但不会替应用结束外部请求，也不会在提交后自动清空受控值。

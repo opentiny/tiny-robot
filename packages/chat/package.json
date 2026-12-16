@@ -1,6 +1,6 @@
 {
   "name": "@opentiny/tiny-robot-chat",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "license": "MIT",
   "description": "TinyRobot Chat application assembly package",
   "homepage": "https://docs.opentiny.design/tiny-robot/",
@@ -38,6 +38,7 @@
     "build:experimental": "vite build --config vite.experimental.config.ts"
   },
   "dependencies": {
+    "@floating-ui/dom": "^1.6.0",
     "@modelcontextprotocol/sdk": "^1.30.0",
     "@opentiny/tiny-robot": "workspace:*",
     "@opentiny/tiny-robot-kit": "workspace:*",

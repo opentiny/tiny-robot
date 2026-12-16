@@ -92,6 +92,10 @@ export const Mention = Node.create<MentionOptions>({
     ]
   },
 
+  renderText({ node }) {
+    return `${this.options.char}${node.attrs.label as string}`
+  },
+
   // 使用 Vue 组件渲染
   addNodeView() {
     // @ts-expect-error - Vue SFC type compatibility

@@ -12,6 +12,7 @@ export type { SenderExternalPayload, SenderSubmitExtra } from './types/submit-ex
 
 // 导入插槽作用域类型
 import type { SenderSlotScope } from './types/slots'
+import type { Editor } from '@tiptap/vue-3'
 
 // 导出扩展类型（供用户使用）
 export type { MentionAttrs, MentionItem } from './extensions/mention'
@@ -41,7 +42,7 @@ export interface SenderProps {
    */
   modelValue?: string
 
-  /** modelValue/defaultValue 的解释方式；html 保留 HTML 兼容行为，text 按字面文本绑定。@default 'html' */
+  /** modelValue/defaultValue 的解释方式；html 保留 HTML 兼容行为，text 按字面文本绑定。@default 'text' */
   valueFormat?: 'html' | 'text'
 
   /**
@@ -141,6 +142,13 @@ export interface SenderProps {
    * @default false
    */
   clearable?: boolean
+
+  /**
+   * 是否始终显示发送按钮
+   *
+   * @default false
+   */
+  alwaysShowSubmit?: boolean
 
   /**
    * 是否存在外部可提交内容
@@ -356,7 +364,7 @@ export interface SenderSlots {
   prefix?: () => unknown
 
   /**
-   * 多行模式首行前置插槽
+   * 输入文字前置插槽；多行模式下仅作用于首行
    */
   'input-prefix'?: () => unknown
 
@@ -366,7 +374,7 @@ export interface SenderSlots {
    * @param props - 插槽属性
    * @param props.editor - 编辑器实例
    */
-  content?: (props: { editor: unknown }) => unknown
+  content?: (props: { editor: Editor | undefined }) => unknown
 
   /**
    * 操作按钮插槽：单行模式位于默认操作按钮前，多行模式位于底部右侧。

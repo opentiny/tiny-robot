@@ -10,6 +10,8 @@ export interface ChatSendPayload {
 export interface ChatRuntimeActionErrorPayload {
   readonly action:
     | 'send'
+    | 'edit-message'
+    | 'regenerate-message'
     | 'abort'
     | 'clear-active-conversation'
     | 'create-conversation'
@@ -22,6 +24,7 @@ export interface ChatRuntimeActionErrorPayload {
     | 'remove-mcp-server'
     | 'set-mcp-server-enabled'
     | 'set-mcp-tool-enabled'
+    | 'register-mcp-server'
   readonly payload?: unknown
   readonly error: unknown
 }

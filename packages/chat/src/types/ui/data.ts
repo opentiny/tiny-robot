@@ -27,6 +27,13 @@ export interface ChatHistoryGroup {
 
 export interface ChatBubbleView {
   readonly messages?: readonly ChatMessageItem[]
+  readonly actions?: Readonly<Record<string, ChatBubbleActionCapabilityView>>
+}
+
+export interface ChatBubbleActionCapabilityView {
+  readonly canEdit: boolean
+  readonly canRegenerate: boolean
+  readonly turnState: ChatRequestState | 'unknown'
 }
 
 export interface ChatSenderView {
@@ -62,6 +69,7 @@ export interface ChatModelOptionView {
 }
 
 export interface ChatMcpView {
+  readonly registering?: boolean
   readonly servers?: readonly ChatMcpServerView[]
   readonly tools?: ChatMcpToolMap
 }

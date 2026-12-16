@@ -1,5 +1,5 @@
-import type { ChatConversationInfo } from '../base'
-import type { ChatSendPayload, ChatRuntimeActionErrorPayload } from '../commands'
+import type { ChatConversationInfo, ChatMessageItem } from '../base'
+import type { ChatRuntimeActionErrorPayload, ChatSendPayload } from '../commands'
 import type { ChatRightAsidePanelId } from './options'
 import type {
   LayoutFloatingDragDetail,
@@ -66,6 +66,7 @@ export interface ChatMcpAddServerPayload {
 export interface ChatMcpCreateServerPayload {
   readonly source: McpExtensionFormMode
   readonly config: McpExtensionFormValue
+  readonly serverId?: string
 }
 
 export interface ChatMcpRemoveServerPayload {
@@ -97,6 +98,14 @@ export type ChatBubbleEventPayload = {
   readonly contentIndex: number
 }
 
+export interface ChatBubbleMessageActionPayload {
+  readonly conversationId?: string | null
+  readonly messageId?: string
+  readonly message: ChatMessageItem
+  readonly text?: string
+  readonly complete?: (accepted: boolean) => void
+}
+
 export interface ChatUIEmits {
   'update:floating-state': [value: LayoutFloatingState]
   'floating-drag-start': [detail: LayoutFloatingDragDetail]
@@ -116,6 +125,9 @@ export interface ChatUIEmits {
   'prompt-click': [payload: ChatPromptClickPayload]
   'bubble-state-change': [payload: ChatBubbleStateChangePayload]
   'bubble-event': [payload: ChatBubbleEventPayload]
+  'edit-message': [payload: ChatBubbleMessageActionPayload]
+  'regenerate-message': [payload: ChatBubbleMessageActionPayload]
+  'bubble-action-error': [payload: { readonly actionId: string; readonly messageId?: string; readonly error: unknown }]
   'model-select': [payload: ChatModelSelectPayload]
   'model-feature-value-change': [payload: ChatModelFeatureValueChangePayload]
   'sender-drag-enter': [payload: SenderDragPayload]
@@ -147,6 +159,9 @@ export interface ChatEmits {
   'floating-resize': [detail: LayoutFloatingResizeDetail]
   'floating-resize-end': [detail: LayoutFloatingResizeDetail]
   'runtime-action-error': [payload: ChatRuntimeActionErrorPayload]
+  'edit-message': ChatUIEmits['edit-message']
+  'regenerate-message': ChatUIEmits['regenerate-message']
+  'bubble-action-error': ChatUIEmits['bubble-action-error']
   'history-action': [payload: ChatHistoryActionPayload]
   'mcp-create-server': [payload: ChatMcpCreateServerPayload]
   'extension-action': [payload: ExtensionManagerActionEvent]

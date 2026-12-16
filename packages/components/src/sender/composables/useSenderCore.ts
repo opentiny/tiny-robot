@@ -12,6 +12,7 @@ import { EditorView } from '@tiptap/pm/view'
 import { computed, provide, toRef, watch } from 'vue'
 import type { SenderEmits, StructuredData } from '../index.type'
 import type { SenderPropsWithDefaults } from '../index.vue'
+import { SENDER_INTERNAL_CONTEXT_KEY } from '../context/internal'
 import {
   MentionPluginKey,
   SuggestionPluginKey,
@@ -22,7 +23,8 @@ import {
   getTextWithMentions,
   getMentions,
 } from '../extensions'
-import { getCombinedStructuredData, getTextFromStructuredData } from '../extensions/template/utils'
+import { getCombinedStructuredData } from '../extensions/template/utils'
+import { getTextFromParagraphs } from '../extensions/utils/paragraphs'
 import { EXTENSION_NAMES } from '../extensions/constants'
 import { isImeKeyEvent } from '../extensions/ime'
 import { SENDER_CONTEXT_KEY, type SenderContext } from '../types/context'
@@ -74,11 +76,12 @@ export function useSenderCore(props: SenderPropsWithDefaults, emit: SenderEmits)
   // 2. 基础状态计算（依赖 editor）
   // ========================================
 
-  const hasEditorContent = computed(() => {
+  const getHasEditorContent = () => {
     if (!editor.value) return false
     const text = getTextWithTemplates(editor.value)
     return text.trim().length > 0 || getMentions(editor.value).length > 0
-  })
+  }
+  const hasEditorContent = computed(getHasEditorContent)
 
   const { hasRegisteredContent, registerContent, externalPayloads } = useSenderContentRegistry()
 
@@ -86,32 +89,36 @@ export function useSenderCore(props: SenderPropsWithDefaults, emit: SenderEmits)
     return hasEditorContent.value || hasRegisteredContent.value || Boolean(props.hasExternalContent)
   })
 
-  const characterCount = computed(() => {
+  const getCharacterCount = () => {
     if (!editor.value) return 0
     return countGraphemes(getTextWithTemplates(editor.value))
-  })
+  }
+  const characterCount = computed(getCharacterCount)
 
   const isOverLimit = computed(() => {
     if (!props.maxLength) return false
     return characterCount.value > props.maxLength
   })
 
-  const canSubmit = computed(() => {
+  const checkCanSubmit = () => {
     return (
       !props.disabled &&
       !props.loading &&
-      hasContent.value &&
-      !isOverLimit.value &&
+      (getHasEditorContent() || hasRegisteredContent.value || Boolean(props.hasExternalContent)) &&
+      (!props.maxLength || getCharacterCount() <= props.maxLength) &&
       !props.defaultActions?.submit?.disabled
     )
-  })
+  }
+  const canSubmit = computed(checkCanSubmit)
 
   // ========================================
   // 3. 定义核心方法（submit 需要在键盘处理器之前定义）
   // ========================================
 
   const submit = () => {
-    if (!canSubmit.value || !editor.value) return
+    // Tiptap 文档更新不经过 Vue 响应式系统；程序化/键盘提交必须读取当前内容，
+    // 不能依赖可能尚未重新计算的 canSubmit computed。
+    if (!editor.value || !checkCanSubmit()) return
 
     // 构建结构化数据（第二个参数，可选）
     const extensions = editor.value.extensionManager.extensions
@@ -129,8 +136,7 @@ export function useSenderCore(props: SenderPropsWithDefaults, emit: SenderEmits)
         structuredData = templateStructuredData as StructuredData
       }
       if (hasMentionExtension) {
-        const mentionExtension = extensions.find((ext) => ext.name === EXTENSION_NAMES.MENTION)
-        textContent = getTextFromStructuredData(templateStructuredData, mentionExtension?.options?.char || '@')
+        textContent = getTextWithTemplates(editor.value, true)
       } else {
         textContent = getTextWithTemplates(editor.value)
       }
@@ -145,8 +151,8 @@ export function useSenderCore(props: SenderPropsWithDefaults, emit: SenderEmits)
     }
 
     // 如果没有扩展，使用默认的纯文本
-    if (!textContent) {
-      textContent = editor.value.getText()
+    if (!hasTemplateExtension && !hasMentionExtension) {
+      textContent = getTextFromParagraphs(editor.value)
     }
 
     const submitExternalPayloads = externalPayloads.value.slice()
@@ -281,7 +287,7 @@ export function useSenderCore(props: SenderPropsWithDefaults, emit: SenderEmits)
   }
 
   const getContent = () => {
-    return editor.value?.getText() || ''
+    return editor.value ? getTextFromParagraphs(editor.value) : ''
   }
 
   // ========================================
@@ -296,6 +302,7 @@ export function useSenderCore(props: SenderPropsWithDefaults, emit: SenderEmits)
     loading: computed(() => props.loading ?? false),
     disabled: computed(() => props.disabled ?? false),
     hasContent,
+    alwaysShowSubmit: computed(() => props.alwaysShowSubmit ?? false),
     hasEditorContent,
     canSubmit,
     isOverLimit,
@@ -318,6 +325,7 @@ export function useSenderCore(props: SenderPropsWithDefaults, emit: SenderEmits)
 
   // 提供 Context
   provide(SENDER_CONTEXT_KEY, context)
+  provide(SENDER_INTERNAL_CONTEXT_KEY, { checkOverflow })
   setupSenderContentRegistration(registerContent)
 
   // ========================================
