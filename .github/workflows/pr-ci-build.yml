@@ -89,6 +89,9 @@ jobs:
       - name: Test npm and pnpm package installation
         run: pnpm test:package-install
 
+      - name: Test VitePress multi-framework demo plugin
+        run: pnpm -F @opentiny/vitepress-plugin-multi-framework-demo test
+
       - name: Build docs
         run: pnpm -F docs build
 

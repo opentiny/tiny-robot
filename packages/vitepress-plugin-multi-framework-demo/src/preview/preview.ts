@@ -1,0 +1,103 @@
+import type { ReactNode } from 'react'
+import { examples } from '@multi-framework-demo/registry'
+import { resolveFramework } from '@multi-framework-demo/frameworks'
+import { previewStatusMessage } from './status'
+import './preview.css'
+
+const query = new URLSearchParams(window.location.search)
+const mount = document.querySelector<HTMLElement>('#app')!
+document.documentElement.dataset.theme = query.get('theme') === 'dark' ? 'dark' : 'light'
+
+const id = query.get('example')
+const example = id && Object.hasOwn(examples, id) ? examples[id] : undefined
+const failureMessage = '示例加载失败，请刷新页面后重试。'
+let loadReported = false
+
+function reportLoad(status: 'ready' | 'failed') {
+  if (loadReported) return
+  loadReported = true
+  if (window.parent !== window) {
+    window.parent.postMessage({ type: previewStatusMessage, status }, window.location.origin)
+  }
+}
+
+function reportFailure(error: unknown) {
+  console.error(error)
+  mount.setAttribute('role', 'alert')
+  mount.textContent = failureMessage
+  reportLoad('failed')
+}
+
+if (!example) {
+  mount.setAttribute('role', 'status')
+  mount.textContent = '找不到此示例。'
+  reportLoad('failed')
+} else {
+  try {
+    switch (resolveFramework(query.get('framework'))) {
+      case 'react': {
+        const [{ Component, createElement, useEffect }, { createRoot }, component] = await Promise.all([
+          import('react'),
+          import('react-dom/client'),
+          example.react(),
+        ])
+        class DemoBoundary extends Component<{ children?: ReactNode }, { failed: boolean }> {
+          state = { failed: false }
+
+          static getDerivedStateFromError() {
+            return { failed: true }
+          }
+
+          componentDidCatch(error: unknown) {
+            console.error(error)
+            reportLoad('failed')
+          }
+
+          render() {
+            return this.state.failed ? createElement('p', { role: 'alert' }, failureMessage) : this.props.children
+          }
+        }
+        function ReactDemo() {
+          useEffect(() => {
+            // A child effect can fail before React commits the boundary's fallback.
+            const timer = window.setTimeout(() => reportLoad('ready'), 0)
+            return () => window.clearTimeout(timer)
+          }, [])
+          return createElement(component)
+        }
+        createRoot(mount).render(createElement(DemoBoundary, null, createElement(ReactDemo)))
+        break
+      }
+      case 'angular': {
+        await import('@angular/compiler')
+        const [{ ErrorHandler, provideZonelessChangeDetection }, { createApplication }, component] = await Promise.all([
+          import('@angular/core'),
+          import('@angular/platform-browser'),
+          example.angular(),
+        ])
+        class DemoErrorHandler extends ErrorHandler {
+          handleError(error: unknown) {
+            if (loadReported) super.handleError(error)
+            else reportFailure(error)
+          }
+        }
+        const app = await createApplication({
+          providers: [provideZonelessChangeDetection(), { provide: ErrorHandler, useClass: DemoErrorHandler }],
+        })
+        app.bootstrap(component, mount)
+        reportLoad('ready')
+        break
+      }
+      case 'vue': {
+        const [{ createApp }, component] = await Promise.all([import('vue'), example.vue()])
+        const app = createApp(component)
+        app.config.errorHandler = reportFailure
+        app.mount(mount)
+        reportLoad('ready')
+        break
+      }
+    }
+  } catch (error) {
+    reportFailure(error)
+  }
+}
