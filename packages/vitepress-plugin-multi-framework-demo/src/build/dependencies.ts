@@ -39,14 +39,36 @@ function inside(directory: string, path: string) {
   return !isAbsolute(offset) && offset !== '..' && !offset.startsWith(`..${sep}`)
 }
 
-function cssReferences(source: string, output: Reference[]) {
-  const css = source.replace(/\/\*[\s\S]*?\*\//g, '')
+function* scanCssReferences(source: string): IterableIterator<Reference & { start: number; end: number }> {
+  const css = source.replace(/\/\*[\s\S]*?\*\//g, (comment) => ' '.repeat(comment.length))
   const pattern = /(?:(@import)\s+)?url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s)]+))\s*\)|@import\s+(?:"([^"]*)"|'([^']*)')/gi
-  for (const [, importUrl, doubleUrl, singleUrl, bareUrl, doubleImport, singleImport] of css.matchAll(pattern)) {
+  for (const match of css.matchAll(pattern)) {
+    const [text, importUrl, doubleUrl, singleUrl, bareUrl, doubleImport, singleImport] = match
     const name = doubleUrl ?? singleUrl ?? bareUrl ?? doubleImport ?? singleImport
+    if (name === undefined) continue
     const stylesheet = importUrl !== undefined || doubleImport !== undefined || singleImport !== undefined
-    output.push({ name, kind: stylesheet ? 'stylesheet' : 'resource' })
+    yield {
+      name,
+      kind: stylesheet ? 'stylesheet' : 'resource',
+      start: match.index,
+      end: match.index + text.length,
+    }
   }
+}
+
+function cssReferences(source: string, output: Reference[]) {
+  for (const { name, kind } of scanCssReferences(source)) output.push({ name, kind })
+}
+
+export function rewriteCssAssetUrls(source: string, assetUrl: (name: string) => string) {
+  let rewritten = ''
+  let offset = 0
+  for (const { name, kind, start, end } of scanCssReferences(source)) {
+    if (kind !== 'resource' || isExternalResource(name)) continue
+    rewritten += source.slice(offset, start) + `url(${JSON.stringify(assetUrl(name))})`
+    offset = end
+  }
+  return rewritten + source.slice(offset)
 }
 
 function isExternalResource(name: string) {
@@ -237,6 +259,8 @@ export function demoFiles(entry: string, caseDir: string, examplesDir: string, s
             ...sourceExtensions.map((extension) => join(path, 'index' + extension)),
             ...(path.endsWith('.js') ? [path.slice(0, -3) + '.ts', path.slice(0, -3) + '.tsx'] : []),
             ...(path.endsWith('.mjs') ? [path.slice(0, -4) + '.mts'] : []),
+            ...(path.endsWith('.jsx') ? [path.slice(0, -4) + '.tsx'] : []),
+            ...(path.endsWith('.cjs') ? [path.slice(0, -4) + '.cts'] : []),
           ]
         : [path]
     const file = candidates.find((candidate) => existsSync(candidate) && statSync(candidate).isFile())

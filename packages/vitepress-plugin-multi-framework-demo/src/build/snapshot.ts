@@ -1,5 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { compileAngular } from './angular.js'
 import {
   pruneGeneratedFiles,
@@ -43,6 +43,14 @@ export async function createDemoSnapshot(
       generatedDir,
       angularDir,
       angularFiles.map((file) => join(generatedDir, file)),
+      (file) => {
+        const path = relative(generatedDir, file)
+        const content = files.get(path)
+        if (content === undefined) throw new Error(`找不到 Angular 示例样式引用的文件：${file}`)
+        const target = join('public', 'angular-assets', path)
+        if (!output.has(target)) write(target, content)
+        return './angular-assets/' + path.split(sep).map(encodeURIComponent).join('/')
+      },
     )
     for (const [file, content] of angular) write(relative(directory, file), content)
 

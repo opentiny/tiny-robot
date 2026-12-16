@@ -36,6 +36,13 @@ type MarkdownEnv = {
 }
 
 const vueComponentTag = 1
+const snippetLanguages = new Map([
+  ['cjs', 'js'],
+  ['cts', 'ts'],
+  ['mjs', 'js'],
+  ['mts', 'ts'],
+  ['svg', 'xml'],
+])
 
 function collectComponentTags(nodes: TemplateChild[], tags: Set<string>) {
   for (const node of nodes) {
@@ -254,7 +261,7 @@ export function multiFrameworkDemo(options: DemoOptions): {
           fence.block = true
           fence.markup = '```'
           const extension = extname(file.file).slice(1)
-          fence.info = `${extension === 'svg' ? 'xml' : extension} [${label(file.label)}]`
+          fence.info = `${snippetLanguages.get(extension) ?? extension} [${label(file.label)}]`
           fence.src = [file.file, '']
           tokens.push(fence)
         }

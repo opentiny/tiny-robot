@@ -4,7 +4,24 @@
 
 ## 安装
 
-Node.js 版本要求见 [package.json](./package.json)。VitePress、框架运行时和示例使用的组件库由文档站点声明。
+Node.js 版本要求及完整的 peer 依赖见 [package.json](./package.json)。在文档站点的 `devDependencies` 中声明构建工具、预览运行时和示例直接导入的 npm 包。
+
+| 使用时机 | 依赖版本 |
+| --- | --- |
+| VitePress 配置加载、预览构建和源码收集 | `vitepress ^1.6.4`、`vite ^6.4.6`、`typescript ~5.9.0`、`vue ^3.5.0`。`vue` 包提供 `vue/compiler-sfc`。 |
+| Angular 示例编译 | 插件包解析 `@angular/compiler-cli ~20.3.0`。仓库 workspace 已在插件包中声明该开发依赖。 |
+| 浏览器预览 | Vue 使用 `vue ^3.5.0`。React 使用同一版本的 `react` 和 `react-dom`，支持 `^18.3.0` 或 `^19.0.0`。Angular 使用 `@angular/common`、`@angular/compiler`、`@angular/core` 和 `@angular/platform-browser`，这些包须使用同一个 `20.3.x` 版本，并安装与 Angular 兼容的 `rxjs`。 |
+
+例如，从文档站点目录安装 React 18 和 Angular 20.3.35 的运行时及构建工具。
+
+```sh
+pnpm add -D 'vitepress@^1.6.4' 'vite@^6.4.6' 'typescript@~5.9.0' 'vue@^3.5.0' \
+  react@18.3.1 react-dom@18.3.1 \
+  @angular/common@20.3.35 @angular/compiler@20.3.35 @angular/core@20.3.35 \
+  @angular/platform-browser@20.3.35 'rxjs@^7.4.0'
+```
+
+若加载 `.vitepress/config.mts` 时遇到模块解析错误，先核对错误中列出的包和它所在的 workspace 包。若错误指向 `@angular/compiler-cli`，在插件包中安装与 Angular 运行时版本匹配的编译器，再重建插件。
 
 将文档站点和插件都放在同一个 `pnpm-workspace.yaml` 的包范围内。在文档站点目录添加 workspace 依赖。
 
@@ -28,6 +45,8 @@ pnpm --filter @opentiny/vitepress-plugin-multi-framework-demo build
 ### 1. 配置 VitePress
 
 在 `.vitepress/config.mts` 中设置 `srcDir: 'src'`，并把 `examplesDir` 指向站点根目录下的 `examples/`。`new URL('../examples', import.meta.url)` 从配置文件所在的 `.vitepress/` 向上一级，再进入 `examples/`。已有站点可以保留自己的 `srcDir`，并按 Markdown 页面的实际位置调整后面的源码引用。
+
+`examplesDir` 应指向受信任的源码。预览 iframe 与文档站点同源，示例以站点同源权限执行，可以访问同源页面和资源。
 
 同一个插件实例提供两个入口。`vitePlugin` 负责登记、编译和打包预览，`markdownPlugin` 负责让文档使用插件组件，并处理源码引用。
 
@@ -281,6 +300,8 @@ import DefaultTheme from 'vitepress/theme'
 从入口完整引用源码时，插件会沿受支持的静态引用收集可显示的本地文本文件，自动生成文件标签页。保持每个框架插槽中的 `<<<` 指向完整入口，使用 `#region` 或套用手写的 `code-group` 时由文档自行组织代码区。
 
 共享样式含相对资源时，React 和 Angular 的入口会导入独立的 `styles.css`，代码区也会列出它。JSX 中以字符串直接填写的本地图片地址（如 `<img src="./assets/icon.svg" />`）会转换为 `new URL(..., import.meta.url)`。使用 JSX 表达式传值时，可以自行调用该 API 并将结果的 `.href` 传给图片。Angular 模板中的图片可以在组件里用同样的方式生成 URL，再通过 `[src]` 绑定。
+
+Angular 组件通过 `styleUrl` 或 `styleUrls` 引用 CSS 时，插件会随预览发布 CSS 中 `url(...)` 引用的本地资源，同时保留组件样式作用域。
 
 ## 框架切换器样式
 

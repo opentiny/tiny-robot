@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { demoFiles } from '../dist/build/dependencies.js'
 import { prepareExamples } from '../dist/build/prepare.js'
 import { createDemoSnapshot, publishDevSnapshot } from '../dist/build/snapshot.js'
@@ -34,7 +35,7 @@ test('collects local CSS imports and leaves both forms of package imports for Vi
   const styles = [
     "@import 'example-theme';",
     '@import url(example-theme/normalize.css);',
-    '@IMPORT URL("./parts/theme.css") screen;',
+    '@IMPORT /* load the theme */ URL("./parts/theme.css") screen;',
     "@import 'https://example.test/remote.css';",
     "@import url('https://example.test/remote.css');",
   ].join('\n')
@@ -48,13 +49,63 @@ test('collects local CSS imports and leaves both forms of package imports for Vi
   )
 })
 
-test('collects .mts for a .mjs import and prefers an existing .mjs', (t) => {
-  const { write, useCase, examples } = fixture(t)
-  const entry = write('Demo.tsx', 'export { Demo as default } from "./parts/demo.mjs"')
-  write('parts/demo.mts', 'export const Demo = () => null')
-  assert.deepEqual(demoFiles(entry, useCase, examples, ''), ['parts/demo.mts'])
-  write('parts/demo.mjs', 'export const Demo = () => null')
-  assert.deepEqual(demoFiles(entry, useCase, examples, ''), ['parts/demo.mjs'])
+for (const [runtimeExt, sourceExt] of [
+  ['mjs', 'mts'],
+  ['jsx', 'tsx'],
+  ['cjs', 'cts'],
+]) {
+  test(`collects .${sourceExt} for a .${runtimeExt} import and prefers an existing .${runtimeExt}`, (t) => {
+    const { write, useCase, examples } = fixture(t)
+    const entry = write('Demo.tsx', `export { Demo as default } from './parts/demo.${runtimeExt}'`)
+    write(`parts/demo.${sourceExt}`, 'export const Demo = () => null')
+    assert.deepEqual(demoFiles(entry, useCase, examples, ''), [`parts/demo.${sourceExt}`])
+    write(`parts/demo.${runtimeExt}`, 'export const Demo = () => null')
+    assert.deepEqual(demoFiles(entry, useCase, examples, ''), [`parts/demo.${runtimeExt}`])
+  })
+}
+
+test('publishes local assets referenced by a scoped Angular stylesheet', async (t) => {
+  const { write, root, examples } = fixture(t)
+  symlinkSync(fileURLToPath(new URL('../node_modules', import.meta.url)), join(root, 'node_modules'), 'junction')
+  write(
+    'demo.component.ts',
+    `
+    import { Component } from '@angular/core'
+    @Component({
+      selector: 'demo-icon',
+      template: '<span class="icon"></span>',
+      styleUrls: ['./parts/demo.css'],
+      styles: \`
+        /* @example-styles */
+      \`,
+    })
+    export class Demo {}
+  `,
+  )
+  write(
+    'parts/demo.css',
+    `
+    .icon { background: url('../assets/demo icon.svg?v=1#mark') }
+    .external { background: url('https://example.test/icon.svg') }
+    .local-fragment { filter: url('#local') }
+  `,
+  )
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"><path id="mark"/></svg>'
+  write('assets/demo icon.svg', svg)
+  const snapshot = await createDemoSnapshot(examples, false, join(root, 'cache'))
+  try {
+    const compiled = snapshot.output.get(join('.angular', 'button', 'basic', 'demo.component.js'))
+    assert.match(compiled, /\.icon\[_ngcontent-%COMP%\]/)
+    assert.match(compiled, /\.\/angular-assets\/button\/basic\/assets\/demo%20icon\.svg\?v=1#mark/)
+    assert.match(compiled, /https:\/\/example\.test\/icon\.svg/)
+    assert.match(compiled, /url\(.*#local/)
+    assert.equal(
+      snapshot.output.get(join('public', 'angular-assets', 'button', 'basic', 'assets', 'demo icon.svg')).toString(),
+      svg,
+    )
+  } finally {
+    snapshot.dispose()
+  }
 })
 
 for (const [before, after] of [
