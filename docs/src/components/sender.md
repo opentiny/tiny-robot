@@ -20,7 +20,7 @@ Sender 不负责消息列表、文件上传请求或 AI 响应状态本身。应
 
 绑定输入内容并监听 `submit`。示例会在页面中展示已提交文本，并由父组件清空受控值。
 
-<demo vue="../../demos/sender/basic.vue" title="基础消息提交" description="绑定输入内容，提交后在页面中显示结果并清空输入框。" />
+<DocsDemo entry="sender/basic.vue" title="基础消息提交" description="绑定输入内容，提交后在页面中显示结果并清空输入框。" />
 
 ### 输入与状态
 
@@ -34,13 +34,13 @@ Sender 支持单行和多行两种输入模式，通过 `mode` 属性控制。
 当 `submitType="enter"` 时，按 `Ctrl+Enter` 或 `Shift+Enter` 也会自动切换为多行模式并换行。
 :::
 
-<demo vue="../../demos/sender/mode-switch.vue" title="输入模式" description="支持单行和多行模式，单行模式可自动切换为多行。" />
+<DocsDemo entry="sender/mode-switch.vue" title="输入模式" description="支持单行和多行模式，单行模式可自动切换为多行。" />
 
 #### 加载、禁用与取消
 
 通过 `loading` 和 `disabled` 属性控制组件状态。加载状态下可点击停止按钮触发 `cancel` 事件；应用需要终止外部任务，并把新的 `loading` 状态同步回组件。
 
-<demo vue="../../demos/sender/loading-state.vue" title="加载、禁用与取消" description="展示加载与禁用状态，并模拟提交完成和取消处理。" />
+<DocsDemo entry="sender/loading-state.vue" title="加载、禁用与取消" description="展示加载与禁用状态，并模拟提交完成和取消处理。" />
 
 #### 字数限制
 
@@ -50,7 +50,7 @@ Sender 支持单行和多行两种输入模式，通过 `mode` 属性控制。
 超出字数限制时，不会自动截断内容，但会以红色标示真实字数，且无法提交。
 :::
 
-<demo vue="../../demos/sender/word-limit.vue" title="字数限制" description="限制输入字符数并显示字数统计。" />
+<DocsDemo entry="sender/word-limit.vue" title="字数限制" description="限制输入字符数并显示字数统计。" />
 
 ### 扩展输入能力
 
@@ -83,7 +83,7 @@ TrSender.Suggestion.configure({ items: suggestions, filterFn: customFilter })
 通过 `items` 配置项传入响应式 ref，模板数据变化时会自动更新编辑器内容。
 :::
 
-<demo vue="../../demos/sender/template-editor.vue" title="模板填充" description="支持动态模板切换，自动聚焦可编辑字段。" />
+<DocsDemo entry="sender/template-editor.vue" title="模板填充" description="支持动态模板切换，自动聚焦可编辑字段。" />
 
 **配置详见**：[Template 配置](#template-配置)
 
@@ -99,7 +99,7 @@ TrSender.Suggestion.configure({ items: suggestions, filterFn: customFilter })
 按 `Backspace` 删除提及项时会保留触发字符（如 `@` 或 `#`），可继续选择其他项。
 :::
 
-<demo vue="../../demos/sender/mention.vue" title="提及功能" description="输入 @ 触发提及选择，快速引用预设的助手或对象，支持键盘导航和搜索过滤。" />
+<DocsDemo entry="sender/mention.vue" title="提及功能" description="输入 @ 触发提及选择，快速引用预设的助手或对象，支持键盘导航和搜索过滤。" />
 
 **配置详见**：[Mention 配置](#mention-配置)
 
@@ -117,13 +117,13 @@ TrSender.Suggestion.configure({ items: suggestions, filterFn: customFilter })
 
 不传 `filterFn` 时，直接显示所有建议项，不做任何过滤。
 
-<demo vue="../../demos/sender/suggestion-basic.vue" title="基础用法" description="直接显示所有建议项，不过滤。" />
+<DocsDemo entry="sender/suggestion-basic.vue" title="基础用法" description="直接显示所有建议项，不过滤。" />
 
 **自定义过滤**
 
 通过 `filterFn` 自定义过滤逻辑，实现模糊匹配、前缀匹配等。
 
-<demo vue="../../demos/sender/suggestion-filter.vue" title="自定义过滤" description="使用 filterFn 实现自定义过滤逻辑。" />
+<DocsDemo entry="sender/suggestion-filter.vue" title="自定义过滤" description="使用 filterFn 实现自定义过滤逻辑。" />
 
 **高亮模式**
 
@@ -133,7 +133,7 @@ TrSender.Suggestion.configure({ items: suggestions, filterFn: customFilter })
 2. **精确指定**：通过 `highlights` 数组精确指定需要高亮的文本片段
 3. **自定义函数**：通过 `highlights` 函数完全控制高亮逻辑，实现复杂的高亮规则
 
-<demo vue="../../demos/sender/suggestion-highlight.vue" title="高亮模式" description="动态切换三种高亮模式，对比不同的高亮效果。" />
+<DocsDemo entry="sender/suggestion-highlight.vue" title="高亮模式" description="动态切换三种高亮模式，对比不同的高亮效果。" />
 
 **配置详见**：[Suggestion 配置](#suggestion-配置)
 
@@ -149,9 +149,9 @@ TrSender.Suggestion.configure({ items: suggestions, filterFn: customFilter })
 
 `auto-insert` 默认为 `true`，会把最终识别结果插入编辑器；关闭后，应用可以只通过 `speech-final` 接收结果并自行决定后续处理。
 
-<demo
-  vue="../../demos/sender/voice-input.vue"
-  :vueFiles="['../../demos/sender/voice-input.vue', '../../demos/sender/mockSpeechHandler.ts']"
+<DocsDemo
+  entry="sender/voice-input.vue"
+  files="sender/mockSpeechHandler.ts"
   title="基础语音输入"
   description="使用本地 Mock 处理器对比自动写入编辑器和仅接收识别事件。"
 />
@@ -162,7 +162,12 @@ TrSender.Suggestion.configure({ items: suggestions, filterFn: customFilter })
 
 支持集成第三方语音识别服务（如阿里云、百度、Azure 等）。这是高级集成示例，需要应用提供服务端代理、鉴权信息和浏览器录音权限，不属于基础使用的运行前提。
 
-<demo vue="../../demos/sender/voice-custom.vue" :vueFiles="['../../demos/sender/voice-custom.vue', '../../demos/sender/speechHandlers.ts']" title="自定义语音识别" description="先用本地 Mock handler 验证接入流程，再参考 speechHandlers.ts 接入受保护的服务端代理。" />
+<DocsDemo
+  entry="sender/voice-custom.vue"
+  files="sender/speechHandlers.ts"
+  title="自定义语音识别"
+  description="先用本地 Mock handler 验证接入流程，再参考 speechHandlers.ts 接入受保护的服务端代理。"
+/>
 
 :::warning 参考实现不是可直接部署的服务
 `speechHandlers.ts` 展示阿里云一句话识别和实时识别所需的录音、API 调用与流式处理结构。示例中的代理地址和鉴权信息都是占位配置，应用必须在服务端保护凭据并实现对应代理。
@@ -172,7 +177,7 @@ TrSender.Suggestion.configure({ items: suggestions, filterFn: customFilter })
 
 支持完全自定义语音录制界面，适用于移动端按住说话等场景。
 
-<demo vue="../../demos/sender/voice-custom-ui.vue" title="移动端按住说话" description="自定义录音 UI，展示移动端按住说话的交互模式。" />
+<DocsDemo entry="sender/voice-custom-ui.vue" files="sender/PressToTalkOverlay.vue" title="移动端按住说话" description="自定义录音 UI，展示移动端按住说话的交互模式。" />
 
 **配置详见**：[VoiceButton 属性](#voicebutton)
 
@@ -182,21 +187,21 @@ TrSender.Suggestion.configure({ items: suggestions, filterFn: customFilter })
 
 通过 `defaultActions` 属性统一配置默认按钮（Clear、Submit）的状态和提示。
 
-<demo vue="../../demos/sender/actions-config-basic.vue" title="默认按钮配置" description="通过 defaultActions 统一配置默认按钮的状态和提示。" />
+<DocsDemo entry="sender/actions-config-basic.vue" title="默认按钮配置" description="通过 defaultActions 统一配置默认按钮的状态和提示。" />
 
 #### 始终显示发送按钮
 
 设置 `alwaysShowSubmit` 后，即使输入为空也会显示发送按钮；无可提交内容时按钮保持禁用。默认不设置时维持原有行为。
 
-<demo vue="../../demos/sender/always-show-submit.vue" title="始终显示发送按钮" description="对比默认空输入状态与 alwaysShowSubmit 启用后的按钮显示状态。" />
+<DocsDemo entry="sender/always-show-submit.vue" title="始终显示发送按钮" description="对比默认空输入状态与 alwaysShowSubmit 启用后的按钮显示状态。" />
 
 #### 增强按钮
 
 通过插槽添加增强按钮（Upload、Voice 等），每个按钮都有独立的配置。
 
-<demo
-  vue="../../demos/sender/actions-enhanced.vue"
-  :vueFiles="['../../demos/sender/actions-enhanced.vue', '../../demos/sender/mockSpeechHandler.ts']"
+<DocsDemo
+  entry="sender/actions-enhanced.vue"
+  files="sender/mockSpeechHandler.ts"
   title="增强按钮"
   description="通过插槽添加 Upload、Voice 等增强按钮；语音按钮使用本地 Mock，上传内容随消息提交见下方示例。"
 />
@@ -211,7 +216,7 @@ TrSender.Suggestion.configure({ items: suggestions, filterFn: customFilter })
 `hasExternalContent` 仍可用于控制外部内容场景的可提交状态，但不会生成 `externalPayloads`。
 :::
 
-<demo vue="../../demos/sender/attachments-in-sender.vue" title="输入框内附件列表" description="使用 Attachments 在 Sender 内展示和管理附件，并随消息一起提交。" />
+<DocsDemo entry="sender/attachments-in-sender.vue" title="输入框内附件列表" description="使用 Attachments 在 Sender 内展示和管理附件，并随消息一起提交。" />
 
 ### 交互与状态管理
 
@@ -219,7 +224,7 @@ TrSender.Suggestion.configure({ items: suggestions, filterFn: customFilter })
 
 通过 `submitType` 属性控制提交快捷键，支持 `enter`、`ctrlEnter`、`shiftEnter` 三种方式。
 
-<demo vue="../../demos/sender/submit-type.vue" title="提交方式" description="支持三种提交快捷键，适应不同使用场景。" />
+<DocsDemo entry="sender/submit-type.vue" title="提交方式" description="支持三种提交快捷键，适应不同使用场景。" />
 
 #### 快捷键参考
 
@@ -263,17 +268,17 @@ Sender 提供了多个插槽位置，方便扩展功能。`header` 和 `prefix` 
 `content` 插槽只提供 `editor`。在多行模式下，`editor` 是 `Editor | undefined`，与单行模式的插槽契约一致；若此前使用 `editor.value`，请改为直接使用 `editor`。
 :::
 
-<demo vue="../../demos/sender/custom-slots.vue" title="自定义插槽" description="在插槽区域添加自定义按钮，如深度思考、网络搜索等功能。" />
+<DocsDemo entry="sender/custom-slots.vue" title="自定义插槽" description="在插槽区域添加自定义按钮，如深度思考、网络搜索等功能。" />
 
-<demo
-  vue="../../demos/sender/input-prefix-placeholder.vue"
+<DocsDemo
+  entry="sender/input-prefix-placeholder.vue"
   title="首行前置插槽与超长占位文本"
   description="展示多行模式下超长占位文本的换行，以及首行前置插槽的动态添加和移除。"
 />
 
 #### 方法调用
 
-<demo vue="../../demos/sender/methods-demo.vue" title="方法调用" description="通过 ref 调用组件方法，如聚焦、设置内容等。" />
+<DocsDemo entry="sender/methods-demo.vue" title="方法调用" description="通过 ref 调用组件方法，如聚焦、设置内容等。" />
 
 ### 组合、主题与尺寸
 
@@ -287,7 +292,7 @@ Sender 提供了多个插槽位置，方便扩展功能。`header` 和 `prefix` 
 
 通过 `size` 属性控制组件尺寸，支持 `normal`（默认）和 `small`（紧凑）两种尺寸。
 
-<demo vue="../../demos/sender/size.vue" title="组件尺寸" description="支持正常和紧凑两种尺寸，适应不同的使用场景。" />
+<DocsDemo entry="sender/size.vue" title="组件尺寸" description="支持正常和紧凑两种尺寸，适应不同的使用场景。" />
 
 ---
 

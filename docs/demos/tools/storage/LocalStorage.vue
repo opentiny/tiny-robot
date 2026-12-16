@@ -72,7 +72,7 @@ const {
     },
   },
   storage: localStorageStrategyFactory({
-    key: 'demo-conversations-localstorage', // 自定义存储键名
+    key: 'demo-storage-localstorage', // 自定义存储键名
   }),
   autoSaveMessages: true, // 启用自动保存消息
 })

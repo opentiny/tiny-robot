@@ -17,15 +17,15 @@ outline: [1, 3]
 
 将 `v-dropzone` 指令附加到任何你希望响应拖拽的元素上。同时，在页面中放置一个 `<tr-drag-overlay>` 组件，并通过一个状态变量将其 `is-dragging` prop 与指令的状态同步。
 
-<demo vue="../../demos/drag-overlay/basic.vue" />
+<DocsDemo entry="drag-overlay/basic.vue" />
 
 ### 自定义拖拽层
 
-<demo vue="../../demos/drag-overlay/custom-overlay.vue" />
+<DocsDemo entry="drag-overlay/custom-overlay.vue" />
 
 ### 状态禁用
 
-<demo vue="../../demos/drag-overlay/disabled.vue" />
+<DocsDemo entry="drag-overlay/disabled.vue" />
 
 ## Attributes
 

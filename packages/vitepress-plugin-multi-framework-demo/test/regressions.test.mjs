@@ -28,6 +28,14 @@ function fixture(t) {
   return { root, examples, useCase, write }
 }
 
+test('registers a Vue-only use case with only its real preview and Playground entry', (t) => {
+  const { write, examples } = fixture(t)
+  write('Demo.vue', '<template>Vue only</template>')
+  const prepared = prepareExamples(examples, true, ['button-basic'])
+  assert.match(prepared.registry, /vue: .*button\/basic\/Demo\.vue/)
+  assert.deepEqual(Object.keys(prepared.playground.get('button-basic')), ['vue'])
+})
+
 test('collects local CSS imports and leaves both forms of package imports for Vite', (t) => {
   const { write, useCase, examples } = fixture(t)
   const entry = write('Demo.tsx', 'export default () => null')

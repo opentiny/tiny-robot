@@ -21,12 +21,9 @@ WebMCP 让网页把自身功能提供为可调用的工具。聊天助手可以�
 2. 关闭 Server 或单个工具后，它们不再参与工具发现和调用；
 3. 保持 Server 启用，注册或注销动态工具后，工具列表会通过 `toolchange` 自动同步。如果刚刚关闭 Server，请先重新启用。
 
-<demo
-  vue="../../demos/best-practices/webmcp-chat-integration/basic.vue"
-  :vueFiles="[
-    '../../demos/best-practices/webmcp-chat-integration/basic.vue',
-    '../../demos/best-practices/webmcp-chat-integration/sdk-page-tools.ts',
-  ]"
+<DocsDemo
+  entry="best-practices/webmcp-chat-integration/basic.vue"
+  files="best-practices/webmcp-chat-integration/sdk-page-tools.ts, chat/shared/modelProviders.ts"
   title="Chat 接入 WebMCP"
   description="查看页面工具发现、启停和动态同步效果，再了解 Chat 的接入方式。"
 />
@@ -217,12 +214,9 @@ const message = useMessage({
 
 在自己的 Vue 应用中，可以将上例的请求地址替换为项目后端代理，例如 `POST /api/assistant/chat`。请求体至少保留 `messages`、`tools` 和 `stream: true`；后端负责选择支持 Tool Calling 的模型、保存模型凭证，并以 OpenAI 兼容的 SSE 返回结果，其中工具调用通过 `choices[].delta.tool_calls` 传回。若模型由前端选择，可额外在请求体中传递 `model`，由后端校验允许使用的模型。
 
-<demo
-  vue="../../demos/best-practices/webmcp-chat-integration/kit.vue"
-  :vueFiles="[
-    '../../demos/best-practices/webmcp-chat-integration/kit.vue',
-    '../../demos/best-practices/webmcp-chat-integration/sdk-page-tools.ts',
-  ]"
+<DocsDemo
+  entry="best-practices/webmcp-chat-integration/kit.vue"
+  files="best-practices/webmcp-chat-integration/sdk-page-tools.ts"
   title="组件 + Kit 接入 WebMCP"
   description="使用公共 Adapter、组件和 Kit 完成工具发现、启停与调用链接入。"
 />
@@ -259,12 +253,9 @@ Chat Runtime 会发现工具、把工具 Schema 放入模型请求，并路由�
 
 `modelProviders` 的服务类型、地址和模型配置见[模型服务](../suites/chat-runtime#模型服务)。
 
-<demo
-  vue="../../demos/best-practices/webmcp-chat-integration/basic.vue"
-  :vueFiles="[
-    '../../demos/best-practices/webmcp-chat-integration/basic.vue',
-    '../../demos/best-practices/webmcp-chat-integration/sdk-page-tools.ts',
-  ]"
+<DocsDemo
+  entry="best-practices/webmcp-chat-integration/basic.vue"
+  files="best-practices/webmcp-chat-integration/sdk-page-tools.ts, chat/shared/modelProviders.ts"
   title="Chat 接入 WebMCP"
   description="使用完整 Chat 页面查看相同页面工具的发现和接入效果。"
 />
@@ -339,12 +330,9 @@ const runtime = useChatRuntime({
 })
 ```
 
-<demo
-  vue="../../demos/best-practices/webmcp-chat-integration/combined.vue"
-  :vueFiles="[
-    '../../demos/best-practices/webmcp-chat-integration/combined.vue',
-    '../../demos/best-practices/webmcp-chat-integration/sdk-page-tools.ts',
-  ]"
+<DocsDemo
+  entry="best-practices/webmcp-chat-integration/combined.vue"
+  files="best-practices/webmcp-chat-integration/sdk-page-tools.ts, chat/shared/modelProviders.ts"
   title="WebMCP 与外部 MCP 共存"
   description="页面工具通过 adapters 接入，外部 MCP Server 通过 servers 接入；真实服务地址需要替换 Demo 中的占位地址。"
 />

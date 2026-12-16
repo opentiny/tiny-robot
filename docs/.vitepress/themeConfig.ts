@@ -97,6 +97,7 @@ const sidebar = {
         { text: 'DeepSeek', link: 'chat-deepseek' },
         { text: 'Gemini', link: 'chat-gemini' },
         { text: 'Assistant 综合示例', link: 'assistant' },
+        { text: '三端示例', link: 'multi-framework' },
       ],
     },
   ],

@@ -2,19 +2,28 @@
   "name": "docs",
   "private": true,
   "scripts": {
-    "dev": "cross-env VP_MODE=development vitepress dev",
-    "build": "cross-env NODE_OPTIONS=--max-old-space-size=4096 VP_MODE=production vitepress build",
-    "preview": "vitepress preview"
+    "dev": "pnpm build:demo-plugin && cross-env VP_MODE=development vitepress dev",
+    "build": "pnpm build:demo-plugin && cross-env NODE_OPTIONS=--max-old-space-size=6144 VP_MODE=production vitepress build",
+    "preview": "vitepress preview",
+    "build:demo-plugin": "pnpm -F @opentiny/vitepress-plugin-multi-framework-demo build"
   },
   "devDependencies": {
+    "@angular/common": "20.3.35",
+    "@angular/compiler": "20.3.35",
+    "@angular/core": "20.3.35",
+    "@angular/platform-browser": "20.3.35",
+    "@opentiny/vitepress-plugin-multi-framework-demo": "workspace:*",
     "@types/node": "^22.10.2",
     "@vitejs/plugin-vue-jsx": "^4.1.2",
     "cross-env": "^7.0.3",
     "gh-pages": "^2.1.1",
     "gray-matter": "^4.0.3",
-    "vitepress": "^1.6.3",
-    "vitepress-demo-plugin": "1.5.0",
-    "monaco-editor": "^0.57.0"
+    "monaco-editor": "^0.57.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "rxjs": "7.8.2",
+    "vite": "6.4.6",
+    "vitepress": "^1.6.3"
   },
   "dependencies": {
     "@opentiny/next-sdk": "0.4.11",

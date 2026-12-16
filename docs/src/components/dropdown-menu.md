@@ -10,7 +10,7 @@ outline: deep
 
 ### 基本示例
 
-<demo vue="../../demos/dropdown-menu/basic.vue" />
+<DocsDemo entry="dropdown-menu/basic.vue" />
 
 ## Props
 

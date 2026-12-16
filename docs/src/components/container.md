@@ -14,7 +14,7 @@ badge: deprecated
 
 全屏模式下，`Container` 组件会加上 `fullscreen` 类名，此时可以使用选择器 `.fullscreen` 来设置自定义 default 或者 footer 插槽的样式。
 
-<demo vue="../../demos/container/basic.vue" />
+<DocsDemo entry="container/basic.vue" min-height="480" />
 
 ## Props
 

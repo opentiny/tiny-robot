@@ -10,7 +10,7 @@ McpAddForm 是一个用于添加插件的表单组件，支持表单添加和代
 
 ### 基础用法
 
-<demo vue="../../demos/mcp-add-form/basic.vue" />
+<DocsDemo entry="mcp-add-form/basic.vue" />
 
 ## Props
 

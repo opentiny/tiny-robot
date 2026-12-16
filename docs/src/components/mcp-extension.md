@@ -28,8 +28,8 @@ MCP 存储工具是独立的公开入口，表单不会自动调用它们；具�
 
 为必填的 `model-value` 提供初始值。用户输入可转换为配置时，`v-model` 会更新；点击“确定”通过校验后，应用收到完整配置和输入方式。示例只在页面显示收到的结果，真实保存由应用实现。
 
-<demo
-  vue="../../demos/mcp-extension-form/basic.vue"
+<DocsDemo
+  entry="mcp-extension-form/basic.vue"
   title="填写并提交连接"
   description="填写名称和 HTTP 地址后提交；取消和重置都可在页面观察。"
 />
@@ -40,8 +40,8 @@ MCP 存储工具是独立的公开入口，表单不会自动调用它们；具�
 
 代码方式要求顶层包含 `mcpServers`，且恰好只有一个服务器。`sse`、`http` 和 `streamableHttp` 可以解析，`http` 会规范化为 `streamableHttp`；不支持 stdio。示例可以改坏 JSON 后点击“确定”查看错误，再恢复示例配置。
 
-<demo
-  vue="../../demos/mcp-extension-form/code-mode.vue"
+<DocsDemo
+  entry="mcp-extension-form/code-mode.vue"
   title="代码方式与受控添加方式"
   description="编辑单条 MCP JSON 配置，观察提交来源和错误恢复。"
 />
@@ -50,8 +50,8 @@ MCP 存储工具是独立的公开入口，表单不会自动调用它们；具�
 
 `McpExtensionDetail` 按传入的 `tools` 展示开关。用户操作时，它只触发 `tool-toggle`，不会自行修改 `tools`。示例由应用更新数组，因此开关状态会在事件后保持；禁用项不能触发切换。
 
-<demo
-  vue="../../demos/mcp-extension-detail/basic.vue"
+<DocsDemo
+  entry="mcp-extension-detail/basic.vue"
   title="应用更新工具状态"
   description="切换工具后由应用更新传入数据，并可一键恢复初始状态。"
 />

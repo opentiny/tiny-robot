@@ -163,7 +163,7 @@ export function prepareExamples(examplesDir: string, autoRegister = true, playgr
         const input = join(examplePath, filename)
         checkFile(input)
         const source = readFileSync(input, 'utf8')
-        if (!styleMarker.test(source)) throw new Error(`缺少示例样式标记：${input}`)
+        if (styles && !styleMarker.test(source)) throw new Error(`缺少示例样式标记：${input}`)
         const importStyles = framework !== 'vue' && usesBundledStyles(styles)
         const css = framework === 'vue' ? styles : styles.replace(/\\|`|\$\{/g, '\\$&')
         const inline = source.replace(styleMarker, (_marker, indent: string) =>
@@ -201,9 +201,7 @@ export function prepareExamples(examplesDir: string, autoRegister = true, playgr
       if (previous) throw new Error(`示例 ID ${id} 重复：${previous}、${examplePath}`)
       registered.set(id, examplePath)
       const sources: Partial<Record<Framework, PlaygroundExample>> = {}
-      const loaders = extensions.map(([framework]) => {
-        const filename = names.get(framework)
-        if (!filename) throw new Error(`示例 ${examplePath} 缺少 ${framework} 入口`)
+      const loaders = Array.from(names, ([framework, filename]) => {
         if (playgroundExamples.includes(id)) {
           const snippet = snippets.get(join(examplePath, filename))!
           sources[framework] = {

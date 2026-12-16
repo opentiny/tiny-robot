@@ -18,7 +18,7 @@ Kit 提供两条接入路径：新会话使用 `scope: 'session'`，由插件保
 
 保留默认选项，直接发送预填问题。本轮会有两次请求。第一次把 Skill 目录和问题交给模型，第二次带上 `load_skills` 返回的正文。演示使用固定的模拟模型，默认请求加载 `weather`。
 
-<demo vue="../../demos/tools/skill/SessionSkillPlugin.vue" />
+<DocsDemo entry="tools/skill/SessionSkillPlugin.vue" />
 
 #### 比较两种 @ 指定
 
@@ -392,12 +392,9 @@ skillPlugin({
 
 下面的端到端演示使用响应式 `selectedSkillNames`。勾选 skill 后发送消息，面板会显示最终送到 mock provider 的 system message 和运行时工具；切换选择后再次发送，可以看到请求内容随之变化。
 
-<demo
-  vue="../../demos/tools/skill/VueSkillPlugin.vue"
-  :vueFiles="[
-    '../../demos/tools/skill/VueSkillPlugin.vue',
-    '../../demos/tools/skill/VueSkillPlugin.css'
-  ]"
+<DocsDemo
+  entry="tools/skill/VueSkillPlugin.vue"
+  files="tools/skill/VueSkillPlugin.css"
 />
 
 ### Auto 模式
@@ -770,14 +767,9 @@ const weather = await loadSkill({ source: 'archive', file: new File([bytes], 'we
 
 下面的演示可以导入内置示例或本地目录，将 skill 保存到 storage，并通过列表查看和选择已保存的 skill。
 
-<demo
-  vue="../../demos/tools/skill/SkillInspector.vue"
-  :vueFiles="[
-    '../../demos/tools/skill/SkillInspector.vue',
-    '../../demos/tools/skill/useSkillInspector.ts',
-    '../../demos/tools/skill/exampleSkillFiles.ts',
-    '../../demos/tools/skill/SkillInspector.css'
-  ]"
+<DocsDemo
+  entry="tools/skill/SkillInspector.vue"
+  files="tools/skill/useSkillInspector.ts, tools/skill/exampleSkillFiles.ts, tools/skill/SkillInspector.css"
 />
 
 ## 使用资源文件

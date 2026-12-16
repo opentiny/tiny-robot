@@ -42,8 +42,8 @@ npm install @opentiny/tiny-robot @opentiny/tiny-robot-kit
 
 最小接入可以先直接准备一个内联 `SkillDefinition`，理解 `instructions`、`resources` 与详情组件之间的关系；这个示例不需要 GitHub 网络。
 
-<demo
-  vue="../../demos/skill-import-form/basic.vue"
+<DocsDemo
+  entry="skill-import-form/basic.vue"
   title="最小 Skill 定义"
   description="使用内联 SkillDefinition 查看 SKILL.md 和文本资源，不依赖网络。"
 />
@@ -71,8 +71,8 @@ description: 用于试用 Skill 导入。
 
 此 Demo 使用 kit 默认解析器。移除已选择的文件夹可重新选择；“取消”只通知应用，不清空组件内部草稿。示例外部的“重置示例”可恢复初始界面。
 
-<demo
-  vue="../../demos/skill-import-form/local-import.vue"
+<DocsDemo
+  entry="skill-import-form/local-import.vue"
   title="本地文件夹与默认解析器"
   description="选择包含 SKILL.md 的文件夹，确认后查看应用收到的定义。"
 />
@@ -83,8 +83,8 @@ description: 用于试用 Skill 导入。
 
 可[下载 Skill 示例压缩包](/skill-import-example.zip)体验下方 Demo。
 
-<demo
-  vue="../../demos/skill-import-form/archive-import.vue"
+<DocsDemo
+  entry="skill-import-form/archive-import.vue"
   title="导入 Skill 压缩包"
   description="选择或拖入归档，解析成功后点击确定查看 Skill 定义。"
 />
@@ -108,8 +108,8 @@ example-skill/
 
 `source="github"` 接受带 Skill 子目录的 HTTPS GitHub `tree` 地址，或直接指向 `SKILL.md` 的 `blob` 地址。默认解析器会查询仓库真实的分支和标签，按最长匹配确定 `ref` 与目录边界，也支持 40 位 commit SHA。示例需要能访问 GitHub；网络请求或限流失败时，表单会显示错误。
 
-<demo
-  vue="../../demos/skill-import-form/github-import.vue"
+<DocsDemo
+  entry="skill-import-form/github-import.vue"
   title="从 GitHub 地址导入并查看"
   description="导入成功后直接把 SkillDefinition 传给详情组件查看正文和资源。"
 />
@@ -118,8 +118,8 @@ example-skill/
 
 点击“导入”后，组件把规范化的输入交给解析器；成功时触发 `submit`，失败时在组件内显示错误。自定义解析器若需要 `ref` 和目录边界，必须自行解析，或调用 kit 的加载能力。下面的示例用手动完成的本地 Promise 展示加载、成功和失败，不依赖真实网络，并可再次导入或重置。
 
-<demo
-  vue="../../demos/skill-import-form/resolver-states.vue"
+<DocsDemo
+  entry="skill-import-form/resolver-states.vue"
   title="解析状态与重试"
   description="控制本地解析结果，观察加载、错误、成功以及重试路径。"
 />
@@ -130,8 +130,8 @@ example-skill/
 
 将已取得的 `SkillDefinition` 传给 `SkillExtensionDetail`，即可显示 Skill 名称、描述、更新时间和文件浏览区。左侧目录树包含 `SKILL.md` 及 Skill 的资源文件；选择文件后，右侧查看内容。Markdown 文件会渲染为格式化内容，文本资源支持按需读取；图片资源可预览，其他二进制资源可下载。组件不会自动获取远程资源，内容由定义中的 `text`、`binary` 或惰性读取器提供。
 
-<demo
-  vue="../../demos/skill-extension-detail/basic.vue"
+<DocsDemo
+  entry="skill-extension-detail/basic.vue"
   title="查看 Skill 详情"
   description="浏览 Skill 文件树并查看说明正文和资源文件。"
 />
@@ -140,8 +140,8 @@ example-skill/
 
 下面的示例单独展示编辑流程。示例默认选中 `SKILL.md`，可以直接点击右侧文件标题栏的“编辑”进入编辑态；保存后，示例会更新传入的定义并显示保存提示。
 
-<demo
-  vue="../../demos/skill-extension-detail/editing.vue"
+<DocsDemo
+  entry="skill-extension-detail/editing.vue"
   title="编辑 Skill 正文"
   description="点击右侧文件标题栏的“编辑”，切换可视化或源码模式并保存；也可以选择文本资源编辑。"
 />

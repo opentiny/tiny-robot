@@ -12,7 +12,7 @@ MCP Server Picker 组件是一个用于展示和管理插件的组件，支持�
 
 ## 基础用法
 
-<demo vue="../../demos/mcp-server-picker/basic-usage.vue" />
+<DocsDemo entry="mcp-server-picker/basic-usage.vue" />
 
 ### 插件添加状态
 
@@ -52,7 +52,7 @@ const handlePluginAdd = (plugin: PluginInfo) => {
 
 > MCP Server Picker 组件支持两种弹出方式， 即 `Fixed` 模式和 `Drawer` 模式，通过 `popupConfig` 配置对象统一管理
 
-<demo vue="../../demos/mcp-server-picker/popup-config.vue" />
+<DocsDemo entry="mcp-server-picker/popup-config.vue" />
 
 
 ## Props

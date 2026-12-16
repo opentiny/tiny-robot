@@ -31,7 +31,7 @@ const runtime = useChatRuntime({ modelProviders })
 .chat-basic-demo {
   --tr-layout-height: 100%;
   box-sizing: border-box;
-  height: min(620px, calc(100vh - 240px));
+  height: min(620px, calc(var(--docs-viewport-height, 100vh) - 240px));
   min-height: 480px;
 }
 

@@ -9,7 +9,6 @@
     "build:multi-framework": "pnpm build && pnpm -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular -F demo-vue -F demo-react -F demo-angular build",
     "dev:docs": "pnpm build:components && pnpm -F docs dev",
     "build:docs": "node scripts/build-docs.js",
-    "postbuild:docs": "node scripts/copy-playground.js packages/playground/dist docs/dist/playground",
     "dev:playground": "pnpm -F @opentiny/tiny-robot-playground dev",
     "build:playground": "pnpm -F @opentiny/tiny-robot-playground build",
     "build:deps": "pnpm -F @opentiny/tiny-robot-* -F \"!@opentiny/tiny-robot-playground\" build",

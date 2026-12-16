@@ -61,7 +61,7 @@ const ui = computed<ChatUIOptions>(() => ({
       </button>
     </div>
 
-    <p>桌面布局下，拖动左侧栏右边缘可在 240px 到 420px 之间调整宽度；抽屉布局不支持调整宽度。</p>
+    <p>预览区域宽度达到 960px 时，可在 Dock 模式下拖动左侧栏右边缘，将宽度调整到 240px 至 420px。</p>
 
     <div class="chat-responsive-demo__stage" :class="`is-${mode}`">
       <TrChatUI :key="mode" :data="data" :ui="ui" :input-value="inputValue" @update:input-value="inputValue = $event" />
