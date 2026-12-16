@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
@@ -284,18 +284,26 @@ test('keeps the last usable files when a development publish fails mid-update', 
     ]),
   }
   publishDevSnapshot(out, old)
-  const updated = {
+  const recovered = {
     output: new Map([
       ['.generated/demo.vue', 'new source'],
       ['.angular/helper', 'new helper'],
-      [join('public', 'x'.repeat(300)), 'cannot be written'],
     ]),
   }
-  assert.throws(() => publishDevSnapshot(out, updated), { code: 'ENAMETOOLONG' })
+  // The final write needs a directory at a path already written as a file.
+  const blocked = join('public', 'blocked')
+  const updated = {
+    output: new Map([
+      ...recovered.output,
+      [blocked, 'file in the way'],
+      [join(blocked, 'asset.txt'), 'cannot be written'],
+    ]),
+  }
+  assert.throws(() => publishDevSnapshot(out, updated), { syscall: 'mkdir' })
   assert.equal(readFileSync(join(out, '.generated/demo.vue'), 'utf8'), 'old source')
   assert.equal(readFileSync(join(out, '.angular/helper/file'), 'utf8'), 'old helper')
+  assert.equal(existsSync(join(out, 'public')), false)
 
-  const recovered = { output: new Map([...updated.output].slice(0, 2)) }
   publishDevSnapshot(out, recovered)
   assert.equal(readFileSync(join(out, '.generated/demo.vue'), 'utf8'), 'new source')
   assert.equal(readFileSync(join(out, '.angular/helper'), 'utf8'), 'new helper')
