@@ -5,10 +5,16 @@ import { makeProjectLink, projectHashPrefix, readProjectSnapshot, type Playgroun
 import { previewDocument, previewErrorType, previewReadyType } from './preview'
 import { compilationProblems, type Problem } from './problems'
 import { resolvePreviewImports } from './preview-dependencies'
-import { discoverSourceMaps } from './source-maps'
+import { prepareSourceMaps } from './source-maps'
 
 export type Draft = PlaygroundProject & { file: string }
 type PreviewOutput = Awaited<ReturnType<typeof compileExample>>
+type SourceMapLookup = {
+  key: string
+  discovery: ReturnType<typeof prepareSourceMaps>
+  abort: AbortController
+  started: boolean
+}
 declare const __PLAYGROUND_STARTER_HASH__: string
 
 function sameProjectContent(left: PlaygroundProject, right: PlaygroundProject) {
@@ -52,6 +58,33 @@ export function useProjectPreview(onOpenProject: () => void) {
   const validation = shallowRef<'pending' | 'ready' | 'failed'>('pending')
 
   let activeHash: string | undefined
+  let sourceMapLookup: SourceMapLookup | undefined
+
+  function lookupSourceMaps({ dependencies, imports }: PreviewOutput) {
+    const urls = [...new Set(dependencies.map(({ url }) => url))].sort()
+    const key = JSON.stringify([
+      urls,
+      Object.keys(imports)
+        .sort()
+        .map((name) => [name, imports[name]]),
+    ])
+    if (sourceMapLookup?.key === key) return sourceMapLookup
+
+    sourceMapLookup?.abort.abort()
+    sourceMapLookup = {
+      key,
+      discovery: prepareSourceMaps(dependencies, imports, location.href),
+      abort: new AbortController(),
+      started: false,
+    }
+    return sourceMapLookup
+  }
+
+  function discoverPreviewSourceMaps() {
+    if (!sourceMapLookup || sourceMapLookup.started) return
+    sourceMapLookup.started = true
+    void sourceMapLookup.discovery.discover(sourceMapLookup.abort.signal)
+  }
 
   async function compile(current: number, project: Draft) {
     try {
@@ -65,15 +98,13 @@ export function useProjectPreview(onOpenProject: () => void) {
         updatePreviewValidation()
         return
       }
-      const [imports, sourceMaps] = await Promise.all([
-        resolvePreviewImports(result.imports, location.href, abort.signal),
-        discoverSourceMaps(result.dependencies, result.imports, location.href, abort.signal),
-      ])
+      const imports = await resolvePreviewImports(result.imports, location.href, abort.signal)
       if (current !== revision) return
+      const lookup = lookupSourceMaps(result)
       compiledRevision = current
       frameReady = false
       frame.value = {
-        document: previewDocument(project.framework, imports, result, location.origin, sourceMaps),
+        document: previewDocument(project.framework, imports, result, location.origin, lookup.discovery.paths),
         revision: current,
         output: result,
       }
@@ -109,9 +140,11 @@ export function useProjectPreview(onOpenProject: () => void) {
     if (data?.type === previewReadyType) {
       frameReady = true
       updatePreviewValidation()
+      discoverPreviewSourceMaps()
       return
     }
     if (data?.type !== previewErrorType || typeof data.text !== 'string' || !data.text.trim()) return
+    discoverPreviewSourceMaps()
     const text = data.text.slice(0, 10000)
     const files = draft.value?.files
     const file = data.dependency === true && files && Object.hasOwn(files, importMapFile) ? importMapFile : undefined
@@ -126,6 +159,8 @@ export function useProjectPreview(onOpenProject: () => void) {
     const hash = location.hash
     if (hash === activeHash) return
     activeHash = hash
+    sourceMapLookup?.abort.abort()
+    sourceMapLookup = undefined
     abort.abort()
     abort = new AbortController()
     const current = ++revision
@@ -243,6 +278,7 @@ export function useProjectPreview(onOpenProject: () => void) {
     window.removeEventListener('popstate', openProject)
     window.removeEventListener('hashchange', openProject)
     window.removeEventListener('message', receivePreviewStatus)
+    sourceMapLookup?.abort.abort()
     abort.abort()
     clearTimeout(timer)
     clearTimeout(saveTimer)

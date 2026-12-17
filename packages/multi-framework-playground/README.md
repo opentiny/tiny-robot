@@ -36,7 +36,7 @@ Playground 从项目 URL 读取框架、组件或启动入口，以及包含 `im
 | React   | JSX 由 `esbuild-wasm` 转译。换版本时需一并修改 `react`、`react-dom/client`、`react/jsx-runtime`，确保 DOM 渲染器和 JSX 运行时使用同一份 React。                                                                       |
 | Angular | Angular JIT 编译器由入口导入。版本选择器会同步更新核心映射，以及项目已配置的 `@angular/forms`、`@angular/router` 和 `@angular/animations`。使用这些额外包的项目切回默认版本时，整组 Angular 模块从 CDN 加载同一版本。 |
 
-预览从项目导入的 HTTPS JavaScript 模块出发，沿静态导入和字符串形式的动态导入查找源码映射。开发者工具可以读取模块声明的 `.map` 文件，地址须位于 import map 已允许的模块来源。查找最多等待 12 秒，最多读取 1024 个模块。达到上限后，预览使用已找到的映射继续启动。
+预览从项目导入的 HTTPS JavaScript 模块出发，沿静态导入和字符串形式的动态导入查找源码映射。开发者工具可以读取模块声明的 `.map` 文件，地址须位于 import map 已允许的模块来源。预览启动后在后台查找，单次查找最多运行 12 秒、读取 1024 个模块。新发现的地址保存在当前页面内，修改源码或切换版本触发预览重建时，新的 iframe 会按其依赖加入已找到的映射。当前 iframe 的调试权限和运行状态保持到下次重建。
 
 遇到可识别的版本混配时，「问题」区会指出冲突的依赖并跳转到映射文件。计数器已用 Vue 3.5.32 / 3.5.41、React 18.3.1 / 19.1.0 和 Angular 20.3.35 / 21.0.0 验证。
 

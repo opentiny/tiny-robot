@@ -547,6 +547,17 @@ test('依赖加载超过防抖时间时，预览成功后才保存', async ({ pa
     .toBe("export { label } from 'slow-module'")
 })
 
+async function waitForSourceMapModules(page: Page, urls: string[]) {
+  await Promise.all(
+    urls.map(async (url) => {
+      const response = await page.waitForResponse(
+        (candidate) => candidate.url() === url && candidate.request().resourceType() === 'fetch',
+      )
+      await response.finished()
+    }),
+  )
+}
+
 for (const angular of ['21.2.27', '22.3.3']) {
   test(`Angular ${angular} 预览可加载框架及依赖的源码映射`, async ({ page, baseURL }) => {
     const metadata = 'https://data.jsdelivr.com/v1/package/npm/'
@@ -595,29 +606,35 @@ for (const angular of ['21.2.27', '22.3.3']) {
         },
       }),
     )
-    const marker = preview(page).getByText('Angular 调试预览')
+    const marker = preview(page).getByText('Angular 调试预览', { exact: true })
     await expect(marker).toBeVisible()
     const picker = page.getByRole('button', { name: 'Angular 版本', exact: true })
     await picker.click()
     await page.getByRole('button', { name: angular, exact: true }).click()
     await expect(picker).toHaveText(angular)
-    await sourceEditor(page).fill(
+    const source = (label: string) =>
       [
         "import '@angular/compiler'",
         "import '@angular/platform-browser'",
         "import 'rxjs/operators'",
-        "document.querySelector('#app').textContent = 'Angular 调试预览'",
-      ].join('\n'),
-    )
+        `document.querySelector('#app').textContent = '${label}'`,
+      ].join('\n')
+    await Promise.all([
+      waitForSourceMapModules(page, Object.keys(modules)),
+      sourceEditor(page).fill(source('Angular 调试预览')),
+    ])
     await expect
       .poll(async () => (await readProjectSnapshot(new URL(page.url()).hash)).files['import-map.json'])
       .toContain(`@angular/core@${angular}`)
+    await sourceEditor(page).fill(source('Angular 调试预览已重建'))
+    const rebuilt = preview(page).getByText('Angular 调试预览已重建', { exact: true })
+    await expect(rebuilt).toBeVisible()
     const sourceMaps = Object.keys(modules).map((url) => url + '.map')
-    const responses = await marker.evaluate(async (_, urls) => {
+    const responses = await rebuilt.evaluate(async (_, urls) => {
       return Promise.all(urls.map(async (url) => ({ url, status: (await fetch(url).catch(() => undefined))?.status })))
     }, sourceMaps)
     expect(responses).toEqual(sourceMaps.map((url) => ({ url, status: 200 })))
-    const moduleFetchAllowed = await marker.evaluate(
+    const moduleFetchAllowed = await rebuilt.evaluate(
       async (_, url) =>
         fetch(url).then(
           () => true,
@@ -669,28 +686,36 @@ for (const [react, schedulerRange, scheduler, schedulerEntry] of [
         : ''
       return route.fulfill({ contentType: 'text/javascript', headers: cors, body: imports + sourceMap })
     })
-    await page.goto(
-      await makeProjectLink(new URL(baseURL!), {
-        framework: 'react',
-        entry: 'start.js',
-        files: {
-          'start.js': [
-            "import 'react'",
-            "import 'react-dom/client'",
-            "import 'react/jsx-runtime'",
-            "document.querySelector('#app').textContent = '源码映射测试'",
-          ].join('\n'),
-          'import-map.json': JSON.stringify({
-            imports: {
-              react: `${cdn}/react@${react}?target=es2022`,
-              'react-dom/client': dom + '/client' + options,
-              'react/jsx-runtime': `${cdn}/react@${react}/jsx-runtime${options}`,
-            },
-          }),
-        },
-      }),
-    )
-    const marker = preview(page).getByText('源码映射测试')
+    const source = (label: string) =>
+      [
+        "import 'react'",
+        "import 'react-dom/client'",
+        "import 'react/jsx-runtime'",
+        `document.querySelector('#app').textContent = '${label}'`,
+      ].join('\n')
+    const link = await makeProjectLink(new URL(baseURL!), {
+      framework: 'react',
+      entry: 'start.js',
+      files: {
+        'start.js': source('源码映射测试'),
+        'import-map.json': JSON.stringify({
+          imports: {
+            react: `${cdn}/react@${react}?target=es2022`,
+            'react-dom/client': dom + '/client' + options,
+            'react/jsx-runtime': `${cdn}/react@${react}/jsx-runtime${options}`,
+          },
+        }),
+      },
+    })
+    await Promise.all([
+      waitForSourceMapModules(
+        page,
+        sourceMaps.map((url) => url.slice(0, -4)),
+      ),
+      page.goto(link),
+    ])
+    await sourceEditor(page).fill(source('源码映射测试已重建'))
+    const marker = preview(page).getByText('源码映射测试已重建', { exact: true })
     await expect(marker).toBeVisible()
     const loaded = await marker.evaluate(async (_, urls) => {
       return Promise.all(

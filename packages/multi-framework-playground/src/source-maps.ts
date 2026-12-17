@@ -48,19 +48,25 @@ async function readSource(response: Response, onPreamble: (source: string) => vo
   }
 }
 
+function cachedModule(url: string) {
+  const cached = moduleCache.get(url)
+  if (cached && cached.expires > Date.now()) return cached.info
+}
+
 async function readModule(
   url: string,
   signal: AbortSignal,
   onSpecifiers: (specifiers: string[]) => void,
 ): Promise<ModuleInfo | undefined> {
-  const cached = moduleCache.get(url)
-  if (cached && cached.expires > Date.now()) return cached.info
+  const cached = cachedModule(url)
+  if (cached) return cached
 
   try {
     const response = await fetch(url, {
       credentials: 'omit',
       redirect: 'error',
       referrerPolicy: 'no-referrer',
+      priority: 'low',
       signal,
     })
     if (!response.ok) return
@@ -82,21 +88,17 @@ async function readModule(
   }
 }
 
-export async function discoverSourceMaps(
+export function prepareSourceMaps(
   dependencies: readonly { url: string }[],
   imports: Record<string, string>,
   base: string,
-  signal: AbortSignal,
 ) {
   const origins = new Set(Object.values(imports).map((url) => new URL(url).origin))
   const bundled = new Set(Object.keys(bundledRuntimeAssets).map((asset) => new URL(asset, base).href))
   const resolveImport = createImportResolver(imports)
-  const discovery = AbortSignal.any([signal, AbortSignal.timeout(discoveryTimeout)])
   const maps = new Set<string>()
   const scheduled = new Set<string>()
-  const queue: string[] = []
-  let cursor = 0
-  let active = 0
+  let queue: string[] = []
 
   function approvedURL(value: string, referrer?: string) {
     if (!URL.canParse(value, referrer)) return
@@ -124,33 +126,54 @@ export async function discoverSourceMaps(
     }
   }
 
-  for (const { url } of dependencies) enqueue(url)
-  if (!queue.length) return []
-
-  await new Promise<void>((resolve) => {
-    function advance() {
-      while (!discovery.aborted && cursor < queue.length && active < maxConcurrentRequests) {
-        const url = queue[cursor++]
-        active++
-        void readModule(url, discovery, (specifiers) => {
-          visitSpecifiers(specifiers, url)
-          advance()
-        }).then((info) => {
-          if (info) {
-            const map = info.sourceMap && approvedURL(info.sourceMap, url)
-            // CSP matches the file path and ignores the query. Only exact .map paths are permitted.
-            if (map && /^[\w%./~!$&'()*+,=:@-]+\.map$/.test(map.pathname)) {
-              maps.add(map.origin + map.pathname)
-            }
-            visitSpecifiers(info.specifiers, url)
-          }
-          active--
-          advance()
-        })
-      }
-      if (active === 0) resolve()
+  function visitModule(info: ModuleInfo, url: string) {
+    const map = info.sourceMap && approvedURL(info.sourceMap, url)
+    // CSP matches the file path and ignores the query. Only exact .map paths are permitted.
+    if (map && /^[\w%./~!$&'()*+,=:@-]+\.map$/.test(map.pathname)) {
+      maps.add(map.origin + map.pathname)
     }
-    advance()
-  })
-  return [...maps].sort()
+    visitSpecifiers(info.specifiers, url)
+  }
+
+  for (const { url } of dependencies) enqueue(url)
+  const uncached: string[] = []
+  for (const url of queue) {
+    const cached = cachedModule(url)
+    if (cached) visitModule(cached, url)
+    else uncached.push(url)
+  }
+  queue = uncached
+
+  async function discover(signal: AbortSignal) {
+    if (!queue.length || signal.aborted) return
+    const discovery = AbortSignal.any([signal, AbortSignal.timeout(discoveryTimeout)])
+    let cursor = 0
+    let active = 0
+
+    await new Promise<void>((resolve) => {
+      function advance() {
+        while (!discovery.aborted && cursor < queue.length && active < maxConcurrentRequests) {
+          const url = queue[cursor++]
+          active++
+          void readModule(url, discovery, (specifiers) => {
+            visitSpecifiers(specifiers, url)
+            advance()
+          }).then((info) => {
+            if (info) visitModule(info, url)
+            active--
+            advance()
+          })
+        }
+        if (active === 0) resolve()
+      }
+      advance()
+    })
+  }
+
+  return {
+    get paths() {
+      return [...maps].sort()
+    },
+    discover,
+  }
 }

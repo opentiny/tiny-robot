@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
-import { makeProjectLink } from '../src/project-link.mjs'
+import { makeProjectLink, readProjectSnapshot } from '../src/project-link.mjs'
 import { fixtureImports } from './fixture-project'
 
-test('预览允许加载实际依赖声明的源码映射，其他连接仍受限制', async ({ page, baseURL }) => {
+test('预览和保存先于源码映射发现，下一次重建只放行实际模块声明的映射', async ({ page, baseURL }) => {
   const cdn = 'https://modules.example'
   const modules = {
     '/package': 'export { label } from "./v2/bundle.mjs"',
@@ -16,8 +16,14 @@ test('预览允许加载实际依赖声明的源码映射，其他连接仍受�
     '/extras/lazy.mjs': 'export {}\n//# sourceMappingURL=./lazy.mjs.map',
     '/unused.mjs': 'export {}\n//# sourceMappingURL=./unused.mjs.map',
   }
-  await page.route(cdn + '/**', (route) => {
+  const inspectionStarted = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  await page.route(cdn + '/**', async (route) => {
     const { pathname } = new URL(route.request().url())
+    if (pathname === '/package' && route.request().resourceType() === 'fetch') {
+      inspectionStarted.resolve()
+      await release.promise
+    }
     const headers =
       pathname === '/remapped.mjs'
         ? { SourceMap: '/maps/remapped.mjs.map?revision=2', 'access-control-expose-headers': 'SourceMap' }
@@ -32,12 +38,31 @@ test('预览允许加载实际依赖声明的源码映射，其他连接仍受�
     }
     return route.fulfill({ json: { version: 3 }, headers: { 'access-control-allow-origin': '*' } })
   })
+  const source = (suffix: string) =>
+    "import { label } from 'demo-pkg'\n" +
+    [
+      "const app = document.querySelector('#app')",
+      `app.textContent = label + '${suffix}'`,
+      "app.addEventListener('click', () => { app.textContent += '，已操作' })",
+    ].join('\n')
+  const editor = page.getByRole('textbox', { name: '源码' })
+  const marker = page.getByTitle('Playground 预览').contentFrame().locator('#app')
+  const inspected = Promise.all(
+    ['/v2/bundle.mjs', '/remapped.mjs', '/extras/lazy.mjs'].map(async (path) => {
+      const response = await page.waitForResponse(
+        (candidate) => candidate.url() === cdn + path && candidate.request().resourceType() === 'fetch',
+      )
+      await response.finished()
+    }),
+  )
+  void inspected.catch(() => {})
+
   await page.goto(
     await makeProjectLink(new URL(baseURL!), {
       framework: 'vue',
       entry: 'start.js',
       files: {
-        'start.js': "import { label } from 'demo-pkg'\ndocument.querySelector('#app').textContent = label",
+        'start.js': source(''),
         'import-map.json': fixtureImports('vue', {
           'demo-pkg': cdn + '/package',
           [cdn + '/dep/entry.mjs']: cdn + '/remapped.mjs',
@@ -48,8 +73,32 @@ test('预览允许加载实际依赖声明的源码映射，其他连接仍受�
     }),
   )
 
-  const marker = page.getByTitle('Playground 预览').contentFrame().getByText('依赖图已启动')
-  await expect(marker).toBeVisible()
+  try {
+    await inspectionStarted.promise
+    await expect(marker).toHaveText('依赖图已启动')
+    await editor.fill(source('，编辑后'))
+    await expect(marker).toHaveText('依赖图已启动，编辑后')
+    await expect
+      .poll(async () => (await readProjectSnapshot(new URL(page.url()).hash)).files['start.js'])
+      .toBe(source('，编辑后'))
+    await marker.click()
+  } finally {
+    release.resolve()
+  }
+  await inspected
+  await expect(marker).toHaveText('依赖图已启动，编辑后，已操作')
+  const initialMapStatus = await marker.evaluate(
+    (_, url) =>
+      fetch(url).then(
+        () => 'allowed',
+        () => 'blocked',
+      ),
+    cdn + '/v2/maps/bundle.mjs.map',
+  )
+  expect(initialMapStatus).toBe('blocked')
+
+  await editor.fill(source('，重新编译'))
+  await expect(marker).toHaveText('依赖图已启动，重新编译')
   const results = await marker.evaluate(
     (_, urls) =>
       Promise.all(
