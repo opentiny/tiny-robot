@@ -49,4 +49,18 @@ export const examples: DemoRegistry = {
     react: () => import('./.generated/counter/basic/Counter').then((module) => module.default),
     angular: () => import('./.angular/counter/basic/counter.component.js').then((module) => module.Counter),
   },
+  'icon-button-basic': {
+    vue: async () => withDocsTheme((await import('./.generated/icon-button/basic/IconButton.vue')).default),
+    react: () => import('./.generated/icon-button/basic/IconButton').then((module) => module.default),
+    angular: () =>
+      import('./.angular/icon-button/basic/icon-button.component.js').then((module) => module.IconButtonExample),
+  },
+  'theme-provider-basic': {
+    vue: async () => withDocsTheme((await import('./.generated/theme-provider/basic/ThemeProvider.vue')).default),
+    react: () => import('./.generated/theme-provider/basic/ThemeProvider').then((module) => module.default),
+    angular: () =>
+      import('./.angular/theme-provider/basic/theme-provider.component.js').then(
+        (module) => module.ThemeProviderExample,
+      ),
+  },
 }

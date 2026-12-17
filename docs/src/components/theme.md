@@ -4,6 +4,8 @@ outline: deep
 
 # Theme
 
+React 和 Angular 的用法见[局部主题三端示例](../examples/multi-framework.md#局部主题)。
+
 ## 基础用法
 
 需要自定义主题或者配色时，使用 `ThemeProvider` 包裹应用，`ThemeProvider` 提供的 `target-element` prop，是应用主题的根元素（默认是 `html` 元素）。

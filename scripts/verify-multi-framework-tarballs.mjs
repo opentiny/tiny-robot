@@ -271,13 +271,19 @@ try {
     `import React from 'react'
 import { resolveOverlayTarget } from '@opentiny/tiny-robot-core/dom'
 import { useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
+import { IconButton } from '@opentiny/tiny-robot-react/icon-button'
+import { ThemeProvider } from '@opentiny/tiny-robot-react/theme-provider'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/react'
 
 export function App() {
   useIsomorphicLayoutEffect(() => {
     void resolveOverlayTarget(null)
   }, [])
-  return <IconDeepseek />
+  return (
+    <ThemeProvider defaultColorMode="dark">
+      <IconButton type="button" aria-label="Deepseek" icon={<IconDeepseek />} />
+    </ThemeProvider>
+  )
 }
 `,
   )
@@ -332,8 +338,6 @@ export const check = [
     `[verify-tarballs] Isolated Node16 ESM (.mts) & CommonJS (.cts) declaration check (${allDualSpecifiers.length} entrypoints) PASSED!`,
   )
 
-  // The Core root may be empty until it has platform-independent exports.
-  const nonemptySpecifiers = allDualSpecifiers.filter((specifier) => specifier !== '@opentiny/tiny-robot-core')
   const assertDisjointCoreExports = [
     'const overlappingExports = Object.keys(coreDom).filter((name) => Object.hasOwn(coreRoot, name));',
     "if (overlappingExports.length > 0) throw new Error('Core root and /dom share exports: ' + overlappingExports.join(', '));",
@@ -347,7 +351,7 @@ export const check = [
       [
         "const { createRequire } = require('node:module');",
         "const req = createRequire(process.cwd() + '/package.json');",
-        `for (const spec of ${JSON.stringify(nonemptySpecifiers)}) {`,
+        `for (const spec of ${JSON.stringify(allDualSpecifiers)}) {`,
         '  const mod = req(spec);',
         "  if (!mod || typeof mod !== 'object' || Object.keys(mod).length === 0) throw new Error('Empty CJS export: ' + spec);",
         '}',
@@ -355,6 +359,8 @@ export const check = [
         "const coreDom = req('@opentiny/tiny-robot-core/dom');",
         assertDisjointCoreExports,
         "const reactPkg = req('@opentiny/tiny-robot-react');",
+        "const themeSubpath = req('@opentiny/tiny-robot-react/theme-provider');",
+        "if (reactPkg.ThemeProvider !== themeSubpath.ThemeProvider || reactPkg.useTheme !== themeSubpath.useTheme) throw new Error('CJS ThemeProvider entries must share context');",
         "const svgsRaw = req('@opentiny/tiny-robot-svgs/raw');",
         "if (typeof coreDom.resolveOverlayTarget !== 'function') throw new Error('CJS resolveOverlayTarget missing');",
         "if (typeof reactPkg.useIsomorphicLayoutEffect !== 'function') throw new Error('CJS useIsomorphicLayoutEffect missing');",
@@ -372,7 +378,7 @@ export const check = [
         assertNoDom,
         "const React = (await import('react')).default;",
         "const { renderToString } = await import('react-dom/server');",
-        `for (const spec of ${JSON.stringify(nonemptySpecifiers)}) {`,
+        `for (const spec of ${JSON.stringify(allDualSpecifiers)}) {`,
         '  const mod = await import(spec);',
         "  if (!mod || Object.keys(mod).length === 0) throw new Error('Empty ESM export: ' + spec);",
         '}',
@@ -384,7 +390,12 @@ export const check = [
         "if (coreDom.resolveOverlayTarget(null) !== null) throw new Error('SSR resolveOverlayTarget(null) must return null without DOM');",
         "if (svgsRaw.IconDeepseek[Symbol.for('@opentiny/tiny-robot-svgs/raw-icon')] !== true) throw new Error('ESM raw SVG brand missing');",
         "const ssrErrors = []; const origError = console.error; console.error = (...a) => ssrErrors.push(a.join(' '));",
-        "const html = renderToString(React.createElement(svgsReact.IconDeepseek, { 'aria-label': 'Deepseek' }));",
+        "const { IconButton, ThemeProvider, useTheme } = await import('@opentiny/tiny-robot-react');",
+        "const { useTheme: useThemeSubpath } = await import('@opentiny/tiny-robot-react/theme-provider');",
+        "if (useTheme !== useThemeSubpath) throw new Error('ESM ThemeProvider entries must share context');",
+        'const icon = React.createElement(svgsReact.IconDeepseek);',
+        "const button = React.createElement(IconButton, { icon, 'aria-label': 'Deepseek' });",
+        "const html = renderToString(React.createElement(ThemeProvider, { defaultColorMode: 'dark' }, button));",
         'console.error = origError;',
         "if (ssrErrors.length > 0) throw new Error('React SSR emitted console.error warnings: ' + ssrErrors.join(' | '));",
         "if (!html.includes('<svg') || !html.includes('aria-label=\"Deepseek\"')) throw new Error('React SSR renderToString failed: ' + html);",
@@ -437,17 +448,29 @@ export const check = [
   fs.writeFileSync(
     path.join(ngAppDir, 'app.ts'),
     `import { Component } from '@angular/core'
-import { TrSvgIconDirective, isRawSvgIconDescriptor } from '@opentiny/tiny-robot-angular'
+import { TrIconButtonDirective, TrSvgIconDirective, TrThemeProviderComponent, useTheme } from '@opentiny/tiny-robot-angular'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/raw'
 
 @Component({
+  selector: 'theme-toggle',
+  template: '<button (click)="theme.toggleColorMode()">{{ theme.resolvedColorMode() }}</button>',
+})
+class ThemeToggle {
+  readonly theme = useTheme()!
+}
+
+@Component({
   selector: 'app-smoke',
-  imports: [TrSvgIconDirective],
-  template: \`<svg [trSvgIcon]="icon"></svg>\`,
+  imports: [TrIconButtonDirective, TrSvgIconDirective, TrThemeProviderComponent, ThemeToggle],
+  template: \`
+    <tr-theme-provider defaultColorMode="dark">
+      <button trIconButton [svgSize]="20" aria-label="Deepseek"><svg [trSvgIcon]="icon"></svg></button>
+      <theme-toggle />
+    </tr-theme-provider>
+  \`,
 })
 export class SmokeComponent {
   readonly icon = IconDeepseek
-  readonly trusted = isRawSvgIconDescriptor(IconDeepseek)
 }
 `,
   )
