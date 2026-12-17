@@ -62,14 +62,10 @@ export function useProjectPreview(onOpenProject: () => void) {
   let activeHash: string | undefined
   let previewModuleLookup: PreviewModuleLookup | undefined
 
-  function lookupPreviewModules(
-    { dependencies, imports }: Pick<PreviewOutput, 'dependencies' | 'imports'>,
-    preparedURLs: ReadonlySet<string>,
-  ) {
+  function lookupPreviewModules({ dependencies, imports }: PreviewOutput) {
     const entries = dependencies.map(({ name, url }) => [name, url])
     const key = JSON.stringify([
       entries,
-      [...preparedURLs].sort(),
       Object.keys(imports)
         .sort()
         .map((name) => [name, imports[name]]),
@@ -79,7 +75,7 @@ export function useProjectPreview(onOpenProject: () => void) {
     previewModuleLookup?.abort.abort()
     previewModuleLookup = {
       key,
-      graph: preparePreviewModuleGraph(dependencies, imports, location.href, preparedURLs),
+      graph: preparePreviewModuleGraph(dependencies, imports, location.href),
       abort: new AbortController(),
       started: false,
     }
@@ -106,12 +102,9 @@ export function useProjectPreview(onOpenProject: () => void) {
       }
       const runtime = await resolvePreviewImports(result, location.href, abort.signal)
       if (current !== revision) return
-      const lookup = lookupPreviewModules(
-        { dependencies: runtime.dependencies, imports: result.imports },
-        runtime.preparedURLs,
-      )
+      const lookup = lookupPreviewModules(result)
       const [imports, styles] = await Promise.all([
-        lookup.graph.restore(runtime.imports, abort.signal),
+        lookup.graph.restore(runtime, abort.signal),
         restorePreviewStyles(result.css, result.stylesheets),
       ])
       if (current !== revision) return
@@ -121,7 +114,7 @@ export function useProjectPreview(onOpenProject: () => void) {
         document: previewDocument(
           project.framework,
           imports,
-          { ...result, js: runtime.js, css: styles.css },
+          { ...result, css: styles.css },
           location.origin,
           lookup.graph.paths,
           styles.restored,

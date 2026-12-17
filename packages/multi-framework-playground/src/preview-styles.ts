@@ -1,5 +1,5 @@
 import { build } from 'esbuild-wasm'
-import { previewResourceExpiry, readCachedPreviewResource, storePreviewResource } from './preview-module-cache'
+import { previewResourceExpiry, readCachedPreviewResource, storePreviewResource } from './preview-resource-cache'
 
 const maxStylesheets = 48
 const maxDepth = 6
@@ -7,8 +7,7 @@ const maxStylesheetBytes = 2 * 1024 * 1024
 const maxEmbeddedLength = 4 * 1024 * 1024
 type CachedStylesheet = { css: string; imports: string[] }
 
-const cacheKey = (url: string) => 'https://playground.invalid/stylesheet-cache/' + encodeURIComponent(url)
-const readStylesheet = (url: string) => readCachedPreviewResource<CachedStylesheet>(cacheKey(url))
+const readStylesheet = (url: string) => readCachedPreviewResource<CachedStylesheet>('stylesheet', url)
 
 function allowedStylesheet(url: string, origins: ReadonlySet<string>) {
   const parsed = new URL(url)
@@ -99,7 +98,7 @@ export async function discoverPreviewStyles(stylesheets: string[], signal: Abort
         const source = await readBody(response)
         if (source === undefined || deadline.aborted) return
         stylesheet = await rewriteStylesheet(source, response.url || url)
-        await storePreviewResource(cacheKey(url), response, () => stylesheet)
+        await storePreviewResource('stylesheet', url, response, () => stylesheet)
       }
       await Promise.all(stylesheet.imports.map((child) => visit(child, depth + 1)))
     } catch {

@@ -1,6 +1,6 @@
 import { parse, type ImportSpecifier } from 'es-module-lexer/js'
 import { createImportResolver } from './import-map'
-import { readCachedPreviewModule, storePreviewModule, type PreviewModule } from './preview-module-cache'
+import { readCachedPreviewModule, storePreviewModule, type PreviewModule } from './preview-resource-cache'
 import { normalizeModuleSpecifier, portableModuleSource } from './preview-module-source'
 import { bundledRuntimeAssets } from './runtime-presets'
 
@@ -97,7 +97,6 @@ export function preparePreviewModuleGraph(
   dependencies: readonly { name: string; url: string }[],
   imports: Record<string, string>,
   base: string,
-  preparedURLs: ReadonlySet<string>,
 ) {
   const bundled = new Set(Object.keys(bundledRuntimeAssets).map((asset) => new URL(asset, base).href))
   const origins = new Set(
@@ -118,7 +117,7 @@ export function preparePreviewModuleGraph(
 
   function moduleURL(value: string) {
     const url = approvedURL(value)
-    if (url && !bundled.has(url.href) && !preparedURLs.has(url.href)) return url.href
+    if (url && !bundled.has(url.href)) return url.href
   }
 
   function enqueue(value: string) {
@@ -190,7 +189,9 @@ export function preparePreviewModuleGraph(
     const aliases = new Map(Object.entries(resolvedImports))
     const restored = new Map<string, string>()
     const visited = new Set<string>()
-    let frontier = [...dependencies]
+    // A new or uncacheable parent can still import an unchanged dependency from the project map.
+    const mapped = Object.entries(imports).flatMap(([name, url]) => (name.endsWith('/') ? [] : [{ name, url }]))
+    let frontier = [...dependencies, ...mapped]
     let characters = 0
     while (frontier.length && !signal.aborted) {
       const batch = new Set<string>()

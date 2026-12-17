@@ -1,5 +1,5 @@
 const cacheName = 'tinyrobot-playground-modules-v1'
-const maxModuleBytes = 8 * 1024 * 1024
+const maxResourceBytes = 8 * 1024 * 1024
 const maxCacheBytes = 32 * 1024 * 1024
 const maxEntries = 384
 const maxLifetime = 24 * 60 * 60 * 1000
@@ -12,15 +12,16 @@ export type PreviewModule = {
   source?: string
 }
 
-function cacheKey(url: string) {
-  // Cache Storage ignores fragments, while module identity and import.meta.url include them.
-  return new URL(url).hash ? 'https://playground.invalid/module-cache/' + encodeURIComponent(url) : url
+function cacheKey(kind: 'module' | 'stylesheet', url: string) {
+  // Cache Storage ignores fragments, while a module's identity includes them.
+  if (kind === 'module' && !new URL(url).hash) return url
+  return 'https://playground.invalid/' + kind + '-cache/' + encodeURIComponent(url)
 }
 
-export async function readCachedPreviewResource<T>(key: string): Promise<T | undefined> {
+export async function readCachedPreviewResource<T>(kind: 'module' | 'stylesheet', url: string): Promise<T | undefined> {
   try {
     const cache = await globalThis.caches?.open(cacheName)
-    const response = await cache?.match(key)
+    const response = await cache?.match(cacheKey(kind, url))
     if (response && Number(response.headers.get(expiryHeader)) > Date.now()) return await response.json()
   } catch {
     // Browser storage is optional.
@@ -28,7 +29,7 @@ export async function readCachedPreviewResource<T>(key: string): Promise<T | und
 }
 
 export function readCachedPreviewModule(url: string) {
-  return readCachedPreviewResource<PreviewModule>(cacheKey(url))
+  return readCachedPreviewResource<PreviewModule>('module', url)
 }
 
 export function storePreviewModule(
@@ -39,7 +40,7 @@ export function storePreviewModule(
 ) {
   const type = response.headers.get('Content-Type') ?? ''
   if (!/^(?:text|application)\/(?:x-)?(?:javascript|ecmascript)(?:;|$)/i.test(type)) return
-  return storePreviewResource(cacheKey(url), response, () => ({ ...info, source: portableSource() }))
+  return storePreviewResource('module', url, response, () => ({ ...info, source: portableSource() }))
 }
 
 export function previewResourceExpiry(response: Response) {
@@ -64,14 +65,19 @@ export function previewResourceExpiry(response: Response) {
   if (expires > now) return Math.min(expires, now + maxLifetime)
 }
 
-export function storePreviewResource(key: string, response: Response, content: () => unknown) {
+export function storePreviewResource(
+  kind: 'module' | 'stylesheet',
+  url: string,
+  response: Response,
+  content: () => unknown,
+) {
   const expires = previewResourceExpiry(response)
   if (!expires) return
   const now = Date.now()
   const body = JSON.stringify(content())
-  if (body.length > maxModuleBytes) return
+  if (body.length > maxResourceBytes) return
   const bytes = new Blob([body]).size
-  if (bytes > maxModuleBytes) return
+  if (bytes > maxResourceBytes) return
 
   writes = writes
     .then(async () => {
@@ -98,7 +104,7 @@ export function storePreviewResource(key: string, response: Response, content: (
         }
       }
       await cache.put(
-        key,
+        cacheKey(kind, url),
         new Response(body, {
           headers: {
             [expiryHeader]: String(expires),

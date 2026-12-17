@@ -1,6 +1,5 @@
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
-import { prepareDependencies } from './scripts/prepare-dependencies.mjs'
 import { prepareRuntimes } from './scripts/prepare-assets.mjs'
 import { bundledRuntimes, runtimeAssetManifest, runtimeVersions } from './scripts/runtime-assets.mjs'
 import { createStarterLinks } from './scripts/starter-projects.mjs'
@@ -9,15 +8,11 @@ export default defineConfig(async ({ isPreview, mode }) => {
   const entries = Object.fromEntries(
     Object.entries(runtimeAssetManifest).map(([asset, { entry }]) => [asset.slice(7, -3), entry]),
   )
-  const [runtimeAssets, dependencies] = isPreview
-    ? ([[], undefined] as const)
-    : await Promise.all([prepareRuntimes(entries), prepareDependencies()])
-  const assets = new Map<string, string>([...runtimeAssets, ...(dependencies?.assets ?? [])])
+  const assets = new Map(isPreview ? [] : await prepareRuntimes(entries))
 
   return {
     base: './',
     define: {
-      __PLAYGROUND_PREPARED_DEPENDENCIES__: JSON.stringify(dependencies?.manifest ?? {}),
       __PLAYGROUND_BUNDLED_RUNTIMES__: JSON.stringify(bundledRuntimes),
       __PLAYGROUND_RUNTIME_ASSETS__: JSON.stringify(
         Object.fromEntries(
