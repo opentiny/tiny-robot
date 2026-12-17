@@ -282,7 +282,7 @@ Bubble 组件采用渲染器架构，支持灵活的内容渲染和自定义扩�
 
 > `BubbleProvider` 注入的 attributes 会在对应的 Box / Content 上统一生效；如果某个匹配规则本身也配置了 `attributes`，会在 Provider attributes 的基础上继续合并。
 
-多条消息合并为一张 Skill 卡片时，`content-attributes` 使用卡片中首次调用 Skill 的消息和内容索引 `0`。
+多条消息合并为一张 Skill 卡片时，`content-attributes` 回调的 `message` 是卡片中首次调用 Skill 的消息的浅拷贝。非空白的 `reasoning_content` 会先从副本中移除。`content` 是解析后用于匹配工具渲染器的第一个内容项，`contentIndex` 为 `0`。
 
 #### 渲染器匹配优先级
 
@@ -594,11 +594,11 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 
 卡片从 `role: 'assistant'` 消息的 `tool_calls` 中识别 `select_skills`、`load_skills`、`list_skill_files` 和 `read_skill_file`。
 
-用 `Bubble` 展示单条助手消息，用 `BubbleList` 合并同组内的调用。`role: 'tool'` 消息通过 `tool_call_id` 关联到对应调用。自行组装消息时，为每次调用分配唯一 ID，并把结果放在对应调用之后，确保回放时能识别结果归属。
+用 `Bubble` 展示单条助手消息，用 `BubbleList` 合并同组内的调用。自行组装消息时，为每次调用分配唯一 ID，并将对应的 `role: 'tool'` 结果放在调用之后，通过 `tool_call_id` 关联。要让卡片从结果中补充 Skill 名称和文件信息，请将结果对象序列化为 JSON 字符串，作为工具消息的 `content`。
 
-在独立的 `BubbleList` 中，工具结果可以先更新摘要。展示静态记录时，每次调用的 `state.toolCall[toolCallId].status` 都为 `success`、`failed`、`cancelled` 或 `denied`，卡片便会结束。
+在独立的 `BubbleList` 中，工具结果可以先更新摘要。展示静态记录时，若最后一条助手消息的 `metadata.choices` 未设置为数组，末组调用均进入终态后，卡片便会结束。`state.toolCall[toolCallId].status` 的终态包括 `success`、`failed`、`cancelled` 和 `denied`。
 
-Kit 流式消息会等待后续正文或整轮完成信号。Chat 还会用当前请求状态判断最后一组是否结束。
+如果末组的最后一条助手消息带有 `metadata.choices` 数组（包括空数组），后续正文或数值型 `metadata.completedAt` 可以结束卡片。Chat 还会用当前请求状态判断最后一组是否结束。
 
 Skill 调用默认不需要审批。配置审批和调整样式时，见 [工具调用确认](#工具调用确认) 和 [Skill 卡片 CSS 变量](#skill-css-variables)。
 
