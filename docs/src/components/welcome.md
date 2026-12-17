@@ -13,19 +13,19 @@ Welcome 是一个用于展示欢迎信息的通用组件，包含标题、描述
 
 基础用法
 
-<demo vue="../../demos/welcome/basic.vue" />
+<DocsDemo entry="welcome/basic.vue" />
 
 ### 对齐方向
 
 通过 `align` 属性设置对齐方向
 
-<demo vue="../../demos/welcome/align.vue" />
+<DocsDemo entry="welcome/align.vue" />
 
 ### 底部内容
 
 使用 `footer` 插槽，给 Welcome 底部添加内容
 
-<demo vue="../../demos/welcome/footer.vue" />
+<DocsDemo entry="welcome/footer.vue" />
 
 ## Props
 

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
 import type { Page } from '@playwright/test'
+import NestedThemeProviderFixture from './NestedThemeProvider.fixture.vue'
 import ThemeProviderFixture from './ThemeProvider.fixture.vue'
 
 const installMatchMedia = async (page: Page, initialDark = false) => {
@@ -119,5 +120,76 @@ test.describe('ThemeProvider and useTheme', () => {
     await expect(outside.getByTestId('outside-result')).toHaveText('false')
     await outside.getByRole('button', { name: 'Toggle color mode' }).click()
     await expect(outside.getByTestId('outside-result')).toHaveText('false')
+  })
+
+  test('TH-01 isolates nested theme targets and storage keys through inner unmount', async ({ mount, page }) => {
+    const initialOuter = { theme: 'ocean', colorMode: 'light' }
+    const initialInner = { theme: 'forest', colorMode: 'dark' }
+    await page.evaluate(
+      ([outer, inner]) => {
+        localStorage.setItem('outer-theme', JSON.stringify(outer))
+        localStorage.setItem('inner-theme', JSON.stringify(inner))
+      },
+      [initialOuter, initialInner],
+    )
+
+    const component = await mount(NestedThemeProviderFixture)
+    const outer = page.getByTestId('outer-theme-target')
+    const inner = component.getByTestId('inner-theme-target')
+    const toggleOuter = outer.getByRole('button', { name: 'Toggle outer theme' })
+    const toggleInner = inner.getByRole('button', { name: 'Toggle inner theme' })
+
+    await expect(outer).toHaveAttribute('data-tr-theme', 'ocean')
+    await expect(outer).toHaveAttribute('data-tr-color-mode', 'light')
+    await expect(toggleOuter).toHaveCSS('color', 'rgb(25, 25, 25)')
+    await expect(inner).toHaveAttribute('data-tr-theme', 'forest')
+    await expect(inner).toHaveAttribute('data-tr-color-mode', 'dark')
+    await expect(toggleInner).toHaveCSS('color', 'rgb(230, 230, 230)')
+
+    const readThemes = () =>
+      page.evaluate(() => ({
+        outer: JSON.parse(localStorage.getItem('outer-theme') ?? 'null'),
+        inner: JSON.parse(localStorage.getItem('inner-theme') ?? 'null'),
+      }))
+
+    await toggleInner.click()
+    await expect(inner).toHaveAttribute('data-tr-color-mode', 'light')
+    await expect(toggleInner).toHaveCSS('color', 'rgb(25, 25, 25)')
+    await expect(outer).toHaveAttribute('data-tr-color-mode', 'light')
+    await expect(toggleOuter).toHaveCSS('color', 'rgb(25, 25, 25)')
+    await expect.poll(readThemes).toEqual({ outer: initialOuter, inner: { theme: 'forest', colorMode: 'light' } })
+
+    await component.getByRole('button', { name: 'Unmount inner theme' }).click()
+    await expect(inner).toHaveCount(0)
+    await toggleOuter.click()
+    await expect(outer).toHaveAttribute('data-tr-color-mode', 'dark')
+    await expect(toggleOuter).toHaveCSS('color', 'rgb(230, 230, 230)')
+    await expect.poll(readThemes).toEqual({
+      outer: { theme: 'ocean', colorMode: 'dark' },
+      inner: { theme: 'forest', colorMode: 'light' },
+    })
+  })
+
+  test('TH-02 recolors an open dropdown in its explicit inner theme target', async ({ mount, page }) => {
+    const component = await mount(NestedThemeProviderFixture)
+    const outer = page.getByTestId('outer-theme-target')
+    const inner = component.getByTestId('inner-theme-target')
+    const adjacentControl = outer.getByRole('button', { name: 'Toggle outer theme' })
+    const trigger = outer.getByRole('button', { name: 'Open actions' })
+    const panel = inner.getByTestId('nested-theme-menu-panel')
+    const menu = panel.getByRole('menu')
+
+    await expect(adjacentControl).toHaveCSS('color', 'rgb(25, 25, 25)')
+    await trigger.click()
+    await expect(menu).toBeVisible()
+    await expect(panel).toHaveCSS('background-color', 'rgb(51, 51, 51)')
+    await expect(menu.getByRole('menuitem', { name: 'Rename' })).toHaveCSS('color', 'rgb(230, 230, 230)')
+
+    await inner.getByRole('button', { name: 'Toggle inner theme' }).click()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    await expect(menu).toBeVisible()
+    await expect(panel).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    await expect(menu.getByRole('menuitem', { name: 'Rename' })).toHaveCSS('color', 'rgb(25, 25, 25)')
+    await expect(adjacentControl).toHaveCSS('color', 'rgb(25, 25, 25)')
   })
 })

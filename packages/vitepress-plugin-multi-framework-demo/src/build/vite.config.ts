@@ -2,7 +2,9 @@ import { cpSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vue from '@vitejs/plugin-vue'
-import { searchForWorkspaceRoot, type InlineConfig, type Plugin } from 'vite'
+import { mergeConfig, searchForWorkspaceRoot, type InlineConfig, type Plugin } from 'vite'
+
+export type PreviewViteOptions = Pick<InlineConfig, 'define' | 'resolve' | 'plugins'>
 
 type DemoPreviewOptions = {
   directory: string
@@ -11,17 +13,18 @@ type DemoPreviewOptions = {
   port: number
   devBase?: string
   plugins?: Plugin[]
+  vite?: PreviewViteOptions
 }
 
 export function createDemoPreviewConfig(
   command: 'serve' | 'build',
-  { directory, registry, outDir, port, devBase, plugins = [] }: DemoPreviewOptions,
+  { directory, registry, outDir, port, devBase, plugins = [], vite = {} }: DemoPreviewOptions,
 ): InlineConfig {
   const root = join(directory, 'preview')
   const source = fileURLToPath(new URL('../preview', import.meta.url))
   cpSync(source, root, { recursive: true })
 
-  return {
+  return mergeConfig(vite, {
     configFile: false,
     root,
     publicDir: join(directory, 'public'),
@@ -56,5 +59,5 @@ export function createDemoPreviewConfig(
       },
     },
     build: { target: 'es2022', outDir, emptyOutDir: false },
-  }
+  } satisfies InlineConfig)
 }

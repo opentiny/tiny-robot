@@ -92,7 +92,7 @@ QuickAssist 的 `/vanilla` 运行时代码不依赖 Vue、Angular 等框架运�
 
 使用 `createQuickAssist` 创建实例并传入必填的 `adapter.submit(request)`。组件会在用户提交后先关闭划词界面，再调用 `adapter.submit`；若异步提交抛错，会通过 `onEvent` 发出 `stage: 'adapter'` 的 `error` 事件，不会重新打开界面。
 
-<demo vue="../../demos/quick-assist/basic.vue" title="基础用法" description="从左向右选中文字并提交，观察 adapter.submit(request) 收到的核心字段。" />
+<DocsDemo entry="quick-assist/basic.vue" min-height="390" title="基础用法" description="从左向右选中文字并提交，观察 adapter.submit(request) 收到的核心字段。" />
 
 ::: warning 首次接入必读
 - **默认 `prompt` 规则**：默认情况下 `request.prompt` 等价于 `suggestion?.prompt ?? query`，**不会自动将选中原文 `context.text` 拼接进 `prompt`**。接入时应同时消费 `request.prompt` 与 `request.context`；若现有对话接口只接受一段文本，请通过 [`buildPrompt`](#example-build-prompt) 拼入 `context.text`。
@@ -104,13 +104,23 @@ QuickAssist 的 `/vanilla` 运行时代码不依赖 Vue、Angular 等框架运�
 
 下面的示例将 QuickAssist 与 TinyRobot 的 `TrBubbleList`、`TrSender` 联动，并用本地模拟回复代替后端：选中示例正文中的文字并提交后，对话面板自动展开并发送 `prompt` 与经过 `sanitizeContext` 脱敏后的 `context`。
 
-<demo vue="../../demos/quick-assist/vue-chat.vue" title="Vue 对话面板接入" description="划词后打开 TinyRobot 对话面板，并自动提交 prompt 与脱敏上下文。" />
+<DocsDemo
+  entry="quick-assist/vue-chat.vue"
+  title="Vue 对话面板接入"
+  description="划词后打开 TinyRobot 对话面板，并自动提交 prompt 与脱敏上下文。"
+/>
 
 ### HTML 接入 {#example-html}
 
 下面的原生 HTML 示例通过全局脚本 `window.TinyRobotVanilla` 接入，并将提交的请求对象展示在模拟对话面板中。迁移到独立项目时，在 `<head>` 中先通过 `<script src=".../vanilla.global.js"></script>` 引入构建产物或已发布 CDN 脚本即可——示例中若检测到已存在 `window.TinyRobotVanilla` 会自动跳过文档站预览加载器（也可直接删除注释第 1 段的预览适配代码）。
 
-<demo html="../../demos/quick-assist/vanilla.html" title="HTML 接入" description="通过全局脚本接入，划词后查看提交给应用的完整请求内容。" />
+<DocsDemo
+  entry="quick-assist/vanilla.html"
+  title="HTML 接入"
+  description="通过全局脚本接入，划词后查看提交给应用的完整请求内容。"
+  min-height="540"
+  mobile-min-height="900"
+/>
 
 ### 交互与上下文数据流
 
@@ -122,7 +132,7 @@ QuickAssist 的 `/vanilla` 运行时代码不依赖 Vue、Angular 等框架运�
 
 通过 `include`、`exclude` 和 `selection` 控制可触发区域、文本有效性及最大字数上限。试着分别选中允许区域、超限整句、排除区域与范围外文字，对比效果：
 
-<demo vue="../../demos/quick-assist/selection-scope.vue" title="可选择区域与长度限制" description="仅指定区域内的有效选区显示入口，超限后禁用并提供字数提示。" />
+<DocsDemo entry="quick-assist/selection-scope.vue" min-height="390" title="可选择区域与长度限制" description="仅指定区域内的有效选区显示入口，超限后禁用并提供字数提示。" />
 
 核心规则如下：
 
@@ -148,7 +158,7 @@ const quickAssist = createQuickAssist({
 
 切换方向限制和优先位置，跨行选中文字观察入口对齐与翻转效果：
 
-<demo vue="../../demos/quick-assist/direction-placement.vue" title="划词方向与首末行定位" description="切换方向限制和入口位置，跨行选中文字观察入口对齐。" />
+<DocsDemo entry="quick-assist/direction-placement.vue" min-height="390" title="划词方向与首末行定位" description="切换方向限制和入口位置，跨行选中文字观察入口对齐。" />
 
 - **划词方向（`selection.forwardOnly`）**：默认为 `true`，仅正向划词触发；设为 `false` 允许双向划词。方向按文档顺序判断（跨行向后选择仍视为正向，键盘 `Shift` 选词规则一致），面向横排常规阅读场景，不按 RTL 或竖排视觉方向判断；自定义 `selection.validate` 不会覆盖方向限制。
 - **定位基准与翻转（`trigger.placement` / `trigger.offset`）**：输入浮层打开后沿用同一套定位与间距规则（默认 `offset: 8` px），按各自尺寸在空间不足时自动翻转并向视口内避让。
@@ -169,13 +179,13 @@ const quickAssist = createQuickAssist({
 
 设置 `trigger.showDelay`（非负整数，单位毫秒，默认 `0`）可在选区稳定后延迟显示划词入口。连续拖选时会从最后一次有效选区重新计时并等待鼠标松开；选区失效、关闭、停用或销毁会取消待显示任务。延迟仅作用于划词入口，不影响点击后打开输入浮层。
 
-<demo vue="../../demos/quick-assist/trigger-delay.vue" title="延迟显示划词入口" description="切换立即显示与延迟 300 毫秒，对比划词体验。" />
+<DocsDemo entry="quick-assist/trigger-delay.vue" min-height="390" title="延迟显示划词入口" description="切换立即显示与延迟 300 毫秒，对比划词体验。" />
 
 ## 输入与推荐
 
 ### 输入区配置 {#example-input}
 
-<demo vue="../../demos/quick-assist/input.vue" title="输入区配置" description="调整实例配置并划词体验，再用下方按钮对比实例默认与单次预填覆盖。" />
+<DocsDemo entry="quick-assist/input.vue" min-height="390" title="输入区配置" description="调整实例配置并划词体验，再用下方按钮对比实例默认与单次预填覆盖。" />
 
 - **文案与无障碍**：`input.placeholder` 控制空输入占位文案；`input.maxLengthExceededMessage` 控制超限提示；`input.ariaLabel` 标识 `textarea` 的无障碍名称；`input.submitLabel` 用作图标发送按钮的无障碍名称与悬停标题；弹层对话框名称使用 `trigger.label`。
 - **预填行为（`input.autoFill`）**：实例默认 `false`（打开输入框留空），设为 `true` 时自动预填选中文字。`activate({ autoFill })` 仅覆盖当次调用，不修改实例默认配置。无论是否预填，选区原文始终保留在 `context.text` 中。
@@ -205,7 +215,7 @@ assist.activate({ text: '查看系统盘使用率', anchor: element, open: 'popo
 
 选中示例中的文字并点击入口，可以先看到静态推荐，随后合并异步返回的推荐；点击任一推荐项会直接提交，无需再次点击发送。
 
-<demo vue="../../demos/quick-assist/recommendations.vue" title="静态与异步推荐" description="查看静态推荐与异步推荐的加载、合并与直接提交效果。" />
+<DocsDemo entry="quick-assist/recommendations.vue" min-height="390" title="静态与异步推荐" description="查看静态推荐与异步推荐的加载、合并与直接提交效果。" />
 
 QuickAssist 支持四种推荐配置模式：
 
@@ -224,7 +234,7 @@ QuickAssist 支持四种推荐配置模式：
 
 切换策略与模拟响应后重新划词，观察加载期间静态推荐与远程返回后的合并结果。接入真实接口时，将示例中的模拟延迟替换为 `fetch(url, { signal })` 并返回 `Suggestion[]` 即可。
 
-<demo vue="../../demos/quick-assist/remote-recommendations.vue" title="远程推荐与覆盖策略" description="切换策略和模拟响应后重新划词，观察静态回退与合并效果。" />
+<DocsDemo entry="quick-assist/remote-recommendations.vue" min-height="390" title="远程推荐与覆盖策略" description="切换策略和模拟响应后重新划词，观察静态回退与合并效果。" />
 
 `mergeSuggestions(base, incoming, context)` 是同步回调，在远程推荐返回并通过校验后执行：
 
@@ -249,7 +259,11 @@ QuickAssist 支持四种推荐配置模式：
 
 在此基础上，可配置同步回调 `validateSuggestion(suggestion, context): boolean` 对远程推荐进行业务规则校验（在基础校验后、合并前逐项执行）：
 
-<demo vue="../../demos/quick-assist/suggestion-validation.vue" title="远程问题校验前后对比" description="对比原始问题与最终问题，查看空白、超长、不相关问题的过滤原因，以及全部无效时的静态回退。" />
+<DocsDemo
+  entry="quick-assist/suggestion-validation.vue" min-height="390"
+  title="远程问题校验前后对比"
+  description="对比原始问题与最终问题，查看空白、超长、不相关问题的过滤原因，以及全部无效时的静态回退。"
+/>
 
 - **入参与返回值**：`suggestion` 是已通过基础校验的单条推荐副本（用于判断保留与否，不用于修改内容）；`context` 为本次推荐上下文副本（若配置了 `sanitizeContext` 则为脱敏后的上下文）；返回 `true` 保留，`false` 丢弃。
 - **`meta` 克隆限制**：推荐项的 `meta` 会经过结构化深拷贝（支持 `Date`、`Map`、`Set`、TypedArray 及循环引用，不支持函数、DOM 节点、响应式代理或共享内存）。远程项 `meta` 无法克隆时按无效项过滤。
@@ -283,7 +297,7 @@ const quickAssist = createQuickAssist({
 
 上下文按 `base → nearby → getContext → sanitizeContext` 顺序构建。默认采集仅做内置 DOM 排除与限长裁剪，不会自动识别或替换业务敏感字段；配置 `sanitizeContext` 后，组件会在其完成脱敏后才调用推荐函数或 `adapter`。选中示例中的虚构租户编号并提交，观察选区文本、附近文本和业务字段被统一脱敏后的结果：
 
-<demo vue="../../demos/quick-assist/context.vue" title="上下文与脱敏" description="选中虚构租户编号并提交，查看脱敏后的 prompt 与 context。" />
+<DocsDemo entry="quick-assist/context.vue" min-height="390" title="上下文与脱敏" description="选中虚构租户编号并提交，查看脱敏后的 prompt 与 context。" />
 
 默认采集的基础上下文包含：
 
@@ -338,7 +352,7 @@ const defaultPrompt = suggestion?.prompt ?? query
 
 它**不会自动把选中的原文 `context.text` 拼进 `prompt`**。如果你的对话后端只接收单段 `prompt` 文本，或希望统一附加产品、场景与选中原文，可通过同步钩子 `buildPrompt({ query, context, suggestion })` 构造最终发送内容，同时保留简洁的 `query` 用于界面展示。
 
-<demo vue="../../demos/quick-assist/build-prompt.vue" title="自定义发送内容" description="对比手动输入与推荐项提交时的 query、prompt 和 context.text。" />
+<DocsDemo entry="quick-assist/build-prompt.vue" min-height="390" title="自定义发送内容" description="对比手动输入与推荐项提交时的 query、prompt 和 context.text。" />
 
 ## 主动激活与编辑器集成
 
@@ -348,7 +362,7 @@ const defaultPrompt = suggestion?.prompt ?? query
 
 示例默认点击激活，勾选“悬停指标时自动显示入口”可体验仅展示入口而不抢焦点的悬停触发：
 
-<demo vue="../../demos/quick-assist/activation.vue" title="主动激活与自定义定位" description="点击按钮或指标卡片主动触发，切换直接输入与悬停入口，对比默认推荐与本次专属推荐。" />
+<DocsDemo entry="quick-assist/activation.vue" min-height="390" title="主动激活与自定义定位" description="点击按钮或指标卡片主动触发，切换直接输入与悬停入口，对比默认推荐与本次专属推荐。" />
 
 **1. 元素锚点快捷形式（适合按钮、徽标、卡片）**
 
@@ -414,7 +428,7 @@ quickAssist.activate({
 
 普通原生划词默认排除 Monaco、CodeMirror 与输入框；在编辑器中，应用可通过监听编辑器选区事件并调用通用 `activate()` 接口完成集成，无需解除原生过滤规则。
 
-<demo vue="../../demos/quick-assist/monaco.vue" title="Monaco 主动选区解释" description="选词完成后通过通用 activate() 接口定位到选区末端并展示代码专属推荐。" />
+<DocsDemo entry="quick-assist/monaco.vue" min-height="480" title="Monaco 主动选区解释" description="选词完成后通过通用 activate() 接口定位到选区末端并展示代码专属推荐。" />
 
 接入代码编辑器时的关键要点（完整可运行代码可展开上方示例源码查看）：
 
@@ -462,7 +476,7 @@ const unregister = quickAssist.registerSource({
 
 以下示例演示通过 `enable()`、`disable()` 控制划词监听，以及模拟 SPA 路由切换时调用 `close()`；页面或宿主组件卸载时应调用 `destroy()`。
 
-<demo vue="../../demos/quick-assist/lifecycle.vue" title="启停与关闭会话" description="通过按钮控制划词启停状态，并模拟路由切换关闭当前会话。" />
+<DocsDemo entry="quick-assist/lifecycle.vue" min-height="390" title="启停与关闭会话" description="通过按钮控制划词启停状态，并模拟路由切换关闭当前会话。" />
 
 QuickAssist 会自动响应浏览器的 `popstate` 与 `hashchange` 事件关闭当前界面；使用前端路由库（基于 `history.pushState`）时，应在路由钩子中手动调用 `quickAssist.close()`。
 
@@ -539,7 +553,7 @@ export class AppShellComponent implements AfterViewInit, OnDestroy {
 
 通过 `onEvent(event)` 统一接收交互与错误事件，使用 `event.type` 区分类型，并用 `event.sessionId` 关联同一次划词会话。
 
-<demo vue="../../demos/quick-assist/events.vue" title="事件监听与会话日志" description="观察完整交互事件、会话编号、关闭原因和模拟提交错误。" />
+<DocsDemo entry="quick-assist/events.vue" min-height="390" title="事件监听与会话日志" description="观察完整交互事件、会话编号、关闭原因和模拟提交错误。" />
 
 提交时会先触发 `close`（`reason: 'submit'`），再触发 `submit` 并调用适配器；若适配器抛错或返回被拒绝的 Promise，随后触发 `stage: 'adapter'` 的 `error`。`submit` 仅表示请求已交给适配器，不表示模型已完成回答。事件元数据不包含选区原文、`query`、`prompt` 或完整上下文；错误对象应按应用自身的日志安全规范处理。
 
@@ -561,7 +575,12 @@ configureVanillaTheme({
 
 <div class="qa-theme-demo">
 
-<demo html="../../demos/quick-assist/theme.html" title="主题切换" description="切换亮色、暗色或跟随系统，选中文字查看入口和浮层；独立项目预先引入 vanilla.global.js 后会自动复用全局对象。" />
+<DocsDemo
+  entry="quick-assist/theme.html"
+  title="主题切换"
+  description="切换亮色、暗色或跟随系统，选中文字查看入口和浮层；独立项目预先引入 vanilla.global.js 后会自动复用全局对象。"
+  min-height="340"
+/>
 
 </div>
 

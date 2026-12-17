@@ -78,9 +78,8 @@ const runtime = useChatRuntime({ modelProviders })
 
 外层容器样式仅用于限制文档中的展示高度，接入项目时仍需配置真实服务：
 
-<demo
-  vue="../../demos/chat/basic.vue"
-  :vueFiles="['../../demos/chat/basic.vue']"
+<DocsDemo
+  entry="chat/basic.vue"
   title="完整聊天页面"
   description="输入消息并发送，查看模拟服务返回的回答。"
 />

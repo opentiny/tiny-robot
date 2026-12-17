@@ -10,9 +10,9 @@ outline: [1, 3]
 
 ### BubbleList 场景
 
-<demo
-  vue="../../demos/anchor/controlled-search.vue"
-  :vueFiles="['../../demos/anchor/controlled-search.vue', '../../demos/anchor/controlled-search.messages.ts', '../../demos/anchor/demo-shell.css']"
+<DocsDemo
+  entry="anchor/controlled-search.vue"
+  files="anchor/controlled-search.messages.ts, anchor/demo-shell.css"
 />
 
 使用要点：
@@ -26,9 +26,9 @@ outline: [1, 3]
 
 ### 普通内容场景
 
-<demo
-  vue="../../demos/anchor/basic-source.vue"
-  :vueFiles="['../../demos/anchor/basic-source.vue', '../../demos/anchor/basic-source.messages.ts', '../../demos/anchor/demo-shell.css']"
+<DocsDemo
+  entry="anchor/basic-source.vue"
+  files="anchor/basic-source.messages.ts, anchor/demo-shell.css"
 />
 
 使用要点：

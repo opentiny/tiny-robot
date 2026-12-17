@@ -101,7 +101,7 @@ function handleRuntimeActionError(payload: ChatRuntimeActionErrorPayload) {
 .runtime-error-demo__chat {
   box-sizing: border-box;
   width: min(100%, 720px);
-  height: min(620px, calc(100vh - 280px));
+  height: min(620px, calc(var(--docs-viewport-height, 100vh) - 280px));
   min-height: 480px;
   min-width: 0;
 }

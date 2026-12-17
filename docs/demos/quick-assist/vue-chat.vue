@@ -298,7 +298,7 @@ onBeforeUnmount(() => quickAssist?.destroy())
   }
 }
 
-@media (max-width: 700px) {
+@container (max-width: 440px) {
   .qa-demo {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(0, 1fr) minmax(0, 2fr);

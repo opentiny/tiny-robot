@@ -179,13 +179,9 @@ console.log(model.featureValues?.value)
 
 通过外部按钮或业务逻辑发送消息，并在回答生成过程中停止请求。
 
-<demo
-  vue="../../demos/chat/runtime-actions.vue"
-  :vueFiles="[
-    '../../demos/chat/runtime-actions.vue',
-    '../../demos/chat/shared/modelProviders.ts',
-    '../../demos/chat/shared/runtime-demo.css'
-  ]"
+<DocsDemo
+  entry="chat/runtime-actions.vue"
+  files="chat/shared/modelProviders.ts, chat/shared/runtime-demo.css"
   title="通过外部按钮发送与取消"
   description="点击外部按钮发送预设问题，在回答生成过程中停止请求。"
 />
@@ -213,13 +209,9 @@ await runtime.actions.abort?.()
 
 发送前检查登录状态、权限或输入内容，按检查结果决定是否继续发送。
 
-<demo
-  vue="../../demos/chat/runtime-before-send.vue"
-  :vueFiles="[
-    '../../demos/chat/runtime-before-send.vue',
-    '../../demos/chat/shared/modelProviders.ts',
-    '../../demos/chat/shared/runtime-demo.css'
-  ]"
+<DocsDemo
+  entry="chat/runtime-before-send.vue"
+  files="chat/shared/modelProviders.ts, chat/shared/runtime-demo.css"
   title="发送前检查登录状态"
   description="切换“已登录”开关，比较阻止发送与正常发送；不执行真实登录。"
 />
@@ -249,13 +241,9 @@ const runtime = useChatRuntime({
 
 根据业务状态禁用整个输入区，或仅禁止提交并保留编辑能力。
 
-<demo
-  vue="../../demos/chat/runtime-composer.vue"
-  :vueFiles="[
-    '../../demos/chat/runtime-composer.vue',
-    '../../demos/chat/shared/modelProviders.ts',
-    '../../demos/chat/shared/runtime-demo.css'
-  ]"
+<DocsDemo
+  entry="chat/runtime-composer.vue"
+  files="chat/shared/modelProviders.ts, chat/shared/runtime-demo.css"
   title="禁用输入区与仅禁用提交"
   description="点击“填入预设问题”，切换禁用状态，比较输入编辑和发送按钮的变化。"
 />
@@ -295,14 +283,9 @@ const runtime = useChatRuntime({
 
 通过内置历史列表切换、重命名和删除会话，并按需创建新会话。
 
-<demo
-  vue="../../demos/chat/runtime-conversations.vue"
-  :vueFiles="[
-    '../../demos/chat/runtime-conversations.vue',
-    '../../demos/chat/shared/modelProviders.ts',
-    '../../demos/chat/shared/mockConversationStorage.ts',
-    '../../demos/chat/shared/runtime-demo.css'
-  ]"
+<DocsDemo
+  entry="chat/runtime-conversations.vue"
+  files="chat/shared/modelProviders.ts, chat/shared/mockConversationStorage.ts, chat/shared/runtime-demo.css"
   title="使用内置历史列表管理会话"
   description="在历史列表中切换、重命名和删除会话，对比两种新建方式。会话保存在浏览器中，刷新后保留。"
 />
@@ -491,9 +474,8 @@ const runtime = useChatRuntime({
 
 需要自行处理会话创建、消息保存和请求时，可自定义发送流程。
 
-<demo
-  vue="../../demos/chat/runtime-send.vue"
-  :vueFiles="['../../demos/chat/runtime-send.vue']"
+<DocsDemo
+  entry="chat/runtime-send.vue"
   title="默认发送与自定义发送"
   description="比较两种发送方式对空文本的处理。示例仅展示这一差异，不包含实际请求和消息保存。"
 />
@@ -519,9 +501,8 @@ const runtime = useChatRuntimeFromConversation({
 
 单独使用 `TrChatUI` 时，可复用已有 `runtime`，连接消息展示、发送和会话操作。
 
-<demo
-  vue="../../demos/chat/runtime-adapter.vue"
-  :vueFiles="['../../demos/chat/runtime-adapter.vue']"
+<DocsDemo
+  entry="chat/runtime-adapter.vue"
   title="在 TrChatUI 中复用 Runtime"
   description="展示输入、发送及会话切换、重命名、删除的绑定方式。"
 />

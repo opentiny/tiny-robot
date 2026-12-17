@@ -12,7 +12,10 @@ const props = defineProps<{
   example: string
   framework?: Framework
   title: string
+  src?: string
+  description?: string
   height?: number
+  minHeight?: number
 }>()
 
 interface Preview {
@@ -32,6 +35,7 @@ const previewBox = useTemplateRef('previewBox')
 const previewMask = useTemplateRef('previewMask')
 const loadingLabel = ref('')
 const currentPreview = shallowRef<Preview>()
+const displayedFramework = shallowRef<Framework>()
 const pendingPreview = shallowRef<Preview>()
 const outgoingPreview = shallowRef<Preview>()
 const failedPreview = shallowRef<Preview>()
@@ -48,15 +52,20 @@ let viewportObserver: IntersectionObserver | undefined
 const { isDark } = useData()
 const sharedFramework = useSharedFramework()
 const framework = computed(() => props.framework ?? sharedFramework?.framework.value ?? 'vue')
+const sourceFramework = computed(() => displayedFramework.value ?? framework.value)
 const url = computed(() => {
+  if (props.src) return props.src
   const query = new URLSearchParams({ example: props.example, framework: framework.value })
+  if (props.framework) query.set('strict', 'true')
   return withBase(`${__MULTI_FRAMEWORK_DEMO_PREVIEW_PATH__}/index.html?${query}`)
 })
+
+const previewLabel = computed(() => (props.src ? 'HTML' : frameworks[framework.value]))
 
 const playgroundUrl = computed(() => {
   const playground = __MULTI_FRAMEWORK_DEMO_PLAYGROUND__
   if (!playground?.examples.includes(props.example)) return
-  const query = new URLSearchParams({ example: props.example, framework: framework.value })
+  const query = new URLSearchParams({ example: props.example, framework: sourceFramework.value })
   return withBase(`${playground.path}?${query}`)
 })
 
@@ -66,7 +75,10 @@ function findFrame(preview?: Preview) {
 
 function updateTheme(frame?: HTMLIFrameElement | null) {
   const document = frame?.contentDocument
-  if (document) document.documentElement.dataset.theme = isDark.value ? 'dark' : 'light'
+  if (document) {
+    document.documentElement.dataset.theme = isDark.value ? 'dark' : 'light'
+    if (!props.src) document.documentElement.classList.toggle('dark', isDark.value)
+  }
 }
 
 function stopObservingPreview() {
@@ -77,7 +89,8 @@ function stopObservingPreview() {
 
 function observePreview() {
   const frame = findFrame(currentPreview.value)
-  const app = frame?.contentDocument?.getElementById('app')
+  const frameDocument = frame?.contentDocument
+  const app = props.src ? frameDocument?.body : frameDocument?.getElementById('app')
   if (pendingPreview.value || !frame || !app || props.height !== undefined) {
     stopObservingPreview()
     return
@@ -88,13 +101,13 @@ function observePreview() {
   let measuredAfterResize: number | undefined
   function measure() {
     if (!frame || !app?.hasChildNodes()) return
-    const height = Math.ceil(app.getBoundingClientRect().height)
+    const height = Math.ceil(Math.max(app.getBoundingClientRect().height, props.minHeight ?? 0))
     if (height === measuredAfterResize) return
 
     frame.height = String(height)
     // Flush the outer layout before measuring how the new viewport affected the example.
     void frame.offsetHeight
-    measuredAfterResize = Math.ceil(app.getBoundingClientRect().height)
+    measuredAfterResize = Math.ceil(Math.max(app.getBoundingClientRect().height, props.minHeight ?? 0))
   }
   measure()
   resizeObserver = new ResizeObserver(measure)
@@ -117,6 +130,7 @@ function failPreview(preview: Preview) {
   if (preview !== pendingPreview.value) return
   clearPendingPreview()
   currentPreview.value = undefined
+  displayedFramework.value = undefined
   failedPreview.value = preview
 }
 
@@ -126,12 +140,12 @@ function startPreview() {
   stopObservingPreview()
   failedPreview.value = undefined
   const preview = { id: ++previewId, url: url.value, framework: framework.value }
-  loadingLabel.value = `${currentPreview.value ? '正在切换到' : '正在加载'} ${frameworks[preview.framework]}…`
+  loadingLabel.value = `${currentPreview.value ? '正在切换到' : '正在加载'} ${previewLabel.value}…`
   pendingPreview.value = preview
   loadTimer = window.setTimeout(() => failPreview(preview), loadTimeoutMs)
 }
 
-async function showPreview(preview: Preview, frame: HTMLIFrameElement) {
+async function showPreview(preview: Preview, frame: HTMLIFrameElement, effectiveFramework = preview.framework) {
   const fadeIn = currentPreview.value && previewMask.value?.getAnimations()[0]
   if (fadeIn) {
     window.clearTimeout(loadTimer)
@@ -145,6 +159,7 @@ async function showPreview(preview: Preview, frame: HTMLIFrameElement) {
 
   clearPendingPreview()
   currentPreview.value = preview
+  displayedFramework.value = effectiveFramework
   updateTheme(frame)
   observePreview()
   if (!previous || !box || fromHeight === undefined || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -170,7 +185,12 @@ function onPreviewStatus(event: MessageEvent) {
 
   const frame = findFrame(preview)
   if (!frame || event.source !== frame.contentWindow) return
-  if (event.data.status === 'ready') void showPreview(preview, frame)
+  if (event.data.status === 'ready') {
+    const effectiveFramework = event.data.framework
+    if (typeof effectiveFramework === 'string' && Object.hasOwn(frameworks, effectiveFramework)) {
+      void showPreview(preview, frame, effectiveFramework as Framework)
+    }
+  }
   if (event.data.status === 'failed') failPreview(preview)
 }
 
@@ -179,6 +199,8 @@ function onFrameLoad(event: Event, preview: Preview) {
   updateTheme(frame)
   if (!frame.contentDocument) {
     failPreview(preview)
+  } else if (props.src && preview === pendingPreview.value) {
+    void showPreview(preview, frame)
   } else if (preview === currentPreview.value) {
     observePreview()
   }
@@ -212,7 +234,14 @@ watch([url, nearViewport], ([nextUrl, visible]) => {
 watch(isDark, () => {
   for (const preview of previews.value) updateTheme(findFrame(preview))
 })
-watch(() => props.height, observePreview, { flush: 'post' })
+watch(
+  () => [props.height, props.minHeight],
+  () => {
+    stopObservingPreview()
+    observePreview()
+  },
+  { flush: 'post' },
+)
 onUnmounted(() => {
   window.removeEventListener('message', onPreviewStatus)
   clearPendingPreview()
@@ -227,7 +256,7 @@ onUnmounted(() => {
     <div
       ref="previewBox"
       class="preview-viewport"
-      :style="{ minHeight: currentPreview ? undefined : `${height ?? initialHeight}px` }"
+      :style="{ minHeight: currentPreview ? undefined : `${height ?? minHeight ?? initialHeight}px` }"
     >
       <ClientOnly>
         <iframe
@@ -240,7 +269,7 @@ onUnmounted(() => {
           :data-preview-id="preview.id"
           :src="preview.url"
           :title="title"
-          :height="height ?? initialHeight"
+          :height="height ?? minHeight ?? initialHeight"
           :aria-hidden="preview !== currentPreview || !!pendingPreview"
           :inert="preview !== currentPreview || !!pendingPreview"
           @load="onFrameLoad($event, preview)"
@@ -256,11 +285,15 @@ onUnmounted(() => {
           {{ loadingLabel }}
         </div>
         <div v-if="failedPreview" class="preview-error">
-          <p role="alert">{{ frameworks[failedPreview.framework] }} 示例加载失败</p>
+          <p role="alert">{{ previewLabel }} 示例加载失败</p>
           <button type="button" @click="startPreview">重新加载</button>
         </div>
       </ClientOnly>
     </div>
+
+    <slot name="details">
+      <p v-if="description" class="example-description">{{ description }}</p>
+    </slot>
 
     <!-- Lucide icons. See the package LICENSE.lucide. -->
     <div class="example-actions">
@@ -287,6 +320,7 @@ onUnmounted(() => {
           <path d="m14.5 4-5 16" />
         </svg>
       </button>
+      <slot name="actions" />
       <a v-if="playgroundUrl" :href="playgroundUrl" target="_self" aria-label="Playground" title="Playground">
         <svg
           aria-hidden="true"
@@ -306,7 +340,7 @@ onUnmounted(() => {
     </div>
 
     <div v-show="codeOpen" :id="codeId" class="example-source">
-      <slot :name="framework" />
+      <slot :name="sourceFramework" />
     </div>
   </div>
 </template>
@@ -316,7 +350,14 @@ onUnmounted(() => {
   overflow: hidden;
   border: 1px solid var(--vp-c-divider);
   border-radius: 12px;
-  background: var(--vp-c-bg-soft);
+  background: var(--demo-preview-background, var(--vp-c-bg-soft));
+}
+
+.example-description {
+  margin: 0;
+  padding: 12px 16px;
+  border-top: 1px solid var(--vp-c-divider);
+  font-size: 14px;
 }
 
 .preview-viewport {
@@ -330,6 +371,7 @@ onUnmounted(() => {
   display: block;
   width: 100%;
   border: 0;
+  background: var(--demo-preview-background, var(--vp-c-bg-soft));
 }
 
 .preview-viewport :is(.preview-frame--pending, .preview-frame--outgoing) {
@@ -356,7 +398,7 @@ onUnmounted(() => {
 .preview-overlay {
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--vp-c-bg-soft) 75%, transparent);
+  background: color-mix(in srgb, var(--demo-preview-background, var(--vp-c-bg-soft)) 75%, transparent);
   opacity: 0;
   pointer-events: none;
   transition: opacity 180ms ease-out;
@@ -436,7 +478,7 @@ onUnmounted(() => {
   padding: 3px 8px;
   border-top: 1px solid var(--vp-c-divider);
 
-  > :is(button, a) {
+  > :deep(:is(button, a)) {
     cursor: pointer;
     display: inline-flex;
     align-items: center;

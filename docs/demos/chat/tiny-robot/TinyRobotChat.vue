@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { HistoryMenuItem, PromptProps, TemplateItem } from '@opentiny/tiny-robot'
-import { TrSender, TrThemeProvider as TrTheme } from '@opentiny/tiny-robot'
+import { TrSender } from '@opentiny/tiny-robot'
 import { TrChat, useChatHistoryItems, useChatRuntime, type ChatHistoryItem } from '@opentiny/tiny-robot-chat'
 import { IconAi } from '@opentiny/tiny-robot-svgs'
 import { computed, reactive, ref } from 'vue'
@@ -44,54 +44,52 @@ function handleHistoryAction(action: HistoryMenuItem, item: ChatHistoryItem): vo
 </script>
 
 <template>
-  <TrTheme>
-    <main class="chat-add-app">
-      <button
-        v-if="!window.show"
-        class="chat-add-launcher"
-        type="button"
-        title="打开 TinyRobot"
-        aria-label="打开 TinyRobot"
-        @click="window.open"
-      >
-        <IconAi style="font-size: 32px" />
-      </button>
-      <TrChat
-        v-if="window.show"
-        ref="chatRef"
-        :class="['chat-add-window', `chat-add-window--${window.displayMode}`]"
-        :style="window.layoutStyle"
-        :runtime="runtime"
-        :ui="chatUi"
-        v-model:floating-state="window.floatingState"
-        @prompt-click="handlePromptClick"
-      >
-        <template #layout-header="{ createConversation }">
-          <WindowHeader
-            :display-mode="window.displayMode"
-            :show-history="showHistory"
-            :history-data="historyData"
-            :active-conversation-id="activeConversationId"
-            :create-conversation="createConversation"
-            @new-session="handleNewSession"
-            @select-history="handleHistorySelect"
-            @rename-history="handleHistoryRename"
-            @history-action="handleHistoryAction"
-            @update:show-history="showHistory = $event"
-            @change-mode="window.setDisplayMode"
-            @close="window.close"
-          />
-        </template>
-        <template #composer-before="{ submit }">
-          <ComposerTools
-            v-model:current-template="currentTemplate"
-            :template-categories="templateCategories"
-            :mcp-examples="mcpExamples"
-            :menus="composerMenus"
-            :submit="submit"
-          />
-        </template>
-      </TrChat>
-    </main>
-  </TrTheme>
+  <main class="chat-add-app">
+    <button
+      v-if="!window.show"
+      class="chat-add-launcher"
+      type="button"
+      title="打开 TinyRobot"
+      aria-label="打开 TinyRobot"
+      @click="window.open"
+    >
+      <IconAi style="font-size: 32px" />
+    </button>
+    <TrChat
+      v-if="window.show"
+      ref="chatRef"
+      :class="['chat-add-window', `chat-add-window--${window.displayMode}`]"
+      :style="window.layoutStyle"
+      :runtime="runtime"
+      :ui="chatUi"
+      v-model:floating-state="window.floatingState"
+      @prompt-click="handlePromptClick"
+    >
+      <template #layout-header="{ createConversation }">
+        <WindowHeader
+          :display-mode="window.displayMode"
+          :show-history="showHistory"
+          :history-data="historyData"
+          :active-conversation-id="activeConversationId"
+          :create-conversation="createConversation"
+          @new-session="handleNewSession"
+          @select-history="handleHistorySelect"
+          @rename-history="handleHistoryRename"
+          @history-action="handleHistoryAction"
+          @update:show-history="showHistory = $event"
+          @change-mode="window.setDisplayMode"
+          @close="window.close"
+        />
+      </template>
+      <template #composer-before="{ submit }">
+        <ComposerTools
+          v-model:current-template="currentTemplate"
+          :template-categories="templateCategories"
+          :mcp-examples="mcpExamples"
+          :menus="composerMenus"
+          :submit="submit"
+        />
+      </template>
+    </TrChat>
+  </main>
 </template>

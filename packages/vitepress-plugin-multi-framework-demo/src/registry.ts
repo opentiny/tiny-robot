@@ -6,9 +6,9 @@ export type DemoRegistry = Readonly<
   Record<
     string,
     {
-      vue: () => Promise<Component>
-      react: () => Promise<ComponentType>
-      angular: () => Promise<Type<unknown>>
+      vue?: () => Promise<Component>
+      react?: () => Promise<ComponentType>
+      angular?: () => Promise<Type<unknown>>
     }
   >
 >

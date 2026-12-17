@@ -195,7 +195,7 @@ const IconFloatWindow = h(
     right: 8px;
     left: 8px;
     width: auto;
-    height: min(560px, calc(100dvh - 68px));
+    height: min(560px, calc(var(--docs-viewport-height, 100dvh) - 68px));
   }
 }
 </style>

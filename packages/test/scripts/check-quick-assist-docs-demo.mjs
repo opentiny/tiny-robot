@@ -7,6 +7,7 @@ const browser = await chromium.launch({ headless: true })
 
 // Check the rendered foreground against ancestor backgrounds, including translucent warning panels.
 async function checkThemeContrast(locator) {
+  await locator.first().waitFor({ state: 'attached' })
   await expect
     .poll(() =>
       locator.evaluateAll((elements) => {
@@ -28,10 +29,13 @@ async function checkThemeContrast(locator) {
                 [0.2126, 0.7152, 0.0722][index]
             )
           }, 0)
+        if (!elements.length) return ['No elements matched the contrast check']
         return elements.flatMap((element) => {
           const layers = []
-          for (let node = element; node; node = node.parentElement)
-            layers.unshift(rgba(getComputedStyle(node).backgroundColor))
+          for (let node = element; node; node = node.parentElement ?? node.ownerDocument.defaultView.frameElement) {
+            const style = node.ownerDocument.defaultView.getComputedStyle(node)
+            layers.unshift(rgba(style.backgroundColor))
+          }
           let background = [255, 255, 255]
           for (const layer of layers)
             background = background.map(
@@ -61,9 +65,15 @@ try {
     if (response.status() >= 400) loadErrors.push(`${response.status()} ${response.url()}`)
   })
   await page.goto(url)
-  if (!standalone) await page.locator('h3').filter({ hasText: 'HTML 接入' }).first().scrollIntoViewIfNeeded()
-
-  const demo = standalone ? page : page.frameLocator('iframe').first()
+  const demoCard = (file) => page.locator(`.docs-demo[data-demo="quick-assist/${file}"]`)
+  const htmlCard = demoCard('vanilla.html')
+  const htmlFrame = htmlCard.locator('iframe')
+  const openDemo = async (file) => {
+    const card = demoCard(file)
+    await card.scrollIntoViewIfNeeded()
+    return card.frameLocator('iframe')
+  }
+  const demo = standalone ? page : await openDemo('vanilla.html')
   const paragraph = demo.locator('#guide-content p').first()
   try {
     await expect(paragraph).toBeVisible()
@@ -128,38 +138,25 @@ try {
       const dark = await page.locator('html').evaluate((element) => element.classList.contains('dark'))
       if (dark !== (mode === 'dark')) await page.getByTitle('Toggle theme', { exact: true }).click()
       await expect(page.locator('html')).toHaveAttribute('data-tr-color-mode', mode)
-      await checkThemeContrast(
-        page.locator(
-          [
-            '.qa-basic-demo',
-            '.qa-basic-demo__hint',
-            '.qa-demo__page',
-            '.qa-demo__page [data-sensitive]',
-            '.qa-demo__open',
-            '.qa-demo__placeholder-title',
-            '.qa-demo__placeholder-desc',
-            '.qa-position-demo label',
-            '.qa-position-demo select',
-            '#qa-position-text',
-            '.qa-delay-demo button',
-            '#qa-delay-text',
-            '.qa-delay-demo__status',
-            '.qa-feature-demo__hint',
-            '.qa-feature-demo__text',
-            '.qa-feature-demo__allowed',
-            '.qa-feature-demo [data-sensitive]',
-            '.qa-feature-demo [data-qa-ignore]',
-            '.qa-feature-demo button',
-            '.qa-feature-demo__status',
-            '.qa-remote-demo',
-            '.qa-remote-demo select',
-            '.qa-remote-demo__hint',
-            '.qa-validation-demo',
-            '.qa-validation-demo select',
-            '.qa-validation-demo__kept',
-          ].join(', '),
-        ),
-      )
+      const vueDemos = {
+        'basic.vue': '.qa-basic-demo, .qa-basic-demo__hint',
+        'vue-chat.vue':
+          '.qa-demo__page, .qa-demo__page [data-sensitive], .qa-demo__open, .qa-demo__placeholder-title, .qa-demo__placeholder-desc',
+        'direction-placement.vue': '.qa-position-demo label, .qa-position-demo select, #qa-position-text',
+        'trigger-delay.vue': '.qa-delay-demo button, #qa-delay-text, .qa-delay-demo__status',
+        'selection-scope.vue': '.qa-feature-demo__hint, .qa-feature-demo__allowed, [data-qa-ignore]',
+        'lifecycle.vue': '.qa-feature-demo button, .qa-feature-demo__status',
+        'context.vue': '.qa-feature-demo__hint, .qa-feature-demo__text, [data-sensitive]',
+        'recommendations.vue': '.qa-feature-demo__hint, .qa-feature-demo__text',
+        'build-prompt.vue': '.qa-feature-demo__hint, .qa-feature-demo__text',
+        'remote-recommendations.vue': '.qa-remote-demo, .qa-remote-demo select, .qa-remote-demo__hint',
+        'suggestion-validation.vue': '.qa-validation-demo, .qa-validation-demo select, .qa-validation-demo__kept',
+      }
+      for (const [file, selector] of Object.entries(vueDemos)) {
+        const preview = await openDemo(file)
+        await expect(preview.locator('html')).toHaveAttribute('data-tr-color-mode', mode)
+        await checkThemeContrast(preview.locator(selector))
+      }
     }
     await expect(demo.locator('html')).toHaveAttribute('data-theme', mode)
     await expect(demo.locator('html')).toHaveAttribute('data-tr-color-mode', mode)
@@ -168,7 +165,7 @@ try {
     // Check the real HTML preview with the docs' copied shared styles present.
     // A dark Vanilla root can still inherit light --tr-* tokens if the iframe's
     // shared theme selector is not synchronized with its custom data-theme.
-    if (!standalone) await page.locator('iframe').first().scrollIntoViewIfNeeded()
+    if (!standalone) await htmlFrame.scrollIntoViewIfNeeded()
     await paragraph.scrollIntoViewIfNeeded()
     await paragraph.evaluate((element) => {
       const range = document.createRange()
@@ -227,19 +224,17 @@ try {
     await demo.locator('.tr-quick-assist__input').press('Escape')
     await paragraph.evaluate(() => window.getSelection().removeAllRanges())
     if (screenshotRoot && !standalone) {
-      await page
+      const position = await openDemo('direction-placement.vue')
+      await position
         .locator('.qa-position-demo')
         .screenshot({ path: `${screenshotRoot}/theme-${mode}.png`, animations: 'disabled' })
     }
   }
   if (!standalone) {
-    const frame = await page
-      .locator('iframe')
-      .first()
-      .evaluate((element) => ({
-        height: element.clientHeight,
-        contentHeight: element.contentDocument?.documentElement.scrollHeight ?? 0,
-      }))
+    const frame = await htmlFrame.evaluate((element) => ({
+      height: element.clientHeight,
+      contentHeight: element.contentDocument?.documentElement.scrollHeight ?? 0,
+    }))
     expect(frame.height).toBeGreaterThanOrEqual(540)
     expect(frame.contentHeight).toBeLessThanOrEqual(frame.height)
   }
@@ -254,8 +249,8 @@ try {
 
   await expect(demo.locator('.tr-quick-assist__trigger')).toBeVisible()
   await checkThemeContrast(demo.locator('.tr-quick-assist__trigger'))
-  if (!standalone) await page.locator('iframe').first().scrollIntoViewIfNeeded()
-  const frameRect = standalone ? { x: 0, y: 0 } : await page.locator('iframe').first().boundingBox()
+  if (!standalone) await htmlFrame.scrollIntoViewIfNeeded()
+  const frameRect = standalone ? { x: 0, y: 0 } : await htmlFrame.boundingBox()
   const triggerRect = await demo
     .locator('.tr-quick-assist__trigger')
     .evaluate((element) => element.getBoundingClientRect().toJSON())
@@ -277,19 +272,21 @@ try {
   // Its rendered geometry and disabled opacity are checked above in each mode.
   await checkThemeContrast(demo.locator('.tr-quick-assist__popover textarea, .tr-quick-assist__suggestion'))
   if (!standalone) {
-    for (const selector of [
-      '#qa-basic-text',
-      '#qa-delay-text',
-      '#qa-position-text',
-      '#qa-recommendations-text',
-      '#qa-build-prompt-text',
-      '#qa-context-text',
-      '#qa-scope-allowed',
-      '#qa-lifecycle-text',
+    for (const [file, selector] of [
+      ['basic.vue', '#qa-basic-text'],
+      ['trigger-delay.vue', '#qa-delay-text'],
+      ['direction-placement.vue', '#qa-position-text'],
+      ['recommendations.vue', '#qa-recommendations-text'],
+      ['build-prompt.vue', '#qa-build-prompt-text'],
+      ['context.vue', '#qa-context-text'],
+      ['selection-scope.vue', '#qa-scope-allowed'],
+      ['lifecycle.vue', '#qa-lifecycle-text'],
     ]) {
-      await expect(page.locator(selector)).toBeVisible()
+      const frame = await openDemo(file)
+      await expect(frame.locator(selector)).toBeVisible()
     }
-    const activationDemo = page.locator('#qa-manual-activation')
+    const activation = await openDemo('activation.vue')
+    const activationDemo = activation.locator('#qa-manual-activation')
     const firstMetric = activationDemo.locator('.qa-activation-demo__metric').first()
     const secondMetric = activationDemo.locator('.qa-activation-demo__metric').nth(1)
     const hoverToggle = activationDemo.getByRole('checkbox', { name: '悬停指标时自动显示入口', exact: true })
@@ -297,39 +294,40 @@ try {
 
     await firstMetric.scrollIntoViewIfNeeded()
     await firstMetric.hover()
-    await expect(page.locator('.tr-quick-assist__trigger')).toHaveCount(0)
-    await expect(page.locator('.tr-quick-assist__popover')).toHaveCount(0)
+    await expect(activation.locator('.tr-quick-assist__trigger')).toHaveCount(0)
+    await expect(activation.locator('.tr-quick-assist__popover')).toHaveCount(0)
     await firstMetric.click()
-    await expect(page.locator('.tr-quick-assist__popover textarea')).toBeVisible()
+    await expect(activation.locator('.tr-quick-assist__popover textarea')).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(page.locator('.tr-quick-assist__popover')).toHaveCount(0)
+    await expect(activation.locator('.tr-quick-assist__popover')).toHaveCount(0)
 
     // Opt-in hover shows the trigger without stealing input focus, and can re-open the same metric after Esc or outside close.
     await hoverToggle.check()
     await neutralHeading.hover()
     await firstMetric.hover()
-    await expect(page.locator('.tr-quick-assist__trigger')).toBeVisible()
-    await expect(page.locator('.tr-quick-assist__popover')).toHaveCount(0)
+    await expect(activation.locator('.tr-quick-assist__trigger')).toBeVisible()
+    await expect(activation.locator('.tr-quick-assist__popover')).toHaveCount(0)
     await page.keyboard.press('Escape')
-    await expect(page.locator('.tr-quick-assist__trigger')).toHaveCount(0)
+    await expect(activation.locator('.tr-quick-assist__trigger')).toHaveCount(0)
     await neutralHeading.hover()
     await firstMetric.hover()
-    await expect(page.locator('.tr-quick-assist__trigger')).toBeVisible()
+    await expect(activation.locator('.tr-quick-assist__trigger')).toBeVisible()
 
     await neutralHeading.click()
-    await expect(page.locator('.tr-quick-assist__trigger')).toHaveCount(0)
+    await expect(activation.locator('.tr-quick-assist__trigger')).toHaveCount(0)
     await firstMetric.hover()
-    await expect(page.locator('.tr-quick-assist__trigger')).toBeVisible()
+    await expect(activation.locator('.tr-quick-assist__trigger')).toBeVisible()
 
     await secondMetric.hover()
-    await expect(page.locator('.tr-quick-assist__trigger')).toBeVisible()
+    await expect(activation.locator('.tr-quick-assist__trigger')).toBeVisible()
     await expect(secondMetric).toHaveAttribute('aria-pressed', 'true')
     await hoverToggle.uncheck()
-    await expect(page.locator('.tr-quick-assist__trigger')).toHaveCount(0)
-    const positionDemo = page.locator('.qa-position-demo')
+    await expect(activation.locator('.tr-quick-assist__trigger')).toHaveCount(0)
+    const position = await openDemo('direction-placement.vue')
+    const positionDemo = position.locator('.qa-position-demo')
     const selectPositionText = async (backward) => {
-      await page.locator('#qa-position-text').scrollIntoViewIfNeeded()
-      await page.locator('#qa-position-text').evaluate((element, reverse) => {
+      await position.locator('#qa-position-text').scrollIntoViewIfNeeded()
+      await position.locator('#qa-position-text').evaluate((element, reverse) => {
         const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
         const nodes = []
         for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node)
@@ -347,15 +345,16 @@ try {
       }, backward)
     }
     await selectPositionText(false)
-    await expect(page.locator('.tr-quick-assist__trigger')).toHaveAttribute('data-placement', 'bottom-end')
+    await expect(position.locator('.tr-quick-assist__trigger')).toHaveAttribute('data-placement', 'bottom-end')
     await selectPositionText(true)
-    await expect(page.locator('.tr-quick-assist__trigger')).toHaveCount(0)
+    await expect(position.locator('.tr-quick-assist__trigger')).toHaveCount(0)
     await positionDemo.getByRole('checkbox').uncheck()
     await positionDemo.getByRole('combobox').selectOption('top-start')
     await selectPositionText(true)
-    await expect(page.locator('.tr-quick-assist__trigger')).toHaveAttribute('data-placement', 'top-start')
+    await expect(position.locator('.tr-quick-assist__trigger')).toHaveAttribute('data-placement', 'top-start')
     await page.keyboard.press('Escape')
-    const delayText = page.locator('#qa-delay-text')
+    const delay = await openDemo('trigger-delay.vue')
+    const delayText = delay.locator('#qa-delay-text')
     await delayText.scrollIntoViewIfNeeded()
     await delayText.evaluate((element) => {
       const range = document.createRange()
@@ -366,9 +365,9 @@ try {
       selection.addRange(range)
       document.dispatchEvent(new Event('selectionchange'))
     })
-    await expect(page.locator('.tr-quick-assist__trigger')).toHaveCount(0)
-    await expect(page.locator('.tr-quick-assist__trigger')).toBeVisible()
-    await page.getByRole('button', { name: '立即显示' }).click()
+    await expect(delay.locator('.tr-quick-assist__trigger')).toHaveCount(0)
+    await expect(delay.locator('.tr-quick-assist__trigger')).toBeVisible()
+    await delay.getByRole('button', { name: '立即显示' }).click()
     await delayText.evaluate((element) => {
       const range = document.createRange()
       range.setStart(element.firstChild, 0)
@@ -378,9 +377,10 @@ try {
       selection.addRange(range)
       document.dispatchEvent(new Event('selectionchange'))
     })
-    await expect(page.locator('.tr-quick-assist__trigger')).toBeVisible()
+    await expect(delay.locator('.tr-quick-assist__trigger')).toBeVisible()
     await page.keyboard.press('Escape')
-    const recommendationText = page.locator('#qa-recommendations-text p').first()
+    const recommendation = await openDemo('recommendations.vue')
+    const recommendationText = recommendation.locator('#qa-recommendations-text p').first()
     await recommendationText.scrollIntoViewIfNeeded()
     await recommendationText.evaluate((element) => {
       const range = document.createRange()
@@ -391,15 +391,18 @@ try {
       selection.addRange(range)
       document.dispatchEvent(new Event('selectionchange'))
     })
-    await expect(page.locator('.tr-quick-assist__trigger')).toBeVisible()
-    await page.locator('.tr-quick-assist__trigger').click()
-    await expect(page.locator('.tr-quick-assist__popover')).toContainText('解释这个概念')
-    await expect(page.locator('.tr-quick-assist__popover')).toContainText('查看注意事项')
-    await page.locator('.tr-quick-assist__popover').getByText('查看注意事项').click()
-    await expect(page.locator('#qa-recommendations-text').locator('..').locator('pre')).toContainText('查看注意事项')
+    await expect(recommendation.locator('.tr-quick-assist__trigger')).toBeVisible()
+    await recommendation.locator('.tr-quick-assist__trigger').click()
+    await expect(recommendation.locator('.tr-quick-assist__popover')).toContainText('解释这个概念')
+    await expect(recommendation.locator('.tr-quick-assist__popover')).toContainText('查看注意事项')
+    await recommendation.locator('.tr-quick-assist__popover').getByText('查看注意事项').click()
+    await expect(recommendation.locator('#qa-recommendations-text').locator('..').locator('pre')).toContainText(
+      '查看注意事项',
+    )
 
-    const promptTerm = page.locator('#qa-build-prompt-term')
-    const promptResult = page.locator('.qa-prompt-result')
+    const prompt = await openDemo('build-prompt.vue')
+    const promptTerm = prompt.locator('#qa-build-prompt-term')
+    const promptResult = prompt.locator('.qa-prompt-result')
     for (const question of ['如何选择？', '怎样控制成本？', null]) {
       const viaSuggestion = question === null
       await promptTerm.scrollIntoViewIfNeeded()
@@ -411,10 +414,10 @@ try {
         selection.addRange(range)
         document.dispatchEvent(new Event('selectionchange'))
       })
-      await page.locator('.tr-quick-assist__trigger').click()
-      await page.locator('.tr-quick-assist__popover textarea').fill(question ?? '推荐项会使用自己的问题')
-      if (viaSuggestion) await page.getByRole('button', { name: '解释 计费模式', exact: true }).click()
-      else await page.locator('.tr-quick-assist__popover textarea').press('Enter')
+      await prompt.locator('.tr-quick-assist__trigger').click()
+      await prompt.locator('.tr-quick-assist__popover textarea').fill(question ?? '推荐项会使用自己的问题')
+      if (viaSuggestion) await prompt.getByRole('button', { name: '解释 计费模式', exact: true }).click()
+      else await prompt.locator('.tr-quick-assist__popover textarea').press('Enter')
       const values = promptResult.locator('.qa-prompt-result__value')
       await expect(values).toHaveCount(3)
       await expect(promptResult.locator('dt')).toHaveText([
@@ -441,7 +444,8 @@ try {
       expect(await values.nth(1).evaluate((element) => element.scrollHeight <= element.clientHeight + 1)).toBe(true)
     }
 
-    const contextText = page.locator('#qa-context-tenant')
+    const context = await openDemo('context.vue')
+    const contextText = context.locator('#qa-context-tenant')
     await contextText.scrollIntoViewIfNeeded()
     await contextText.evaluate((element) => {
       const range = document.createRange()
@@ -451,20 +455,20 @@ try {
       selection.addRange(range)
       document.dispatchEvent(new Event('selectionchange'))
     })
-    await expect(page.locator('.tr-quick-assist__trigger'), '租户编号划词应显示入口').toBeVisible()
-    await page.locator('.tr-quick-assist__trigger').click()
-    await page.locator('.tr-quick-assist__popover textarea').fill('tenant-demo-4812')
-    await page.locator('.tr-quick-assist__popover textarea').press('Enter')
-    await expect(page.locator('#qa-context-text').locator('..').locator('pre')).toContainText('[已脱敏]')
+    await expect(context.locator('.tr-quick-assist__trigger'), '租户编号划词应显示入口').toBeVisible()
+    await context.locator('.tr-quick-assist__trigger').click()
+    await context.locator('.tr-quick-assist__popover textarea').fill('tenant-demo-4812')
+    await context.locator('.tr-quick-assist__popover textarea').press('Enter')
+    await expect(context.locator('#qa-context-text').locator('..').locator('pre')).toContainText('[已脱敏]')
     const submittedContext = JSON.parse(
-      await page.locator('#qa-context-text').locator('..').locator('pre').textContent(),
+      await context.locator('#qa-context-text').locator('..').locator('pre').textContent(),
     )
     expect(submittedContext.context.text).toBe('[已脱敏]')
     expect(submittedContext.context.selection.text).toBe('[已脱敏]')
     expect(submittedContext.context.nearbyText).toContain('[已脱敏]')
     expect(submittedContext.context.businessContext.tenantId).toBe('[已脱敏]')
     expect(JSON.stringify(submittedContext)).not.toContain('tenant-demo-4812')
-    const sensitiveText = page.locator('#qa-context-text [data-sensitive]')
+    const sensitiveText = context.locator('#qa-context-text [data-sensitive]')
     await sensitiveText.evaluate((element) => {
       const range = document.createRange()
       range.selectNodeContents(element)
@@ -473,10 +477,11 @@ try {
       selection.addRange(range)
       document.dispatchEvent(new Event('selectionchange'))
     })
-    await expect(page.locator('.tr-quick-assist__trigger')).toHaveCount(0)
+    await expect(context.locator('.tr-quick-assist__trigger')).toHaveCount(0)
 
+    const chat = await openDemo('vue-chat.vue')
     // Exercise the actual adapter with enough messages to overflow the panel.
-    const chatDemo = page.locator('.qa-demo')
+    const chatDemo = chat.locator('.qa-demo')
     await chatDemo.getByRole('button', { name: '打开 AI 对话', exact: true }).click()
     await checkThemeContrast(
       chatDemo.locator('.qa-demo__assistant, .qa-demo__assistant-head p, .qa-demo__badge, .qa-demo__empty'),
@@ -492,9 +497,9 @@ try {
         selection.addRange(range)
         document.dispatchEvent(new Event('selectionchange'))
       })
-      await page.locator('.tr-quick-assist__trigger').click()
-      await page.locator('.tr-quick-assist__popover textarea').fill('请解释选中的内容')
-      await page.locator('.tr-quick-assist__popover textarea').press('Enter')
+      await chat.locator('.tr-quick-assist__trigger').click()
+      await chat.locator('.tr-quick-assist__popover textarea').fill('请解释选中的内容')
+      await chat.locator('.tr-quick-assist__popover textarea').press('Enter')
       await expect(chatDemo.locator('.tr-bubble')).toHaveCount((index + 1) * 2)
     }
     const checkChatHeight = async (maxHeight) => {
@@ -529,7 +534,8 @@ try {
     await chatDemo.locator('summary').click()
     await checkChatHeight(560)
 
-    const longText = page.locator('#qa-scope-allowed p').nth(1)
+    const scope = await openDemo('selection-scope.vue')
+    const longText = scope.locator('#qa-scope-allowed p').nth(1)
     await longText.scrollIntoViewIfNeeded()
     await longText.evaluate((element) => {
       const range = document.createRange()
@@ -539,15 +545,16 @@ try {
       selection.addRange(range)
       document.dispatchEvent(new Event('selectionchange'))
     })
-    await page.evaluate(() => document.dispatchEvent(new PointerEvent('pointerup')))
-    await expect(page.locator('.tr-quick-assist__trigger')).toBeDisabled()
-    await expect(page.locator('.tr-quick-assist__selection-tooltip')).toBeVisible()
-    await page.getByRole('button', { name: '停用划词' }).click()
-    await expect(page.locator('.qa-feature-demo__status')).toHaveText('划词已停用，当前界面已关闭')
-    await page.getByRole('button', { name: '启用划词' }).click()
-    await expect(page.locator('.qa-feature-demo__status')).toHaveText('划词已启用，可以重新选中文字')
-    await page.getByRole('button', { name: '模拟路由切换' }).click()
-    await expect(page.locator('.qa-feature-demo__status')).toHaveText(
+    await longText.evaluate(() => document.dispatchEvent(new PointerEvent('pointerup')))
+    await expect(scope.locator('.tr-quick-assist__trigger')).toBeDisabled()
+    await expect(scope.locator('.tr-quick-assist__selection-tooltip')).toBeVisible()
+    const lifecycle = await openDemo('lifecycle.vue')
+    await lifecycle.getByRole('button', { name: '停用划词' }).click()
+    await expect(lifecycle.locator('.qa-feature-demo__status')).toHaveText('划词已停用，当前界面已关闭')
+    await lifecycle.getByRole('button', { name: '启用划词' }).click()
+    await expect(lifecycle.locator('.qa-feature-demo__status')).toHaveText('划词已启用，可以重新选中文字')
+    await lifecycle.getByRole('button', { name: '模拟路由切换' }).click()
+    await expect(lifecycle.locator('.qa-feature-demo__status')).toHaveText(
       '已模拟路由切换并关闭当前会话，划词功能仍保持原有启停状态',
     )
     await page.setViewportSize({ width: 390, height: 900 })
@@ -558,28 +565,26 @@ try {
       await chatDemo.screenshot({ path: `${screenshotRoot}/chat-mobile.png`, animations: 'disabled' })
       await page.setViewportSize({ width: 390, height: 900 })
     }
-    const mobileFrame = await page
-      .locator('iframe')
-      .first()
-      .evaluate((element) => ({
-        height: element.clientHeight,
-        contentHeight: element.contentDocument?.documentElement.scrollHeight ?? 0,
-      }))
+    await htmlCard.scrollIntoViewIfNeeded()
+    const mobileFrame = await htmlFrame.evaluate((element) => ({
+      height: element.clientHeight,
+      contentHeight: element.contentDocument?.documentElement.scrollHeight ?? 0,
+    }))
     expect(mobileFrame.height).toBeGreaterThanOrEqual(900)
     expect(mobileFrame.contentHeight).toBeLessThanOrEqual(mobileFrame.height)
   }
   if (!standalone) {
     await page.setViewportSize({ width: 1280, height: 1000 })
-    const themeDemo = page.frameLocator('iframe').nth(1)
+    const themeDemo = await openDemo('theme.html')
     await expect(themeDemo.locator('html')).toHaveAttribute('data-quick-assist-ready', 'true')
-    const themeContainer = page.locator('.qa-theme-demo .vitepress-demo-plugin__container')
+    const themeContainer = demoCard('theme.html').locator('.example-preview')
     const checkThemeFrameLayout = async () => {
       await expect
         .poll(() =>
           themeContainer.evaluate((element) => {
             const frame = element.querySelector('iframe').getBoundingClientRect()
-            const preview = element.querySelector('.vitepress-demo-plugin-preview').getBoundingClientRect()
-            const description = element.querySelector('.vitepress-demo-plugin-description').getBoundingClientRect()
+            const preview = element.querySelector('.preview-viewport').getBoundingClientRect()
+            const description = element.querySelector('.example-description').getBoundingClientRect()
             const container = element.getBoundingClientRect()
             return (
               frame.bottom <= preview.bottom &&
