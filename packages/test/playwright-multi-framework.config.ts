@@ -1,5 +1,13 @@
 import { defineConfig, devices } from '@playwright/test'
 
+// These specs are Vue baselines. Remove them after the React and Angular scenarios are registered.
+const vueBaselineSpecs = [
+  '**/base-popper.e2e.spec.ts',
+  '**/dropdown-menu.e2e.spec.ts',
+  '**/action-group.e2e.spec.ts',
+  '**/feedback.e2e.spec.ts',
+]
+
 export default defineConfig({
   testDir: './multi-framework',
   testMatch: '**/*.spec.ts',
@@ -23,6 +31,7 @@ export default defineConfig({
     },
     {
       name: 'react',
+      testIgnore: vueBaselineSpecs,
       use: {
         ...devices['Desktop Chrome'],
         baseURL: 'http://127.0.0.1:4102',
@@ -30,6 +39,7 @@ export default defineConfig({
     },
     {
       name: 'angular',
+      testIgnore: vueBaselineSpecs,
       use: {
         ...devices['Desktop Chrome'],
         baseURL: 'http://127.0.0.1:4103',

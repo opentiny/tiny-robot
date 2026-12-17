@@ -1,4 +1,8 @@
 import type { Component } from 'vue'
+import ActionGroupScenario from './ActionGroupScenario.vue'
+import BasePopperScenario from './BasePopperScenario.vue'
+import DropdownMenuScenario from './DropdownMenuScenario.vue'
+import FeedbackScenario from './FeedbackScenario.vue'
 import InfrastructureScenario from './InfrastructureScenario.vue'
 
 /**
@@ -8,4 +12,8 @@ import InfrastructureScenario from './InfrastructureScenario.vue'
  */
 export const VUE_SCENARIOS: Record<string, Component> = Object.assign(Object.create(null), {
   infrastructure: InfrastructureScenario,
+  'base-popper': BasePopperScenario,
+  'dropdown-menu': DropdownMenuScenario,
+  'action-group': ActionGroupScenario,
+  feedback: FeedbackScenario,
 })

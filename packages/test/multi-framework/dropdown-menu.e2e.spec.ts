@@ -1,0 +1,23 @@
+import { expect, openScenario, test } from './helpers/harness'
+
+test('DM-01 opens, navigates, selects, and restores focus in a dropdown menu', async ({ page }) => {
+  await openScenario(page, 'dropdown-menu')
+  const scenario = page.getByTestId('dropdown-menu-scenario')
+  const trigger = scenario.getByTestId('dropdown-trigger')
+
+  await trigger.focus()
+  await trigger.press('ArrowDown')
+  await expect(page.getByRole('menuitem', { name: 'Reasoning model' })).toBeFocused()
+  await page.getByRole('menuitem', { name: 'Fast model' }).press('Enter')
+  await expect(scenario.getByTestId('selected-item')).toHaveText('fast')
+  await expect(trigger).toBeFocused()
+})
+
+test('DM-02 closes from an external control', async ({ page }) => {
+  await openScenario(page, 'dropdown-menu')
+  const scenario = page.getByTestId('dropdown-menu-scenario')
+  await scenario.getByTestId('dropdown-trigger').click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await scenario.getByTestId('dropdown-outside').click()
+  await expect(page.getByRole('menu')).toBeHidden()
+})

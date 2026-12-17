@@ -34,8 +34,22 @@ test.describe('DropdownMenu', () => {
 
     await section.getByRole('button', { name: 'Choose model' }).click()
     await component.getByRole('button', { name: 'Outside control' }).click()
-    await expect(section.getByTestId('outside-event')).toHaveText('click')
+    await expect(section.getByTestId('outside-event')).toHaveText('click:true')
     await expect(section.getByTestId('click-show')).toHaveText('false')
+  })
+
+  test('DM-02 closes from an external control and leaves focus on that control', async ({ mount, page }) => {
+    const component = await mount(DropdownMenuFixture)
+    const section = component.getByTestId('click-menu')
+    const trigger = section.getByRole('button', { name: 'Choose model' })
+    const outside = component.getByTestId('outside-control')
+
+    await trigger.click()
+    await expect(page.getByRole('menu')).toBeVisible()
+    await outside.click()
+    await expect(page.getByRole('menu')).toBeHidden()
+    await expect(outside).toBeFocused()
+    await expect(section.getByTestId('outside-event')).toHaveText('click:true')
   })
 
   test('keeps manual visibility controlled by the parent', async ({ mount, page }) => {

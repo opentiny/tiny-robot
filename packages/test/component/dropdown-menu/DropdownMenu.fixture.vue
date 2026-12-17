@@ -18,7 +18,7 @@ const recordItem = (item: DropdownMenuItem) => {
 }
 
 const recordOutside = (event: MouseEvent) => {
-  outsideEvent.value = event.type
+  outsideEvent.value = `${event.type}:${event instanceof MouseEvent}`
 }
 </script>
 
@@ -62,6 +62,6 @@ const recordOutside = (event: MouseEvent) => {
       </DropdownMenu>
     </section>
 
-    <button type="button">Outside control</button>
+    <button type="button" data-testid="outside-control">Outside control</button>
   </main>
 </template>
