@@ -398,6 +398,37 @@ for (const path of ['/chat', '/workspace']) {
   })
 }
 
+test('默认示例保留推理气泡和宿主 Markdown 正文', async ({ page }) => {
+  await page.goto('/chat')
+  const chat = page.locator('tr-chat')
+  const input = chat.locator('[contenteditable=true]')
+  const submit = chat.locator('.tr-sender-submit-button')
+  const reasoning = chat.locator('[data-type="reasoning"]')
+  const cancel = chat.locator('.tr-sender-submit-button__cancel')
+
+  await input.fill('验证停止思考')
+  await submit.click()
+  await expect(reasoning.getByText('正在思考', { exact: true })).toBeVisible()
+  await expect(reasoning.getByText('先检查发布资料。', { exact: true })).toBeVisible()
+  await cancel.click()
+  const stopped = reasoning.getByText('停止思考', { exact: true })
+  await expect(stopped).toBeVisible()
+  const stoppedContent = reasoning.getByText('先检查发布资料。', { exact: true })
+  await stopped.click()
+  await expect(stoppedContent).toBeHidden()
+  await stopped.click()
+  await expect(stoppedContent).toBeVisible()
+
+  await input.fill('验证思考后的 Markdown 排版')
+  await submit.click()
+  await expect(reasoning.getByText('已思考', { exact: true })).toBeVisible()
+  await expect(cancel).toBeHidden()
+  const markdown = chat.locator('.assistant-markdown').filter({
+    has: page.getByRole('heading', { name: '把想法变成可交付的产品' }),
+  })
+  await expect(markdown.locator('table')).toContainText('可交互原型')
+})
+
 test('宿主 Markdown 渲染助手正文，底部复制原文并可从复制失败恢复', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/chat')

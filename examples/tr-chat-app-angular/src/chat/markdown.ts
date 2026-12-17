@@ -16,7 +16,8 @@ markdown.renderer.rules.table_close = () => '</table></div>'
 export const bubbleRenderers: ChatBubbleRenderers = {
   contentRendererMatches: [
     {
-      find: (message, content) => message.role === 'assistant' && content.type === 'text',
+      find: (message, content) =>
+        message.role === 'assistant' && content.type === 'text' && !message.reasoning_content?.trim(),
       renderer: ({ content }) => {
         const article = document.createElement('article')
         article.className = 'assistant-markdown'
