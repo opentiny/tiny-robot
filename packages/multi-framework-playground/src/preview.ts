@@ -28,6 +28,7 @@ export function previewDocument(
     connections.add(new URL('/api/', docs).href)
     images.push(docs.origin)
   }
+  const connectSources = [...connections].join(' ').replaceAll('&', '&amp;') || "'none'"
   const styles = ["'unsafe-inline'", ...styleOrigins]
   const fonts = ['data:', ...styleOrigins]
   const workers = imports['monaco-editor/editor/editor.api'] ? 'blob:' : "'none'"
@@ -35,7 +36,7 @@ export function previewDocument(
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src ${scripts.join(' ')}; connect-src ${[...connections].join(' ') || "'none'"}; style-src ${styles.join(' ')}; font-src ${fonts.join(' ')}; img-src ${images.join(' ')}; worker-src ${workers}">
+  content="default-src 'none'; script-src ${scripts.join(' ')}; connect-src ${connectSources}; style-src ${styles.join(' ')}; font-src ${fonts.join(' ')}; img-src ${images.join(' ')}; worker-src ${workers}">
 <style>
   :root { color-scheme: light dark; }
   body { margin: 16px; font: 14px/1.5 system-ui, sans-serif; color: CanvasText; }

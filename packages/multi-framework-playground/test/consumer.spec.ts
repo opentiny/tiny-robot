@@ -556,31 +556,34 @@ for (const angular of ['21.2.27', '22.3.3']) {
     await page.route(metadata + '@angular/core', (route) =>
       route.fulfill({ json: { versions: [angular] }, headers: cors }),
     )
-    const files = {
-      [`@angular/core@${angular}`]: ['/fesm2022/core.mjs.map', '/fesm2022/_effect-chunk.mjs.map'],
-      [`@angular/compiler@${angular}`]: ['/fesm2022/compiler.mjs.map'],
-      [`@angular/common@${angular}`]: ['/fesm2022/common.mjs.map', '/fesm2022/http.mjs.map'],
-      [`@angular/platform-browser@${angular}`]: ['/fesm2022/platform-browser.mjs.map'],
-      'rxjs@7.8.2': ['/dist/esm/internal/operators/map.js.map'],
+    const core = cdn + `@angular/core@${angular}/fesm2022/`
+    const common = cdn + `@angular/common@${angular}/fesm2022/`
+    const rxjs = esm + 'rxjs@7.8.2'
+    const tslibAlias = esm + 'tslib@%5E2.1.0?target=es2022'
+    const tslib = esm + 'tslib@2.9.1/es2022/tslib.mjs'
+    const modules = {
+      [core + 'core.mjs']: ['./_effect-chunk.mjs', 'rxjs'],
+      [core + '_effect-chunk.mjs']: [],
+      [common + 'common.mjs']: ['@angular/core'],
+      [common + 'http.mjs']: ['@angular/common'],
+      [cdn + `@angular/compiler@${angular}/fesm2022/compiler.mjs`]: [],
+      [cdn + `@angular/platform-browser@${angular}/fesm2022/platform-browser.mjs`]: ['@angular/common/http'],
+      [rxjs + '/es2022/rxjs.mjs']: [tslibAlias],
+      [rxjs + '/es2022/operators.mjs']: ['./dist/esm/internal/operators/map.mjs'],
+      [rxjs + '/es2022/dist/esm/internal/operators/map.mjs']: [rxjs + '?target=es2022'],
+      [tslib]: [],
     }
-    for (const [pkg, names] of Object.entries(files)) {
-      await page.route(metadata + pkg + '/flat', (route) =>
-        route.fulfill({ json: { files: names.map((name) => ({ name })) }, headers: cors }),
-      )
+    const aliases = {
+      [rxjs + '?target=es2022']: [rxjs + '/es2022/rxjs.mjs'],
+      [rxjs + '/operators?target=es2022']: [rxjs + '/es2022/operators.mjs'],
+      [tslibAlias]: [tslib],
     }
     await page.route(/^https:\/\/(cdn\.jsdelivr\.net|esm\.sh)\//, (route) => {
-      const url = new URL(route.request().url())
-      if (decodeURIComponent(url.pathname) === '/tslib@^2.1.0') {
-        return route.fulfill({
-          headers: {
-            ...cors,
-            'access-control-expose-headers': 'X-ESM-Path',
-            'x-esm-path': '/tslib@2.9.1/es2022/tslib.mjs',
-          },
-        })
-      }
-      if (url.pathname.endsWith('.map')) return route.fulfill({ json: { version: 3 }, headers: cors })
-      return route.fulfill({ contentType: 'text/javascript', body: 'export {}', headers: cors })
+      const url = route.request().url()
+      if (url.endsWith('.map')) return route.fulfill({ json: { version: 3 }, headers: cors })
+      const imports = (modules[url] ?? aliases[url] ?? []).map((name) => `import "${name}";\n`).join('')
+      const sourceMap = Object.hasOwn(modules, url) ? `//# sourceMappingURL=${url.split('/').at(-1)}.map` : ''
+      return route.fulfill({ contentType: 'text/javascript', body: imports + sourceMap, headers: cors })
     })
     await page.goto(
       await makeProjectLink(new URL(baseURL!), {
@@ -598,18 +601,18 @@ for (const angular of ['21.2.27', '22.3.3']) {
     await picker.click()
     await page.getByRole('button', { name: angular, exact: true }).click()
     await expect(picker).toHaveText(angular)
+    await sourceEditor(page).fill(
+      [
+        "import '@angular/compiler'",
+        "import '@angular/platform-browser'",
+        "import 'rxjs/operators'",
+        "document.querySelector('#app').textContent = 'Angular 调试预览'",
+      ].join('\n'),
+    )
     await expect
       .poll(async () => (await readProjectSnapshot(new URL(page.url()).hash)).files['import-map.json'])
       .toContain(`@angular/core@${angular}`)
-    const sourceMaps = [
-      ...Object.entries(files)
-        .filter(([pkg]) => pkg.startsWith('@angular/'))
-        .flatMap(([pkg, names]) => names.map((name) => cdn + pkg + name)),
-      esm + 'rxjs@7.8.2/es2022/rxjs.mjs.map',
-      esm + 'rxjs@7.8.2/es2022/operators.mjs.map',
-      esm + 'rxjs@7.8.2/es2022/dist/esm/internal/operators/map.mjs.map',
-      esm + 'tslib@2.9.1/es2022/tslib.mjs.map',
-    ]
+    const sourceMaps = Object.keys(modules).map((url) => url + '.map')
     const responses = await marker.evaluate(async (_, urls) => {
       return Promise.all(urls.map(async (url) => ({ url, status: (await fetch(url).catch(() => undefined))?.status })))
     }, sourceMaps)
@@ -638,38 +641,45 @@ for (const [react, schedulerRange, scheduler, schedulerEntry] of [
     const schedulerAlias = `/scheduler@^${schedulerRange}?target=es2022`
     const schedulerModule = `/scheduler@${scheduler}/es2022/scheduler.mjs`
     const cors = { 'access-control-allow-origin': '*' }
-    await page.route(/^https:\/\/(esm\.sh|example\.com)\//, (route) =>
-      route.fulfill({ json: { version: 3 }, headers: cors }),
-    )
-    for (const [entry, url] of [
-      ['main', dom + options],
-      ['client', dom + '/client' + options],
-    ]) {
-      await page.route(url, (route) =>
-        route.fulfill({
-          contentType: 'text/javascript',
-          headers: cors,
-          body: entry === schedulerEntry ? `import "${schedulerAlias}";\n` : 'export {}',
-        }),
-      )
-    }
-    await page.route(
-      (url) => url.origin + decodeURIComponent(url.pathname) + url.search === cdn + schedulerAlias,
-      (route) =>
-        route.fulfill({
-          headers: {
-            ...cors,
-            'access-control-expose-headers': 'X-ESM-Path',
-            'x-esm-path': schedulerModule,
-          },
-        }),
-    )
+    const sourceMaps = [
+      `${cdn}/react@${react}/es2022/react.mjs.map`,
+      `${cdn}/react@${react}/X-ZXJlYWN0/es2022/jsx-runtime.mjs.map`,
+      `${dom}/X-ZXJlYWN0/es2022/react-dom.mjs.map`,
+      `${dom}/X-ZXJlYWN0/es2022/client.mjs.map`,
+      cdn + schedulerModule + '.map',
+    ]
+    const aliases = new Map([
+      [`${cdn}/react@${react}?target=es2022`, [sourceMaps[0].slice(0, -4)]],
+      [`${cdn}/react@${react}/jsx-runtime${options}`, [sourceMaps[1].slice(0, -4)]],
+      [dom + options, [sourceMaps[2].slice(0, -4), ...(schedulerEntry === 'main' ? [schedulerAlias] : [])]],
+      [
+        dom + '/client' + options,
+        [sourceMaps[3].slice(0, -4), dom + options, ...(schedulerEntry === 'client' ? [schedulerAlias] : [])],
+      ],
+      [cdn + schedulerAlias, [schedulerModule]],
+    ])
+    await page.route(/^https:\/\/(esm\.sh|example\.com)\//, (route) => {
+      const url = route.request().url()
+      if (url.endsWith('.map')) return route.fulfill({ json: { version: 3 }, headers: cors })
+      const normalized = new URL(url)
+      const alias = normalized.origin + decodeURIComponent(normalized.pathname) + normalized.search
+      const imports = (aliases.get(alias) ?? []).map((name) => `import "${name}";\n`).join('')
+      const sourceMap = sourceMaps.includes(url + '.map')
+        ? `//# sourceMappingURL=${normalized.pathname.split('/').at(-1)}.map`
+        : ''
+      return route.fulfill({ contentType: 'text/javascript', headers: cors, body: imports + sourceMap })
+    })
     await page.goto(
       await makeProjectLink(new URL(baseURL!), {
         framework: 'react',
         entry: 'start.js',
         files: {
-          'start.js': "document.querySelector('#app').textContent = '源码映射测试'",
+          'start.js': [
+            "import 'react'",
+            "import 'react-dom/client'",
+            "import 'react/jsx-runtime'",
+            "document.querySelector('#app').textContent = '源码映射测试'",
+          ].join('\n'),
           'import-map.json': JSON.stringify({
             imports: {
               react: `${cdn}/react@${react}?target=es2022`,
@@ -682,13 +692,6 @@ for (const [react, schedulerRange, scheduler, schedulerEntry] of [
     )
     const marker = preview(page).getByText('源码映射测试')
     await expect(marker).toBeVisible()
-    const sourceMaps = [
-      `${cdn}/react@${react}/es2022/react.mjs.map`,
-      `${cdn}/react@${react}/X-ZXJlYWN0/es2022/jsx-runtime.mjs.map`,
-      `${dom}/X-ZXJlYWN0/es2022/react-dom.mjs.map`,
-      `${dom}/X-ZXJlYWN0/es2022/client.mjs.map`,
-      cdn + schedulerModule + '.map',
-    ]
     const loaded = await marker.evaluate(async (_, urls) => {
       return Promise.all(
         urls.map(async (url) => {

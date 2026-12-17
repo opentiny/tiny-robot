@@ -105,6 +105,23 @@ export function readProjectImports(source: string | undefined, base: string, fra
   return resolved
 }
 
+export function createImportResolver(imports: Record<string, string>) {
+  const prefixes = Object.keys(imports)
+    .filter((name) => name.endsWith('/'))
+    .sort((left, right) => right.length - left.length)
+
+  return (name: string) => {
+    if (Object.hasOwn(imports, name)) return imports[name]
+    const prefix = prefixes.find((candidate) => name.startsWith(candidate))
+    if (!prefix) return
+    const target = imports[prefix]
+    const suffix = name.slice(prefix.length)
+    if (!URL.canParse(suffix, target)) return
+    const url = new URL(suffix, target).href
+    if (url.startsWith(target)) return url
+  }
+}
+
 export function readRuntimeVersion(framework: Framework, imports: Record<string, unknown>, base: string) {
   const pkg = frameworkPackages[framework]
   const target = imports[pkg]

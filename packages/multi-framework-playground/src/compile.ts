@@ -2,7 +2,7 @@ import type { PlaygroundProject } from './project-link.mjs'
 import { build, initialize, type Loader, type Plugin } from 'esbuild-wasm'
 import wasmURL from 'esbuild-wasm/esbuild.wasm?url'
 import { componentEntry } from './component-entry'
-import { importMapFile, readProjectImports } from './import-map'
+import { createImportResolver, importMapFile, readProjectImports } from './import-map'
 import { fileExtension, type EditableExtension } from './project-files'
 import { createVueCompiler } from './vue-compiler'
 
@@ -23,12 +23,7 @@ let compiler: Promise<void> | undefined
 
 export async function compileExample({ framework, entry, componentExport, files }: PlaygroundProject, base: string) {
   const imports = readProjectImports(files[importMapFile], base, framework)
-  const prefixes = Object.keys(imports)
-    .filter((key) => key.endsWith('/'))
-    .sort((left, right) => right.length - left.length)
-  function mappedKey(name: string) {
-    return Object.hasOwn(imports, name) ? name : prefixes.find((prefix) => name.startsWith(prefix))
-  }
+  const resolveImport = createImportResolver(imports)
 
   compiler ??= initialize({ wasmURL }).catch((error) => {
     compiler = undefined
@@ -72,12 +67,16 @@ export async function compileExample({ framework, entry, componentExport, files 
         loader: 'text',
       }))
       onResolve({ filter: /.*/ }, ({ path, importer, kind }) => {
-        const key = mappedKey(path)
-        if (kind === 'import-statement' && key && new URL(imports[key]).pathname.endsWith('.css')) {
-          const url = path === key ? imports[key] : new URL(path.slice(key.length), imports[key]).href
+        const url = resolveImport(path)
+        if (
+          kind === 'import-statement' &&
+          url &&
+          Object.hasOwn(imports, path) &&
+          new URL(url).pathname.endsWith('.css')
+        ) {
           return { path: url, namespace: 'external-style' }
         }
-        if ((kind === 'import-statement' || kind === 'dynamic-import') && key) {
+        if ((kind === 'import-statement' || kind === 'dynamic-import') && url) {
           return { path, external: true }
         }
         if (kind === 'import-rule' && path.startsWith('https://') && URL.canParse(path)) {
@@ -144,9 +143,8 @@ export async function compileExample({ framework, entry, componentExport, files 
   )
   const projectDependencies = externalImports.flatMap(({ path, kind }) => {
     if (kind !== 'import-statement' && kind !== 'dynamic-import') return []
-    const key = mappedKey(path)
-    if (!key) return []
-    const url = path === key ? imports[key] : new URL(path.slice(key.length), imports[key]).href
+    const url = resolveImport(path)
+    if (!url) return []
     return [{ name: path, url, staticImport: kind === 'import-statement' }]
   })
   return {

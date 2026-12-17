@@ -4,7 +4,8 @@ import { importMapFile } from './import-map'
 import { makeProjectLink, projectHashPrefix, readProjectSnapshot, type PlaygroundProject } from './project-link.mjs'
 import { previewDocument, previewErrorType, previewReadyType } from './preview'
 import { compilationProblems, type Problem } from './problems'
-import { resolvePreviewImports, runtimeSourceMaps } from './preview-dependencies'
+import { resolvePreviewImports } from './preview-dependencies'
+import { discoverSourceMaps } from './source-maps'
 
 export type Draft = PlaygroundProject & { file: string }
 type PreviewOutput = Awaited<ReturnType<typeof compileExample>>
@@ -42,7 +43,7 @@ export function useProjectPreview(onOpenProject: () => void) {
   const error = shallowRef('')
   const loading = shallowRef(true)
   const saveError = shallowRef('')
-  const abort = new AbortController()
+  let abort = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   let saveTimer: ReturnType<typeof setTimeout> | undefined
   let revision = 0
@@ -66,7 +67,7 @@ export function useProjectPreview(onOpenProject: () => void) {
       }
       const [imports, sourceMaps] = await Promise.all([
         resolvePreviewImports(result.imports, location.href, abort.signal),
-        runtimeSourceMaps(project.framework, result.imports, location.href, abort.signal),
+        discoverSourceMaps(result.dependencies, result.imports, location.href, abort.signal),
       ])
       if (current !== revision) return
       compiledRevision = current
@@ -125,6 +126,8 @@ export function useProjectPreview(onOpenProject: () => void) {
     const hash = location.hash
     if (hash === activeHash) return
     activeHash = hash
+    abort.abort()
+    abort = new AbortController()
     const current = ++revision
     clearTimeout(timer)
     clearTimeout(saveTimer)
@@ -161,6 +164,8 @@ export function useProjectPreview(onOpenProject: () => void) {
   }
 
   function scheduleCompile(edited: Draft) {
+    abort.abort()
+    abort = new AbortController()
     const current = ++revision
     validation.value = 'pending'
     clearTimeout(timer)

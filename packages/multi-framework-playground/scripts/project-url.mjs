@@ -26,7 +26,7 @@ export function createPlaygroundProject({ tinyRobotVersion, importMap, ...projec
       '@opentiny/vue-common': tinyVue + 'tiny-vue-common.mjs',
       '@opentiny/vue-icon': tinyVue + 'tiny-vue-icon.mjs',
       '@opentiny/vue-locale': tinyVue + 'tiny-vue-locale.mjs',
-      echarts: 'https://esm.sh/echarts@5.6.0?target=es2022',
+      echarts: 'https://esm.sh/echarts@5.6.0?bundle&target=es2022',
     }
   }
 

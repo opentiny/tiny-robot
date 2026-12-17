@@ -65,7 +65,7 @@ export function matchesRuntime(imports: Record<string, unknown>, expected: Recor
   return Object.entries(expected).every(([name, url]) => imports[name] === url)
 }
 
-export const rxjsPackage = 'rxjs@7.8.2'
+const rxjsPackage = 'rxjs@7.8.2'
 export const angularPeers = {
   rxjs: `${esm}/${rxjsPackage}?target=es2022`,
   'rxjs/operators': `${esm}/${rxjsPackage}/operators?target=es2022`,
