@@ -1,5 +1,6 @@
-import { parse } from 'es-module-lexer/js'
+import { parse, type ImportSpecifier } from 'es-module-lexer/js'
 import { createImportResolver } from './import-map'
+import { cachePreviewRuntime, isCacheablePreviewRuntime, readCachedPreviewRuntime } from './preview-runtime-cache'
 import { bundledRuntimeAssets } from './runtime-presets'
 
 const maxModules = 1024
@@ -18,10 +19,18 @@ function mapAnnotation(source: string) {
   )
 }
 
-function moduleSpecifiers(source: string, url: string) {
-  const [imports] = parse(source, url)
+function moduleSpecifiers(imports: readonly ImportSpecifier[]) {
   return imports.flatMap(({ n, at }) => (n && !at?.some(([key]) => key === 'type') ? [n] : []))
 }
+
+// These bare imports keep using the project's import map when the runtime comes from a data URL.
+const portableRuntimeImports = new Set([
+  'vue',
+  '@opentiny/vue-common',
+  '@opentiny/vue-icon',
+  '@opentiny/vue-locale',
+  'echarts',
+])
 
 async function readSource(response: Response, onPreamble: (source: string) => void) {
   if (!response.body) return response.text()
@@ -62,23 +71,38 @@ async function readModule(
   if (cached) return cached
 
   try {
-    const response = await fetch(url, {
-      credentials: 'omit',
-      redirect: 'error',
-      referrerPolicy: 'no-referrer',
-      priority: 'low',
-      signal,
-    })
-    if (!response.ok) return
-    const source = await readSource(response, (preamble) => {
-      try {
-        onSpecifiers(moduleSpecifiers(preamble, url))
-      } catch {
-        // An incomplete preamble will be parsed with the full module.
-      }
-    })
-    const sourceMap = response.headers.get('SourceMap') ?? response.headers.get('X-SourceMap') ?? mapAnnotation(source)
-    const info = { specifiers: moduleSpecifiers(source, url), sourceMap }
+    let source = await readCachedPreviewRuntime(url)
+    let response: Response | undefined
+    if (source === undefined) {
+      response = await fetch(url, {
+        credentials: 'omit',
+        redirect: 'error',
+        referrerPolicy: 'no-referrer',
+        priority: 'low',
+        signal,
+      })
+      if (!response.ok) return
+      source = await readSource(response, (preamble) => {
+        try {
+          onSpecifiers(moduleSpecifiers(parse(preamble, url)[0]))
+        } catch {
+          // An incomplete preamble will be parsed with the full module.
+        }
+      })
+    }
+    const sourceMap =
+      response?.headers.get('SourceMap') ?? response?.headers.get('X-SourceMap') ?? mapAnnotation(source)
+    const [imports] = parse(source, url)
+    const info = { specifiers: moduleSpecifiers(imports), sourceMap }
+    if (
+      response &&
+      !sourceMap &&
+      isCacheablePreviewRuntime(url) &&
+      /^(?:text|application)\/(?:javascript|ecmascript)(?:;|$)/i.test(response.headers.get('Content-Type') ?? '') &&
+      imports.every(({ n, d, at }) => n && d === -1 && !at && portableRuntimeImports.has(n))
+    ) {
+      void cachePreviewRuntime(url, source, response.headers.get('Cache-Control') ?? '')
+    }
     moduleCache.delete(url)
     if (moduleCache.size >= maxModules) moduleCache.delete(moduleCache.keys().next().value!)
     moduleCache.set(url, { info, expires: Date.now() + cacheDuration })

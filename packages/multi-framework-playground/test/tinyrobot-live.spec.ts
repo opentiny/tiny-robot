@@ -6,14 +6,23 @@ test('使用真实 TinyRobot latest 渲染默认示例并分享编辑后的项�
   test.setTimeout(90_000)
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
 
+  const previewScripts = new Set<string>()
+  page.on('request', (request) => {
+    if (request.resourceType() === 'script' && request.frame().parentFrame()) previewScripts.add(request.url())
+  })
   await page.goto('/')
   const preview = page.getByTitle('Playground 预览').contentFrame()
   const originalText = 'TinyRobot 可以帮助你构建聊天和 AI 对话界面。'
   await expect(preview.getByText(originalText, { exact: true })).toBeVisible({ timeout: 30_000 })
   await expect(preview.locator('.tr-bubble')).toHaveCSS('display', 'flex')
+  expect([...previewScripts]).toEqual(
+    expect.arrayContaining([expect.stringContaining('/@opentiny/tiny-robot@latest/dist/bubble/index.js')]),
+  )
+  expect([...previewScripts].filter((url) => /tiny-vue-pc\.mjs|\/echarts@/.test(url))).toEqual([])
   await expect(page).toHaveURL(/#code=v2\./, { timeout: 30_000 })
 
   const { files } = await readProjectSnapshot(new URL(page.url()).hash)
+  expect(JSON.parse(files['import-map.json']).imports['@opentiny/tiny-robot']).toContain('@latest')
   const edited = 'TinyRobot 最新气泡已编辑 ' + crypto.randomUUID()
   await page.getByRole('textbox', { name: '源码' }).fill(files['App.vue'].replace(originalText, edited))
   await expect(preview.getByText(edited)).toBeVisible({ timeout: 30_000 })

@@ -98,7 +98,7 @@ export function useProjectPreview(onOpenProject: () => void) {
         updatePreviewValidation()
         return
       }
-      const imports = await resolvePreviewImports(result.imports, location.href, abort.signal)
+      const imports = await resolvePreviewImports(result.imports, result.dependencies, location.href, abort.signal)
       if (current !== revision) return
       const lookup = lookupSourceMaps(result)
       compiledRevision = current

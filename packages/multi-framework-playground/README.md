@@ -1,6 +1,6 @@
 # TinyRobot 多框架 Playground
 
-Playground 在浏览器里编辑和运行一个 Vue、React 或 Angular 项目。直接打开应用会运行一个使用 `@opentiny/tiny-robot@latest` 的 Vue 气泡示例。在 TinyRobot 文档的「三端示例」中，可以按当前框架从计数器的 Playground 图标进入。项目链接包含源码和依赖映射，打开后可以直接编辑并预览。
+Playground 在浏览器里编辑和运行一个 Vue、React 或 Angular 项目。直接打开应用会运行 Vue 气泡示例。示例使用 `@opentiny/tiny-robot@latest` 的独立气泡入口，并保留完整组件库的导入映射。在 TinyRobot 文档的「三端示例」中，可以按当前框架从计数器的 Playground 图标进入。项目链接包含源码和依赖映射，打开后可以直接编辑并预览。
 
 ## 编辑、保存和分享
 
@@ -41,6 +41,8 @@ Playground 从项目 URL 读取框架、组件或启动入口，以及包含 `im
 遇到可识别的版本混配时，「问题」区会指出冲突的依赖并跳转到映射文件。计数器已用 Vue 3.5.32 / 3.5.41、React 18.3.1 / 19.1.0 和 Angular 20.3.35 / 21.0.0 验证。
 
 项目 CSS 可以用 `@import` 加载 HTTPS 样式表。默认气泡示例使用这个机制加载组件库和 TinyVue 主题样式。使用 `latest` 的链接会在打开时从 CDN 加载该标签当前指向的版本。
+
+Playground 会在后台缓存 TinyVue CDN 中仅通过包名导入依赖的运行时脚本，使用这些脚本的项目刷新时最多可复用 15 分钟。预览仍使用隔离的 iframe，并从原地址加载其他第三方资源。
 
 Vue 的单文件组件支持组件内声明的 props 类型。需要在 `defineProps<Props>()` 中使用类型时，可将 `Props` 声明放在同一组件的 `<script setup lang="ts">` 中。 [Vue 编译入口](./src/vue-compiler.ts)
 
