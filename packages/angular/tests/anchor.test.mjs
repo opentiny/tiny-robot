@@ -28,6 +28,8 @@ test('Anchor APF uses per-instance state and updates contextual templates in a Z
     searchOptions = { placeholder: 'Find' }
     query = signal(undefined)
     selection = signal('')
+    controlled = signal('')
+    accept = true
   }
   Component({
     selector: 'app-test',
@@ -40,7 +42,7 @@ test('Anchor APF uses per-instance state and updates contextual templates in a Z
           <input #search [value]="query" (input)="setQuery(search.value)" aria-label="Custom search" />
         </ng-template>
       </tr-anchor>
-      <tr-anchor data-testid="second" [items]="items" expandTrigger="manual" [expanded]="true" [searchOptions]="searchOptions" />
+      <tr-anchor data-testid="second" [searchQuery]="controlled()" (searchQueryChange)="accept && controlled.set($event)" [items]="items" expandTrigger="manual" [expanded]="true" [searchOptions]="searchOptions" />
     `,
   })(TestApp)
 
@@ -59,6 +61,30 @@ test('Anchor APF uses per-instance state and updates contextual templates in a Z
     assert.equal(first.querySelector('strong').textContent, 'Beta')
     assert.equal(first.querySelectorAll('button').length, 1)
     assert.equal(second.querySelectorAll('button').length, 2)
+
+    const input = second.querySelector('input')
+    host.controlled.set('ab')
+    await app.whenStable()
+    input.value = 'axb'
+    input.setSelectionRange(2, 2)
+    input.dispatchEvent(new window.InputEvent('input', { bubbles: true }))
+    assert.equal(input.value, 'axb')
+    await app.whenStable()
+    assert.equal(host.controlled(), 'axb')
+    assert.equal(input.selectionStart, 2)
+
+    host.accept = false
+    input.value = 'rejected'
+    input.dispatchEvent(new window.InputEvent('input', { bubbles: true }))
+    await app.whenStable()
+    assert.equal(input.value, 'axb')
+    input.value = 'draft'
+    input.dispatchEvent(new window.InputEvent('input', { bubbles: true, isComposing: true }))
+    await app.whenStable()
+    assert.equal(input.value, 'draft')
+    input.dispatchEvent(new window.CompositionEvent('compositionend', { bubbles: true }))
+    await app.whenStable()
+    assert.equal(input.value, 'axb')
 
     host.query.set('Alpha')
     await app.whenStable()

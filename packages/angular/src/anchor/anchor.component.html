@@ -16,6 +16,7 @@
             />
           } @else {
             <input
+              #searchInput
               class="tr-anchor__search"
               type="search"
               [value]="state.searchQuery"
@@ -23,6 +24,7 @@
               [attr.aria-label]="options.placeholder?.trim() || 'Search content navigation'"
               data-testid="anchor-search"
               (input)="handleSearch($event)"
+              (compositionend)="reconcileSearch(searchInput)"
             />
           }
         </div>
