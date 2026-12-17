@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { TrAttachments, type Attachment } from '@opentiny/tiny-robot'
 
-defineProps<{ narrow?: boolean }>()
+const props = defineProps<{ narrow?: boolean; rejectRemoval?: boolean }>()
 
 const report = { id: 'report', url: '/report.pdf', status: 'error', message: 'Upload interrupted' } satisfies Attachment
 const notes = { id: 'notes', url: '/notes.txt', status: 'success' } satisfies Attachment
@@ -26,7 +26,7 @@ function download(event: MouseEvent, file: Attachment) {
 
 function updateItems(remaining: Attachment[]) {
   calls.value.push(['update:items', remaining.map(({ id }) => id)])
-  items.value = remaining
+  items.value = props.rejectRemoval ? [report, ...remaining.filter((file) => file.id !== report.id)] : remaining
 }
 
 function restoreDisabled() {

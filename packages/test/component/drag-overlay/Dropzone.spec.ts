@@ -5,14 +5,14 @@ import DropzoneFixture from './Dropzone.fixture.vue'
 async function dispatchDrag(
   target: Locator | ElementHandle,
   type: 'dragenter' | 'dragleave' | 'dragover' | 'drop',
-  files: { name: string; size: number; type: string }[] = [],
+  files: { name: string; size: number; type: string; content?: string }[] = [],
 ) {
   const element = 'elementHandle' in target ? await target.elementHandle() : target
   return element.evaluate(
     (el, { type, files }) => {
       const dataTransfer = new DataTransfer()
       for (const file of files) {
-        dataTransfer.items.add(new File(['a'.repeat(file.size)], file.name, { type: file.type }))
+        dataTransfer.items.add(new File([file.content ?? 'a'.repeat(file.size)], file.name, { type: file.type }))
       }
       const event = new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer })
       el.dispatchEvent(event)
@@ -217,11 +217,11 @@ const okFile = { ...textFile, name: 'ok.txt', size: 4 }
 const pngFile = { name: 'bad.png', size: 4, type: 'image/png' }
 
 test('DZ-01 stays active across nested drag events and reports mixed results in order', async ({ mount }) => {
-  const component = await mount(DropzoneFixture, { props: { maxSize: 4, multiple: true } })
+  const component = await mount(DropzoneFixture, { props: { maxSize: 4, multiple: true, verifyFiles: true } })
   const zone = component.getByTestId('zone')
   const child = zone.getByTestId('child')
   const overlay = component.getByTestId('overlay')
-  const files = [okFile, pngFile]
+  const files = [{ ...okFile, content: 'good' }, pngFile]
 
   await dispatchDrag(zone, 'dragenter', files)
   await dispatchDrag(child, 'dragenter', files)
@@ -233,8 +233,16 @@ test('DZ-01 stays active across nested drag events and reports mixed results in 
   await expectCalls(component, [
     initialStart,
     initialEnd,
-    ['initial', 'error', { files: [pngFile], code: 'file-type-not-allowed', message: '文件类型不匹配 (accept: .txt)' }],
-    ['initial', 'drop', [okFile]],
+    [
+      'initial',
+      'error',
+      {
+        files: [{ name: pngFile.name, size: pngFile.size, type: pngFile.type, nativeFile: true }],
+        code: 'file-type-not-allowed',
+        message: '文件类型不匹配 (accept: .txt)',
+      },
+    ],
+    ['initial', 'drop', [{ name: okFile.name, size: okFile.size, type: okFile.type, nativeFile: true, text: 'good' }]],
   ])
   await expect(overlay).toBeHidden()
 })
@@ -272,6 +280,35 @@ for (const { name, files, code, message, multiple = true } of [
     await expect(overlay).toBeHidden()
   })
 }
+
+test('DZ-02 rejects only valid files when a mixed batch exceeds single-file mode', async ({ mount }) => {
+  const component = await mount(DropzoneFixture, {
+    props: { accept: '.txt', maxSize: 4, maxFiles: 4, multiple: false },
+  })
+  const zone = component.getByTestId('zone')
+  const overlay = component.getByTestId('overlay')
+  const secondValidFile = { ...okFile, name: 'second.txt' }
+  const oversized = { ...okFile, name: 'large.txt', size: 5 }
+  const files = [okFile, secondValidFile, pngFile, oversized]
+
+  await dispatchDrag(zone, 'dragenter', files)
+  await expect(overlay).toBeVisible()
+  expect(await dispatchDrag(zone, 'drop', files)).toBe(true)
+  await expectCalls(component, [
+    initialStart,
+    initialEnd,
+    [
+      'initial',
+      'error',
+      {
+        files: [okFile, secondValidFile],
+        code: 'file-count-exceeded',
+        message: '只允许上传一个文件',
+      },
+    ],
+  ])
+  await expect(overlay).toBeHidden()
+})
 
 test('DZ-03 stops watching the reactive binding after unbinding during a drag', async ({ mount }) => {
   const component = await mount(DropzoneFixture, { props: { reactiveOptions: true } })

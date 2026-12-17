@@ -9,8 +9,10 @@ const props = withDefaults(
     bound?: boolean
     reactiveOptions?: boolean
     maxSize?: number
+    maxFiles?: number
     multiple?: boolean
     accept?: string
+    verifyFiles?: boolean
   }>(),
   { bound: true },
 )
@@ -40,7 +42,13 @@ const replacementBinding = reactive<DropzoneBinding>({
 })
 const activeDirectBinding = shallowRef(directBinding)
 
-const describeFiles = (files: File[]) => files.map(({ name, size, type }) => ({ name, size, type }))
+const describeFiles = (files: File[], includeNativeFile = false) =>
+  files.map((file) => ({
+    name: file.name,
+    size: file.size,
+    type: file.type,
+    ...(includeNativeFile ? { nativeFile: file instanceof File } : {}),
+  }))
 
 const binding = computed<DropzoneBinding>(() => {
   const source = props.revised ? 'updated' : 'initial'
@@ -48,11 +56,20 @@ const binding = computed<DropzoneBinding>(() => {
     disabled: props.disabled,
     accept: props.revised ? '.csv' : (props.accept ?? '.txt'),
     maxSize: props.revised ? 2 : (props.maxSize ?? 8),
-    maxFiles: props.revised ? 2 : 3,
+    maxFiles: props.revised ? 2 : (props.maxFiles ?? 3),
     multiple: props.multiple,
-    onDrop: (files) => calls.value.push([source, 'drop', describeFiles(files)]),
+    onDrop: async (files) => {
+      if (props.verifyFiles) {
+        const details = await Promise.all(
+          files.map(async (file) => ({ ...describeFiles([file], true)[0], text: await file.text() })),
+        )
+        calls.value.push([source, 'drop', details])
+        return
+      }
+      calls.value.push([source, 'drop', describeFiles(files)])
+    },
     onError: ({ files, code, message }) =>
-      calls.value.push([source, 'error', { files: describeFiles(files), code, message }]),
+      calls.value.push([source, 'error', { files: describeFiles(files, props.verifyFiles), code, message }]),
     onDraggingChange: (value, target) => {
       calls.value.push([source, 'dragging', value, target === null ? null : target === zone.value ? 'zone' : 'other'])
       dragging.value = value

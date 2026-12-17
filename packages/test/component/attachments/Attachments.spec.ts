@@ -58,6 +58,25 @@ test('AT-02 emits remove before update, syncs external clear, and disables remov
   await expect(calls).toHaveText(expected)
 })
 
+test('AT-02 restores a removal rejected by the host without emitting another update', async ({ mount }) => {
+  const component = await mount(AttachmentsFixture, { props: { rejectRemoval: true } })
+  const cards = component.locator('[data-file-type]')
+  const report = cards.filter({ hasText: 'report.pdf' })
+  const calls = component.getByTestId('calls')
+
+  await report.hover()
+  await report.getByRole('button', { name: '移除文件' }).click()
+
+  await expect(cards).toHaveCount(2)
+  await expect(report).toBeVisible()
+  await expect(calls).toHaveText(
+    JSON.stringify([
+      ['remove', 'report'],
+      ['update:items', ['notes']],
+    ]),
+  )
+})
+
 test('AT-03 keeps a 320px host stable while the last card and its retry scroll into reach', async ({ mount, page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
   const component = await mount(AttachmentsFixture, { props: { narrow: true } })
