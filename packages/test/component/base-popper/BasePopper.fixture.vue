@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { BasePopper } from '@opentiny/tiny-robot'
+import BasePopper from '../../../components/src/base-popper'
 
 const show = ref(false)
 const props = defineProps<{ appendTo?: string }>()

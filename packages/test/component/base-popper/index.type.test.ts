@@ -1,4 +1,4 @@
-import { BasePopper } from '@opentiny/tiny-robot'
+import BasePopper from '../../../components/src/base-popper'
 
 const props: InstanceType<typeof BasePopper>['$props'] = {
   appendTo: '#overlay-host',

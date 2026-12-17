@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ActionGroup, ActionGroupItem } from '@opentiny/tiny-robot'
+import ActionGroup, { ActionGroupItem } from '../../../components/src/action-group'
 
 const props = defineProps<{ dropDownShowLabelOnly?: boolean }>()
 const events = ref<string[]>([])

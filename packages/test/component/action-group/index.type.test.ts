@@ -1,10 +1,9 @@
-import {
-  ActionGroup,
-  ActionGroupItem,
-  type ActionGroupItemProps,
-  type ActionGroupProps,
-  type ActionGroupSlots,
-} from '@opentiny/tiny-robot'
+import ActionGroup, { ActionGroupItem } from '../../../components/src/action-group'
+import type {
+  ActionGroupItemProps,
+  ActionGroupProps,
+  ActionGroupSlots,
+} from '../../../components/src/action-group/index.type'
 
 const groupProps = { maxNum: 1, showTooltip: true, dropDownShowLabelOnly: true } satisfies ActionGroupProps
 const itemProps = { name: 'edit', label: 'Edit' } satisfies ActionGroupItemProps

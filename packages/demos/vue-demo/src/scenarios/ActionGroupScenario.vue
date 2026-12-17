@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ActionGroup, ActionGroupItem } from '@opentiny/tiny-robot'
+import ActionGroup, { ActionGroupItem } from '@opentiny/tiny-robot/dist/action-group/index.js'
 
 const events = ref<string[]>([])
 </script>
