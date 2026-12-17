@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import type { MarkdownOptions } from 'vitepress'
 
 const demos = fileURLToPath(new URL('../../demos/', import.meta.url))
-const languages: Record<string, string> = { '.vue': 'vue', '.ts': 'ts', '.css': 'css', '.html': 'html' }
+const languages: Record<string, string> = { '.vue': 'vue', '.ts': 'ts', '.tsx': 'tsx', '.css': 'css', '.html': 'html' }
 
 export const docsDemoMarkdown: NonNullable<MarkdownOptions['config']> = (md) => {
   md.block.ruler.before('html_block', 'tiny-robot-docs-demo', (state, start, end, silent) => {
@@ -20,26 +20,30 @@ export const docsDemoMarkdown: NonNullable<MarkdownOptions['config']> = (md) => 
     const attributes = new Map(Array.from(tag[1].matchAll(/([\w-]+)="([^"]*)"/g), ([, key, value]) => [key, value]))
     const entry = attributes.get('entry')
     if (!entry) throw new Error(`DocsDemo 缺少 entry（${page}:${start + 1}）`)
-    const files = [
-      ...new Set([
-        entry,
-        ...(attributes
-          .get('files')
-          ?.split(',')
-          .map((file) => file.trim()) ?? []),
-      ]),
-    ]
-    const snippets = files.map((file) => {
-      const path = resolve(demos, file)
-      const extension = extname(file)
-      if (!path.startsWith(demos) || !languages[extension] || !existsSync(path)) {
-        throw new Error(`DocsDemo 源文件无效：${file}（${page}:${start + 1}）`)
-      }
-      const snippetPath = relative(dirname(page), path).split('\\').join('/')
-      return `<<< ${snippetPath}{${languages[extension]}} [${posix.basename(file)}]`
+    const parseFiles = (key: string) =>
+      attributes
+        .get(key)
+        ?.split(',')
+        .map((file) => file.trim()) ?? []
+    const code = (files: string[]) => {
+      const snippets = [...new Set(files)].map((file) => {
+        const path = resolve(demos, file)
+        const extension = extname(file)
+        if (!path.startsWith(demos) || !languages[extension] || !existsSync(path)) {
+          throw new Error(`DocsDemo 源文件无效：${file}（${page}:${start + 1}）`)
+        }
+        const snippetPath = relative(dirname(page), path).split('\\').join('/')
+        return `<<< ${snippetPath}{${languages[extension]}} [${posix.basename(file)}]`
+      })
+      return snippets.length === 1 ? snippets[0] : ['::: code-group', ...snippets, ':::'].join('\n\n')
+    }
+    const sharedFiles = parseFiles('shared-files')
+    const vueCode = code([entry, ...parseFiles('files'), ...sharedFiles])
+    const variants = ['react', 'angular'].flatMap((framework) => {
+      const files = parseFiles(framework)
+      return files.length ? [`<template #${framework}>`, code([...files, ...sharedFiles]), '</template>'] : []
     })
-    const code = snippets.length === 1 ? snippets[0] : ['::: code-group', ...snippets, ':::'].join('\n\n')
-    const markdown = [`<docs-demo ${tag[1]}>`, code, '</docs-demo>'].join('\n\n')
+    const markdown = [`<docs-demo ${tag[1]}>`, vueCode, ...variants, '</docs-demo>'].join('\n\n')
 
     state.md.block.parse(markdown, state.md, state.env, state.tokens)
     state.line = start + tag[0].split('\n').length - (tag[0].endsWith('\n') ? 1 : 0)

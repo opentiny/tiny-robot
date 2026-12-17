@@ -9,6 +9,9 @@ import quickAssistThemeUrl from '../../../demos/quick-assist/theme.html?url&no-i
 const props = defineProps<{
   entry: string
   files?: string
+  react?: string
+  angular?: string
+  sharedFiles?: string
   title?: string
   description?: string
   playground?: 'false'
@@ -31,6 +34,7 @@ const minHeight = computed(() => {
   const value = (mobile.value && props.mobileMinHeight) || props.minHeight
   return value ? Number(value) : undefined
 })
+const hasFrameworkVariants = computed(() => Boolean(props.react || props.angular))
 const htmlUrl = computed(() => htmlPreviews[props.entry])
 const title = computed(() => props.title || `示例：${props.entry.split('/').at(-1)}`)
 const opening = ref(false)
@@ -46,7 +50,12 @@ async function openPlayground() {
 
   try {
     const { generateStore, getDefaultFiles } = await import('@opentiny/tiny-robot-playground/utils')
-    const names = [...new Set([props.entry, ...(props.files?.split(',').map((file) => file.trim()) ?? [])])]
+    const names = [
+      ...new Set([
+        props.entry,
+        ...[props.files, props.sharedFiles].flatMap((list) => list?.split(',').map((file) => file.trim()) ?? []),
+      ]),
+    ]
     const folder = props.entry.slice(0, props.entry.lastIndexOf('/') + 1)
     const useEntryAsApp = names.every((name) => name.startsWith(folder))
     const srcRoot = new URL(withBase('/'), window.location.origin).href
@@ -108,7 +117,7 @@ async function openPlayground() {
     <MultiFrameworkExamplePreview
       class="docs-demo-preview"
       :example="entry"
-      framework="vue"
+      :framework="hasFrameworkVariants ? undefined : 'vue'"
       :src="htmlUrl"
       :title="title"
       :height="height"
@@ -123,8 +132,16 @@ async function openPlayground() {
         </div>
       </template>
       <template #vue><slot /></template>
+      <template v-if="react" #react><slot name="react" /></template>
+      <template v-if="angular" #angular><slot name="angular" /></template>
       <template v-if="playground !== 'false' && !htmlUrl" #actions>
-        <button type="button" :disabled="opening" aria-label="Playground" title="Playground" @click="openPlayground">
+        <button
+          type="button"
+          :disabled="opening"
+          :aria-label="hasFrameworkVariants ? 'Vue Playground' : 'Playground'"
+          :title="hasFrameworkVariants ? 'Vue Playground' : 'Playground'"
+          @click="openPlayground"
+        >
           <svg
             aria-hidden="true"
             width="16"
