@@ -11,6 +11,8 @@ import DropdownMenu from './dropdown-menu'
 import Feedback from './feedback'
 import History from './history'
 import IconButton from './icon-button'
+import BasePopper from './base-popper'
+import ActionGroup, { ActionGroupItem } from './action-group'
 import { Layout, LayoutAsideToggle, LayoutProxyScrollbar } from './layout'
 import ModelSelector from './model-selector'
 import { Prompt, Prompts } from './prompts'
@@ -51,6 +53,7 @@ export * from './dropdown-menu/index.type'
 export * from './feedback/index.type'
 export * from './history/index.type'
 export * from './icon-button/index.type'
+export * from './action-group/index.type'
 export * from './layout/index.type'
 export * from './model-selector/index.type'
 export {
@@ -110,6 +113,9 @@ const components = [
   Feedback,
   History,
   IconButton,
+  BasePopper,
+  ActionGroup,
+  ActionGroupItem,
   Layout,
   LayoutProxyScrollbar,
   LayoutAsideToggle,
@@ -173,6 +179,12 @@ export {
   History as TrHistory,
   IconButton,
   IconButton as TrIconButton,
+  BasePopper,
+  BasePopper as TrBasePopper,
+  ActionGroup,
+  ActionGroup as TrActionGroup,
+  ActionGroupItem,
+  ActionGroupItem as TrActionGroupItem,
   Layout,
   Layout as TrLayout,
   LayoutProxyScrollbar,

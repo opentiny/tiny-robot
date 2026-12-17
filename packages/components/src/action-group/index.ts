@@ -2,6 +2,8 @@ import { App } from 'vue'
 import ActionGroup from './ActionGroup.vue'
 import ActionGroupItemComp from './ActionGroupItem.vue'
 
+export type { ActionGroupEvents, ActionGroupItemProps, ActionGroupProps, ActionGroupSlots } from './index.type'
+
 ActionGroup.name = 'TrActionGroup'
 
 const install = function <T>(app: App<T>) {

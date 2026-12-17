@@ -21,8 +21,7 @@ test.describe('BasePopper Vue baseline', () => {
   })
 
   test('BP-02 falls back from an invalid appendTo target and cleans up on unmount', async ({ mount, page }) => {
-    const component = await mount(BasePopperFixture)
-    await component.getByRole('button', { name: 'Use missing target' }).click()
+    const component = await mount(BasePopperFixture, { props: { appendTo: '#missing-panel-host' } })
     await component.getByRole('button', { name: 'Open panel' }).click()
 
     await expect(page.getByRole('dialog', { name: 'Floating panel' })).toBeVisible()
