@@ -130,6 +130,23 @@ const api = http.createServer(async (req, res) => {
     res.end('data: [DONE]\n\n')
     return
   }
+  const holdReasoning = question === '验证停止思考'
+  if (holdReasoning || question === '验证思考后的 Markdown 排版') {
+    const chunk = {
+      id: 'test-response',
+      object: 'chat.completion.chunk',
+      created: 1,
+      model: body.model,
+      choices: [{ index: 0, delta: { role: 'assistant', reasoning_content: '先检查发布资料。' }, finish_reason: null }],
+    }
+    res.write(`data: ${JSON.stringify(chunk)}\n\n`)
+    if (holdReasoning) {
+      // Keep the stream open for the user to stop it, with a deadline if the test fails.
+      const deadline = setTimeout(() => res.end('data: [DONE]\n\n'), 15_000)
+      res.on('close', () => clearTimeout(deadline))
+      return
+    }
+  }
   const chunks = question.includes('慢速')
     ? Array.from({ length: 80 }, (_, index) => `片段${index} `)
     : question.includes('Markdown 排版')

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { ConversationStorageStrategy } from '@opentiny/tiny-robot-kit'
+import type { ConversationStorageStrategy, MessageRequestBody } from '@opentiny/tiny-robot-kit'
 import { createChatRuntime } from './createChatRuntime'
+import { getMessageActionId } from './messageActionIdentity'
 
 const storage = (): ConversationStorageStrategy => ({
   loadConversations: () => [],
@@ -10,6 +11,62 @@ const storage = (): ConversationStorageStrategy => ({
 })
 
 describe('createChatRuntime', () => {
+  it('edits and regenerates a completed turn through the owned Runtime', async () => {
+    let responseNumber = 0
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+      const body: MessageRequestBody = JSON.parse(String(init?.body))
+      const question = body.messages?.at(-1)?.content
+      const completion = {
+        id: 'response',
+        object: 'chat.completion.chunk',
+        created: 1,
+        model: 'model-a',
+        choices: [
+          {
+            index: 0,
+            delta: { role: 'assistant', content: `Reply ${++responseNumber}: ${question}` },
+            finish_reason: 'stop',
+          },
+        ],
+      }
+      return new Response(`data: ${JSON.stringify(completion)}\n\ndata: [DONE]\n\n`, {
+        headers: { 'Content-Type': 'text/event-stream' },
+      })
+    })
+    const owned = createChatRuntime({
+      conversation: { storage: storage() },
+      modelProviders: [
+        { type: 'openai', apiUrl: 'https://example.test/chat', models: [{ id: 'model-a', label: 'A' }] },
+      ],
+    })
+    try {
+      const { runtime } = owned
+      await expect(runtime.actions.send({ text: 'Original question' })).resolves.toBe(true)
+      const conversation = runtime.activeConversation.value!
+      const target = { conversationId: conversation.id, userMessageId: getMessageActionId(conversation.messages[0]!)! }
+      expect(runtime.actions.getMessageCapabilities?.(target)).toMatchObject({ canEdit: true, canRegenerate: true })
+
+      await expect(runtime.actions.editMessage?.({ ...target, text: 'Updated question' })).resolves.toBe(true)
+      expect(runtime.activeConversation.value?.messages.map(({ content }) => content)).toEqual([
+        'Updated question',
+        'Reply 2: Updated question',
+      ])
+      await expect(runtime.actions.regenerateMessage?.(target)).resolves.toBe(true)
+      expect(runtime.activeConversation.value?.messages.map(({ content }) => content)).toEqual([
+        'Updated question',
+        'Reply 3: Updated question',
+      ])
+
+      await owned.dispose()
+      expect(runtime.actions.getMessageCapabilities?.(target)).toMatchObject({ canEdit: false, canRegenerate: false })
+      await expect(runtime.actions.editMessage?.({ ...target, text: 'Too late' })).rejects.toThrow(/disposed/i)
+      await expect(runtime.actions.regenerateMessage?.(target)).rejects.toThrow(/disposed/i)
+    } finally {
+      await owned.dispose()
+      fetch.mockRestore()
+    }
+  })
+
   it('closes owned MCP connections when storage initialization throws', async () => {
     const signals: AbortSignal[] = []
     const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(

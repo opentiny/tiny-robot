@@ -217,7 +217,7 @@ chat.renderers = renderers
 
 ## Bubble Renderers
 
-`bubbleRenderers` 用于定制消息正文。下面匹配助手的 `text` 内容项，使用应用自己的 Markdown-it 解析器生成正文。默认的用户消息 Markdown 渲染继续可用。
+`bubbleRenderers` 用于定制消息正文。示例使用 Markdown-it 渲染助手的文本正文。有推理内容时，内置推理气泡先显示思考状态，再将正文交给 Markdown Renderer。用户消息沿用组件默认的 Markdown 渲染。
 
 1. 安装解析与 HTML 清理依赖：
 
@@ -237,7 +237,8 @@ chat.renderers = renderers
    export const bubbleRenderers: ChatBubbleRenderers = {
      contentRendererMatches: [
        {
-         find: (message, content) => message.role === 'assistant' && content.type === 'text',
+         find: (message, content) =>
+           message.role === 'assistant' && content.type === 'text' && !message.reasoning_content?.trim(),
          renderer: ({ content }) => {
            const article = document.createElement('article')
            article.className = 'assistant-markdown'

@@ -256,6 +256,51 @@ test('真实包应用完成流式对话、模型切换、历史保存与主题�
   expect(errors).toEqual([])
 })
 
+test('Web Component 可编辑消息并重新生成回复', async ({ page }) => {
+  await page.goto('/chat')
+  const chat = page.locator('tr-chat')
+  const input = chat.locator('[contenteditable=true]')
+  await expect(input).toBeVisible()
+  await chat.evaluate((element) => {
+    const chatElement = element as TrChatHTMLElement
+    const renderers = { ...chatElement.renderers }
+    delete renderers['bubble-after']
+    chatElement.renderers = renderers
+    chatElement.ui = {
+      ...chatElement.ui,
+      bubble: { ...chatElement.ui?.bubble, actions: { user: ['edit'], assistant: ['copy', 'regenerate'] } },
+    }
+  })
+  await input.fill('原始提问')
+  await chat.locator('.tr-sender-submit-button').click()
+  await expect(chat.getByText('收到：原始提问。这是本地协议验证回复。', { exact: true })).toBeVisible()
+  const regenerate = chat.getByRole('button', { name: '重新生成', exact: true })
+  const copy = chat.getByRole('button', { name: /^复制(?:回复)?$/ })
+  await expect(regenerate).toBeVisible()
+  await expect(copy).toBeVisible()
+  const [copyBox, regenerateBox] = await Promise.all([copy.boundingBox(), regenerate.boundingBox()])
+  expect(copyBox!.y).toBeCloseTo(regenerateBox!.y, 0)
+
+  await chat.locator('.tr-bubble[data-role="user"]').getByText('原始提问', { exact: true }).hover()
+  await chat.getByRole('button', { name: '编辑', exact: true }).click()
+  const editor = chat.getByRole('textbox', { name: '编辑消息', exact: true })
+  await expect(editor).toHaveValue('原始提问')
+  await editor.fill('更正后的提问')
+  await chat.getByRole('button', { name: '保存', exact: true }).click()
+  const reply = chat.getByText('收到：更正后的提问。这是本地协议验证回复。', { exact: true })
+  await expect(reply).toBeVisible()
+
+  await Promise.all([
+    page.waitForRequest((request) => {
+      if (request.method() !== 'POST' || new URL(request.url()).port !== '4550') return false
+      return request.postDataJSON()?.messages?.at(-1)?.content === '更正后的提问'
+    }),
+    regenerate.click(),
+  ])
+  await expect(reply).toBeVisible()
+  await expect(regenerate).toBeEnabled()
+})
+
 test('生成可停止，请求失败后可以继续提问', async ({ page }) => {
   await page.goto('/chat')
   const chat = page.locator('tr-chat')
@@ -352,6 +397,37 @@ for (const path of ['/chat', '/workspace']) {
       )
   })
 }
+
+test('默认示例保留推理气泡和宿主 Markdown 正文', async ({ page }) => {
+  await page.goto('/chat')
+  const chat = page.locator('tr-chat')
+  const input = chat.locator('[contenteditable=true]')
+  const submit = chat.locator('.tr-sender-submit-button')
+  const reasoning = chat.locator('[data-type="reasoning"]')
+  const cancel = chat.locator('.tr-sender-submit-button__cancel')
+
+  await input.fill('验证停止思考')
+  await submit.click()
+  await expect(reasoning.getByText('正在思考', { exact: true })).toBeVisible()
+  await expect(reasoning.getByText('先检查发布资料。', { exact: true })).toBeVisible()
+  await cancel.click()
+  const stopped = reasoning.getByText('停止思考', { exact: true })
+  await expect(stopped).toBeVisible()
+  const stoppedContent = reasoning.getByText('先检查发布资料。', { exact: true })
+  await stopped.click()
+  await expect(stoppedContent).toBeHidden()
+  await stopped.click()
+  await expect(stoppedContent).toBeVisible()
+
+  await input.fill('验证思考后的 Markdown 排版')
+  await submit.click()
+  await expect(reasoning.getByText('已思考', { exact: true })).toBeVisible()
+  await expect(cancel).toBeHidden()
+  const markdown = chat.locator('.assistant-markdown').filter({
+    has: page.getByRole('heading', { name: '把想法变成可交付的产品' }),
+  })
+  await expect(markdown.locator('table')).toContainText('可交互原型')
+})
 
 test('宿主 Markdown 渲染助手正文，底部复制原文并可从复制失败恢复', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])

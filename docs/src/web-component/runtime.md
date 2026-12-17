@@ -82,6 +82,24 @@ const histories = runtime.conversations.value
 
 `.value` 用于读取当前快照；给 `tr-chat` 绑定 Runtime 后，聊天界面会同步更新。Angular 或 React 自己的视图需要跟随 Runtime 状态更新时，应另行对接宿主状态，不能把一次 `.value` 读取当成宿主框架的订阅。
 
+## 编辑消息和重新生成
+
+给已绑定 Runtime 的 `tr-chat` 配置消息操作。用户消息显示「编辑」，助手回复的操作栏同时显示「复制」和「重新生成」。
+
+```ts
+chat.ui = {
+  ...chat.ui,
+  bubble: {
+    ...chat.ui?.bubble,
+    actions: { user: ['edit'], assistant: ['copy', 'regenerate'] },
+  },
+}
+```
+
+编辑和重新生成适用于使用已配置模型的最新纯文本轮次。组件通过 `runtime.actions.getMessageCapabilities` 检查当前消息是否支持操作，再调用 `editMessage` 或 `regenerateMessage`。含附件或工具调用的轮次不支持这两项操作。
+
+如果宿主之前通过 `bubble-after` Renderer 渲染了复制按钮，切换到内置操作栏时移除该自定义按钮，使复制与重新生成集中在同一栏。
+
 ## 释放约定
 
 - Runtime 的创建者负责调用 `dispose()`。多个聊天元素共用同一 Runtime 时，在全部使用者结束后释放。
