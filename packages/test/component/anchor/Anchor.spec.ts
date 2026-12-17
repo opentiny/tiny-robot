@@ -381,3 +381,14 @@ test('updates a Vue matcher when reactive dependencies change without a new quer
   await expect(directory.getByRole('button', { name: /^Question 1:/ })).toBeVisible()
   await expect(search).toHaveValue('question')
 })
+
+test('keeps the keyboard tab stop when a manual directory with a matcher is toggled', async ({ mount }) => {
+  const component = await mount(AnchorFixture, { props: { count: 4, manual: true, reactiveMatcher: true } })
+  const toggle = component.getByTestId('toggle')
+  await toggle.click()
+  const rows = component.getByRole('navigation').getByRole('button')
+  await rows.first().press('ArrowDown')
+  await expect(rows.nth(1)).toHaveAttribute('tabindex', '0')
+  await toggle.click()
+  await expect(rows.nth(1)).toHaveAttribute('tabindex', '0')
+})

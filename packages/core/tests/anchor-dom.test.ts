@@ -158,6 +158,40 @@ describe('Anchor DOM controller', () => {
     expect(f.scrollTo).toHaveBeenCalledTimes(2)
   })
 
+  it('leaves custom search buttons in charge of their keyboard events', () => {
+    const f = fixture({ expandTrigger: 'manual', expanded: true })
+    const button = document.createElement('button')
+    f.overlay.prepend(button)
+    for (const name of ['Enter', ' ', 'ArrowDown']) expect(key(button, name)).toBe(true)
+    expect(f.callbacks.onSelect).not.toHaveBeenCalled()
+    expect(f.scrollTo).not.toHaveBeenCalled()
+    f.controller.destroy()
+  })
+
+  it('does not carry scroll coordinates or feedback into a synchronously replaced container', () => {
+    const f = fixture({ targetFeedbackClass: 'flash' })
+    const replacement = f.content.cloneNode(true) as HTMLElement
+    replacement.scrollTo = vi.fn()
+    f.store.syncConfig({ ...f.props, onActiveIdChange: () => f.update({ ...f.props, scrollContainer: replacement }) })
+    f.rows[1].click()
+    expect(replacement.scrollTo).not.toHaveBeenCalled()
+    expect(replacement.querySelector('.flash')).toBeNull()
+    expect(f.callbacks.onSelect).toHaveBeenCalledWith(items[1])
+    f.controller.destroy()
+  })
+
+  it('refreshes a visible tooltip when the same row receives new content', () => {
+    const f = fixture({ expandTrigger: 'manual', expanded: true, tooltipDelay: 0 })
+    mouse(f.rows[1], 'mouseover')
+    vi.advanceTimersByTime(20)
+    expect(f.callbacks.onViewChange.mock.lastCall?.[0].tooltip?.text).toBe('Full second title')
+    const next = { ...f.props, items: items.map((item) => ({ ...item, tooltipText: 'Updated' })) }
+    f.store.syncConfig(next)
+    f.update(next)
+    expect(f.callbacks.onViewChange.mock.lastCall?.[0].tooltip?.text).toBe('Updated')
+    f.controller.destroy()
+  })
+
   it('keeps smooth navigation locked across equivalent item arrays', () => {
     const f = fixture({ activeOffset: 0 })
     vi.advanceTimersByTime(20)

@@ -2,7 +2,7 @@
 import { createAnchorStore } from '@opentiny/tiny-robot-core/anchor'
 import { connectAnchor, type AnchorViewState } from '@opentiny/tiny-robot-core/dom'
 import { computed, onBeforeUnmount, ref, shallowRef, watch, watchEffect } from 'vue'
-import type { AnchorEmits, AnchorProps, AnchorSlots } from './index.type'
+import type { AnchorEmits, AnchorProps, AnchorSearchMatcher, AnchorSlots } from './index.type'
 import '@opentiny/tiny-robot-styles/anchor.css'
 
 defineOptions({ name: 'TrAnchor' })
@@ -41,8 +41,19 @@ const unsubscribe = store.subscribe(() => {
 const tooltip = computed(() => view.value.tooltip)
 const controller = shallowRef<ReturnType<typeof connectAnchor>>()
 
+// Run the custom filter in Vue's reactive context, including dependencies
+// read only after the user types into an uncontrolled search field.
+const customMatcher = computed(() => props.searchOptions?.matcher)
+const effectiveQuery = computed(() => props.searchQuery ?? snapshot.value.searchQuery)
+const trackedMatcher = computed<AnchorSearchMatcher | undefined>(() => {
+  const matcher = customMatcher.value
+  if (!matcher) return
+  const query = effectiveQuery.value.trim()
+  const matches = new Map(items.value.map((item) => [item, matcher(item, query)]))
+  return (item, keyword) => (keyword === query ? (matches.get(item) ?? false) : matcher(item, keyword))
+})
+
 watchEffect(() => {
-  const matcher = props.searchOptions?.matcher
   store.syncConfig({
     items: items.value,
     activeId: props.activeId,
@@ -51,8 +62,7 @@ watchEffect(() => {
     searchQuery: props.searchQuery,
     searchOptions: props.searchOptions && {
       ...props.searchOptions,
-      // A Vue matcher can close over reactive state; invalidate the filter when Vue reruns this effect.
-      matcher: matcher && ((item, query) => matcher(item, query)),
+      matcher: trackedMatcher.value,
     },
     onActiveIdChange: (id) => emit('update:activeId', id),
     onExpandedChange: (expanded) => emit('update:expanded', expanded),

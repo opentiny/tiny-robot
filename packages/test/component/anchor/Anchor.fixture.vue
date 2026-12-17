@@ -21,7 +21,7 @@ const expanded = ref(false)
 const selected = ref('')
 const onlyFirst = ref(false)
 const filter: AnchorSearchMatcher = (item, query) =>
-  item.label.toLowerCase().includes(query.toLowerCase()) && (!onlyFirst.value || item.id === 'item-0')
+  query && item.label.toLowerCase().includes(query.toLowerCase()) && (!onlyFirst.value || item.id === 'item-0')
     ? [{ text: item.label, highlighted: false }]
     : false
 const items = computed(() =>
