@@ -49,6 +49,15 @@ export function createChatRuntime(options: UseChatRuntimeOptions): ChatRuntimeHa
           assertActive()
           return actions.deleteConversation(id)
         },
+        getMessageCapabilities: actions.getMessageCapabilities,
+        async editMessage(target) {
+          assertActive()
+          return actions.editMessage?.(target) ?? false
+        },
+        async regenerateMessage(target) {
+          assertActive()
+          return actions.regenerateMessage?.(target) ?? false
+        },
       },
     }
     return {

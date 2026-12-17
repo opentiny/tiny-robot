@@ -256,6 +256,43 @@ test('真实包应用完成流式对话、模型切换、历史保存与主题�
   expect(errors).toEqual([])
 })
 
+test('Web Component 可编辑消息并重新生成回复', async ({ page }) => {
+  await page.goto('/chat')
+  const chat = page.locator('tr-chat')
+  const input = chat.locator('[contenteditable=true]')
+  await expect(input).toBeVisible()
+  await chat.evaluate((element) => {
+    const chatElement = element as TrChatHTMLElement
+    chatElement.ui = {
+      ...chatElement.ui,
+      bubble: { ...chatElement.ui?.bubble, actions: { user: ['edit'], assistant: ['regenerate'] } },
+    }
+  })
+  await input.fill('原始提问')
+  await chat.locator('.tr-sender-submit-button').click()
+  await expect(chat.getByText('收到：原始提问。这是本地协议验证回复。', { exact: true })).toBeVisible()
+
+  await chat.locator('.tr-bubble[data-role="user"]').getByText('原始提问', { exact: true }).hover()
+  await chat.getByRole('button', { name: '编辑', exact: true }).click()
+  const editor = chat.getByRole('textbox', { name: '编辑消息', exact: true })
+  await expect(editor).toHaveValue('原始提问')
+  await editor.fill('更正后的提问')
+  await chat.getByRole('button', { name: '保存', exact: true }).click()
+  const reply = chat.getByText('收到：更正后的提问。这是本地协议验证回复。', { exact: true })
+  await expect(reply).toBeVisible()
+
+  const regenerate = chat.getByRole('button', { name: '重新生成', exact: true })
+  await Promise.all([
+    page.waitForRequest((request) => {
+      if (request.method() !== 'POST' || new URL(request.url()).port !== '4550') return false
+      return request.postDataJSON()?.messages?.at(-1)?.content === '更正后的提问'
+    }),
+    regenerate.click(),
+  ])
+  await expect(reply).toBeVisible()
+  await expect(regenerate).toBeEnabled()
+})
+
 test('生成可停止，请求失败后可以继续提问', async ({ page }) => {
   await page.goto('/chat')
   const chat = page.locator('tr-chat')
