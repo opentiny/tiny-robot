@@ -2,16 +2,18 @@
   "name": "docs",
   "private": true,
   "scripts": {
-    "dev": "pnpm build:demo-plugin && cross-env VP_MODE=development vitepress dev",
-    "build": "pnpm build:demo-plugin && cross-env NODE_OPTIONS=--max-old-space-size=6144 VP_MODE=production vitepress build",
+    "dev": "pnpm build:demo-plugin && pnpm build:demo-playground && cross-env VP_MODE=development vitepress dev",
+    "build": "pnpm build:demo-plugin && pnpm build:demo-playground && cross-env NODE_OPTIONS=--max-old-space-size=6144 VP_MODE=production vitepress build",
     "preview": "vitepress preview",
-    "build:demo-plugin": "pnpm -F @opentiny/vitepress-plugin-multi-framework-demo build"
+    "build:demo-plugin": "pnpm -F @opentiny/vitepress-plugin-multi-framework-demo build",
+    "build:demo-playground": "pnpm -F @opentiny/tiny-robot-multi-framework-playground build --outDir ../../docs/src/public/demo-playground --emptyOutDir"
   },
   "devDependencies": {
     "@angular/common": "20.3.35",
     "@angular/compiler": "20.3.35",
     "@angular/core": "20.3.35",
     "@angular/platform-browser": "20.3.35",
+    "@opentiny/tiny-robot-multi-framework-playground": "workspace:*",
     "@opentiny/vitepress-plugin-multi-framework-demo": "workspace:*",
     "@types/node": "^22.10.2",
     "@vitejs/plugin-vue-jsx": "^4.1.2",

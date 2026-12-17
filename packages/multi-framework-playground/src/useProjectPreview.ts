@@ -1,0 +1,244 @@
+import { computed, onMounted, onUnmounted, reactive, shallowRef } from 'vue'
+import type { compileExample } from './compile'
+import { importMapFile } from './import-map'
+import { makeProjectLink, readProjectSnapshot, type PlaygroundProject } from './project-link.mjs'
+import { previewDocument, previewErrorType, previewReadyType } from './preview'
+import { compilationProblems, type Problem } from './problems'
+import { resolvePreviewImports, runtimeSourceMaps } from './preview-dependencies'
+
+export type Draft = PlaygroundProject & { file: string }
+type PreviewOutput = Awaited<ReturnType<typeof compileExample>>
+declare const __PLAYGROUND_STARTER_HASH__: string
+
+function sameProjectContent(left: PlaygroundProject, right: PlaygroundProject) {
+  const files = Object.keys(left.files)
+  return (
+    left.entry === right.entry &&
+    files.length === Object.keys(right.files).length &&
+    files.every((name) => Object.hasOwn(right.files, name) && left.files[name] === right.files[name])
+  )
+}
+
+function samePreview(previous: PreviewOutput, next: PreviewOutput) {
+  return (
+    previous.js === next.js &&
+    previous.css === next.css &&
+    Object.keys(previous.imports).length === Object.keys(next.imports).length &&
+    Object.entries(next.imports).every(([name, url]) => previous.imports[name] === url)
+  )
+}
+
+export function useProjectPreview(onOpenProject: () => void) {
+  const saved = shallowRef<PlaygroundProject>()
+  const draft = shallowRef<Draft>()
+  const dirty = computed(() => !!draft.value && (!saved.value || !sameProjectContent(draft.value, saved.value)))
+  const frame = shallowRef<{ document: string; revision: number; output: PreviewOutput }>()
+  const previewFrame = shallowRef<HTMLIFrameElement>()
+  const buildProblems = shallowRef<Problem[]>([])
+  const runtimeProblem = shallowRef<Problem>()
+  const problems = computed(() =>
+    runtimeProblem.value ? [...buildProblems.value, runtimeProblem.value] : buildProblems.value,
+  )
+  const error = shallowRef('')
+  const loading = shallowRef(true)
+  const saveError = shallowRef('')
+  const abort = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let saveTimer: ReturnType<typeof setTimeout> | undefined
+  let revision = 0
+  let compiledRevision = -1
+  let frameReady = false
+  const validation = shallowRef<'pending' | 'ready' | 'failed'>('pending')
+
+  let activeHash: string | undefined
+
+  async function compile(current: number, project: Draft) {
+    try {
+      const { compileExample } = await import('./compile')
+      if (current !== revision) return
+      const result = await compileExample({ ...project, files: { ...project.files } }, location.href)
+      if (current !== revision) return
+      buildProblems.value = []
+      if (frame.value && samePreview(frame.value.output, result)) {
+        compiledRevision = current
+        updatePreviewValidation()
+        return
+      }
+      const [imports, sourceMaps] = await Promise.all([
+        resolvePreviewImports(result.imports, location.href, abort.signal),
+        runtimeSourceMaps(project.framework, result.imports, location.href, abort.signal),
+      ])
+      if (current !== revision) return
+      compiledRevision = current
+      frameReady = false
+      frame.value = {
+        document: previewDocument(project.framework, imports, result, location.origin, sourceMaps),
+        revision: current,
+        output: result,
+      }
+      runtimeProblem.value = undefined
+    } catch (cause) {
+      if (current === revision) {
+        buildProblems.value = compilationProblems(cause, project.files)
+        runtimeProblem.value = undefined
+        failPreview()
+      }
+    }
+  }
+
+  function failPreview() {
+    validation.value = 'failed'
+    frameReady = false
+    frame.value = undefined
+  }
+
+  function updatePreviewValidation() {
+    if (compiledRevision !== revision) return
+    if (runtimeProblem.value) {
+      failPreview()
+    } else if (frameReady) {
+      validation.value = 'ready'
+      autosave()
+    }
+  }
+
+  function receivePreviewStatus(event: MessageEvent) {
+    if (event.origin !== 'null' || event.source !== previewFrame.value?.contentWindow) return
+    const data = event.data
+    if (data?.type === previewReadyType) {
+      frameReady = true
+      updatePreviewValidation()
+      return
+    }
+    if (data?.type !== previewErrorType || typeof data.text !== 'string' || !data.text.trim()) return
+    const text = data.text.slice(0, 10000)
+    const files = draft.value?.files
+    const file = data.dependency === true && files && Object.hasOwn(files, importMapFile) ? importMapFile : undefined
+    const previous = runtimeProblem.value
+    if (previous && previous.text === text && previous.file === file) return
+
+    runtimeProblem.value = file ? { kind: '运行错误', text, file, line: 1, column: 0 } : { kind: '运行错误', text }
+    updatePreviewValidation()
+  }
+
+  async function openProject() {
+    const hash = location.hash
+    if (hash === activeHash) return
+    activeHash = hash
+    const current = ++revision
+    clearTimeout(timer)
+    clearTimeout(saveTimer)
+    saveTimer = undefined
+    validation.value = 'pending'
+    frameReady = false
+    frame.value = undefined
+    error.value = ''
+    buildProblems.value = []
+    runtimeProblem.value = undefined
+    saved.value = undefined
+    draft.value = undefined
+    onOpenProject()
+    loading.value = true
+    try {
+      const project = await readProjectSnapshot(hash || __PLAYGROUND_STARTER_HASH__)
+      if (current !== revision) return
+      if (hash) saved.value = project
+      const next = reactive({
+        ...project,
+        files: { ...project.files },
+        file: project.openFile ?? project.entry,
+      })
+      draft.value = next
+      void compile(current, next)
+    } catch (cause) {
+      if (current === revision) error.value = cause instanceof Error ? cause.message : '无法打开项目。'
+    } finally {
+      if (current === revision) loading.value = false
+    }
+  }
+
+  function scheduleCompile(edited: Draft) {
+    const current = ++revision
+    validation.value = 'pending'
+    clearTimeout(timer)
+    timer = setTimeout(() => void compile(current, edited), 160)
+    clearTimeout(saveTimer)
+    saveTimer = setTimeout(() => {
+      saveTimer = undefined
+      autosave()
+    }, 750)
+  }
+
+  function autosave() {
+    if (saveTimer === undefined && validation.value === 'ready' && dirty.value && draft.value) {
+      void persistProject(draft.value, revision)
+    }
+  }
+
+  function canPersist(edited: Draft, current: number) {
+    return (
+      edited === draft.value && current === revision && activeHash === location.hash && validation.value === 'ready'
+    )
+  }
+
+  async function persistProject(edited: Draft, current: number) {
+    if (!canPersist(edited, current)) return
+    if (!dirty.value) return location.href
+    const { framework, entry, componentExport, title, openFile, files } = edited
+    const project: PlaygroundProject = {
+      framework,
+      entry,
+      files: { ...files },
+      ...(componentExport === undefined ? {} : { componentExport }),
+      ...(title === undefined ? {} : { title }),
+      ...(openFile && Object.hasOwn(files, openFile) ? { openFile } : {}),
+    }
+    const url = new URL(location.href)
+    url.search = ''
+    try {
+      const link = await makeProjectLink(url, project)
+      if (!canPersist(edited, current)) return
+      history.replaceState(history.state, '', link)
+      activeHash = location.hash
+      saved.value = project
+      return link
+    } catch (cause) {
+      if (edited === draft.value && current === revision) {
+        saveError.value = cause instanceof Error ? cause.message : '无法保存项目。'
+      }
+    }
+  }
+
+  async function saveCurrent() {
+    const edited = draft.value
+    if (!edited) return
+    while (edited === draft.value && validation.value === 'ready') {
+      clearTimeout(saveTimer)
+      saveTimer = undefined
+      const current = revision
+      const link = await persistProject(edited, current)
+      if (current !== revision) continue
+      if (link) return { link, isCurrent: () => canPersist(edited, current) }
+      return
+    }
+  }
+
+  onMounted(() => {
+    window.addEventListener('popstate', openProject)
+    window.addEventListener('hashchange', openProject)
+    window.addEventListener('message', receivePreviewStatus)
+    void openProject()
+  })
+
+  onUnmounted(() => {
+    window.removeEventListener('popstate', openProject)
+    window.removeEventListener('hashchange', openProject)
+    window.removeEventListener('message', receivePreviewStatus)
+    abort.abort()
+    clearTimeout(timer)
+    clearTimeout(saveTimer)
+    revision++
+  })
+
+  return { draft, frame, previewFrame, problems, error, loading, validation, saveError, scheduleCompile, saveCurrent }
+}

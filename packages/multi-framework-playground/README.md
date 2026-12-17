@@ -1,0 +1,105 @@
+# TinyRobot 多框架 Playground
+
+Playground 在浏览器里编辑和运行一个 Vue、React 或 Angular 项目。直接打开应用会运行一个使用 `@opentiny/tiny-robot@latest` 的 Vue 气泡示例。在 TinyRobot 文档的「三端示例」中，可以按当前框架从计数器的 Playground 图标进入。项目链接包含源码和依赖映射，打开后可以直接编辑并预览。
+
+## 编辑、保存和分享
+
+- 编辑后预览实时更新。停下编辑约 750 毫秒后，能成功启动预览的版本会自动保存到地址栏。预览出错时显示当前错误，地址栏保留最近一次成功保存的项目。刷新或重新打开链接时，从 URL 读取项目。
+- 预览成功后，点击「复制分享链接」会立即保存并复制当前项目链接。剪贴板不可用时，页面会显示地址供手动复制。
+- 分享链接保存入口、全部源码和 `import-map.json`。在新的浏览器会话中打开同一个地址，会加载链接中的版本。链接上限为 8192 个字符，解压后的项目数据上限为 256 KiB。
+- 点击文件标签切换源码。点击 `+` 后可以输入相对路径，例如 `lib/label.ts`。按 Enter 或点击输入区外确认，按 Esc 取消。双击辅助文件名或按 F2 可以原地重命名。点击文件名旁的「×」会打开删除确认框。入口文件和 Import Map 受保护。
+- 在编辑器内按 Tab，会在光标处插入制表符，按两列对齐。选中内容后按 Tab 会缩进所选行，Shift+Tab 减少缩进。先按 Escape 再按 Tab 可移出编辑器。
+- 编译或运行出错时，预览会清空。使用「问题」区定位并修复，也可以刷新页面恢复地址栏中最近一次成功保存的项目。
+
+## 入口与依赖
+
+Playground 从项目 URL 读取框架、组件或启动入口，以及包含 `import-map.json` 的文件集合。Demo 链接由 Playground 自动挂载组件。独立项目链接也可以指定 JavaScript 或 TypeScript 启动脚本。链接可以附带项目标题 `title` 和初始打开的文件 `openFile`。省略 `openFile` 时，编辑器打开入口文件。
+
+右上角带「默认」标记的是 Playground 随附的框架版本，离线时也能选择。展开下拉列表会在线获取当前框架的可选版本，可在列表顶部按版本号搜索。选择版本会更新项目的 `import-map.json` 并重新启动预览，预览成功后自动将新版本保存到 URL。
+
+点源码栏最右侧的 JSON 图标打开 `import-map.json`。通过这个文件可以指定其他固定 CDN 版本。依赖包括框架运行时和项目使用的第三方包。例如，可以在 Vue 项目的 `imports` 中加入以下映射，再在源码中写 `import capitalize from 'lodash-es/capitalize'`。
+
+```json
+{
+  "imports": {
+    "vue": "./vendor/vue-3.5.41.js",
+    "lodash-es/capitalize": "https://cdn.jsdelivr.net/npm/lodash-es@4.17.21/capitalize.js"
+  }
+}
+```
+
+使用带固定版本的 HTTPS ESM 地址，模块服务须允许跨源访问。映射支持包名、子路径和以 `/` 结尾的路径前缀。第三方模块的传递依赖也需要能通过自身 URL 或映射解析。
+
+| 框架    | 版本选择                                                                                                                                                                                                              |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vue     | 使用站点随附的运行时，或映射到 jsDelivr、unpkg、esm.sh 上带确切 Vue 版本的运行时。单文件组件编译器会跟随运行时版本。                                                                                                  |
+| React   | JSX 由 `esbuild-wasm` 转译。换版本时需一并修改 `react`、`react-dom/client`、`react/jsx-runtime`，确保 DOM 渲染器和 JSX 运行时使用同一份 React。                                                                       |
+| Angular | Angular JIT 编译器由入口导入。版本选择器会同步更新核心映射，以及项目已配置的 `@angular/forms`、`@angular/router` 和 `@angular/animations`。使用这些额外包的项目切回默认版本时，整组 Angular 模块从 CDN 加载同一版本。 |
+
+通过版本选择器加载的 React 和 Angular 运行时支持源码映射（`.mjs.map`），便于在开发者工具中调试框架和随版本选择器配置的依赖。
+
+遇到可识别的版本混配时，「问题」区会指出冲突的依赖并跳转到映射文件。计数器已用 Vue 3.5.32 / 3.5.41、React 18.3.1 / 19.1.0 和 Angular 20.3.35 / 21.0.0 验证。
+
+项目 CSS 可以用 `@import` 加载 HTTPS 样式表。默认气泡示例使用这个机制加载组件库和 TinyVue 主题样式。使用 `latest` 的链接会在打开时从 CDN 加载该标签当前指向的版本。
+
+Vue 的单文件组件支持组件内声明的 props 类型。需要在 `defineProps<Props>()` 中使用类型时，可将 `Props` 声明放在同一组件的 `<script setup lang="ts">` 中。 [Vue 编译入口](./src/vue-compiler.ts)
+
+## 本地运行
+
+在仓库根目录安装依赖后，启动文档，再从「三端示例」页面的 Playground 图标进入。文档命令会将 Playground 构建到 `docs/src/public/demo-playground/`，随站点一起提供服务。
+
+```sh
+pnpm dev:docs
+```
+
+也可从包目录运行 `pnpm dev`。开发服务默认位于 `http://127.0.0.1:4320/`。独立部署时运行 `pnpm build`，发布整个 `dist/`。站点可以部署在根路径或子目录。
+
+## 生成项目链接
+
+在工作区内的 Node.js 构建脚本中，调用 `createPlaygroundUrl` 可直接得到可打开的链接。传入 Playground 部署地址、框架、入口和文件。对于 Vue 项目，可用 `tinyRobotVersion` 加入 TinyRobot 组件库及其依赖。可通过 `importMap.imports` 添加或覆盖映射。
+
+```js
+import { createPlaygroundUrl } from '@opentiny/tiny-robot-multi-framework-playground/project-url'
+
+const url = await createPlaygroundUrl('https://example.com/playground/', {
+  framework: 'vue',
+  entry: 'App.vue',
+  componentExport: 'default',
+  files: { 'App.vue': '<template><p>你好</p></template>' },
+})
+```
+
+调用方已有完整的 `import-map.json` 时，也可直接使用 [项目链接编码器](./src/project-link.mjs)。TinyRobot 文档在构建时从 [Demo 源码](../../docs/.vitepress/plugins/demo-playground.mjs) 生成项目链接。
+
+## 架构
+
+文档构建时将 Demo 源码和默认依赖映射编码进链接。浏览器解码后建立内存草稿，文件编辑、依赖映射变更和版本选择都更新这份草稿。 [项目链接协议](./src/project-link.mjs) · [运行资源清单](./scripts/runtime-assets.mjs)
+
+编译器读取草稿，将项目文件打包为 JS 和 CSS，外部依赖通过 import map 交给沙箱 iframe。Vue 单文件组件由独立适配器选择对应版本的 SFC 编译器。iframe 回报启动结果后，预览协调模块才允许当前修订写入 URL。自动保存和分享共用这项检查。 [编译入口](./src/compile.ts) · [Vue 编译适配](./src/vue-compiler.ts) · [预览与保存](./src/useProjectPreview.ts)
+
+## 验收
+
+使用 Node.js 22.18 或更新的 22.x 版本，在包目录运行：
+
+```sh
+node --test test/*.test.mjs
+pnpm exec playwright install chromium
+pnpm test
+PLAYGROUND_TEST_MODE=production pnpm test
+```
+
+Playwright 使用独立 fixture 验证三端预览、编辑、导入映射、文件操作、保存和分享，fixture 使用框架本身与本地文件。
+
+可以单独验证默认气泡示例使用真实 CDN 加载 TinyRobot `latest`、应用样式并分享修改后的项目。在可访问 CDN 的环境中，从包目录执行以下命令。
+
+```sh
+PLAYGROUND_LIVE_CDN=1 PLAYGROUND_TEST_MODE=production pnpm test tinyrobot-live.spec.ts
+```
+
+在仓库根目录启动文档后，再从包目录运行以下命令。三端验收均从文档的计数器链接进入，并验证框架交互和源码随链接传输。
+
+```sh
+PLAYGROUND_DOCS_URL=http://127.0.0.1:5173/ pnpm exec playwright test --config playwright-docs.config.ts
+```
+
+Angular 标识来自 [Angular](https://angular.dev/press-kit)，以 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 授权。

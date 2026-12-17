@@ -13,7 +13,11 @@ export type DemoOptions = {
   previewPort?: number
   previewPath?: string
   previewVite?: PreviewViteOptions
-  playground?: { path: string; examples: readonly string[] }
+  playground?: {
+    path: string
+    examples?: readonly string[]
+    projectLinks?: Readonly<Record<string, Partial<Record<'vue' | 'react' | 'angular', string>>>>
+  }
 }
 
 export type DemoVitePlugin = NonNullable<NonNullable<UserConfig['vite']>['plugins']>[number]
