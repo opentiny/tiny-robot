@@ -14,7 +14,7 @@ const mounted = ref(true)
 const expanded = ref(true)
 const locked = ref(false)
 const attempted = ref('')
-const selection = ref('')
+const selection = ref<string[]>([])
 
 function editSearch(event: Event, setQuery: (value: string) => void, query: string) {
   const input = event.target as HTMLInputElement
@@ -32,7 +32,7 @@ function changeQuery(query: string) {
     <button @click="expanded = !expanded">Toggle directory</button>
     <button @click="locked = !locked">Toggle controlled values</button>
     <button data-testid="anchor-unmount" @click="mounted = false">Unmount directory</button>
-    <output data-testid="anchor-selection">{{ selection }}</output>
+    <output data-testid="anchor-selection">{{ selection.join(',') }}</output>
     <output data-testid="anchor-query-request">{{ attempted }}</output>
     <div style="position: relative; height: 250px; max-width: 560px">
       <div ref="container" data-testid="anchor-content" style="height: 100%; overflow: auto">
@@ -52,7 +52,7 @@ function changeQuery(query: string) {
         target-feedback-class="anchor-sample-feedback"
         :target-feedback-duration="30000"
         @update:search-query="changeQuery"
-        @select="selection = $event.id"
+        @select="selection.push($event.id)"
       >
         <template #item="{ item, active, segments }">
           <span :data-testid="`anchor-row-${item.id}`" :data-active="active">

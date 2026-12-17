@@ -1,3 +1,4 @@
+import { nestAnchorContainer } from '../playwright/anchor-scroll'
 import {
   expect,
   expectUnmountedCleanly,
@@ -94,4 +95,36 @@ test('expands on hover, clears search on Escape and resolves dark theme tokens',
   await expect(search).toHaveCount(0)
   await expect(page.getByTestId('anchor-query-request')).toBeEmpty()
   await expect(directory.getByRole('button')).toHaveCount(3)
+})
+
+test.describe('touch navigation', () => {
+  test.use({ hasTouch: true })
+
+  test('taps the inner target once without scrolling the outer pane or page', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openScenario(page, 'anchor')
+    const content = page.getByTestId('anchor-content')
+    const positions = await nestAnchorContainer(content, 'summary')
+    expect(await positions()).toEqual([20, 90])
+    await page.getByRole('button', { name: 'Summary', exact: true }).tap()
+    const target = content.getByRole('heading', { name: 'Summary' }).locator('..')
+    const top = await content.evaluate((el) => el.getBoundingClientRect().top)
+    await expect.poll(() => target.evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(top, 0)
+    await expect(target).toHaveClass('anchor-sample-feedback')
+    expect(await positions()).toEqual([20, 90])
+    await expect(page.getByTestId('anchor-selection')).toHaveText('summary')
+  })
+})
+
+test('shows the full dark tooltip in a narrow viewport', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/?visual=1&component=anchor&scenario=tooltip&theme=dark')
+  const title = '2. 固定容器与字体策略：跨框架视觉回归验证和发布检查'
+  await page.getByRole('button', { name: title }).hover()
+  const tip = page.getByRole('tooltip')
+  await expect(tip).toHaveText(title)
+  await expect(tip).toHaveCSS('background-color', 'rgb(72, 72, 72)')
+  await expect(tip).toBeInViewport({ ratio: 1 })
+  expect(await tip.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true)
+  await testInfo.attach('anchor-tooltip-dark-mobile', { body: await page.screenshot(), contentType: 'image/png' })
 })

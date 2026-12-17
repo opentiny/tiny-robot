@@ -1,5 +1,4 @@
 import type {
-  AnchorItem,
   Attachment,
   BubbleMessage,
   DropdownMenuItem,
@@ -53,13 +52,6 @@ export const MOCK_PROMPTS: PromptProps[] = [
     description: '提炼多框架演进路线与核心约束',
     disabled: true,
   },
-]
-
-export const MOCK_ANCHOR_ITEMS: AnchorItem[] = [
-  { id: 'section-1', label: '1. 背景与视觉目标' },
-  { id: 'section-2', label: '2. 固定容器与字体策略' },
-  { id: 'section-3', label: '3. 跨框架共享基线契约' },
-  { id: 'section-4', label: '4. CI 校验与受控更新流程' },
 ]
 
 export const MOCK_BUBBLE_BASIC: BubbleMessage[] = [

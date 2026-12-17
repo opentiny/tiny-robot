@@ -15,7 +15,7 @@ export function AnchorScenario() {
   const [expanded, setExpanded] = useState(true)
   const [locked, setLocked] = useState(false)
   const [attempted, setAttempted] = useState('')
-  const [selection, setSelection] = useState('')
+  const [selection, setSelection] = useState<string[]>([])
 
   return (
     <section aria-label="Anchor sample">
@@ -24,7 +24,7 @@ export function AnchorScenario() {
       <button data-testid="anchor-unmount" onClick={() => setMounted(false)}>
         Unmount directory
       </button>
-      <output data-testid="anchor-selection">{selection}</output>
+      <output data-testid="anchor-selection">{selection.join(',')}</output>
       <output data-testid="anchor-query-request">{attempted}</output>
       <div style={{ position: 'relative', height: 250, maxWidth: 560 }}>
         <div ref={setContainer} data-testid="anchor-content" style={{ height: '100%', overflow: 'auto' }}>
@@ -46,7 +46,7 @@ export function AnchorScenario() {
             targetFeedbackClass="anchor-sample-feedback"
             targetFeedbackDuration={30000}
             onSearchQueryChange={setAttempted}
-            onSelect={(item) => setSelection(item.id)}
+            onSelect={(item) => setSelection((ids) => [...ids, item.id])}
             renderItem={({ item, active, segments }) => (
               <span data-testid={`anchor-row-${item.id}`} data-active={active}>
                 {segments.map((segment, index) =>

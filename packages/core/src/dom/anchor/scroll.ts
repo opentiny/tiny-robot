@@ -118,12 +118,16 @@ export function createAnchorScroll(
     const scrollRoot = getOptions().scrollContainer ?? view
     setActiveId(id)
     // A synchronous callback can destroy, rebind or start another navigation.
-    if (pending !== request) return false
+    if (pending !== request) return
+    if (target(id) !== element) {
+      release()
+      return
+    }
     scrollRoot.scrollTo({
       top: nextTop,
       behavior: view.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
     })
-    return true
+    return pending === request ? element : undefined
   }
 
   function release() {
@@ -147,11 +151,14 @@ export function createAnchorScroll(
   }
 
   return {
-    target,
     sync,
     scrollTo,
     release,
     handleKeydown,
+    reconcileItems(items: AnchorProps['items']) {
+      const id = pending?.id ?? selectionId
+      if (id !== undefined && !items.some((item) => item.id === id)) release()
+    },
     reconcileActiveId(id?: string) {
       if (selectionId !== id) selectionId = undefined
     },

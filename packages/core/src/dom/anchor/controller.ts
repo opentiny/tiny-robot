@@ -45,7 +45,7 @@ export function connectAnchor(
 
   const layout = createAnchorLayout(host, overlay, nav, view, () => options.scrollContainer)
   const scroll = createAnchorScroll(host, view, () => options, store.setActiveId)
-  const feedback = createAnchorFeedback(view, scroll.target)
+  const feedback = createAnchorFeedback(view)
   const observer = typeof view.ResizeObserver === 'function' ? new view.ResizeObserver(scheduleResize) : undefined
   const canAutoExpand = () => options.expandTrigger !== 'manual'
   const hovered = () => retained?.row ?? pointerRow
@@ -75,7 +75,10 @@ export function connectAnchor(
     if (!row || !nav.contains(row) || !item || !label || label.scrollWidth <= label.clientWidth) return clearTooltip()
     const rect = row.getBoundingClientRect()
     const text = item.tooltipText || item.label
-    const top = rect.top + rect.height / 2 - overlay.getBoundingClientRect().top
+    const panel = overlay.getBoundingClientRect()
+    const space = host.classList.contains('is-left') ? view.innerWidth - panel.right : panel.left
+    overlay.style.setProperty('--tr-anchor-tooltip-space', `${space}px`)
+    const top = rect.top + rect.height / 2 - panel.top
     if (tooltip?.text === text && tooltip.top === top) return
     tooltip = { text, top }
     publishView()
@@ -156,10 +159,10 @@ export function connectAnchor(
   function select(id: string) {
     const item = options.items.find((entry) => entry.id === id)
     if (!item) return
-    const scrolled = scroll.scrollTo(id)
+    feedback.clear()
+    const target = scroll.scrollTo(id)
     if (destroyed) return
-    if (scrolled) feedback.activate(id, options.targetFeedbackClass, options.targetFeedbackDuration)
-    else feedback.clear()
+    if (target) feedback.activate(target, options.targetFeedbackClass, options.targetFeedbackDuration)
     scheduleMeasure()
     callbacks.onSelect(item)
   }
@@ -259,7 +262,10 @@ export function connectAnchor(
       scroll.sync()
       if (destroyed) return
       if (layout.sync()) revealCurrent()
-      if (revealOnResize) layout.revealFocus()
+      if (revealOnResize) {
+        layout.revealFocus()
+        if (tooltip) measureTooltip()
+      }
       revealOnResize = false
     })
   }
@@ -301,13 +307,7 @@ export function connectAnchor(
       scheduleResize()
     }
     if (previous.items !== next.items) {
-      // A host can rebuild the same directory in response to selection.
-      if (
-        previous.items.length !== next.items.length ||
-        next.items.some((item, i) => item.id !== previous.items[i].id)
-      ) {
-        scroll.release()
-      }
+      scroll.reconcileItems(next.items)
       scheduleMeasure()
     }
     if (previous.activeId !== next.activeId) scroll.reconcileActiveId(next.activeId)
