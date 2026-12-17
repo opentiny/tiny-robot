@@ -9,6 +9,9 @@ export type Problem = {
   column?: number
 }
 
+const encoder = new TextEncoder()
+const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
+
 export function compilationProblems(error: unknown, files: Record<string, string>): Problem[] {
   if (error instanceof ImportMapError) {
     return [{ kind: '编译错误', text: error.message, file: importMapFile, line: 1, column: 0 }]
@@ -19,12 +22,16 @@ export function compilationProblems(error: unknown, files: Record<string, string
   }
   return messages.map(({ text, location }) => {
     const file = location?.file.replace(/^example:/, '').replace(/^\//, '')
+    // esbuild provides UTF-8 byte offsets when it attaches source text. Adapter diagnostics already use UTF-16.
+    const column = location?.lineText
+      ? decoder.decode(encoder.encode(location.lineText).subarray(0, location.column)).length
+      : location?.column
     return {
       kind: '编译错误',
       text,
       file: file && Object.hasOwn(files, file) ? file : undefined,
       line: location?.line,
-      column: location?.column,
+      column,
     }
   })
 }

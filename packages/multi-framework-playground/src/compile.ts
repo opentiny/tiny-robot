@@ -19,6 +19,7 @@ const loaders = {
 const virtualOrigin = 'https://playground.invalid'
 const componentEntryPath = 'playground:component-entry'
 const vueStylePrefix = 'playground:vue-style:'
+const vueSource = /\.(?:vue|[jt]sx)$/
 let compiler: Promise<void> | undefined
 
 export async function compileExample(
@@ -36,10 +37,12 @@ export async function compileExample(
 
   const sources = new Map(Object.entries(files).map(([path, code]) => ['/' + path, code]))
   const generatedStyles = new Map<string, string>()
-  const compileVue =
-    framework === 'vue' && Object.keys(files).some((path) => path.endsWith('.vue'))
-      ? await createVueCompiler(imports.vue, base)
-      : undefined
+  const vueFiles = framework === 'vue' ? Object.keys(files) : []
+  const compileVue = vueFiles.some((path) => vueSource.test(path))
+    ? await createVueCompiler(
+        vueFiles.some((path) => path.endsWith('.vue')) ? { runtime: imports.vue, base } : undefined,
+      )
+    : undefined
   const virtualFiles: Plugin = {
     name: 'playground-files',
     setup({ onResolve, onLoad }) {
@@ -111,9 +114,10 @@ export async function compileExample(
 
       onLoad({ filter: /.*/, namespace: 'example' }, async ({ path }) => {
         const source = sources.get(path)!
-        if (compileVue && path.endsWith('.vue')) {
+        if (compileVue && vueSource.test(path)) {
           const result = await compileVue(path, source)
           if (result.errors) return { errors: result.errors }
+          if (!path.endsWith('.vue')) return { contents: result.js, loader: 'js' }
           const stylePath = vueStylePrefix + path
           generatedStyles.set(stylePath, result.css)
           return {

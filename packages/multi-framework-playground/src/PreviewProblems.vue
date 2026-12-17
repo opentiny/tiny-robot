@@ -2,7 +2,7 @@
 import { shallowRef, watch } from 'vue'
 import type { Problem } from './problems'
 
-const props = defineProps<{ problems: Problem[] }>()
+const props = defineProps<{ problems: Problem[]; files: string[] }>()
 const emit = defineEmits<{ locate: [problem: Problem] }>()
 const expanded = shallowRef(true)
 
@@ -29,7 +29,11 @@ watch(
     <div v-show="expanded" id="preview-problems" class="problem-list" role="alert">
       <ul>
         <li v-for="(problem, index) in problems" :key="index">
-          <button v-if="problem.file && problem.line" type="button" @click="emit('locate', problem)">
+          <button
+            v-if="problem.file && problem.line && files.includes(problem.file)"
+            type="button"
+            @click="emit('locate', problem)"
+          >
             {{ problem.file }}:{{ problem.line }}:{{ (problem.column ?? 0) + 1 }}
           </button>
           <span v-else>{{ problem.file ?? problem.kind }}</span>

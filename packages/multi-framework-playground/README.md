@@ -56,7 +56,7 @@ Playground 从项目 URL 读取框架、入口文件和导入映射。内置项�
 
 对于 import map 中的 HTTPS 依赖，预览先按原地址启动。宿主在后台遍历可读取的 JavaScript 模块，依据 HTTP 响应声明的有效期缓存，最长复用 24 小时。缓存规则按请求地址和响应处理。刷新时，沙箱复用能够保留原始导入地址的缓存模块，包括相对导入和字符串形式的动态导入。响应禁止存储、跨域读取受限或模块需要浏览器原生解析时，预览继续按原地址加载。
 
-Vue 的单文件组件支持组件内声明的 props 类型。需要在 `defineProps<Props>()` 中使用类型时，可将 `Props` 声明放在同一组件的 `<script setup lang="ts">` 中。 [Vue 编译入口](./src/vue-compiler.ts)
+Vue 的 `.jsx` 和 `.tsx` 文件使用 Vue JSX 转换，支持 `v-model` 等 Vue JSX 写法。Vue 的单文件组件支持组件内声明的 props 类型。需要在 `defineProps<Props>()` 中使用类型时，可将 `Props` 声明放在同一组件的 `<script setup lang="ts">` 中。 [Vue 编译入口](./src/vue-compiler.ts)
 
 ## 本地运行
 

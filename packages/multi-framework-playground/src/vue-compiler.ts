@@ -28,15 +28,17 @@ function loadVueCompiler(version: string): Promise<Compiler> {
   return promise
 }
 
-export async function createVueCompiler(runtime: string | undefined, base: string) {
+export async function createVueCompiler(sfc?: { runtime: string | undefined; base: string }) {
   const vue = await import('@vue/repl/core')
-  const store = vue.useStore({
-    compiler: shallowRef(await loadVueCompiler(resolveVueVersion(runtime, base))),
-  })
+  const compiler = sfc ? shallowRef(await loadVueCompiler(resolveVueVersion(sfc.runtime, sfc.base))) : undefined
 
   return async (path: string, source: string) => {
     const file = new vue.File(path, source)
-    const errors = await vue.compileFile(store, file)
+    // REPL reports style errors on the store. Each file needs its own store because esbuild loads files concurrently.
+    const store = vue.useStore({ compiler })
+    store.errors = []
+    const compileErrors = await vue.compileFile(store, file)
+    const errors = [...compileErrors, ...store.errors]
     if (errors.length) {
       return {
         errors: errors.map((error) => {

@@ -35,6 +35,7 @@ const {
   scheduleCompile: compileDraft,
   saveCurrent,
 } = useProjectPreview(clearShareFeedback)
+const filePaths = computed(() => Object.keys(draft.value?.files ?? {}))
 const framework = computed(() => draft.value && frameworks[draft.value.framework])
 const frameworkName = computed(() => framework.value?.name)
 const heading = computed(() => 'TinyRobot Playground' + (frameworkName.value ? ' · ' + frameworkName.value : ''))
@@ -61,8 +62,9 @@ const sharing = shallowRef(false)
 
 function selectFile(file: string) {
   const edited = draft.value
-  if (!edited || (file !== importMapFile && !Object.hasOwn(edited.files, file))) return
+  if (!edited || (file !== importMapFile && !Object.hasOwn(edited.files, file))) return false
   edited.file = file
+  return true
 }
 
 function edit(file: string, source: string) {
@@ -122,11 +124,10 @@ function removeFile(file: string) {
 }
 
 async function locateProblem(problem: Problem) {
-  if (!problem.file || !problem.line) return
-  selectFile(problem.file)
+  if (!problem.file || !problem.line || !selectFile(problem.file)) return
   workspace.value?.showSource()
   await nextTick()
-  sourceEditor.value?.reveal(problem.line, problem.column ?? 0)
+  if (draft.value?.file === problem.file) sourceEditor.value?.reveal(problem.line, problem.column ?? 0)
 }
 
 function scheduleCompile(edited: Draft) {
@@ -205,7 +206,7 @@ async function share() {
         <template #source>
           <section v-if="draft" id="playground-editor" class="editor" aria-label="源码">
             <EditorFiles
-              :files="Object.keys(draft.files)"
+              :files="filePaths"
               :active="draft.file"
               :entry="draft.entry"
               :framework="draft.framework"
@@ -246,7 +247,7 @@ async function share() {
               />
               <p v-else-if="validation === 'pending'" class="notice" role="status">正在编译…</p>
             </div>
-            <PreviewProblems :problems="problems" @locate="locateProblem" />
+            <PreviewProblems :problems="problems" :files="filePaths" @locate="locateProblem" />
           </section>
         </template>
       </WorkspaceSplit>
