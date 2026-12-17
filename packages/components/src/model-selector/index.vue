@@ -5,17 +5,7 @@ import {
   focusTriggerInRoot,
   type ModelSelectorCoreConfig,
 } from '@opentiny/tiny-robot-core/model-selector'
-import {
-  computed,
-  getCurrentInstance,
-  nextTick,
-  onMounted,
-  onScopeDispose,
-  shallowRef,
-  toRaw,
-  watch,
-  type Component,
-} from 'vue'
+import { computed, nextTick, onMounted, onScopeDispose, shallowRef, toRaw, watch, type Component } from 'vue'
 import ModelSelectorPanel from './components/ModelSelectorPanel.vue'
 import ModelSelectorTrigger from './components/ModelSelectorTrigger.vue'
 import { useModelSelectorFloating } from './composables/useModelSelectorFloating'
@@ -51,12 +41,6 @@ const props = withDefaults(defineProps<ModelSelectorProps>(), {
 const emit = defineEmits<ModelSelectorEmits>()
 defineSlots<ModelSelectorSlots>()
 
-const instance = getCurrentInstance()
-const hasVNodeProp = (...names: string[]) => {
-  const vnodeProps = instance?.vnode.props ?? {}
-  return names.some((name) => Object.prototype.hasOwnProperty.call(vnodeProps, name))
-}
-
 const suppliedOptionById = computed(() => {
   const map = new Map<string, ModelSelectorOption>()
   for (const item of props.models) {
@@ -79,13 +63,13 @@ function buildCoreConfig(): ModelSelectorCoreConfig<Component> {
     models: props.models,
     value: props.modelValue,
     defaultValue: props.defaultValue,
-    valueControlled: hasVNodeProp('modelValue', 'model-value'),
+    valueControlled: props.modelValue !== undefined,
     featureValues: props.featureValues,
     defaultFeatureValues: props.defaultFeatureValues,
-    featureValuesControlled: hasVNodeProp('featureValues', 'feature-values'),
+    featureValuesControlled: props.featureValues !== undefined,
     open: props.open,
     defaultOpen: props.defaultOpen,
-    openControlled: hasVNodeProp('open'),
+    openControlled: props.open !== undefined,
     closeOnSelect: props.closeOnSelect,
     disabled: props.disabled,
     searchable: props.searchable,
@@ -106,11 +90,11 @@ const store = createModelSelectorStore<Component>(buildCoreConfig())
 const snapshot = shallowRef(store.getSnapshot())
 const trackedQuery = shallowRef(snapshot.value.query)
 const unsubscribe = store.subscribe(() => {
-  const next = store.getSnapshot()
-  snapshot.value = next
-  if (trackedQuery.value !== next.query) {
-    trackedQuery.value = next.query
+  const nextQuery = store.getInternalSnapshot().query
+  if (trackedQuery.value !== nextQuery) {
+    trackedQuery.value = nextQuery
   }
+  snapshot.value = store.getSnapshot()
 })
 
 const trackedFilterCache = computed(() => {
@@ -135,6 +119,44 @@ function wrappedFilterMethod(keyword: string, option: ModelSelectorOption): bool
   return Boolean(props.filterMethod?.(keyword, supplied))
 }
 
+function trackModelSelectorInputs() {
+  let signature = 0
+  for (const model of props.models) {
+    signature += 1
+    void model.id
+    void model.label
+    void model.description
+    void model.group
+    void model.icon
+    void model.disabled
+    if (model.features) {
+      for (const field of model.features) {
+        signature += 1
+        void field.key
+        void field.label
+        void field.type
+        void field.disabled
+        void field.defaultValue
+        if (field.type === 'select') {
+          for (const option of field.options) {
+            signature += 1
+            void option.value
+            void option.label
+            void option.disabled
+          }
+        }
+      }
+    }
+  }
+  if (props.featureValues) {
+    for (const key of Object.keys(props.featureValues)) {
+      signature += 1
+      void props.featureValues[key]
+    }
+  }
+  return [props.models, props.featureValues, signature] as const
+}
+
 watch(
   () => [
     props.modelValue,
@@ -154,21 +176,20 @@ watch(
   },
 )
 
-watch(
-  () => [props.models, props.featureValues],
-  () => {
-    store.syncConfig(buildCoreConfig(), { force: true })
-    snapshot.value = store.getSnapshot()
-  },
-  { deep: true },
-)
+watch(trackModelSelectorInputs, () => {
+  store.syncConfig(buildCoreConfig(), { force: true })
+  snapshot.value = store.getSnapshot()
+})
 
-watch(trackedFilterCache, () => {
+watch(trackedFilterCache, (next, prev) => {
   if (!props.filterMethod || !props.searchable) {
     return
   }
-  store.syncConfig(buildCoreConfig(), { force: true })
-  snapshot.value = store.getSnapshot()
+  // Only force store re-sync when external reactive dependencies inside filterMethod changed for the same keyword.
+  if (next && prev && next.keyword === prev.keyword) {
+    store.syncConfig(buildCoreConfig(), { force: true })
+    snapshot.value = store.getSnapshot()
+  }
 })
 
 const idPrefix = `tr-model-selector-${useStableId()}`
@@ -178,27 +199,23 @@ const floatingEl = shallowRef<HTMLElement | null>(null)
 const isTeleportReady = shallowRef(false)
 const pendingFocusRestore = shallowRef<boolean | null>(null)
 const layoutModeRevision = shallowRef(0)
+const teleportTarget = shallowRef<HTMLElement | ShadowRoot | null>(null)
+let isRequestingClose = false
 let stopObservingLayoutMode: (() => void) | null = null
-let pendingResetTimer: number | null = null
-let pendingResetWindow: Window | null = null
 
-function clearPendingResetTimer() {
-  if (pendingResetTimer !== null) {
-    pendingResetWindow?.clearTimeout(pendingResetTimer)
-    pendingResetTimer = null
-    pendingResetWindow = null
-  }
-}
-
-const teleportTarget = computed(() => {
-  void layoutModeRevision.value
-  if (!isTeleportReady.value) {
-    return null
-  }
-  return resolveOverlayTarget(referenceEl.value, {
-    requestedTarget: props.appendTo,
-  })
-})
+watch(
+  [isTeleportReady, () => props.appendTo, layoutModeRevision, () => snapshot.value.isOpen],
+  ([ready, appendTo]) => {
+    if (!ready) {
+      teleportTarget.value = null
+      return
+    }
+    teleportTarget.value = resolveOverlayTarget(referenceEl.value, {
+      requestedTarget: appendTo,
+    })
+  },
+  { flush: 'post', immediate: true },
+)
 
 const triggerText = computed(() => {
   const current = snapshot.value.currentOption
@@ -230,45 +247,26 @@ function requestOpen() {
 }
 
 function requestClose(restoreFocus: boolean) {
-  if (!snapshot.value.isOpen) {
+  if (!snapshot.value.isOpen || isRequestingClose) {
     return
   }
 
-  if (pendingFocusRestore.value !== null) {
-    return
-  }
-
+  const previousIntent = pendingFocusRestore.value
   pendingFocusRestore.value = restoreFocus
-  let didRequestClose = false
+  isRequestingClose = true
   try {
-    didRequestClose = store.requestClose()
-  } catch (error) {
-    if (store.getSnapshot().isOpen) {
-      pendingFocusRestore.value = null
+    const didRequestClose = store.requestClose()
+    if (!didRequestClose) {
+      pendingFocusRestore.value = previousIntent
     }
-    throw error
+  } finally {
+    isRequestingClose = false
   }
+}
 
-  if (!didRequestClose) {
-    pendingFocusRestore.value = null
-    return
-  }
-
-  const resetRejectedRequest = () => {
-    pendingResetTimer = null
-    if (snapshot.value.isOpen && pendingFocusRestore.value === restoreFocus) {
-      pendingFocusRestore.value = null
-    }
-  }
-  const ownerWindow = referenceEl.value?.ownerDocument.defaultView
-
-  clearPendingResetTimer()
-  if (ownerWindow) {
-    pendingResetWindow = ownerWindow
-    pendingResetTimer = ownerWindow.setTimeout(resetRejectedRequest, 0)
-  } else {
-    void nextTick().then(resetRejectedRequest)
-  }
+function handleUpdateQuery(query: string) {
+  trackedQuery.value = query
+  store.setQuery(query)
 }
 
 function handleTriggerClick() {
@@ -321,7 +319,6 @@ watch(
   () => snapshot.value.isOpen,
   async (open, previous) => {
     if (!open) {
-      clearPendingResetTimer()
       if (previous) {
         const shouldRestoreFocus =
           pendingFocusRestore.value ?? isFocusInsideElement(floatingEl.value, referenceEl.value?.ownerDocument)
@@ -333,6 +330,9 @@ watch(
         }
       }
       return
+    }
+    if (!previous) {
+      pendingFocusRestore.value = null
     }
   },
   { immediate: true },
@@ -349,7 +349,6 @@ onMounted(() => {
 })
 
 onScopeDispose(() => {
-  clearPendingResetTimer()
   unsubscribe()
   stopObservingLayoutMode?.()
 })
@@ -381,6 +380,7 @@ onScopeDispose(() => {
         ref="floatingEl"
         class="tr-model-selector__dropdown-wrapper"
         :class="{ 'is-positioned': isPositioned }"
+        @focusin="pendingFocusRestore = null"
       >
         <div class="tr-model-selector__dropdown-surface">
           <ModelSelectorPanel
@@ -391,6 +391,7 @@ onScopeDispose(() => {
             :highlighted-option="snapshot.highlightedOption"
             :selected-value="snapshot.selectedValue"
             :searchable="searchable"
+            :is-positioned="isPositioned"
             :listbox-id="listboxId"
             :option-id-prefix="idPrefix"
             :placeholder="placeholder"
@@ -405,7 +406,7 @@ onScopeDispose(() => {
             @select="handleSelectOption"
             @select-highlighted="handleSelectHighlighted"
             @set-feature-value="setFeatureValue"
-            @update-query="store.setQuery"
+            @update-query="handleUpdateQuery"
             @set-highlighted-key="store.setHighlightedKey"
             @move-highlight="store.moveHighlight"
             @highlight-boundary="store.highlightBoundary"

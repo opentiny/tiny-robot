@@ -7,7 +7,15 @@ import {
 } from '@opentiny/tiny-robot-core/model-selector'
 import { useMemo, useRef, useSyncExternalStore } from 'react'
 import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect'
-import type { ModelSelectorProps, ReactModelSelectorIcon } from './types'
+import type { ModelSelectorProps, ReactModelSelectorIcon, ReactModelSelectorOption } from './types'
+
+declare const process: { env?: { NODE_ENV?: string } } | undefined
+
+const EMPTY_MODELS: readonly ReactModelSelectorOption[] = Object.freeze([])
+
+function isDevEnvironment(): boolean {
+  return typeof process !== 'undefined' && process?.env != null && process.env.NODE_ENV !== 'production'
+}
 
 export interface UseModelSelectorResult {
   store: ModelSelectorStore<ReactModelSelectorIcon>
@@ -32,7 +40,7 @@ export function useModelSelector(props: ModelSelectorProps): UseModelSelectorRes
 
   const latestConfig = useMemo<ModelSelectorCoreConfig<ReactModelSelectorIcon>>(
     () => ({
-      models: props.models ?? [],
+      models: props.models ?? EMPTY_MODELS,
       value: props.value,
       defaultValue: props.defaultValue ?? MODEL_SELECTOR_DEFAULTS.defaultValue,
       valueControlled: props.value !== undefined,
@@ -50,8 +58,7 @@ export function useModelSelector(props: ModelSelectorProps): UseModelSelectorRes
       emptyText: props.emptyText ?? MODEL_SELECTOR_DEFAULTS.emptyText,
       filterMethod: props.filterMethod,
       renderTriggerText: props.renderTriggerText,
-      devWarnings:
-        (globalThis as { process?: { env?: { NODE_ENV?: string } } }).process?.env?.NODE_ENV !== 'production',
+      devWarnings: isDevEnvironment(),
       onValueChange: (val) => callbacksRef.current.onValueChange?.(val),
       onOpenChange: (nextOpen) => callbacksRef.current.onOpenChange?.(nextOpen),
       onChange: (current, previous) => callbacksRef.current.onChange?.(current, previous),

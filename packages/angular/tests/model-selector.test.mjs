@@ -232,3 +232,60 @@ test('respects controlled rejected updates, contextual ng-template directives, a
     dom.window.close()
   }
 })
+
+test('wraps TemplateRef icons with icon class & aria-hidden and tracks focusout before programmatic close', async () => {
+  const dom = setupDom()
+
+  class HostComponent {
+    open = signal(true)
+    buildModels(iconTpl) {
+      return [{ id: 'tpl', label: 'Template model', icon: iconTpl }]
+    }
+  }
+  Component({
+    selector: 'app-host',
+    imports: [TrModelSelectorComponent],
+    template: `
+      <ng-template #customIcon><span data-testid="tpl-icon-inner">T</span></ng-template>
+      <tr-model-selector
+        data-testid="tpl-selector"
+        [models]="buildModels(customIcon)"
+        modelValue="tpl"
+        [open]="open()"
+        [searchable]="true"
+      />
+    `,
+  })(HostComponent)
+
+  let appRef
+  try {
+    appRef = await bootstrapApplication(HostComponent, {
+      providers: [provideZonelessChangeDetection()],
+    })
+    await appRef.whenStable()
+
+    const trigger = dom.window.document.querySelector('[data-testid="tpl-selector"] button')
+    const triggerIconWrapper = trigger?.querySelector('span.tr-model-selector__trigger-icon')
+    assert.ok(triggerIconWrapper)
+    assert.equal(triggerIconWrapper.getAttribute('aria-hidden'), 'true')
+    assert.ok(triggerIconWrapper.querySelector('[data-testid="tpl-icon-inner"]'))
+
+    const searchInput = dom.window.document.querySelector('[data-model-selector-search-input]')
+    assert.ok(searchInput)
+    // Wait for async floating positioning and initial focus to settle before simulating user blur
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(dom.window.document.activeElement, searchInput)
+
+    // Blur to non-focusable background triggers focusout with relatedTarget = null
+    searchInput.blur()
+    assert.notEqual(dom.window.document.activeElement, searchInput)
+
+    appRef.components[0].instance.open.set(false)
+    await appRef.whenStable()
+    assert.notEqual(dom.window.document.activeElement, trigger)
+  } finally {
+    appRef?.destroy()
+    getPlatform()?.destroy()
+    dom.window.close()
+  }
+})

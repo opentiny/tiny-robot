@@ -243,3 +243,25 @@ test('tracks reactive ref reads inside stable renderTriggerText and filterMethod
   await expect(listbox.getByRole('option')).toHaveCount(2)
   await expect(listbox.getByRole('option').nth(1)).toContainText('Beta model')
 })
+
+test('resolves same-render dynamic appendTo targets and keeps undefined-bound modelValue/open uncontrolled', async ({
+  mount,
+  page,
+}) => {
+  const component = await mount(ModelSelectorRegression)
+
+  await component.getByTestId('mount-dynamic-host').click()
+  await component.getByTestId('dynamic-append-selector').getByRole('button').click()
+  const dynamicHost = component.getByTestId('vue-dynamic-append-host')
+  await expect(dynamicHost.locator('[role="listbox"]')).toBeVisible()
+  await dynamicHost.locator('[role="listbox"]').press('Escape')
+
+  const undefTrigger = component.getByTestId('undefined-bound-selector').getByRole('button')
+  await expect(undefTrigger).toContainText('Alpha model')
+  await undefTrigger.click()
+  await expect(undefTrigger).toHaveAttribute('aria-expanded', 'true')
+  const undefPanel = await getPanel(page, 'undefined-bound-selector')
+  await undefPanel.getByRole('option', { name: /Beta model/ }).click()
+  await expect(undefTrigger).toContainText('Beta model')
+  await expect(undefTrigger).toHaveAttribute('aria-expanded', 'false')
+})

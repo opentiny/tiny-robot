@@ -36,6 +36,7 @@ const props = defineProps<{
   highlightedOption: NormalizedModelSelectorOption | null
   selectedValue: string | null
   searchable: boolean
+  isPositioned: boolean
   listboxId: string
   optionIdPrefix: string
   placeholder: string
@@ -73,6 +74,7 @@ const panelEl = shallowRef<HTMLElement | null>(null)
 const openMinWidth = shallowRef<number | null>(null)
 let stopObservingMinWidth: (() => void) | undefined
 let skipScrollForKey: string | null = null
+let hasInitialFocused = false
 
 const panelStyle = computed(() =>
   openMinWidth.value === null
@@ -177,8 +179,6 @@ onMounted(() => {
       openMinWidth.value = width
     })
   }
-
-  void focusPrimary()
 })
 
 onBeforeUnmount(() => {
@@ -186,9 +186,22 @@ onBeforeUnmount(() => {
 })
 
 watch(
+  () => props.isPositioned,
+  async (positioned) => {
+    if (positioned && !hasInitialFocused) {
+      hasInitialFocused = true
+      await focusPrimary()
+    }
+  },
+  { immediate: true },
+)
+
+watch(
   () => props.searchable,
   async () => {
-    await focusPrimary()
+    if (props.isPositioned) {
+      await focusPrimary()
+    }
   },
 )
 </script>

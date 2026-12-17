@@ -40,6 +40,9 @@ const selectionEvents = shallowRef<string[]>([])
 const rapidOpen = shallowRef(false)
 const reactiveLocale = shallowRef<'en' | 'zh'>('en')
 const reactiveAllowedIds = shallowRef<readonly string[]>(['alpha'])
+const mountDynamicHost = shallowRef(false)
+const optionalModelValue = shallowRef<string | undefined>(undefined)
+const optionalOpen = shallowRef<boolean | undefined>(undefined)
 
 function reactiveTriggerText({ model }: { model: ModelSelectorOption }) {
   return `${reactiveLocale.value}:${model.label}`
@@ -196,6 +199,23 @@ function setRapidOpen() {
       search-placeholder="Reactive filter"
       :render-trigger-text="reactiveTriggerText"
       :filter-method="reactiveCatalogFilter"
+    />
+
+    <button data-testid="mount-dynamic-host" type="button" @click="mountDynamicHost = true">Mount dynamic host</button>
+    <TrModelSelector
+      data-testid="dynamic-append-selector"
+      :models="models"
+      default-value="alpha"
+      :append-to="mountDynamicHost ? '#vue-dynamic-append-host' : undefined"
+    />
+    <div v-if="mountDynamicHost" id="vue-dynamic-append-host" data-testid="vue-dynamic-append-host" />
+
+    <TrModelSelector
+      data-testid="undefined-bound-selector"
+      :models="models"
+      :model-value="optionalModelValue"
+      :open="optionalOpen"
+      default-value="alpha"
     />
   </main>
 </template>

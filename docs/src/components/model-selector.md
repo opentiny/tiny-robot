@@ -431,8 +431,8 @@ const filterMethod: AngularModelSelectorFilterMethod = (query, option) => {
 
 - 共享类型：`ModelSelectorVariant`、`ModelSelectorSize`、`ModelSelectorPanelClass`、`ModelSelectorFeatureValue`、`ModelSelectorFeatureValues`、`ModelSelectorFieldBase`、`ModelSelectorField`、`ModelSelectorSnapshot`
 - Vue 专属入口（`@opentiny/tiny-robot`）：`ModelSelectorOption`、`ModelSelectorFilterMethod`、`ModelSelectorTriggerTextContext`、`ModelSelectorProps`、`ModelSelectorSlots`、`ModelSelectorEmits` 及各 Slot Props 类型（`Placement` 未从 Vue 包根再导出，可从 `@floating-ui/dom` 导入或通过 `ModelSelectorProps['placement']` 获取）
-- React 专属入口（`@opentiny/tiny-robot-react`）：`Placement`、`ReactModelSelectorIcon`、`ReactModelSelectorOption`、`ReactModelSelectorFilterMethod`、`ReactModelSelectorTriggerTextContext`、`ReactModelSelectorTriggerContext`、`ReactModelSelectorItemContext`、`ReactModelSelectorPanelContext`、`ReactModelSelectorFooterContext`、`ModelSelectorProps`
-- Angular 专属入口（`@opentiny/tiny-robot-angular`）：`Placement`、`AngularModelSelectorIcon`、`AngularModelSelectorOption`、`AngularModelSelectorFilterMethod`、`AngularModelSelectorTriggerTextContext`、`AngularModelSelectorSelectionChangeEvent` 及各 Template Context 类型
+- React 专属入口（`@opentiny/tiny-robot-react`）：`ModelSelector`、`TrModelSelector`、`useModelSelector`、`UseModelSelectorResult`、`Placement`、`ModelSelectorEmptyContext`、`ReactModelSelectorIcon`、`ReactModelSelectorOption`、`ReactModelSelectorFilterMethod`、`ReactModelSelectorTriggerTextContext`、`ReactModelSelectorTriggerContext`、`ReactModelSelectorItemContext`、`ReactModelSelectorPanelContext`、`ReactModelSelectorFooterContext`、`ModelSelectorProps`
+- Angular 专属入口（`@opentiny/tiny-robot-angular`）：`Placement`、`ModelSelectorEmptyContext`、`AngularModelSelectorIcon`、`AngularModelSelectorOption`、`AngularModelSelectorFilterMethod`、`AngularModelSelectorTriggerTextContext`、`AngularModelSelectorSelectionChangeEvent` 及各 Template Context 类型
 
 以下为 Vue 入口 `@opentiny/tiny-robot` 的主要类型定义：
 

@@ -117,7 +117,9 @@ let nextAngularInstanceId = 0
                   focusable="false"
                 ></svg>
               } @else if (isTemplateIcon(snapshot().currentOption?.icon)) {
-                <ng-container [ngTemplateOutlet]="asTemplateIcon(snapshot().currentOption?.icon)" />
+                <span class="tr-model-selector__trigger-icon" aria-hidden="true">
+                  <ng-container [ngTemplateOutlet]="asTemplateIcon(snapshot().currentOption?.icon)" />
+                </span>
               }
               <span class="tr-model-selector__trigger-label">{{ snapshot().triggerText }}</span>
             </span>
@@ -261,7 +263,9 @@ let nextAngularInstanceId = 0
                               focusable="false"
                             ></svg>
                           } @else if (isTemplateIcon(option.icon)) {
-                            <ng-container [ngTemplateOutlet]="asTemplateIcon(option.icon)" />
+                            <span class="tr-model-selector__option-icon" aria-hidden="true">
+                              <ng-container [ngTemplateOutlet]="asTemplateIcon(option.icon)" />
+                            </span>
                           }
                           <span class="tr-model-selector__option-text">
                             <span class="tr-model-selector__option-label" [title]="option.label">
@@ -420,7 +424,7 @@ export class TrModelSelectorComponent implements OnInit {
   private stopFocusInListener: (() => void) | null = null
   private stopLayoutModeObserver: (() => void) | null = null
   private pendingFocusRestore: boolean | null = null
-  private pendingResetTimer: { window: Window; id: number } | null = null
+  private isRequestingClose = false
   private focusInsideFloating = false
   private prevOpen = false
   private prevSearchable: boolean | null = null
@@ -545,7 +549,7 @@ export class TrModelSelectorComponent implements OnInit {
     effect(() => {
       const config = this.coreConfig()
       const store = untracked(() => this.ensureStore())
-      store.syncConfig(config, { silentConfigOnly: true, force: true })
+      store.syncConfig(config, { silentConfigOnly: true })
     })
 
     // Observe ancestor layout mode changes for Floating Layout overlay host resolution.
@@ -581,7 +585,6 @@ export class TrModelSelectorComponent implements OnInit {
         this.prevOpen = isOpen
 
         if (!isOpen) {
-          this.clearPendingResetTimer()
           const shouldRestoreFocus = this.pendingFocusRestore ?? this.focusInsideFloating
           this.pendingFocusRestore = null
           this.focusInsideFloating = false
@@ -591,6 +594,10 @@ export class TrModelSelectorComponent implements OnInit {
             queueMicrotask(() => focusTriggerInRoot(this.referenceElRef()?.nativeElement))
           }
           return
+        }
+
+        if (!wasOpen) {
+          this.pendingFocusRestore = null
         }
 
         if (!referenceEl || !dropdownTpl) {
@@ -641,7 +648,6 @@ export class TrModelSelectorComponent implements OnInit {
     })
 
     this.destroyRef.onDestroy(() => {
-      this.clearPendingResetTimer()
       this.unsubscribeStore?.()
       this.unsubscribeStore = null
       this.stopLayoutModeObserver?.()
@@ -695,13 +701,6 @@ export class TrModelSelectorComponent implements OnInit {
     return this.store
   }
 
-  private clearPendingResetTimer(): void {
-    if (this.pendingResetTimer) {
-      this.pendingResetTimer.window.clearTimeout(this.pendingResetTimer.id)
-      this.pendingResetTimer = null
-    }
-  }
-
   private mountPortal(
     referenceEl: HTMLElement,
     dropdownTpl: TemplateRef<unknown>,
@@ -729,11 +728,30 @@ export class TrModelSelectorComponent implements OnInit {
 
     const ownerDoc = referenceEl.ownerDocument
     const updateFocusInside = () => {
-      this.focusInsideFloating = isFocusInsideElement(this.portalRootEl, ownerDoc)
+      const inside = isFocusInsideElement(this.portalRootEl, ownerDoc)
+      this.focusInsideFloating = inside
+      if (inside) {
+        this.pendingFocusRestore = null
+      }
+    }
+    const handleFocusOut = (event: FocusEvent) => {
+      if (!this.portalRootEl) {
+        this.focusInsideFloating = false
+        return
+      }
+      const nextTarget = event.relatedTarget
+      const NodeCtor = ownerDoc.defaultView?.Node
+      this.focusInsideFloating = Boolean(
+        NodeCtor && nextTarget instanceof NodeCtor && this.portalRootEl.contains(nextTarget),
+      )
     }
     updateFocusInside()
     ownerDoc.addEventListener('focusin', updateFocusInside, true)
-    this.stopFocusInListener = () => ownerDoc.removeEventListener('focusin', updateFocusInside, true)
+    ownerDoc.addEventListener('focusout', handleFocusOut, true)
+    this.stopFocusInListener = () => {
+      ownerDoc.removeEventListener('focusin', updateFocusInside, true)
+      ownerDoc.removeEventListener('focusout', handleFocusOut, true)
+    }
 
     const panelEl = rootEl.querySelector<HTMLElement>('.tr-model-selector__panel')
     if (panelEl) {
@@ -833,40 +851,20 @@ export class TrModelSelectorComponent implements OnInit {
 
   requestClose(restoreFocus: boolean): void {
     const store = this.ensureStore()
-    if (!this.snapshot().isOpen || this.pendingFocusRestore !== null) {
+    if (!this.snapshot().isOpen || this.isRequestingClose) {
       return
     }
 
+    const previousIntent = this.pendingFocusRestore
     this.pendingFocusRestore = restoreFocus
-    let didRequest = false
+    this.isRequestingClose = true
     try {
-      didRequest = store.requestClose()
-    } catch (error) {
-      if (store.getSnapshot().isOpen) {
-        this.pendingFocusRestore = null
+      const didRequest = store.requestClose()
+      if (!didRequest) {
+        this.pendingFocusRestore = previousIntent
       }
-      throw error
-    }
-    if (!didRequest) {
-      this.pendingFocusRestore = null
-      return
-    }
-
-    const ownerWindow = this.referenceElRef()?.nativeElement.ownerDocument.defaultView
-    const resetRejected = () => {
-      this.pendingResetTimer = null
-      if (this.snapshot().isOpen && this.pendingFocusRestore === restoreFocus) {
-        this.pendingFocusRestore = null
-      }
-    }
-    this.clearPendingResetTimer()
-    if (ownerWindow) {
-      this.pendingResetTimer = {
-        window: ownerWindow,
-        id: ownerWindow.setTimeout(resetRejected, 0),
-      }
-    } else {
-      queueMicrotask(resetRejected)
+    } finally {
+      this.isRequestingClose = false
     }
   }
 

@@ -1,4 +1,4 @@
-import { canSetModelFieldValue, normalizeModelFields, resolveModelFeatureValues } from './featureFields'
+import { canSetModelFieldValue, resolveModelFeatureValues } from './featureFields'
 import { filterModelOptions, getDuplicateModelIds, groupModelOptions, normalizeModelOptions } from './options'
 import {
   MODEL_SELECTOR_DEFAULTS,
@@ -6,6 +6,7 @@ import {
   type ModelSelectorFeatureValue,
   type ModelSelectorFeatureValues,
   type ModelSelectorField,
+  type ModelSelectorOption,
   type ModelSelectorOptionGroup,
   type ModelSelectorSnapshot,
   type NormalizedModelSelectorOption,
@@ -77,6 +78,9 @@ export interface ModelSelectorStore<TIcon = unknown> {
   resetPanelTransientState: () => void
 }
 
+const EMPTY_MODELS: readonly never[] = Object.freeze([])
+const EMPTY_FEATURE_VALUES: ModelSelectorFeatureValues = Object.freeze({})
+
 function shallowEqualRecord(
   a: Readonly<Record<string, unknown>> | undefined,
   b: Readonly<Record<string, unknown>> | undefined,
@@ -95,20 +99,23 @@ function shallowEqualRecord(
 }
 
 function resolveHighlightKey<TIcon>(
-  visibleOptions: readonly NormalizedModelSelectorOption<TIcon>[],
+  selectableOptions: readonly NormalizedModelSelectorOption<TIcon>[],
+  visibleById: ReadonlyMap<string, NormalizedModelSelectorOption<TIcon>>,
+  visibleByKey: ReadonlyMap<string, NormalizedModelSelectorOption<TIcon>>,
   selectedValue: string | null,
   currentHighlightedKey: string | null,
   lastTrackedSelectedValue: string | null,
 ): string | null {
-  const selectedOption = visibleOptions.find((option) => option.id === selectedValue && !option.disabled)
+  const candidateSelected = selectedValue !== null ? visibleById.get(selectedValue) : undefined
+  const selectedOption = candidateSelected && !candidateSelected.disabled ? candidateSelected : undefined
 
   if (selectedValue !== lastTrackedSelectedValue && selectedOption) {
     return selectedOption.key
   }
 
   if (currentHighlightedKey) {
-    const stillVisible = visibleOptions.some((option) => option.key === currentHighlightedKey && !option.disabled)
-    if (stillVisible) {
+    const existing = visibleByKey.get(currentHighlightedKey)
+    if (existing && !existing.disabled) {
       return currentHighlightedKey
     }
   }
@@ -117,11 +124,79 @@ function resolveHighlightKey<TIcon>(
     return selectedOption.key
   }
 
-  const firstSelectable = visibleOptions.find((option) => !option.disabled)
-  return firstSelectable?.key ?? null
+  return selectableOptions[0]?.key ?? null
 }
 
-export function deriveModelSelectorSnapshot<TIcon = unknown>(
+interface StoreDerivationCache<TIcon> {
+  // Layer 1: normalized models & duplicate IDs
+  l1Epoch: number
+  l1Models: readonly ModelSelectorOption<TIcon>[] | undefined
+  l1UnwrapIcon: ModelSelectorCoreConfig<TIcon>['unwrapIcon']
+  normalizedOptions: readonly NormalizedModelSelectorOption<TIcon>[]
+  duplicateIds: readonly string[]
+  optionById: Map<string, NormalizedModelSelectorOption<TIcon>>
+
+  // Layer 2: filtered & grouped options
+  l2Epoch: number
+  l2NormalizedOptions: readonly NormalizedModelSelectorOption<TIcon>[] | undefined
+  l2Query: string
+  l2Searchable: boolean
+  l2FilterMethod: ModelSelectorCoreConfig<TIcon>['filterMethod']
+  visibleOptions: readonly NormalizedModelSelectorOption<TIcon>[]
+  groups: readonly ModelSelectorOptionGroup<TIcon>[]
+  selectableOptions: readonly NormalizedModelSelectorOption<TIcon>[]
+  visibleById: Map<string, NormalizedModelSelectorOption<TIcon>>
+  visibleByKey: Map<string, NormalizedModelSelectorOption<TIcon>>
+
+  // Layer 3: active selection, feature fields/values & trigger text
+  l3Epoch: number
+  l3NormalizedOptions: readonly NormalizedModelSelectorOption<TIcon>[] | undefined
+  l3SelectedValue: string | null
+  l3InputFeatureValues: ModelSelectorFeatureValues | undefined
+  l3Placeholder: string
+  l3RenderTriggerText: ModelSelectorCoreConfig<TIcon>['renderTriggerText']
+  currentOption: NormalizedModelSelectorOption<TIcon> | null
+  currentFields: readonly ModelSelectorField[]
+  currentValues: ModelSelectorFeatureValues
+  triggerLabel: string
+  triggerText: string
+}
+
+function createDerivationCache<TIcon>(): StoreDerivationCache<TIcon> {
+  return {
+    l1Epoch: -1,
+    l1Models: undefined,
+    l1UnwrapIcon: undefined,
+    normalizedOptions: EMPTY_MODELS,
+    duplicateIds: EMPTY_MODELS,
+    optionById: new Map(),
+
+    l2Epoch: -1,
+    l2NormalizedOptions: undefined,
+    l2Query: '',
+    l2Searchable: false,
+    l2FilterMethod: undefined,
+    visibleOptions: EMPTY_MODELS,
+    groups: EMPTY_MODELS,
+    selectableOptions: EMPTY_MODELS,
+    visibleById: new Map(),
+    visibleByKey: new Map(),
+
+    l3Epoch: -1,
+    l3NormalizedOptions: undefined,
+    l3SelectedValue: null,
+    l3InputFeatureValues: undefined,
+    l3Placeholder: '',
+    l3RenderTriggerText: undefined,
+    currentOption: null,
+    currentFields: EMPTY_MODELS,
+    currentValues: EMPTY_FEATURE_VALUES,
+    triggerLabel: '',
+    triggerText: '',
+  }
+}
+
+function deriveSnapshotWithCache<TIcon = unknown>(
   internal: ModelSelectorInternalState,
   config: ModelSelectorCoreConfig<TIcon>,
   flags: {
@@ -129,8 +204,10 @@ export function deriveModelSelectorSnapshot<TIcon = unknown>(
     openControlled: boolean
     featureValuesControlled: boolean
   },
+  cache: StoreDerivationCache<TIcon>,
+  forceEpoch: number,
 ): ModelSelectorDerivedState<TIcon> {
-  const models = config.models ?? []
+  const models = config.models ?? EMPTY_MODELS
   const disabled = Boolean(config.disabled)
   const searchable = Boolean(config.searchable)
   const placeholder = config.placeholder ?? MODEL_SELECTOR_DEFAULTS.placeholder
@@ -139,36 +216,108 @@ export function deriveModelSelectorSnapshot<TIcon = unknown>(
   const rawOpen = flags.openControlled ? Boolean(config.open) : internal.internalOpen
   const isOpen = rawOpen && !disabled
 
-  const normalizedOptions = normalizeModelOptions(models, { unwrapIcon: config.unwrapIcon })
-  const duplicateIds = Object.freeze(getDuplicateModelIds(models))
-  const currentOption = normalizedOptions.find((option) => option.id === selectedValue) ?? null
-  const currentFields = Object.freeze(normalizeModelFields(currentOption?.raw.features))
+  // Layer 1: normalize & deduplicate models only when models/unwrapIcon/forceEpoch changes.
+  if (cache.l1Epoch !== forceEpoch || cache.l1Models !== models || cache.l1UnwrapIcon !== config.unwrapIcon) {
+    const normalizedOptions = normalizeModelOptions(models, { unwrapIcon: config.unwrapIcon })
+    const duplicateIds = Object.freeze(getDuplicateModelIds(models))
+    const optionById = new Map<string, NormalizedModelSelectorOption<TIcon>>()
+    for (const option of normalizedOptions) {
+      optionById.set(option.id, option)
+    }
+    cache.l1Epoch = forceEpoch
+    cache.l1Models = models
+    cache.l1UnwrapIcon = config.unwrapIcon
+    cache.normalizedOptions = normalizedOptions
+    cache.duplicateIds = duplicateIds
+    cache.optionById = optionById
+  }
 
-  const inputFeatureValues = flags.featureValuesControlled ? (config.featureValues ?? {}) : internal.storedFeatureValues
-  const currentValues = resolveModelFeatureValues(currentFields, inputFeatureValues)
+  const { normalizedOptions, duplicateIds, optionById } = cache
 
-  const effectiveQuery = searchable ? internal.query : ''
-  const visibleOptions = filterModelOptions(normalizedOptions, effectiveQuery, searchable, config.filterMethod)
-  const groups = groupModelOptions(visibleOptions)
-  const orderedVisibleOptions = groups.flatMap((group) => group.items)
+  // Layer 2: filter & group options only when normalizedOptions/query/searchable/filterMethod/forceEpoch changes.
+  const effectiveQuery = isOpen && searchable ? internal.query : ''
+  if (
+    cache.l2Epoch !== forceEpoch ||
+    cache.l2NormalizedOptions !== normalizedOptions ||
+    cache.l2Query !== effectiveQuery ||
+    cache.l2Searchable !== searchable ||
+    cache.l2FilterMethod !== config.filterMethod
+  ) {
+    const visibleOptions = filterModelOptions(normalizedOptions, effectiveQuery, searchable, config.filterMethod)
+    const groups = groupModelOptions(visibleOptions)
+    const selectableOptions: NormalizedModelSelectorOption<TIcon>[] = []
+    const visibleById = new Map<string, NormalizedModelSelectorOption<TIcon>>()
+    const visibleByKey = new Map<string, NormalizedModelSelectorOption<TIcon>>()
+    for (const group of groups) {
+      for (const option of group.items) {
+        visibleById.set(option.id, option)
+        visibleByKey.set(option.key, option)
+        if (!option.disabled) {
+          selectableOptions.push(option)
+        }
+      }
+    }
+    cache.l2Epoch = forceEpoch
+    cache.l2NormalizedOptions = normalizedOptions
+    cache.l2Query = effectiveQuery
+    cache.l2Searchable = searchable
+    cache.l2FilterMethod = config.filterMethod
+    cache.visibleOptions = visibleOptions
+    cache.groups = groups
+    cache.selectableOptions = selectableOptions
+    cache.visibleById = visibleById
+    cache.visibleByKey = visibleByKey
+  }
+
+  const { visibleOptions, groups, selectableOptions, visibleById, visibleByKey } = cache
   const isEmpty = visibleOptions.length === 0
 
-  const triggerLabel = currentOption?.label ?? placeholder
-  const triggerText =
-    (currentOption && config.renderTriggerText?.({ model: currentOption.raw, featureValues: currentValues })) ||
-    triggerLabel
+  // Layer 3: resolve active option, feature fields/values & trigger text.
+  const inputFeatureValues = flags.featureValuesControlled
+    ? (config.featureValues ?? EMPTY_FEATURE_VALUES)
+    : internal.storedFeatureValues
+  if (
+    cache.l3Epoch !== forceEpoch ||
+    cache.l3NormalizedOptions !== normalizedOptions ||
+    !Object.is(cache.l3SelectedValue, selectedValue) ||
+    cache.l3InputFeatureValues !== inputFeatureValues ||
+    cache.l3Placeholder !== placeholder ||
+    cache.l3RenderTriggerText !== config.renderTriggerText
+  ) {
+    const currentOption = selectedValue !== null ? (optionById.get(selectedValue) ?? null) : null
+    const currentFields = currentOption?.raw.features ?? EMPTY_MODELS
+    const currentValues = resolveModelFeatureValues(currentFields, inputFeatureValues)
+    const triggerLabel = currentOption?.label ?? placeholder
+    const triggerText =
+      (currentOption && config.renderTriggerText?.({ model: currentOption.raw, featureValues: currentValues })) ||
+      triggerLabel
+    cache.l3Epoch = forceEpoch
+    cache.l3NormalizedOptions = normalizedOptions
+    cache.l3SelectedValue = selectedValue
+    cache.l3InputFeatureValues = inputFeatureValues
+    cache.l3Placeholder = placeholder
+    cache.l3RenderTriggerText = config.renderTriggerText
+    cache.currentOption = currentOption
+    cache.currentFields = currentFields
+    cache.currentValues = currentValues
+    cache.triggerLabel = triggerLabel
+    cache.triggerText = triggerText
+  }
 
+  const { currentOption, currentFields, currentValues, triggerLabel, triggerText } = cache
+
+  // Layer 4: O(1) open/highlight resolution with structural sharing of Layers 1-3.
   const effectiveHighlightedKey = isOpen
     ? resolveHighlightKey(
-        orderedVisibleOptions,
+        selectableOptions,
+        visibleById,
+        visibleByKey,
         selectedValue,
         internal.highlightedKey,
         internal.lastTrackedSelectedValue,
       )
     : null
-  const highlightedOption = effectiveHighlightedKey
-    ? (visibleOptions.find((option) => option.key === effectiveHighlightedKey) ?? null)
-    : null
+  const highlightedOption = effectiveHighlightedKey ? (visibleByKey.get(effectiveHighlightedKey) ?? null) : null
 
   return Object.freeze({
     selectedValue,
@@ -190,6 +339,18 @@ export function deriveModelSelectorSnapshot<TIcon = unknown>(
     highlightedKey: effectiveHighlightedKey,
     highlightedOption,
   })
+}
+
+export function deriveModelSelectorSnapshot<TIcon = unknown>(
+  internal: ModelSelectorInternalState,
+  config: ModelSelectorCoreConfig<TIcon>,
+  flags: {
+    valueControlled: boolean
+    openControlled: boolean
+    featureValuesControlled: boolean
+  },
+): ModelSelectorDerivedState<TIcon> {
+  return deriveSnapshotWithCache(internal, config, flags, createDerivationCache<TIcon>(), 0)
 }
 
 export function createModelSelectorStore<TIcon = unknown>(
@@ -217,19 +378,24 @@ export function createModelSelectorStore<TIcon = unknown>(
     lastTrackedSelectedValue: initialSelectedValue,
   })
 
+  const derivationCache = createDerivationCache<TIcon>()
+  const overrideCache = createDerivationCache<TIcon>()
+  let forceEpoch = 0
+
   // Seed initial uncontrolled feature values so historical snapshots are consistent from mount.
-  if (!featureValuesControlled) {
-    const initialDerived = deriveModelSelectorSnapshot(internalState, config, flags)
-    if (
-      Object.entries(initialDerived.currentValues).some(([key, val]) => internalState.storedFeatureValues[key] !== val)
-    ) {
-      internalState = Object.freeze({
-        ...internalState,
-        storedFeatureValues: Object.freeze({
-          ...internalState.storedFeatureValues,
-          ...initialDerived.currentValues,
-        }),
-      })
+  if (!featureValuesControlled && initialSelectedValue !== null) {
+    const initialModel = (config.models ?? EMPTY_MODELS).find((model) => model.id === initialSelectedValue)
+    if (initialModel?.features?.length) {
+      const seededValues = resolveModelFeatureValues(initialModel.features, internalState.storedFeatureValues)
+      if (Object.entries(seededValues).some(([key, val]) => internalState.storedFeatureValues[key] !== val)) {
+        internalState = Object.freeze({
+          ...internalState,
+          storedFeatureValues: Object.freeze({
+            ...internalState.storedFeatureValues,
+            ...seededValues,
+          }),
+        })
+      }
     }
   }
 
@@ -343,7 +509,7 @@ export function createModelSelectorStore<TIcon = unknown>(
 
   function getSnapshot(): ModelSelectorDerivedState<TIcon> {
     if (!cachedSnapshot) {
-      cachedSnapshot = deriveModelSelectorSnapshot(internalState, config, flags)
+      cachedSnapshot = deriveSnapshotWithCache(internalState, config, flags, derivationCache, forceEpoch)
       maybeWarnDuplicates(cachedSnapshot)
     }
     return cachedSnapshot
@@ -428,6 +594,10 @@ export function createModelSelectorStore<TIcon = unknown>(
         prevConfig.unwrapIcon !== nextConfig.unwrapIcon ||
         prevConfig.devWarnings !== nextConfig.devWarnings
 
+      if (options?.force) {
+        forceEpoch += 1
+      }
+
       config = { ...nextConfig }
 
       let internalMutated = false
@@ -447,7 +617,7 @@ export function createModelSelectorStore<TIcon = unknown>(
       }
 
       // If panel transitioned from open -> closed (e.g. controlled open became false or disabled became true), reset transient panel state.
-      const nextDerivedPreview = deriveModelSelectorSnapshot(internalState, config, flags)
+      const nextDerivedPreview = deriveSnapshotWithCache(internalState, config, flags, derivationCache, forceEpoch)
       if (prevDerived.isOpen && !nextDerivedPreview.isOpen) {
         internalMutated = updateInternal({ query: '', highlightedKey: null }, false) || internalMutated
       }
@@ -469,7 +639,7 @@ export function createModelSelectorStore<TIcon = unknown>(
 
       // Keep uncontrolled storedFeatureValues seeded with defaults for the active model.
       if (!featureValuesControlled) {
-        const latestDerived = deriveModelSelectorSnapshot(internalState, config, flags)
+        const latestDerived = deriveSnapshotWithCache(internalState, config, flags, derivationCache, forceEpoch)
         if (
           Object.entries(latestDerived.currentValues).some(
             ([key, value]) => internalState.storedFeatureValues[key] !== value,
@@ -603,7 +773,7 @@ export function createModelSelectorStore<TIcon = unknown>(
   }
 
   function setQuery(query: string) {
-    const nextDerived = deriveModelSelectorSnapshot({ ...internalState, query }, config, flags)
+    const nextDerived = deriveSnapshotWithCache({ ...internalState, query }, config, flags, derivationCache, forceEpoch)
     updateInternal({ query, highlightedKey: nextDerived.highlightedKey })
   }
 
@@ -616,8 +786,8 @@ export function createModelSelectorStore<TIcon = unknown>(
       updateInternal({ highlightedKey: null })
       return
     }
-    const derived = getSnapshot()
-    const option = derived.visibleOptions.find((item) => item.key === key)
+    getSnapshot()
+    const option = derivationCache.visibleByKey.get(key)
     if (option && !option.disabled) {
       updateInternal({ highlightedKey: option.key })
     }
@@ -629,7 +799,7 @@ export function createModelSelectorStore<TIcon = unknown>(
 
   function moveHighlight(step: 1 | -1) {
     const derived = getSnapshot()
-    const selectableOptions = derived.groups.flatMap((group) => group.items).filter((option) => !option.disabled)
+    const selectableOptions = derivationCache.selectableOptions
     if (selectableOptions.length === 0) {
       updateInternal({ highlightedKey: null })
       return
@@ -647,8 +817,8 @@ export function createModelSelectorStore<TIcon = unknown>(
   }
 
   function highlightBoundary(boundary: 'first' | 'last') {
-    const derived = getSnapshot()
-    const selectableOptions = derived.groups.flatMap((group) => group.items).filter((option) => !option.disabled)
+    getSnapshot()
+    const selectableOptions = derivationCache.selectableOptions
     const option = boundary === 'first' ? selectableOptions[0] : selectableOptions[selectableOptions.length - 1]
     updateInternal({ highlightedKey: option?.key ?? null })
   }
@@ -675,7 +845,7 @@ export function createModelSelectorStore<TIcon = unknown>(
       if (!configOverride) {
         return getSnapshot()
       }
-      return deriveModelSelectorSnapshot(internalState, configOverride, flags)
+      return deriveSnapshotWithCache(internalState, configOverride, flags, overrideCache, forceEpoch)
     },
     syncConfig,
     requestOpen: () => setOpen(true),

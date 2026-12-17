@@ -87,18 +87,19 @@ decisions:
 
 - **核心交互流转表**：
 
-| 当前状态 | 动作                          | 条件                                        | 下一状态                                                          | 事件 / 回调                                                                             |
-| -------- | ----------------------------- | ------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| 关闭态   | `toggleOpen` / 触发回车       | `disabled: false`，非受控                   | 打开态，高亮已选或首可用项                                        | `onOpenChange(true)`                                                                    |
-| 关闭态   | `toggleOpen` / 触发回车       | `disabled: false`，受控（应用拒绝更新）     | 保持关闭态（内部/公开/派生快照均不变）                            | `onOpenChange(true)`                                                                    |
-| 关闭态   | `toggleOpen` / `setOpen`      | `disabled: true`                            | 保持关闭态                                                        | 无                                                                                      |
-| 打开态   | `selectOption(id)`            | 目标可用且 `id !== selectedValue`，非受控   | 更新选中项与解析后的 `featureValues`；`closeOnSelect` 真则关闭    | `onValueChange(id)` → `onChange(current, previous)`（关闭时附 `onOpenChange(false)`）   |
-| 打开态   | `selectOption(id)`            | 目标可用且 `id !== selectedValue`，受控拒绝 | 选中态保持原受控值；`closeOnSelect` 按 `open` 受控语义请求关闭    | `onValueChange(id)` → `onChange(candidate, previous)`（关闭时附 `onOpenChange(false)`） |
-| 打开态   | `selectOption(id)`            | 目标项 `disabled: true` 或不存在            | 保持原状态不变                                                    | 无                                                                                      |
-| 打开态   | `setFeatureValue(k, v)`       | 字段有效且值变更，非受控                    | 更新 `currentValues[k] = v`                                       | `onChange(current, previous)`                                                           |
-| 打开态   | `setFeatureValue(k, v)`       | 字段有效且值变更，受控拒绝                  | 保持原受控 `featureValues`                                        | `onChange(candidate, previous)`                                                         |
-| 打开态   | `syncConfig({disabled:true})` | `disabled` 从 `false` → `true`              | 非受控关闭并清空临时搜索/高亮；受控展示收敛为关闭                 | `onOpenChange(false)`                                                                   |
-| 打开态   | `Escape` / 外部点击           | 面板处于打开态                              | 关闭并重置 `query` / `highlightedKey`；仅 `Escape` 恢复触发器焦点 | `onOpenChange(false)`                                                                   |
+| 当前状态 | 动作                          | 条件                                        | 下一状态                                                                                                                    | 事件 / 回调                                                                                   |
+| -------- | ----------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| 关闭态   | `toggleOpen` / 触发回车       | `disabled: false`，非受控                   | 打开态，高亮已选或首可用项                                                                                                  | `onOpenChange(true)`                                                                          |
+| 关闭态   | `toggleOpen` / 触发回车       | `disabled: false`，受控（应用拒绝更新）     | 保持关闭态（内部/公开/派生快照均不变）                                                                                      | `onOpenChange(true)`                                                                          |
+| 关闭态   | `toggleOpen` / `setOpen`      | `disabled: true`                            | 保持关闭态                                                                                                                  | 无                                                                                            |
+| 打开态   | `selectOption(id)`            | 目标可用且 `id !== selectedValue`，非受控   | 更新选中项与解析后的 `featureValues`，返回 `{ changed: true, shouldClose: closeOnSelect }`；适配层按 `shouldClose` 协调关闭 | `onValueChange(id)` → `onChange(current, previous)`（适配层关闭时附 `onOpenChange(false)`）   |
+| 打开态   | `selectOption(id)`            | 目标可用且 `id !== selectedValue`，受控拒绝 | 选中态保持原受控值，返回 `{ changed: true, shouldClose: closeOnSelect }`；适配层按 `open` 受控语义请求关闭                  | `onValueChange(id)` → `onChange(candidate, previous)`（适配层关闭时附 `onOpenChange(false)`） |
+| 打开态   | `selectOption(id)`            | 目标可用且 `id === selectedValue`           | 选中态保持不变，返回 `{ changed: false, shouldClose: closeOnSelect }`；适配层按 `shouldClose` 协调关闭                      | 无（适配层关闭时附 `onOpenChange(false)`）                                                    |
+| 打开态   | `selectOption(id)`            | 目标项 `disabled: true` 或不存在            | 保持原状态不变                                                                                                              | 无                                                                                            |
+| 打开态   | `setFeatureValue(k, v)`       | 字段有效且值变更，非受控                    | 更新 `currentValues[k] = v`                                                                                                 | `onChange(current, previous)`                                                                 |
+| 打开态   | `setFeatureValue(k, v)`       | 字段有效且值变更，受控拒绝                  | 保持原受控 `featureValues`                                                                                                  | `onChange(candidate, previous)`                                                               |
+| 打开态   | `syncConfig({disabled:true})` | `disabled` 从 `false` → `true`              | 非受控关闭并清空临时搜索/高亮；受控展示收敛为关闭                                                                           | `onOpenChange(false)`                                                                         |
+| 打开态   | `Escape` / 外部点击           | 面板处于打开态                              | 关闭并重置 `query` / `highlightedKey`；仅 `Escape` 恢复触发器焦点                                                           | `onOpenChange(false)`                                                                         |
 
 - **键盘快捷键表**：
 
@@ -130,7 +131,7 @@ decisions:
 | Footer  | `#footer`  | `renderFooter`    | `trModelSelectorFooter`  | `{ option, query, close, values, setFeatureValue, disabled }` | 当 `fields.length > 0` 渲染字段 |
 
 - **自定义结构权责边界**：
-  - **组件负责**：维护外层 `<button role="button" aria-haspopup="listbox" aria-expanded aria-controls>`、`role="listbox"`、`role="option"`（含 `aria-selected`、`aria-disabled`、`data-model-selector-option-key`）、选项 `click`/`mousedown`/`mouseenter` 监听、浮层定位、外部点击关闭及焦点流转。
+  - **组件负责**：维护外层 `<button type="button" aria-haspopup="listbox" aria-expanded aria-controls>`、`role="listbox"`、`role="option"`（含 `aria-selected`、`aria-disabled`、`data-model-selector-option-key`）、选项 `click`/`mousedown`/`mouseenter` 监听、浮层定位、外部点击关闭及焦点流转。
   - **应用（自定义渲染器）负责**：仅替换容器内部视觉内容；不得在 `#trigger` 或 `#item` 内部嵌套可聚焦交互按钮导致嵌套 `<button>` 违背无障碍规范；`#header` / `#footer` 中新增交互控件需自行提供可访问名称，并通过上下文提供的 `setFeatureValue` / `close` 回调驱动领域命令而非直接修改外部内部态。
   - 当使用自定义 `#item` 渲染器时，组件不再额外绑定 `aria-describedby` 指向默认描述节点，由自定义内容提供完整语义文本。
 - **图标渲染契约**：
@@ -148,13 +149,13 @@ decisions:
    - 重复模型 `id` 仅保留首项；禁用或无效功能字段值被忽略；快速连续开关不遗留定位态浮层。
    - 各 DOM 与异步资源的生命周期归属如下：
 
-| 资源                                       | 创建与所有者       | 释放时机                     | 失效保护规则                                          |
-| ------------------------------------------ | ------------------ | ---------------------------- | ----------------------------------------------------- |
-| `FloatingController`（`autoUpdate`）       | 框架适配层实例     | 面板关闭、宿主变化或组件卸载 | 清理后丢弃所有在途 `computePosition` 异步定位结果     |
-| `observePanelMinWidth`（`ResizeObserver`） | 框架适配层面板实例 | 面板关闭或组件卸载           | 卸载时 `disconnect()` 并重置最小宽度缓存              |
-| `observeLayoutMode`（`MutationObserver`）  | 框架适配层实例     | 组件卸载                     | 卸载时 `disconnect()`，停止监听布局模式属性变更       |
-| 捕获阶段 `pointerdown` / `focusin` 监听    | 框架适配层实例     | 面板关闭或组件卸载           | 清理后解绑文档与 ShadowRoot 级监听器，无残留回调      |
-| Portal / Teleport 浮层容器                 | 框架适配层实例     | 面板关闭或组件卸载           | 卸载时彻底移除浮层 DOM 节点，无悬空节点或 `pageerror` |
+| 资源                                                 | 创建与所有者       | 释放时机                     | 失效保护规则                                          |
+| ---------------------------------------------------- | ------------------ | ---------------------------- | ----------------------------------------------------- |
+| `FloatingController`（`autoUpdate`）                 | 框架适配层实例     | 面板关闭、宿主变化或组件卸载 | 清理后丢弃所有在途 `computePosition` 异步定位结果     |
+| `observePanelMinWidth`（`ResizeObserver`）           | 框架适配层面板实例 | 面板关闭或组件卸载           | 卸载时 `disconnect()` 并重置最小宽度缓存              |
+| `observeLayoutMode`（`MutationObserver`）            | 框架适配层实例     | 组件卸载                     | 卸载时 `disconnect()`，停止监听布局模式属性变更       |
+| 捕获阶段 `pointerdown` / `focusin` / `focusout` 监听 | 框架适配层实例     | 面板关闭或组件卸载           | 清理后解绑 `ownerDocument` 级捕获监听器，无残留回调   |
+| Portal / Teleport 浮层容器                           | 框架适配层实例     | 面板关闭或组件卸载           | 卸载时彻底移除浮层 DOM 节点，无悬空节点或 `pageerror` |
 
 ## 7. Verification & References
 

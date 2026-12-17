@@ -401,4 +401,68 @@ describe('TrModelSelector (React 18+)', () => {
     warnSpy.mockRestore()
     modeView.unmount()
   })
+
+  it('selects latest store highlight on same-tick ArrowDown+Enter, does not leak focusable onto HTML icons, tracks focusout, and allows same-tick close retries', () => {
+    // 1. HTML element icon does not receive SVG-only focusable="false"
+    const iconView = render(
+      <TrModelSelector
+        models={[{ id: 'html-icon', label: 'HTML icon', icon: <span data-testid="html-span-icon">H</span> }]}
+        defaultValue="html-icon"
+      />,
+    )
+    const spanIcon = screen.getByTestId('html-span-icon')
+    expect(spanIcon.getAttribute('aria-hidden')).toBe('true')
+    expect(spanIcon.hasAttribute('focusable')).toBe(false)
+    iconView.unmount()
+
+    // 2. Same-tick ArrowDown + Enter selects newly highlighted option (beta), not stale render closure (alpha)
+    const onValueChange = vi.fn()
+    const kbView = render(
+      <TrModelSelector models={MODELS} defaultValue="alpha" defaultOpen onValueChange={onValueChange} />,
+    )
+    const kbListbox = screen.getByRole('listbox')
+    act(() => {
+      kbListbox.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+      kbListbox.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    })
+    expect(onValueChange).toHaveBeenCalledWith('beta')
+    kbView.unmount()
+
+    // 3. Controlled close rejection allows immediate same-tick retry and focusout prevents focus theft on programmatic close
+    const onOpenChange = vi.fn()
+    const ctrlView = render(
+      <div>
+        <button type="button" data-testid="outside-el">
+          Outside
+        </button>
+        <TrModelSelector models={MODELS} defaultValue="alpha" open={true} searchable onOpenChange={onOpenChange} />
+      </div>,
+    )
+    const ctrlTrigger = screen.getByRole('button', { name: 'Alpha model' })
+    const ctrlSearch = screen.getByRole('combobox')
+    ctrlSearch.focus()
+    expect(document.activeElement).toBe(ctrlSearch)
+
+    // Same-tick double Escape while controlled open rejects both emits twice
+    fireEvent.keyDown(ctrlSearch, { key: 'Escape' })
+    fireEvent.keyDown(ctrlSearch, { key: 'Escape' })
+    expect(onOpenChange).toHaveBeenCalledTimes(2)
+
+    // Focus back inside clears previous close intent, then blur/focusout to null (non-focusable background)
+    fireEvent.focusIn(ctrlSearch)
+    ctrlSearch.blur()
+    fireEvent.focusOut(ctrlSearch, { relatedTarget: null })
+
+    // Programmatic controlled close after focus left floating must not steal focus back to trigger
+    ctrlView.rerender(
+      <div>
+        <button type="button" data-testid="outside-el">
+          Outside
+        </button>
+        <TrModelSelector models={MODELS} defaultValue="alpha" open={false} searchable onOpenChange={onOpenChange} />
+      </div>,
+    )
+    expect(document.activeElement).not.toBe(ctrlTrigger)
+    ctrlView.unmount()
+  })
 })

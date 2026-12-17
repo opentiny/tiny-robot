@@ -63,11 +63,14 @@ function renderIcon(icon: ReactModelSelectorIcon | string | undefined, className
     return <img src={icon} className={className} alt="" aria-hidden="true" />
   }
   if (isValidElement(icon) && icon.type !== Fragment) {
-    return cloneElement(icon as ReactElement<Record<string, unknown>>, {
+    const extraProps: Record<string, unknown> = {
       className: [className, (icon.props as { className?: string })?.className].filter(Boolean).join(' '),
       'aria-hidden': 'true',
-      focusable: 'false',
-    })
+    }
+    if (icon.type === 'svg' || typeof icon.type !== 'string') {
+      extraProps.focusable = 'false'
+    }
+    return cloneElement(icon as ReactElement<Record<string, unknown>>, extraProps)
   }
   if (typeof icon === 'function' || isReactComponentObject(icon)) {
     const IconComp = icon as ComponentType<SVGProps<SVGSVGElement>>
@@ -140,6 +143,7 @@ interface ModelSelectorPanelViewProps {
   store: ModelSelectorStore<ReactModelSelectorIcon>
   snapshot: ModelSelectorDerivedState<ReactModelSelectorIcon>
   searchable: boolean
+  isPositioned: boolean
   listboxId: string
   optionIdPrefix: string
   placeholder: string
@@ -160,6 +164,7 @@ function ModelSelectorPanelView({
   store,
   snapshot,
   searchable,
+  isPositioned,
   listboxId,
   optionIdPrefix,
   placeholder,
@@ -179,6 +184,8 @@ function ModelSelectorPanelView({
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const listboxRef = useRef<HTMLDivElement | null>(null)
   const skipScrollForKeyRef = useRef<string | null>(null)
+  const hasInitialFocusedRef = useRef(false)
+  const prevSearchableRef = useRef(searchable)
   const [openMinWidth, setOpenMinWidth] = useState<number | null>(null)
 
   const activeDescendantId = snapshot.highlightedOption
@@ -222,8 +229,16 @@ function ModelSelectorPanelView({
   }, [])
 
   useEffect(() => {
-    return focusPrimary()
-  }, [focusPrimary])
+    if (!isPositioned) {
+      return
+    }
+    const searchableChanged = prevSearchableRef.current !== searchable
+    prevSearchableRef.current = searchable
+    if (!hasInitialFocusedRef.current || searchableChanged) {
+      hasInitialFocusedRef.current = true
+      return focusPrimary()
+    }
+  }, [isPositioned, searchable, focusPrimary])
 
   useEffect(() => {
     const key = snapshot.highlightedKey
@@ -244,10 +259,11 @@ function ModelSelectorPanelView({
   }, [onClose])
 
   const selectHighlighted = useCallback(() => {
-    if (snapshot.highlightedOption) {
-      onSelect(snapshot.highlightedOption.raw)
+    const result = store.selectHighlightedOption()
+    if (result.shouldClose) {
+      onClose(true)
     }
-  }, [snapshot.highlightedOption, onSelect])
+  }, [store, onClose])
 
   const onSearchKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLInputElement>) => {
@@ -498,26 +514,18 @@ export function ModelSelector(props: ModelSelectorProps) {
   const [isMounted, setIsMounted] = useState(false)
   const [layoutModeRevision, setLayoutModeRevision] = useState(0)
   const pendingFocusRestoreRef = useRef<boolean | null>(null)
-  const pendingResetTimerRef = useRef<{ window: Window; id: number } | null>(null)
+  const isRequestingCloseRef = useRef(false)
   const focusInsideFloatingRef = useRef(false)
   const prevOpenRef = useRef(snapshot.isOpen)
-
-  const clearPendingResetTimer = useCallback(() => {
-    if (pendingResetTimerRef.current) {
-      pendingResetTimerRef.current.window.clearTimeout(pendingResetTimerRef.current.id)
-      pendingResetTimerRef.current = null
-    }
-  }, [])
 
   useEffect(() => {
     setIsMounted(true)
     const refEl = referenceRef.current
     const stopObserving = refEl ? observeLayoutMode(refEl, () => setLayoutModeRevision((rev) => rev + 1)) : undefined
     return () => {
-      clearPendingResetTimer()
       stopObserving?.()
     }
-  }, [clearPendingResetTimer])
+  }, [])
 
   const [portalTarget, setPortalTarget] = useState<HTMLElement | ShadowRoot | null>(null)
 
@@ -532,43 +540,23 @@ export function ModelSelector(props: ModelSelectorProps) {
 
   const requestClose = useCallback(
     (restoreFocus: boolean) => {
-      if (!store.getSnapshot().isOpen || pendingFocusRestoreRef.current !== null) {
+      if (!store.getSnapshot().isOpen || isRequestingCloseRef.current) {
         return
       }
 
+      const previousIntent = pendingFocusRestoreRef.current
       pendingFocusRestoreRef.current = restoreFocus
-      let didRequestClose = false
+      isRequestingCloseRef.current = true
       try {
-        didRequestClose = store.requestClose()
-      } catch (error) {
-        if (store.getSnapshot().isOpen) {
-          pendingFocusRestoreRef.current = null
+        const didRequestClose = store.requestClose()
+        if (!didRequestClose) {
+          pendingFocusRestoreRef.current = previousIntent
         }
-        throw error
-      }
-      if (!didRequestClose) {
-        pendingFocusRestoreRef.current = null
-        return
-      }
-
-      const ownerWindow = referenceRef.current?.ownerDocument.defaultView
-      const resetRejected = () => {
-        pendingResetTimerRef.current = null
-        if (store.getSnapshot().isOpen && pendingFocusRestoreRef.current === restoreFocus) {
-          pendingFocusRestoreRef.current = null
-        }
-      }
-      clearPendingResetTimer()
-      if (ownerWindow) {
-        pendingResetTimerRef.current = {
-          window: ownerWindow,
-          id: ownerWindow.setTimeout(resetRejected, 0),
-        }
-      } else {
-        queueMicrotask(resetRejected)
+      } finally {
+        isRequestingCloseRef.current = false
       }
     },
-    [store, clearPendingResetTimer],
+    [store],
   )
 
   // Floating positioning & outside click controller
@@ -601,12 +589,29 @@ export function ModelSelector(props: ModelSelectorProps) {
     }
     const ownerDoc = referenceRef.current?.ownerDocument ?? document
     const updateFocusInside = () => {
-      focusInsideFloatingRef.current = isFocusInsideElement(floatingEl, ownerDoc)
+      const inside = isFocusInsideElement(floatingEl, ownerDoc)
+      focusInsideFloatingRef.current = inside
+      if (inside) {
+        pendingFocusRestoreRef.current = null
+      }
+    }
+    const handleFocusOut = (event: FocusEvent) => {
+      if (!floatingEl) {
+        focusInsideFloatingRef.current = false
+        return
+      }
+      const nextTarget = event.relatedTarget
+      const NodeCtor = ownerDoc.defaultView?.Node
+      focusInsideFloatingRef.current = Boolean(
+        NodeCtor && nextTarget instanceof NodeCtor && floatingEl.contains(nextTarget),
+      )
     }
     updateFocusInside()
     ownerDoc.addEventListener('focusin', updateFocusInside, true)
+    ownerDoc.addEventListener('focusout', handleFocusOut, true)
     return () => {
       ownerDoc.removeEventListener('focusin', updateFocusInside, true)
+      ownerDoc.removeEventListener('focusout', handleFocusOut, true)
     }
   }, [snapshot.isOpen, floatingEl])
 
@@ -616,7 +621,6 @@ export function ModelSelector(props: ModelSelectorProps) {
     prevOpenRef.current = snapshot.isOpen
 
     if (wasOpen && !snapshot.isOpen) {
-      clearPendingResetTimer()
       const shouldRestoreFocus = pendingFocusRestoreRef.current ?? focusInsideFloatingRef.current
       pendingFocusRestoreRef.current = null
       focusInsideFloatingRef.current = false
@@ -624,10 +628,12 @@ export function ModelSelector(props: ModelSelectorProps) {
       if (shouldRestoreFocus) {
         focusTriggerInRoot(referenceRef.current)
       }
+    } else if (snapshot.isOpen && !wasOpen) {
+      pendingFocusRestoreRef.current = null
     } else if (!snapshot.isOpen) {
       focusInsideFloatingRef.current = false
     }
-  }, [snapshot.isOpen, clearPendingResetTimer])
+  }, [snapshot.isOpen])
 
   const handleTriggerClick = useCallback(() => {
     if (snapshot.isOpen) {
@@ -686,6 +692,7 @@ export function ModelSelector(props: ModelSelectorProps) {
           store={store}
           snapshot={snapshot}
           searchable={searchable}
+          isPositioned={isPositioned}
           listboxId={listboxId}
           optionIdPrefix={idPrefix}
           placeholder={placeholder}

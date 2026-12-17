@@ -832,4 +832,95 @@ describe('model-selector helpers (featureFields, options, dom)', () => {
     expect(warnSpy.mock.calls[0][0]).toContain('featureValues')
     warnSpy.mockRestore()
   })
+
+  it('preserves structural sharing across highlight moves, avoids redundant filter/triggerText calls, converges closed query in deriveSnapshot, and clears pending events on error', () => {
+    const filterMethod = vi.fn((query: string, option: ModelSelectorOption) =>
+      option.label.toLowerCase().includes(query.toLowerCase()),
+    )
+    const renderTriggerText = vi.fn(({ model }: { model: ModelSelectorOption }) => `Model: ${model.label}`)
+
+    const store = createModelSelectorStore({
+      models: SAMPLE_MODELS,
+      defaultValue: 'alpha',
+      defaultOpen: true,
+      searchable: true,
+      filterMethod,
+      renderTriggerText,
+    })
+
+    const initial = store.getSnapshot()
+    expect(renderTriggerText).toHaveBeenCalledTimes(1)
+    expect(filterMethod).not.toHaveBeenCalled()
+
+    // Search invokes filterMethod once per model (no duplicate derive on setQuery + getSnapshot)
+    store.setQuery('model')
+    const afterSearch = store.getSnapshot()
+    expect(filterMethod).toHaveBeenCalledTimes(SAMPLE_MODELS.length)
+    expect(Object.is(afterSearch.normalizedOptions, initial.normalizedOptions)).toBe(true)
+    expect(Object.is(afterSearch.currentFields, initial.currentFields)).toBe(true)
+    expect(Object.is(afterSearch.currentValues, initial.currentValues)).toBe(true)
+    expect(renderTriggerText).toHaveBeenCalledTimes(1)
+
+    // Hover / keyboard highlight moves preserve all Layer 1-3 references and never re-run filterMethod or renderTriggerText
+    filterMethod.mockClear()
+    renderTriggerText.mockClear()
+    store.setHighlightedKey('id:beta')
+    const afterHover = store.getSnapshot()
+    expect(afterHover.highlightedKey).toBe('id:beta')
+    expect(filterMethod).not.toHaveBeenCalled()
+    expect(renderTriggerText).not.toHaveBeenCalled()
+    expect(Object.is(afterHover.normalizedOptions, afterSearch.normalizedOptions)).toBe(true)
+    expect(Object.is(afterHover.visibleOptions, afterSearch.visibleOptions)).toBe(true)
+    expect(Object.is(afterHover.groups, afterSearch.groups)).toBe(true)
+    expect(Object.is(afterHover.currentOption, afterSearch.currentOption)).toBe(true)
+    expect(Object.is(afterHover.currentFields, afterSearch.currentFields)).toBe(true)
+    expect(Object.is(afterHover.currentValues, afterSearch.currentValues)).toBe(true)
+
+    // deriveSnapshot immediately clears query when disabled or closed without waiting for syncConfig
+    const derivedDisabled = store.deriveSnapshot({
+      models: SAMPLE_MODELS,
+      defaultValue: 'alpha',
+      defaultOpen: true,
+      searchable: true,
+      disabled: true,
+    })
+    expect(derivedDisabled.isOpen).toBe(false)
+    expect(derivedDisabled.query).toBe('')
+    expect(derivedDisabled.highlightedKey).toBeNull()
+
+    // Throwing inside onValueChange discards remaining queued events (onChange) and leaves store usable
+    const onChangeAfterThrow = vi.fn()
+    let shouldThrowInValue = true
+    const errStore = createModelSelectorStore({
+      models: SAMPLE_MODELS,
+      defaultValue: 'alpha',
+      onValueChange: () => {
+        if (shouldThrowInValue) {
+          throw new Error('value callback boom')
+        }
+      },
+      onChange: onChangeAfterThrow,
+    })
+    expect(() => errStore.selectOption('beta')).toThrow('value callback boom')
+    expect(onChangeAfterThrow).not.toHaveBeenCalled()
+    shouldThrowInValue = false
+    errStore.selectOption('alpha')
+    expect(onChangeAfterThrow).toHaveBeenCalledTimes(1)
+
+    // Throwing inside a subscriber discards pending semantic events and restores commandDepth cleanly
+    const onValueAfterSubThrow = vi.fn()
+    const subErrStore = createModelSelectorStore({
+      models: SAMPLE_MODELS,
+      defaultValue: 'alpha',
+      onValueChange: onValueAfterSubThrow,
+    })
+    const unsubBoom = subErrStore.subscribe(() => {
+      throw new Error('subscriber boom')
+    })
+    expect(() => subErrStore.selectOption('beta')).toThrow('subscriber boom')
+    expect(onValueAfterSubThrow).not.toHaveBeenCalled()
+    unsubBoom()
+    subErrStore.selectOption('alpha')
+    expect(onValueAfterSubThrow).toHaveBeenCalledWith('alpha')
+  })
 })
