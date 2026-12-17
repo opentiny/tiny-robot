@@ -10,6 +10,7 @@ const props = withDefaults(
     reactiveOptions?: boolean
     maxSize?: number
     multiple?: boolean
+    accept?: string
   }>(),
   { bound: true },
 )
@@ -27,6 +28,17 @@ const directBinding = reactive<DropzoneBinding>({
     dragTarget.value = target
   },
 })
+const replacementBinding = reactive<DropzoneBinding>({
+  accept: '.csv',
+  onDrop: (files) => calls.value.push(['replacement', 'drop', describeFiles(files)]),
+  onError: ({ files, code }) => calls.value.push(['replacement', 'error', describeFiles(files), code]),
+  onDraggingChange: (value, target) => {
+    calls.value.push(['replacement', 'dragging', value, target === null ? null : 'zone'])
+    dragging.value = value
+    dragTarget.value = target
+  },
+})
+const activeDirectBinding = shallowRef(directBinding)
 
 const describeFiles = (files: File[]) => files.map(({ name, size, type }) => ({ name, size, type }))
 
@@ -34,7 +46,7 @@ const binding = computed<DropzoneBinding>(() => {
   const source = props.revised ? 'updated' : 'initial'
   return {
     disabled: props.disabled,
-    accept: props.revised ? '.csv' : '.txt',
+    accept: props.revised ? '.csv' : (props.accept ?? '.txt'),
     maxSize: props.revised ? 2 : (props.maxSize ?? 8),
     maxFiles: props.revised ? 2 : 3,
     multiple: props.multiple,
@@ -56,7 +68,7 @@ function toggleDirectBinding() {
 
 <template>
   <main>
-    <div v-if="bound && reactiveOptions" ref="zone" v-dropzone="directBinding" data-testid="zone">
+    <div v-if="bound && reactiveOptions" ref="zone" v-dropzone="activeDirectBinding" data-testid="zone">
       <span data-testid="child">Drop files here</span>
     </div>
     <div v-else-if="bound" ref="zone" v-dropzone="binding" data-testid="zone">
@@ -64,6 +76,12 @@ function toggleDirectBinding() {
     </div>
     <button v-if="reactiveOptions" data-testid="toggle-reactive-binding" @click="toggleDirectBinding">
       Toggle dropzone
+    </button>
+    <button v-if="reactiveOptions" type="button" @click="activeDirectBinding = replacementBinding">
+      Replace reactive binding
+    </button>
+    <button v-if="reactiveOptions" type="button" @click="replacementBinding.disabled = !replacementBinding.disabled">
+      Toggle replacement binding
     </button>
     <TrDragOverlay :is-dragging="dragging" :drag-target="dragTarget" data-testid="overlay" />
     <output data-testid="calls">{{ JSON.stringify(calls) }}</output>

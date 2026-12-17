@@ -294,3 +294,95 @@ test('DZ-03 stops watching the reactive binding after unbinding during a drag', 
   await expectCalls(component, [started, ended])
   await expect(overlay).toBeHidden()
 })
+
+const pngMimeFile = { ...pngFile, name: 'png-data.bin' }
+const jpegMimeFile = { name: 'jpeg-data.bin', size: 3, type: 'image/jpeg' }
+const mimeCases = [
+  { accept: 'image/*', accepted: [pngMimeFile, jpegMimeFile], rejected: [textFile] },
+  { accept: 'image/png', accepted: [pngMimeFile], rejected: [jpegMimeFile, textFile] },
+]
+
+for (const { accept, accepted, rejected } of mimeCases) {
+  test('DZ-02 accepts a MIME match at the size limit for ' + accept, async ({ mount }) => {
+    const component = await mount(DropzoneFixture, { props: { accept, maxSize: 4, multiple: true } })
+    const zone = component.getByTestId('zone')
+    const files = [pngMimeFile, jpegMimeFile, textFile]
+
+    await dispatchDrag(zone, 'dragenter', files)
+    expect(await dispatchDrag(zone, 'drop', files)).toBe(true)
+    await expectCalls(component, [
+      initialStart,
+      initialEnd,
+      [
+        'initial',
+        'error',
+        { files: rejected, code: 'file-type-not-allowed', message: '文件类型不匹配 (accept: ' + accept + ')' },
+      ],
+      ['initial', 'drop', accepted],
+    ])
+    await expect(component.getByTestId('overlay')).toBeHidden()
+  })
+}
+
+test('DZ-02 groups type and size rejections under the size error before accepting valid files', async ({ mount }) => {
+  const component = await mount(DropzoneFixture, { props: { maxSize: 4 } })
+  const zone = component.getByTestId('zone')
+  const oversized = { ...okFile, name: 'large.txt', size: 5 }
+  const files = [pngFile, oversized, okFile]
+
+  await dispatchDrag(zone, 'dragenter', files)
+  expect(await dispatchDrag(zone, 'drop', files)).toBe(true)
+  await expectCalls(component, [
+    initialStart,
+    initialEnd,
+    [
+      'initial',
+      'error',
+      {
+        files: [pngFile, oversized],
+        code: 'file-size-exceeded',
+        message: '文件大小不能超过 0.000003814697265625MB',
+      },
+    ],
+    ['initial', 'drop', [okFile]],
+  ])
+  await expect(component.getByTestId('overlay')).toBeHidden()
+})
+
+test('DZ-03 replaces a reactive binding without remounting and stops watching the previous object', async ({
+  mount,
+}) => {
+  const component = await mount(DropzoneFixture, { props: { reactiveOptions: true } })
+  const zone = component.getByTestId('zone')
+  const original = await zone.elementHandle()
+  const overlay = component.getByTestId('overlay')
+  const directStart = ['direct', 'dragging', true, 'zone']
+  const replacementEnd = ['replacement', 'dragging', false, null]
+
+  await dispatchDrag(zone, 'dragenter')
+  await expectCalls(component, [directStart])
+  await component.getByRole('button', { name: 'Replace reactive binding' }).click()
+  expect(await zone.evaluate((el, previous) => el === previous, original)).toBe(true)
+  await expect(overlay).toBeVisible()
+
+  await component.getByTestId('toggle-reactive-binding').click()
+  await expectCalls(component, [directStart])
+  await expect(overlay).toBeVisible()
+  await component.getByRole('button', { name: 'Toggle replacement binding' }).click()
+  await expectCalls(component, [directStart, replacementEnd])
+  await expect(overlay).toBeHidden()
+  expect(await dispatchDrag(zone, 'drop', [csvFile])).toBe(false)
+
+  await component.getByRole('button', { name: 'Toggle replacement binding' }).click()
+  await dispatchDrag(zone, 'dragenter')
+  await expect(overlay).toBeVisible()
+  expect(await dispatchDrag(zone, 'drop', [csvFile])).toBe(true)
+  await expectCalls(component, [
+    directStart,
+    replacementEnd,
+    ['replacement', 'dragging', true, 'zone'],
+    replacementEnd,
+    ['replacement', 'drop', [csvFile]],
+  ])
+  await expect(overlay).toBeHidden()
+})

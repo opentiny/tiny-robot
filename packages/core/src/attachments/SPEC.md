@@ -18,10 +18,16 @@ Vue 附件列表的迁移前契约。宿主管理上传、重试结果和外部�
 - items 外部更新后同步显示。移除时先从当前列表删除对应 ID，再依次发出 remove(file) 和 update:items(remaining)。disabled 隐藏移除入口并阻止移除。本基线仅验收该禁用语义。
 - 重试发出 retry(file)，保留失败状态及 message，直到宿主传入更新后的附件。下载发出 download(MouseEvent, file)，宿主可取消默认动作。
 - 支持 fileIcons、fileMatchers 和 actions。预览发出 preview(MouseEvent, file)，自定义动作发出 action({ action, file })。
+- fileMatchers 对原生 File 与 URL 附件均生效，自定义匹配先于内置匹配。fileIcons 指定的图标优先于匹配器图标。
+- 仅含 rawFile 的本地附件默认下载原始内容并沿用文件名。宿主取消 download 事件时跳过默认下载。组件创建的 Blob URL 在下载后及卸载时清理。
+- 通用自定义动作先执行已配置的 handler(file)，再发出包含原始动作配置与对应附件的 action 事件。
+- 宿主可调用 preview 事件参数的 preventDefault() 取消默认预览。默认预览打开所选成功图片，预览列表排除上传中和失败的图片。图片模式下点击上传中或失败的图片仍发出 preview 事件，但不打开预览。
 
 ## 3. DOM & ARIA Contract
 
 - 卡片显示文件名。失败卡片显示固定文案「上传失败」和「重试」按钮，附件 message 随重试参数传递。成功卡片显示类型和可用文件大小，悬停时显示下载等已配置操作。
+- 初始指定 card 或 picture 时沿用对应模式。auto 随 items 更新，全为图片时采用 picture，存在非图片时采用 card。卡片模式下，上传中显示「上传中...」，由宿主回写成功状态后提供已配置的成功操作。
+- 图片预览支持上一张、下一张和缩略图选择，主图内容随选择更新，首张禁用上一张，末张禁用下一张。
 - 移除是名为「移除文件」的原生按钮。下载为链接，重试为原生按钮。交互沿用浏览器键盘行为。
 - wrap=false 时列表自身横向滚动，320px 容器保持宽度，末项及其重试按钮完整可达。
 
