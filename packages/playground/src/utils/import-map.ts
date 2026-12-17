@@ -55,10 +55,10 @@ export * from ${JSON.stringify(`${monacoBaseUrl}/editor/editor.api?target=es2022
       '@opentiny/vue-common': 'https://cdn.jsdelivr.net/npm/@opentiny/vue-runtime@3/dist3/tiny-vue-common.mjs',
 
       // 其他常用库
-      '@vueuse/core': 'https://cdn.jsdelivr.net/npm/@vueuse/core@13/index.iife.min.js',
-      dompurify: 'https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js',
-      'markdown-it': 'https://cdn.jsdelivr.net/npm/markdown-it@14/dist/markdown-it.min.js',
-      echarts: 'https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js',
+      '@vueuse/core': 'https://esm.sh/@vueuse/core@13?external=vue',
+      dompurify: 'https://esm.sh/dompurify@3',
+      'markdown-it': 'https://esm.sh/markdown-it@14',
+      echarts: 'https://esm.sh/echarts@5',
       idb: 'https://cdn.jsdelivr.net/npm/idb@8/+esm',
       yaml: 'https://cdn.jsdelivr.net/npm/yaml@2/browser/index.min.js',
       'monaco-editor/editor/editor.api': `data:text/javascript,${encodeURIComponent(monacoEditorModule)}`,
@@ -87,4 +87,33 @@ export * from ${JSON.stringify(`${monacoBaseUrl}/editor/editor.api?target=es2022
   }
 
   return importMap
+}
+
+export function mergeImportMapForVersionChange(
+  currentImports: Record<string, string>,
+  previousImportMap: ImportMap,
+  nextImportMap: ImportMap,
+  previousVersion: string,
+  nextVersion: string,
+): ImportMap {
+  const merged: ImportMap = { ...nextImportMap, imports: { ...nextImportMap.imports } }
+  const tinyRobotVersionPattern = /(@opentiny\/tiny-robot(?:-[^/@]+)?@)([^/?#]+)/
+
+  for (const [name, url] of Object.entries(currentImports)) {
+    if (previousImportMap.imports?.[name] !== url) {
+      const isTinyRobotPackage =
+        name === '@opentiny/tiny-robot' ||
+        name.startsWith('@opentiny/tiny-robot-') ||
+        name.startsWith('@opentiny/tiny-robot/')
+      const updatedUrl =
+        isTinyRobotPackage && typeof url === 'string'
+          ? url.replace(tinyRobotVersionPattern, (match, prefix: string, version: string) =>
+              version === previousVersion ? `${prefix}${nextVersion}` : match,
+            )
+          : url
+      merged.imports![name] = updatedUrl
+    }
+  }
+
+  return merged
 }

@@ -37,19 +37,24 @@ function unionRect(root: Document, rects: DOMRectReadOnly[]): DOMRectReadOnly {
   }
 }
 
-/** Merge text fragments on each visual line, excluding enclosing element boxes. */
-export function getSelectionLineAnchors(snapshot: SelectionSnapshot): SelectionLineAnchors | undefined {
+function* getSelectionTextFragments(snapshot: SelectionSnapshot) {
   const { range, root } = snapshot
   const common = range.commonAncestorContainer
   const walker = root.createTreeWalker(common, 4 /* SHOW_TEXT */)
-  const rects: DOMRectReadOnly[] = []
+  const fragment = root.createRange()
   for (let node: Node | null = common.nodeType === 3 ? common : walker.nextNode(); node; node = walker.nextNode()) {
     if (!range.intersectsNode(node)) continue
-    const fragment = root.createRange()
     fragment.setStart(node, node === range.startContainer ? range.startOffset : 0)
     fragment.setEnd(node, node === range.endContainer ? range.endOffset : node.textContent!.length)
-    rects.push(...Array.from(fragment.getClientRects()).filter((rect) => rect.width > 0 && rect.height > 0))
+    const rects = Array.from(fragment.getClientRects()).filter((rect) => rect.width > 0 && rect.height > 0)
+    if (rects.length) yield { node, rects }
   }
+}
+
+/** Merge text fragments on each visual line, excluding enclosing element boxes. */
+export function getSelectionLineAnchors(snapshot: SelectionSnapshot): SelectionLineAnchors | undefined {
+  const rects: DOMRectReadOnly[] = []
+  for (const fragment of getSelectionTextFragments(snapshot)) rects.push(...fragment.rects)
   if (!rects.length) return undefined
   rects.sort((a, b) => a.top - b.top || a.left - b.left)
   const lines: DOMRectReadOnly[][] = []
@@ -63,12 +68,13 @@ export function getSelectionLineAnchors(snapshot: SelectionSnapshot): SelectionL
     if (line) line.push(rect)
     else lines.push([rect])
   }
-  return { top: unionRect(root, lines[0]), bottom: unionRect(root, lines[lines.length - 1]) }
+  return { top: unionRect(snapshot.root, lines[0]), bottom: unionRect(snapshot.root, lines[lines.length - 1]) }
 }
 
 export interface ObserveAnchorOptions {
   element: HTMLElement
   snapshot: SelectionSnapshot
+  clipToScrollContainers?: boolean
   onChange: () => void
   onInvalid: () => void
 }
@@ -172,13 +178,112 @@ function isVisibleAnchor(rect: DOMRectReadOnly, viewport: { width: number; heigh
   )
 }
 
+function hasContainment(style: CSSStyleDeclaration): boolean {
+  const contain = style.contain
+  if (contain && contain !== 'none') return true
+  return style.containerType?.split(' ').some((type) => type === 'size' || type === 'inline-size') === true
+}
+
+function getOverflowClipBounds(element: HTMLElement, style: CSSStyleDeclaration) {
+  const box = element.getBoundingClientRect()
+  const clipX = style.overflowX === 'clip'
+  const clipY = style.overflowY === 'clip'
+  if (!clipX && !clipY) return box
+
+  const value = style.getPropertyValue('overflow-clip-margin').trim()
+  if (!value || value === '0px') return box
+  const parts = value.split(/\s+/)
+  const margin = Number.parseFloat(parts.find((part) => part.endsWith('px')) ?? '0')
+  const fromBorder = parts.includes('border-box')
+  const fromContent = parts.includes('content-box')
+  const outset = (border: string, padding: string) =>
+    margin - (fromBorder ? 0 : Number.parseFloat(border)) - (fromContent ? Number.parseFloat(padding) : 0)
+
+  const left = outset(style.borderLeftWidth, style.paddingLeft)
+  const right = outset(style.borderRightWidth, style.paddingRight)
+  const top = outset(style.borderTopWidth, style.paddingTop)
+  const bottom = outset(style.borderBottomWidth, style.paddingBottom)
+  // Transforms can reflect or swap clip edges; use the largest outset on every side to avoid early closure.
+  const expansion = Math.max(0, left, right, top, bottom)
+  const scale = Math.max(
+    element.offsetWidth ? box.width / element.offsetWidth : 1,
+    element.offsetHeight ? box.height / element.offsetHeight : 1,
+  )
+  const marginInViewport = expansion * scale
+  return {
+    left: box.left - (clipX ? marginInViewport : 0),
+    right: box.right + (clipX ? marginInViewport : 0),
+    top: box.top - (clipY ? marginInViewport : 0),
+    bottom: box.bottom + (clipY ? marginInViewport : 0),
+  }
+}
+
+function hasVisibleSelectionText(snapshot: SelectionSnapshot, viewport: { width: number; height: number }): boolean {
+  const { root } = snapshot
+  const view = root.defaultView
+  if (!view) return true
+
+  const viewportBounds = { left: 0, top: 0, right: viewport.width, bottom: viewport.height }
+  const boundsByAncestor = new Map<Element, typeof viewportBounds>()
+  const getVisibleBounds = (element: Element | null): typeof viewportBounds => {
+    if (!element || element === root.documentElement) return viewportBounds
+    const cached = boundsByAncestor.get(element)
+    if (cached) return cached
+
+    const style = view.getComputedStyle(element)
+    const htmlElement = element instanceof view.HTMLElement ? element : undefined
+    // Only elements with a positioning box can escape overflow below their containing block.
+    const parent =
+      style.display !== 'contents' && (style.position === 'absolute' || style.position === 'fixed') && htmlElement
+        ? htmlElement.offsetParent
+        : element.parentElement
+    let bounds = getVisibleBounds(parent)
+    const clipsX = style.overflowX !== 'visible'
+    const clipsY = style.overflowY !== 'visible'
+    if ((clipsX || clipsY) && style.display !== 'inline' && style.display !== 'contents') {
+      const rootStyle = element === root.body ? view.getComputedStyle(root.documentElement) : undefined
+      // Overflow propagated from body to the viewport is already accounted for.
+      const propagatesToViewport =
+        rootStyle?.overflowX === 'visible' &&
+        rootStyle.overflowY === 'visible' &&
+        rootStyle.contentVisibility !== 'auto' &&
+        !hasContainment(rootStyle) &&
+        !hasContainment(style)
+      if (!propagatesToViewport) {
+        const box = htmlElement ? getOverflowClipBounds(htmlElement, style) : element.getBoundingClientRect()
+        bounds = {
+          left: clipsX ? Math.max(bounds.left, box.left) : bounds.left,
+          right: clipsX ? Math.min(bounds.right, box.right) : bounds.right,
+          top: clipsY ? Math.max(bounds.top, box.top) : bounds.top,
+          bottom: clipsY ? Math.min(bounds.bottom, box.bottom) : bounds.bottom,
+        }
+      }
+    }
+    boundsByAncestor.set(element, bounds)
+    return bounds
+  }
+
+  // Range rectangles include clipped content and can span different scroll containers.
+  for (const { node, rects } of getSelectionTextFragments(snapshot)) {
+    const { left, top, right, bottom } = getVisibleBounds(node.parentElement)
+    if (
+      left < right &&
+      top < bottom &&
+      rects.some((rect) => rect.right > left && rect.left < right && rect.bottom > top && rect.top < bottom)
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
 /**
  * Reposition a visible element as the page moves.  Scroll is captured so
  * nested scrolling containers are covered; all listeners/observers are
  * removed by the returned cleanup function.
  */
 export function observeAnchor(options: ObserveAnchorOptions): () => void {
-  const { element, snapshot, onChange, onInvalid } = options
+  const { element, snapshot, clipToScrollContainers, onChange, onInvalid } = options
   const root = snapshot.root
   const view = root.defaultView
   let disposed = false
@@ -195,7 +300,8 @@ export function observeAnchor(options: ObserveAnchorOptions): () => void {
       !element.isConnected ||
       !rect ||
       !isVisibleAnchor(rect, viewport) ||
-      !root.documentElement.contains(snapshot.range.commonAncestorContainer)
+      !root.documentElement.contains(snapshot.range.commonAncestorContainer) ||
+      (clipToScrollContainers && !hasVisibleSelectionText(snapshot, viewport))
     ) {
       onInvalid()
       return

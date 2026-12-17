@@ -4,6 +4,50 @@ TinyRobot 遵循语义化版本规范，每个版本的更新内容如下。
 
 在此页面上，您可以查看最新的更新日志。如需查看完整的变更历史，请访问 [GitHub Release](https://github.com/opentiny/tiny-robot/releases)。
 
+## v1.1.0
+
+`2026-12-11`
+
+### ✨ 新特性
+
+**聊天界面与运行时**
+
+- **Chat 气泡操作**：新增复制、编辑、重新生成和消息信息等操作，支持按角色配置或自定义按钮；信息面板可查看模型、消息时间与 Token 用量，编辑和重新生成适用于最新用户回合。 by @SonyLeo in [#501](https://github.com/opentiny/tiny-robot/pull/501)
+- **Chat MCP 与 WebMCP**：支持同时接入页面 WebMCP 工具与外部 MCP 服务，并在运行时动态注册服务。推荐使用 `mcp: { servers, adapters }` 配置；旧的顶层 `mcpServers` 和 `mcp: adapter` 写法已弃用，但仍兼容。 by @xuanlid in [#503](https://github.com/opentiny/tiny-robot/pull/503)
+
+**组件与扩展**
+
+- **QuickAssist 智能帮助**：新增与框架无关的智能帮助组件。用户可划词提问，应用也可主动唤起提问浮层。组件支持推荐问题，并可将问题和选区上下文交给应用已有的 AI 对话面板。 by @hexqi in [#427](https://github.com/opentiny/tiny-robot/pull/427) [#466](https://github.com/opentiny/tiny-robot/pull/466)。详见 [QuickAssist 智能帮助](../components/quick-assist.md)。
+- **AskUser 气泡渲染器**：新增选择、文本和确认三类问答交互，支持分步填写、查看进度与已提交结果。 by @xuanlid in [#446](https://github.com/opentiny/tiny-robot/pull/446)
+- **Skill 详情**：支持浏览文件、新建与管理文件夹、编辑和预览 Markdown、下载资源，并在切换未保存内容时提示。 by @xuanlid in [#494](https://github.com/opentiny/tiny-robot/pull/494)
+- **Skill 导入**：支持在浏览器和 Node.js 中从 ZIP、TAR、TAR.GZ、TGZ 压缩包导入 Skill，并提供文件校验与错误提示。 by @SonyLeo in [#502](https://github.com/opentiny/tiny-robot/pull/502)
+- **工具提示**：MCP 扩展详情页中被截断的工具名与描述，可通过悬停查看完整内容。 by @SonyLeo in [#509](https://github.com/opentiny/tiny-robot/pull/509)
+- **Sender 输入前缀**：`input-prefix` 插槽现支持单行模式。 by @SonyLeo in [#532](https://github.com/opentiny/tiny-robot/pull/532)
+- **Sender 发送按钮常驻**：新增 `alwaysShowSubmit` 配置，开启后输入为空时仍显示禁用的发送按钮，生成回复时显示停止按钮。 by @SonyLeo in [#529](https://github.com/opentiny/tiny-robot/pull/529)
+
+**工具与开发工具**
+
+- **Kit 会话级 Skill 加载**：新增 `scope: 'session'`，模型可按需加载 Skill 正文与资源，并在后续对话中复用；原有按轮加载配置仍兼容。 by @gene9831 in [#517](https://github.com/opentiny/tiny-robot/pull/517)
+- **AskUser 运行时工具**：新增 `ask_user` 工具，模型可暂停执行并向用户提问，待用户提交答案后继续调用工具。 by @xuanlid in [#444](https://github.com/opentiny/tiny-robot/pull/444)
+
+### 🐛 问题修复
+
+- **Chat MCP**：修复远程 MCP 服务断开时首轮对话中断的问题。 by @xuanlid in [#560](https://github.com/opentiny/tiny-robot/pull/560)
+- **Kit**：修复部分 OpenAI 兼容模型的 SSE 数据行在 `data:` 后省略空格时，响应分片被跳过的问题。 by @SonyLeo in [#533](https://github.com/opentiny/tiny-robot/pull/533)
+- **Sender 换行与复制**：统一草稿恢复、文本读取与提交时的换行处理，修复复制嵌套内容时出现多余空行的问题。 by @SonyLeo in [#537](https://github.com/opentiny/tiny-robot/pull/537) [#557](https://github.com/opentiny/tiny-robot/pull/557)
+- **Sender 提交与补全**：修复提交时可能使用旧内容校验、建议列表更新不及时，以及选中 `@` 候选后残留查询文字的问题。 by @SonyLeo and @gene9831 in [#499](https://github.com/opentiny/tiny-robot/pull/499) [#525](https://github.com/opentiny/tiny-robot/pull/525)
+- **Playground**：修复预览加载失败和默认模板中 Sender 长文本无法自动切换为多行的问题。 by @SonyLeo in [#536](https://github.com/opentiny/tiny-robot/pull/536)
+- **界面修复**：修复布局切换时闪烁、扩展管理显示多余的空分区，以及 Skill 文件或文件夹重命名时输入框未自动聚焦的问题。 by @SonyLeo and @xuanlid in [#521](https://github.com/opentiny/tiny-robot/pull/521) [#524](https://github.com/opentiny/tiny-robot/pull/524) [#556](https://github.com/opentiny/tiny-robot/pull/556)
+
+### 📝 文档
+
+- **QuickAssist 文档**：完善接入指南与示例，说明输入浮层、多行输入、主题配置及选区滚出时的交互行为。 by @hexqi in [#511](https://github.com/opentiny/tiny-robot/pull/511) [#471](https://github.com/opentiny/tiny-robot/pull/471) [#559](https://github.com/opentiny/tiny-robot/pull/559)
+- 修复渲染器上下文与存储相关的失效锚点。 by @gene9831
+- **Skill 文档**：完善 Skill 导入与编辑指南，补充本地目录导入、空目录处理和保存重读示例。 by @xuanlid in [#535](https://github.com/opentiny/tiny-robot/pull/535)
+- **WebMCP 文档**：完善从注册页面工具到接入 Kit / Chat 的指南，补充调用验证、错误排查与资源清理说明。 by @xuanlid in [#528](https://github.com/opentiny/tiny-robot/pull/528)
+- **TinyPro + TrChat WebMCP 指南**：新增 TinyPro 接入 TrChat 与 WebMCP 的最佳实践，提供完整示例项目。 by @SonyLeo in [#520](https://github.com/opentiny/tiny-robot/pull/520)
+- **GenUI 指南**：新增 TrChat 接入 GenUI SDK 的最佳实践，涵盖模型生成界面、表单提交与按轮次控制，并提供示例和演示动图。 by @SonyLeo in [#514](https://github.com/opentiny/tiny-robot/pull/514)
+
 ## v1.0.0
 
 `2026-11-10`

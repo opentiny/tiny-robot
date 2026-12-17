@@ -42,13 +42,13 @@ QuickAssist 只负责触发入口、输入浮层、推荐问题和有限上下�
 ## 安装与引入
 
 ::: info 版本支持
-QuickAssist 自 TinyRobot **0.5.2** 版本提供，支持通过 `@opentiny/tiny-robot/vanilla` 或 `dist/vanilla/vanilla.global.js` 引入。以下 NPM 与 CDN 示例均使用 `0.5.2`。
+QuickAssist 在 **0.5.2** 和 **1.1.0** 中提供；**1.0.1** 不包含此功能，需升级后使用。本指南基于 `1.1.0`，支持通过 `@opentiny/tiny-robot/vanilla` 或 `dist/vanilla/vanilla.global.js` 引入。
 :::
 
 ### NPM 方式
 
 ```bash
-npm install @opentiny/tiny-robot@0.5.2
+npm install "@opentiny/tiny-robot@^1.1.0"
 ```
 
 从 `@opentiny/tiny-robot/vanilla` 导入，并显式加载组件样式：
@@ -65,7 +65,7 @@ QuickAssist 的 `/vanilla` 运行时代码不依赖 Vue、Angular 等框架运�
 通过 CDN 或自有静态目录加载 `vanilla.global.js` 后，使用全局对象 `window.TinyRobotVanilla` 创建实例，组件会自动注入样式，无需单独引入 CSS：
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot@0.5.2/dist/vanilla/vanilla.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot@1.1.0/dist/vanilla/vanilla.global.js"></script>
 <script>
   const quickAssist = window.TinyRobotVanilla.createQuickAssist({
     adapter: {
@@ -617,6 +617,7 @@ const quickAssist = createQuickAssist({
 - 点击入口后输入框立即打开并聚焦，默认留空（`input.autoFill: true` 时预填选中文字）；按 `Enter` 发送，`Shift+Enter` 换行，输入法组合（IME）期间不会误提交。
 - 上下文构造或脱敏尚未完成时，用户仍可输入编辑，但提交按钮与推荐项暂时禁用，完成后自动恢复可用。
 - 新选区会替换旧会话；点击外部、按 `Esc`、锚点失效、显著滚动、路由变化或调用生命周期方法都会清理当前界面。
+- DOM 选区的输入浮层会跟随滚动定位。选中文本完全滚出滚动容器的可视区域时，浮层关闭并触发 `close` 事件，原因为 `anchor-invalid`。
 
 ## API
 

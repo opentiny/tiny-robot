@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { IconArrowDown, IconAtom } from '@opentiny/tiny-robot-svgs'
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useBubbleContentRenderer, useBubbleEventFn, useOmitMessageFields } from '../composables'
 import { BubbleContentRendererProps, ChatMessageContent } from '../index.type'
 
@@ -13,6 +13,7 @@ const props = defineProps<
     ChatMessageContent,
     {
       thinking?: boolean
+      thinkingAborted?: boolean
       open?: boolean
     }
   >
@@ -21,6 +22,10 @@ const props = defineProps<
 const { restMessage, restProps } = useOmitMessageFields(props, ['reasoning_content'])
 
 const renderer = useBubbleContentRenderer(restMessage, props.contentIndex)
+const title = computed(() => {
+  if (props.message.state?.thinking) return '正在思考'
+  return props.message.state?.thinkingAborted ? '停止思考' : '已思考'
+})
 
 const open = ref(true)
 const displayedReasoningContent = ref(props.message.reasoning_content ?? '')
@@ -97,7 +102,7 @@ onBeforeUnmount(() => {
     <div class="header" @click="handleClick">
       <div class="icon-and-text" :class="{ thinking: props.message.state?.thinking }">
         <IconAtom />
-        <span class="title">{{ props.message.state?.thinking ? '正在思考' : '已思考' }}</span>
+        <span class="title">{{ title }}</span>
       </div>
       <IconArrowDown class="expand-icon" :class="{ '-rotate-90': !open }" />
     </div>

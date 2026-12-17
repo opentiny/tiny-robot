@@ -3,7 +3,14 @@ import { Repl } from '@vue/repl'
 import Monaco from '@vue/repl/monaco-editor'
 import { nextTick, onMounted, ref, watch, watchEffect } from 'vue'
 import Header from './Header.vue'
-import { generateImportMap, generateStore, getDefaultFiles, getVersions } from './utils'
+import {
+  generateImportMap,
+  generateStore,
+  getDefaultFiles,
+  getVersions,
+  mergeImportMapForVersionChange,
+  applySharedStateMigration,
+} from './utils'
 
 const tinyRobotVersion = ref('latest')
 
@@ -48,6 +55,11 @@ function triggerFullRecompile() {
   store.setFiles(store.getFiles(), store.mainFile)
 }
 
+function migrateSharedState() {
+  const migratedImportMapCode = applySharedStateMigration(store.files)
+  if (migratedImportMapCode) store.setImportMap(JSON.parse(migratedImportMapCode))
+}
+
 // Listen for messages from the host app (useful when embedded in an iframe).
 const ALLOWED_ORIGINS = ['https://playground.opentiny.design'] as const
 
@@ -82,6 +94,7 @@ function getParentOrigin(): string | null {
 if (location.hash) {
   try {
     store.deserialize(location.hash)
+    migrateSharedState()
     syncTinyRobotVersionFromImportMap()
   } catch {
     // ignore
@@ -104,14 +117,29 @@ watchEffect(() => {
 })
 
 // Watch for TinyRobot version changes and update import map
-watch(tinyRobotVersion, async (newVersion) => {
+watch(tinyRobotVersion, async (newVersion, previousVersion) => {
   await nextTick() // 等待 DOM 更新完成
 
+  const currentImportMapFile = store.files['import-map.json']
+  let currentImports: Record<string, string> = {}
+  if (currentImportMapFile?.code) {
+    try {
+      currentImports = JSON.parse(currentImportMapFile.code).imports || {}
+    } catch {
+      // ignore
+    }
+  }
+  const previousImportMap = generateImportMap({
+    tinyRobotVersion: previousVersion,
+    builtinImportMap: builtinImportMap.value,
+  })
   const importMap = generateImportMap({
     tinyRobotVersion: newVersion,
     builtinImportMap: builtinImportMap.value,
   })
-  store.setImportMap(importMap)
+  store.setImportMap(
+    mergeImportMapForVersionChange(currentImports, previousImportMap, importMap, previousVersion, newVersion),
+  )
 
   // 修改 src/index.css 中的 tinyRobotVersion
   const indexCssFile = store.files['src/index.css']

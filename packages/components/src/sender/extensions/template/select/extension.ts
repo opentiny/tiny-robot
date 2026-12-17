@@ -109,6 +109,13 @@ export const TemplateSelect = Node.create<TemplateOptions>({
     ]
   },
 
+  renderText({ node }) {
+    const selectedOption = (node.attrs.options as TemplateSelectAttrs['options']).find(
+      (opt) => opt.value === node.attrs.value,
+    )
+    return selectedOption?.value || ''
+  },
+
   // 使用 Vue 组件渲染
   addNodeView() {
     // @ts-expect-error - Vue SFC type compatibility
