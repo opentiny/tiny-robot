@@ -19,6 +19,7 @@ export async function fixtureLink(
     framework,
     { entry, files: { [entry]: fixture(entry), 'shared/label.ts': fixture('shared/label.ts') } },
     metadata.title,
+    framework === 'angular' ? 'default' : undefined,
   )
   const url = new URL(await makeProjectLink(new URL(path, 'http://127.0.0.1:4321'), { ...project, ...metadata }))
   return url.pathname + url.hash

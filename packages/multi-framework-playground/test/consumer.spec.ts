@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 
-import { bundledRuntimes } from '../scripts/demo-project.mjs'
+import { bundledRuntimes, createDemoUrl } from '../scripts/demo-project.mjs'
 import { makeProjectLink, readProjectSnapshot } from '../src/project-link.mjs'
 import { fixtureImports, fixtureLink } from './fixture-project'
 
@@ -65,8 +65,8 @@ test('从框架入口在新标签页打开其他 Playground 并保留当前草�
   await expect(react).toBeHidden()
 
   for (const [name, entry] of [
-    ['React', 'main.tsx'],
-    ['Angular', 'main.ts'],
+    ['React', 'Counter.tsx'],
+    ['Angular', 'counter.component.ts'],
   ] as const) {
     await switcher.click()
     const link = page.getByRole('link', { name: `在新标签页打开 ${name} Playground` })
@@ -83,6 +83,37 @@ test('从框架入口在新标签页打开其他 Playground 并保留当前草�
   }
   await expect(page).toHaveURL(initial)
   await expect(sourceEditor(page)).toContainText('原标签页的草稿')
+})
+
+test('React 组件入口挂载链接指定的具名导出', async ({ page, baseURL }) => {
+  await page.goto(
+    await createDemoUrl(baseURL!, {
+      framework: 'react',
+      entry: 'App.tsx',
+      componentExport: 'Compact',
+      files: {
+        'App.tsx': `export default function App() { return <p>默认视图</p> }
+export function Compact() { return <p>紧凑视图</p> }`,
+      },
+    }),
+  )
+  await expect(preview(page).getByText('紧凑视图')).toBeVisible()
+  await expect(tab(page, 'App.tsx')).toHaveAttribute('aria-selected', 'true')
+})
+
+test('Angular 组件入口要求 standalone 组件', async ({ page, baseURL }) => {
+  await page.goto(
+    await createDemoUrl(baseURL!, {
+      framework: 'angular',
+      entry: 'app.component.ts',
+      componentExport: 'App',
+      files: {
+        'app.component.ts':
+          "import { Component } from '@angular/core'; @Component({standalone: false, template: '<p>根组件</p>'}) export class App {}",
+      },
+    }),
+  )
+  await expect(page.getByRole('region', { name: '预览问题' })).toContainText('Angular 入口必须是 standalone 组件')
 })
 
 test('独立部署在子目录时，目录地址和 index.html 读取同一项目链接', async ({ page }) => {

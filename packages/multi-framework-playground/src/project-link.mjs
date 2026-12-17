@@ -1,5 +1,5 @@
 /** @typedef {'vue' | 'react' | 'angular'} Framework */
-/** @typedef {{ framework: Framework, entry: string, componentExport?: string, files: Record<string, string>, title?: string, openFile?: string }} PlaygroundProject */
+/** @typedef {{ framework: Framework, entry: string, componentExport?: string, stylesheet?: string, files: Record<string, string>, title?: string, openFile?: string }} PlaygroundProject */
 
 export const projectHashPrefix = '#code=v2.'
 export const maxLinkLength = 32 * 1024
@@ -37,6 +37,11 @@ function isProject(value) {
     ['vue', 'react', 'angular'].some((name) => name === value.framework) &&
     (!value.entry.endsWith('.vue') || value.framework === 'vue') &&
     Object.hasOwn(value.files, 'import-map.json') &&
+    (!('stylesheet' in value) ||
+      (typeof value.stylesheet === 'string' &&
+        value.stylesheet.endsWith('.css') &&
+        Object.hasOwn(value.files, value.stylesheet) &&
+        !!value.componentExport)) &&
     (!('title' in value) || typeof value.title === 'string') &&
     (!('openFile' in value) || (typeof value.openFile === 'string' && Object.hasOwn(value.files, value.openFile)))
   )

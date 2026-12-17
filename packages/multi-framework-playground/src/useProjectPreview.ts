@@ -21,6 +21,7 @@ function sameProjectContent(left: PlaygroundProject, right: PlaygroundProject) {
   const files = Object.keys(left.files)
   return (
     left.entry === right.entry &&
+    left.stylesheet === right.stylesheet &&
     files.length === Object.keys(right.files).length &&
     files.every((name) => Object.hasOwn(right.files, name) && left.files[name] === right.files[name])
   )
@@ -242,12 +243,13 @@ export function useProjectPreview(onOpenProject: () => void) {
   async function persistProject(edited: Draft, current: number) {
     if (!canPersist(edited, current)) return
     if (!dirty.value) return location.href
-    const { framework, entry, componentExport, title, openFile, files } = edited
+    const { framework, entry, componentExport, stylesheet, title, openFile, files } = edited
     const project: PlaygroundProject = {
       framework,
       entry,
       files: { ...files },
       ...(componentExport === undefined ? {} : { componentExport }),
+      ...(stylesheet === undefined ? {} : { stylesheet }),
       ...(title === undefined ? {} : { title }),
       ...(openFile && Object.hasOwn(files, openFile) ? { openFile } : {}),
     }

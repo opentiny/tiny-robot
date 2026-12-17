@@ -1,4 +1,11 @@
 import '@angular/compiler'
 
-export { Component, DestroyRef, inject, provideZonelessChangeDetection, signal } from '@angular/core'
+export {
+  Component,
+  DestroyRef,
+  inject,
+  provideZonelessChangeDetection,
+  reflectComponentType,
+  signal,
+} from '@angular/core'
 export { createApplication } from '@angular/platform-browser'

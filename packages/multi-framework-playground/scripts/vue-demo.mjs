@@ -54,19 +54,10 @@ export function createVueDemoProject({ entry, files, title, tinyRobotVersion = '
     if (usesMonaco) rules.push(`@import "${monaco}/es2022/editor/editor.api.css";`)
     sources[style] = rules.join('\n') + '\n'
   }
-  const startup = availablePath(sources, 'main.ts')
-  sources[startup] = [
-    "import { createApp } from 'vue'",
-    `import App from ${JSON.stringify('./' + entry)}`,
-    ...(style ? [`import ${JSON.stringify('./' + style)}`] : []),
-    '',
-    "createApp(App).mount('#app')",
-    '',
-  ].join('\n')
   return createPlaygroundProject({
     framework: 'vue',
-    entry: startup,
-    openFile: entry,
+    entry,
+    ...(style ? { stylesheet: style } : {}),
     files: sources,
     tinyRobotVersion,
     ...(title === undefined ? {} : { title }),

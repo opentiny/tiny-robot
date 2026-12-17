@@ -31,8 +31,11 @@ for (const [framework, label, component] of [
     const original = new URL(page.url())
     expect(original.search).toBe('')
     const snapshot = await readProjectSnapshot(original.hash)
-    expect(snapshot.entry).toBe(framework === 'react' ? 'main.tsx' : 'main.ts')
-    expect(snapshot.openFile).toBe(component)
+    expect(snapshot.entry).toBe(component)
+    expect(snapshot.componentExport).toBe(framework === 'angular' ? 'Counter' : 'default')
+    expect(Object.keys(snapshot.files).sort()).toEqual(
+      [component, 'counter.svg', 'import-map.json', 'style.css'].sort(),
+    )
     expect(snapshot.files['style.css']).toContain('.framework-counter')
     expect(snapshot.files[component]).toContain("import './style.css'")
     await expect(page.getByRole('tab', { name: component })).toHaveAttribute('aria-selected', 'true')

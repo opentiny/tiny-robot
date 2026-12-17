@@ -3,17 +3,22 @@ import { echartsPreset, tinyRobotPreset } from './dependency-presets.mjs'
 import { bundledRuntimes } from './runtime-assets.mjs'
 
 /**
- * @typedef {Omit<import('../src/project-link.mjs').PlaygroundProject, 'files'> & {
+ * @typedef {Omit<import('../src/project-link.mjs').PlaygroundProject, 'files' | 'componentExport'> & {
  *   files: Record<string, string>,
+ *   componentExport?: string | false,
  *   tinyRobotVersion?: string,
  *   importMap?: { imports: Record<string, string> },
  * }} ProjectUrlOptions
  */
 
 /** @param {ProjectUrlOptions} options */
-export function createPlaygroundProject({ tinyRobotVersion, importMap, ...project }) {
+export function createPlaygroundProject({ tinyRobotVersion, importMap, componentExport, ...project }) {
   const runtime = bundledRuntimes[project.framework]
   if (!runtime) throw new Error('不支持的 Playground 框架。')
+
+  if (project.framework === 'angular' && componentExport === undefined) {
+    throw new Error('Angular 示例需要显式指定 standalone 组件导出。')
+  }
 
   let componentImports = {}
   if (tinyRobotVersion !== undefined) {
@@ -35,6 +40,7 @@ export function createPlaygroundProject({ tinyRobotVersion, importMap, ...projec
   const imports = { ...runtime.imports, ...componentImports, ...savedMap.imports, ...importMap?.imports }
   return {
     ...project,
+    ...(componentExport === false ? {} : { componentExport: componentExport ?? 'default' }),
     files: { ...project.files, 'import-map.json': JSON.stringify({ imports }, null, 2) + '\n' },
   }
 }

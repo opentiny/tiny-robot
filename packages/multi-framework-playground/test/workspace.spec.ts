@@ -103,7 +103,6 @@ test('源码和预览标题栏的底边在同一条线上', async ({ page }) => 
 
 test('重命名文件后从新的路径继续编辑，刷新后保留内容', async ({ page }) => {
   await page.goto(await fixtureLink())
-  const original = page.url()
   await addFile(page, 'note.ts')
   await editor(page).fill("export const note = '保留内容'")
 
@@ -135,7 +134,9 @@ test('重命名文件后从新的路径继续编辑，刷新后保留内容', as
   await page.getByRole('heading', { name: '实时预览', exact: true }).click()
   await tab(page, 'notes/draft.ts').click()
   await expect(editor(page)).toContainText('保留内容')
-  await expect.poll(() => page.url()).not.toBe(original)
+  await expect
+    .poll(async () => (await readProjectSnapshot(new URL(page.url()).hash)).files['notes/draft.ts'])
+    .toBe("export const note = '保留内容'")
   await page.reload()
   await expect(tab(page, entry)).toHaveAttribute('aria-selected', 'true')
   await tab(page, 'notes/draft.ts').click()

@@ -21,7 +21,10 @@ const componentEntryPath = 'playground:component-entry'
 const vueStylePrefix = 'playground:vue-style:'
 let compiler: Promise<void> | undefined
 
-export async function compileExample({ framework, entry, componentExport, files }: PlaygroundProject, base: string) {
+export async function compileExample(
+  { framework, entry, componentExport, stylesheet, files }: PlaygroundProject,
+  base: string,
+) {
   const imports = readProjectImports(files[importMapFile], base, framework)
   const resolveImport = createImportResolver(imports)
 
@@ -45,7 +48,7 @@ export async function compileExample({ framework, entry, componentExport, files 
           kind === 'entry-point' ? { path: '/preview', namespace: 'bootstrap' } : undefined,
         )
         onLoad({ filter: /.*/, namespace: 'bootstrap' }, () => ({
-          contents: componentEntry(framework, entry, componentExport),
+          contents: componentEntry(framework, entry, componentExport, stylesheet),
           loader: framework === 'react' ? 'tsx' : 'ts',
         }))
       }

@@ -3,7 +3,8 @@ import test from 'node:test'
 import { readProjectSnapshot } from '@opentiny/tiny-robot-multi-framework-playground/project-link'
 import { createPlaygroundUrl } from '@opentiny/tiny-robot-multi-framework-playground/project-url'
 import { createVueDemoUrl } from '@opentiny/tiny-robot-multi-framework-playground/vue-demo'
-import { createStarterHash } from '../scripts/tinyrobot-starter.mjs'
+import { createDemoUrl } from '@opentiny/tiny-robot-multi-framework-playground/demo-project'
+import { createStarterLinks } from '../scripts/starter-projects.mjs'
 
 test('接入方传入源码、TinyRobot 版本和导入映射即可生成完整链接', async () => {
   const files = { 'App.vue': '<template><p>Hello</p></template>' }
@@ -12,7 +13,6 @@ test('接入方传入源码、TinyRobot 版本和导入映射即可生成完整�
     await createPlaygroundUrl('https://example.com/playground/', {
       framework: 'vue',
       entry: 'App.vue',
-      componentExport: 'default',
       files,
       tinyRobotVersion: 'latest',
       importMap: { imports: { 'lodash-es': external } },
@@ -29,39 +29,82 @@ test('接入方传入源码、TinyRobot 版本和导入映射即可生成完整�
   assert.equal(imports['lodash-es'], external)
 })
 
-test('Vue 文档生成 main.ts 和 style.css，仍优先打开示例组件', async () => {
-  const projectUrl = new URL(
-    await createVueDemoUrl('https://example.com/playground/', {
-      entry: 'App.vue',
-      files: { 'App.vue': '<template><p>示例</p></template>' },
-    }),
-  )
+test('Vue 文档直接挂载 SFC 并记录全局样式', async () => {
+  const files = { 'App.vue': '<template><p>示例</p></template>' }
+  const projectUrl = new URL(await createVueDemoUrl('https://example.com/playground/', { entry: 'App.vue', files }))
   const project = await readProjectSnapshot(projectUrl.hash)
-  assert.equal(project.entry, 'main.ts')
-  assert.equal(project.openFile, 'App.vue')
-  assert.match(project.files['main.ts'], /import "\.\/style\.css"/)
-  assert.match(project.files['style.css'], /dist\/style\.css/)
+  assert.equal(project.entry, 'App.vue')
+  assert.equal(project.componentExport, 'default')
+  assert.equal(project.stylesheet, 'style.css')
+  assert.equal(project.files['App.vue'], files['App.vue'])
+  assert.deepEqual(Object.keys(project.files).sort(), ['App.vue', 'import-map.json', 'style.css'])
 })
 
-test('生成 Vue 启动文件和样式时保留示例的同名文件', async () => {
+test('生成 Vue 全局样式时保留示例的同名文件', async () => {
   const files = {
     'App.vue': '<template><p>示例</p></template>',
-    'main.ts': 'export const label = "示例的入口文件"',
     'style.css': 'body { color: navy; }',
   }
   const projectUrl = new URL(await createVueDemoUrl('https://example.com/playground/', { entry: 'App.vue', files }))
   const project = await readProjectSnapshot(projectUrl.hash)
-  assert.equal(project.entry, 'main-2.ts')
-  assert.equal(project.files['main.ts'], files['main.ts'])
+  assert.equal(project.entry, 'App.vue')
+  assert.equal(project.stylesheet, 'style-2.css')
   assert.equal(project.files['style.css'], files['style.css'])
-  assert.match(project.files['main-2.ts'], /import "\.\/style-2\.css"/)
-  assert.match(project.files['style-2.css'], /dist\/style\.css/)
+  assert.match(project.files[project.stylesheet], /dist\/style\.css/)
 })
 
-test('独立 Playground 的默认示例从 main.ts 挂载并加载 style.css', async () => {
-  const project = await readProjectSnapshot(await createStarterHash())
-  assert.equal(project.entry, 'main.ts')
-  assert.equal(project.openFile, 'App.vue')
-  assert.match(project.files['main.ts'], /import ['"]\.\/style\.css['"]/)
-  assert.match(project.files['style.css'], /dist\/style\.css/)
+test('三端内置示例以组件及其导出为入口', async () => {
+  const links = await createStarterLinks()
+  for (const [framework, entry, componentExport] of [
+    ['vue', 'App.vue', 'default'],
+    ['react', 'Counter.tsx', 'default'],
+    ['angular', 'counter.component.ts', 'Counter'],
+  ]) {
+    const project = await readProjectSnapshot(links[framework])
+    assert.equal(project.entry, entry)
+    assert.equal(project.componentExport, componentExport)
+    assert.deepEqual(Object.keys(project.files).sort(), [entry, 'import-map.json', 'style.css'].sort())
+    if (framework === 'vue') assert.equal(project.stylesheet, 'style.css')
+  }
+})
+
+test('React 示例可以指定组件的具名导出', async () => {
+  const entry = 'Demo.tsx'
+  const files = {
+    [entry]: 'export default function App() { return null }; export function Compact() { return null }',
+  }
+  const link = await createDemoUrl('https://example.com/playground/', {
+    framework: 'react',
+    entry,
+    componentExport: 'Compact',
+    files,
+  })
+  const project = await readProjectSnapshot(new URL(link).hash)
+  assert.equal(project.entry, entry)
+  assert.equal(project.componentExport, 'Compact')
+  assert.equal(project.files[entry], files[entry])
+})
+
+test('生成 Angular 项目时须显式指定组件导出', async () => {
+  const options = {
+    framework: 'angular',
+    entry: 'demo.component.ts',
+    files: { 'demo.component.ts': 'export class Demo {}' },
+  }
+  for (const createUrl of [createPlaygroundUrl, createDemoUrl]) {
+    await assert.rejects(async () => createUrl('https://example.com/playground/', options), /Angular.*组件导出/)
+  }
+})
+
+test('调用方可以显式选择自己的启动脚本', async () => {
+  const entry = 'start.ts'
+  const url = await createPlaygroundUrl('https://example.com/playground/', {
+    framework: 'react',
+    entry,
+    files: { [entry]: 'document.body.textContent = "启动完成"' },
+    componentExport: false,
+  })
+  const project = await readProjectSnapshot(new URL(url).hash)
+  assert.equal(project.entry, entry)
+  assert.equal(project.componentExport, undefined)
 })

@@ -56,6 +56,13 @@ test('round-trips a documentation project whose link exceeds 8 KiB', async () =>
   assert.deepEqual(await readProjectSnapshot(link.hash), project)
 })
 
+test('round-trips a project-wide stylesheet nested in the file list', async () => {
+  const stylesheet = 'styles/base.css'
+  const project = { ...projects[0], stylesheet, files: { ...projects[0].files, [stylesheet]: 'body { color: navy; }' } }
+  const link = new URL(await makeProjectLink(base, project))
+  assert.deepEqual(await readProjectSnapshot(link.hash), project)
+})
+
 const valid = projects[0]
 const { files } = valid
 const cases = {
@@ -65,6 +72,13 @@ const cases = {
   'unsupported entry extension': { ...valid, entry: importMap },
   'entry traversal': { ...valid, entry: '../Counter.vue' },
   'invalid named export': { ...valid, componentExport: 'invalid name' },
+  'stylesheet missing from source files': { ...valid, stylesheet: 'missing.css' },
+  'stylesheet without a CSS extension': { ...valid, stylesheet: 'Counter.vue' },
+  'stylesheet on a custom startup script': {
+    ...projects[3],
+    stylesheet: 'style.css',
+    files: { ...projects[3].files, 'style.css': '' },
+  },
   'missing import map': { ...valid, files: { 'Counter.vue': files['Counter.vue'] } },
   'array instead of file map': { ...valid, files: ['Counter.vue', importMap] },
   'non-text source': { ...valid, files: { ...files, 'nested/not-text.ts': 1 } },

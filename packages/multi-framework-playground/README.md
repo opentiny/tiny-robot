@@ -15,9 +15,15 @@ Playground 在浏览器里编辑和运行一个 Vue、React 或 Angular 项目�
 
 ## 入口与依赖
 
-Playground 从项目 URL 读取框架、组件或启动入口，以及包含 `import-map.json` 的文件集合。Demo 链接由 Playground 自动挂载组件。独立项目链接也可以指定 JavaScript 或 TypeScript 启动脚本。链接可以附带项目标题 `title` 和初始打开的文件 `openFile`。省略 `openFile` 时，编辑器打开入口文件。
+Playground 从项目 URL 读取框架、入口文件和导入映射。内置项目和文档 Demo 直接以组件文件为 `entry`，编译时由 Playground 生成挂载代码。链接可附带项目标题 `title` 和初始打开的文件 `openFile`。省略 `openFile` 时，编辑器打开入口文件。
 
-从文档生成的示例使用 `style.css` 加载全局样式。Vue 和 Angular 的启动脚本为 `main.ts`，React 的启动脚本为 `main.tsx`。示例已使用同名路径时，生成的文件会加数字后缀。
+| 框架    | 入口组件                                                                                             |
+| ------- | ---------------------------------------------------------------------------------------------------- |
+| Vue     | 单文件组件，例如 `App.vue`。默认挂载 `default` 导出。                                                |
+| React   | JSX 或 TSX 组件，例如 `App.tsx`。默认挂载 `default` 导出，也可通过 `componentExport` 指定具名导出。  |
+| Angular | standalone 组件类，例如 `counter.component.ts` 中的 `Counter`。通过 `componentExport` 显式指定导出。 |
+
+组件可以直接导入样式。项目也可以通过 `stylesheet` 指定全局 CSS 文件，值是项目内的相对路径。Vue 文档示例生成的全局样式默认为 `style.css`，出现同名文件时添加数字后缀。
 
 右上角带「默认」标记的是 Playground 随附的框架版本，离线时也能选择。展开下拉列表会在线获取当前框架的可选版本，可在列表顶部按版本号搜索。选择版本会更新项目的 `import-map.json` 并重新启动预览，预览成功后自动将新版本保存到 URL。
 
@@ -72,10 +78,11 @@ import { createPlaygroundUrl } from '@opentiny/tiny-robot-multi-framework-playgr
 const url = await createPlaygroundUrl('https://example.com/playground/', {
   framework: 'vue',
   entry: 'App.vue',
-  componentExport: 'default',
   files: { 'App.vue': '<template><p>你好</p></template>' },
 })
 ```
+
+如果项目提供自己的 JavaScript 或 TypeScript 启动脚本，将脚本路径设为 `entry`，并传入 `componentExport: false`。
 
 调用方已有完整的 `import-map.json` 时，也可直接使用 [项目链接编码器](./src/project-link.mjs)。TinyRobot 文档在构建时从 [Demo 源码](../../docs/.vitepress/plugins/demo-playground.mjs) 生成项目链接。
 

@@ -104,6 +104,10 @@ function renameFile(from: string, to: string) {
   edited.files = Object.fromEntries(
     Object.entries(edited.files).map(([file, source]) => [file === from ? to : file, source]),
   )
+  if (edited.stylesheet === from) {
+    if (to.endsWith('.css')) edited.stylesheet = to
+    else delete edited.stylesheet
+  }
   if (edited.file === from) edited.file = to
   scheduleCompile(edited)
 }
@@ -112,6 +116,7 @@ function removeFile(file: string) {
   const edited = draft.value
   if (!edited || file === edited.entry || file === importMapFile || !Object.hasOwn(edited.files, file)) return
   delete edited.files[file]
+  if (edited.stylesheet === file) delete edited.stylesheet
   if (edited.file === file) edited.file = edited.entry
   scheduleCompile(edited)
 }
