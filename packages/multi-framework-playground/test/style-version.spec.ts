@@ -57,12 +57,17 @@ test('刷新复用外部样式及同源子样式，保留 CSS layer', async ({ p
   expect(offlineRequests).toEqual([])
 })
 
-test('选 TinyRobot 版本时同步更新子包与样式，刷新恢复选择', async ({ page, baseURL }) => {
+test('TinyRobot 显示 latest 的实际版本，切换版本时同步更新子包与样式', async ({ page, baseURL }) => {
   const version = '1.1.1-rc.3'
+  const latest = '1.1.0'
+  const latestLabel = 'latest (' + latest + ')'
   const packages = ['tiny-robot', 'tiny-robot-chat', 'tiny-robot-kit', 'tiny-robot-svgs']
   await page.route('https://data.jsdelivr.com/v1/package/npm/@opentiny/tiny-robot**', (route) =>
     route.fulfill({
-      json: { versions: ['1.1.0', version, ...(route.request().url().endsWith('/tiny-robot') ? ['1.2.0'] : [])] },
+      json: {
+        tags: { latest },
+        versions: [version, latest, ...(route.request().url().endsWith('/tiny-robot') ? ['1.2.0'] : [])],
+      },
       headers: { 'Access-Control-Allow-Origin': '*' },
     }),
   )
@@ -79,12 +84,12 @@ test('选 TinyRobot 版本时同步更新子包与样式，刷新恢复选择', 
   await page.goto(
     await createVueDemoUrl(baseURL!, {
       entry: 'App.vue',
-      tinyRobotVersion: '1.1.0',
+      tinyRobotVersion: 'latest',
       stylesheet: 'style.css',
       files: {
         'App.vue':
           "<script setup>import { label } from '@opentiny/tiny-robot'</script><template><p>{{ label }}</p></template>",
-        'style.css': '@import "https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot@1.1.0/dist/style.css" layer(base);',
+        'style.css': '@import "https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot@latest/dist/style.css" layer(base);',
       },
       imports: {
         custom: 'https://custom.example/index.js',
@@ -93,8 +98,10 @@ test('选 TinyRobot 版本时同步更新子包与样式，刷新恢复选择', 
     }),
   )
   const picker = page.getByRole('button', { name: 'TinyRobot 版本', exact: true })
+  await expect(picker).toHaveText(latestLabel)
   await picker.click()
   const dialog = page.getByRole('group', { name: 'TinyRobot 版本', exact: true })
+  await expect(dialog.getByRole('button', { name: latestLabel, exact: true })).toBeVisible()
   await dialog.getByRole('button', { name: version, exact: true }).click()
   const frame = page.getByTitle('Playground 预览').contentFrame()
   await expect(frame.getByText(version, { exact: true })).toBeVisible()
@@ -116,6 +123,16 @@ test('选 TinyRobot 版本时同步更新子包与样式，刷新恢复选择', 
   await page.reload()
   await expect(picker).toHaveText(version)
   await expect(frame.getByText(version, { exact: true })).toBeVisible()
+  await picker.click()
+  await dialog.getByRole('button', { name: latestLabel, exact: true }).click()
+  await expect(picker).toHaveText(latestLabel)
+  await expect(frame.getByText(latest, { exact: true })).toBeVisible()
+  await expect
+    .poll(async () => {
+      const project = await readProjectSnapshot(new URL(page.url()).hash)
+      return JSON.parse(project.files['import-map.json']).imports['@opentiny/tiny-robot']
+    })
+    .toContain('@latest?')
 })
 
 test('禁止存储的 HTTPS 样式刷新后读取新内容', async ({ page, baseURL }) => {

@@ -5,27 +5,47 @@ const versionPattern = /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/
 const versionedPackage =
   /(https:\/\/(?:esm\.sh\/|cdn\.jsdelivr\.net\/npm\/|unpkg\.com\/)@opentiny\/tiny-robot(?:-chat|-kit|-svgs)?@)(latest|\d+\.\d+\.\d+(?:-[\w.-]+)?)(?=\/|\?|#|$|["')\s])/g
 
-export const defaultTinyRobotVersion = { id: 'latest', label: 'latest · 默认' }
+const [mainPackage, ...relatedPackages] = tinyRobotPackages
+let mainRelease: ReturnType<typeof loadRelease> | undefined
+
+async function loadRelease(name: string, signal: AbortSignal) {
+  const response = await fetch(npmMetadata + name, { signal })
+  if (!response.ok) throw new Error('无法加载版本')
+  const { tags, versions } = await response.json()
+  if (!Array.isArray(versions)) throw new Error('无法加载版本')
+  const latest = tags?.latest
+  return {
+    latest: typeof latest === 'string' && versionPattern.test(latest) ? latest : undefined,
+    versions: new Set<unknown>(versions),
+  }
+}
+
+function loadMainRelease() {
+  return (mainRelease ??= loadRelease(mainPackage, AbortSignal.timeout(8000)).catch((error: unknown) => {
+    mainRelease = undefined
+    throw error
+  }))
+}
+
+export async function loadTinyRobotLatestVersion() {
+  return (await loadMainRelease()).latest
+}
 
 export async function loadTinyRobotVersions() {
   const signal = AbortSignal.timeout(8000)
-  const releases = await Promise.all(
-    tinyRobotPackages.map(async (name) => {
-      const response = await fetch(npmMetadata + name, { signal })
-      if (!response.ok) throw new Error('无法加载版本')
-      const { versions } = await response.json()
-      if (!Array.isArray(versions)) throw new Error('无法加载版本')
-      return new Set<unknown>(versions)
-    }),
-  )
-  const [main, ...related] = releases
-  return [...main].filter(
+  const [main, ...related] = await Promise.all([
+    loadMainRelease(),
+    ...relatedPackages.map((name) => loadRelease(name, signal)),
+  ])
+  return [...main.versions].filter(
     (version): version is string =>
-      typeof version === 'string' && versionPattern.test(version) && related.every((versions) => versions.has(version)),
+      typeof version === 'string' &&
+      versionPattern.test(version) &&
+      related.every(({ versions }) => versions.has(version)),
   )
 }
 
-export function currentTinyRobotVersion(imports: Record<string, unknown>) {
+export function currentTinyRobotVersion(imports: Record<string, unknown>, latest: { id: string; label: string }) {
   if (!Object.keys(imports).some((key) => tinyRobotPackages.some((pkg) => key === pkg || key.startsWith(pkg + '/'))))
     return
   const versions = new Set(
@@ -35,7 +55,7 @@ export function currentTinyRobotVersion(imports: Record<string, unknown>) {
   )
   if (versions.size !== 1) return { id: 'custom', label: '自定义' }
   const [version] = versions
-  return version === 'latest' ? defaultTinyRobotVersion : { id: version, label: version }
+  return version === 'latest' ? latest : { id: version, label: version }
 }
 
 export function changeTinyRobotVersion(

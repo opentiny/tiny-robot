@@ -27,7 +27,7 @@ Playground 从项目 URL 读取框架、入口文件和导入映射。内置项�
 
 右上角带「默认」标记的是 Playground 随附的框架版本，离线时也能选择。展开下拉列表会在线获取当前框架的可选版本，可在列表顶部按版本号搜索。选择版本会更新项目的 `import-map.json` 并重新启动预览，预览成功后自动将新版本保存到 URL。
 
-使用 TinyRobot 发布包的 Vue 项目会显示「TinyRobot 版本」。默认使用 `latest`，也可以搜索并固定到主包、Chat、Kit 和 SVGs 共同发布的版本。切换会同步更新这些包的 CDN 映射和项目 CSS 中的对应地址。预览成功后，当前选择随项目 URL 保存。
+使用 TinyRobot 发布包的 Vue 项目会显示「TinyRobot 版本」。默认使用 `latest`。读取到主包的发布标签后，选择器会显示对应的版本号，例如 `latest (1.1.0)`。也可以搜索并固定到主包、Chat、Kit 和 SVGs 共同发布的版本。切换会同步更新这些包的 CDN 映射和项目 CSS 中的对应地址。预览成功后，当前选择随项目 URL 保存。
 
 点源码栏最右侧的 JSON 图标打开 `import-map.json`。通过这个文件可以指定其他固定 CDN 版本。依赖包括框架运行时和项目使用的第三方包。例如，可以在 Vue 项目的 `imports` 中加入以下映射，再在源码中写 `import capitalize from 'lodash-es/capitalize'`。
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, shallowRef, watchEffect } from 'vue'
+import { computed, defineAsyncComponent, nextTick, shallowRef, watch, watchEffect } from 'vue'
 import angularLogo from './brand/angular.png'
 import reactLogo from './brand/react.svg'
 import tinyRobotLogo from './brand/tinyrobot.svg'
@@ -16,7 +16,7 @@ import StatusToast from './StatusToast.vue'
 import {
   changeTinyRobotVersion,
   currentTinyRobotVersion,
-  defaultTinyRobotVersion,
+  loadTinyRobotLatestVersion,
   loadTinyRobotVersions,
 } from './tinyrobot-versions'
 import { useProjectPreview, type Draft } from './useProjectPreview'
@@ -45,6 +45,11 @@ const filePaths = computed(() => Object.keys(draft.value?.files ?? {}))
 const framework = computed(() => draft.value && frameworks[draft.value.framework])
 const frameworkName = computed(() => framework.value?.name)
 const heading = computed(() => 'TinyRobot Playground' + (frameworkName.value ? ' · ' + frameworkName.value : ''))
+const tinyRobotLatestVersion = shallowRef<string>()
+const defaultTinyRobotVersion = computed(() => ({
+  id: 'latest',
+  label: tinyRobotLatestVersion.value ? 'latest (' + tinyRobotLatestVersion.value + ')' : 'latest',
+}))
 const versionPicker = computed(() => {
   const project = draft.value
   if (!project) return
@@ -53,7 +58,8 @@ const versionPicker = computed(() => {
     return {
       imports,
       current: currentRuntime(project.framework, imports, location.href),
-      tinyRobot: project.framework === 'vue' ? currentTinyRobotVersion(imports) : undefined,
+      tinyRobot:
+        project.framework === 'vue' ? currentTinyRobotVersion(imports, defaultTinyRobotVersion.value) : undefined,
     }
   } catch {
     return { current: { id: 'invalid', label: '修复 import map' } }
@@ -62,6 +68,13 @@ const versionPicker = computed(() => {
 watchEffect(() => {
   document.title = heading.value
 })
+watch(
+  () => !!versionPicker.value?.tinyRobot,
+  (hasTinyRobot) => {
+    if (hasTinyRobot) void refreshTinyRobotLatestVersion()
+  },
+  { immediate: true },
+)
 
 const sourceEditor = shallowRef<InstanceType<typeof SourceEditor>>()
 const workspace = shallowRef<InstanceType<typeof WorkspaceSplit>>()
@@ -92,6 +105,19 @@ function selectVersion(id: string) {
   if (!source) return
   edited.files[importMapFile] = source
   scheduleCompile(edited)
+}
+
+async function refreshTinyRobotLatestVersion() {
+  try {
+    tinyRobotLatestVersion.value = await loadTinyRobotLatestVersion()
+  } catch {
+    // The latest tag is still selectable when its version metadata is unavailable.
+  }
+}
+
+function loadTinyRobotVersionOptions() {
+  void refreshTinyRobotLatestVersion()
+  return loadTinyRobotVersions()
 }
 
 function selectTinyRobotVersion(id: string) {
@@ -217,7 +243,7 @@ async function share() {
               v-if="versionPicker?.tinyRobot"
               label="TinyRobot"
               :default-choice="defaultTinyRobotVersion"
-              :load-versions="loadTinyRobotVersions"
+              :load-versions="loadTinyRobotVersionOptions"
               :current="versionPicker.tinyRobot"
               :disabled="false"
               @select="selectTinyRobotVersion"
