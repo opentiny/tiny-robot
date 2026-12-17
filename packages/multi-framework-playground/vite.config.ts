@@ -3,7 +3,7 @@ import { defineConfig } from 'vite'
 import { prepareDependencies } from './scripts/prepare-dependencies.mjs'
 import { prepareRuntimes } from './scripts/prepare-assets.mjs'
 import { bundledRuntimes, runtimeAssetManifest, runtimeVersions } from './scripts/runtime-assets.mjs'
-import { createStarterHash } from './scripts/tinyrobot-starter.mjs'
+import { createStarterLinks } from './scripts/starter-projects.mjs'
 
 export default defineConfig(async ({ isPreview, mode }) => {
   const entries = Object.fromEntries(
@@ -25,7 +25,7 @@ export default defineConfig(async ({ isPreview, mode }) => {
         ),
       ),
       __PLAYGROUND_VUE_VERSION__: JSON.stringify(runtimeVersions.vue),
-      __PLAYGROUND_STARTER_HASH__: JSON.stringify(await createStarterHash()),
+      __PLAYGROUND_STARTER_LINKS__: JSON.stringify(await createStarterLinks()),
       __PLAYGROUND_DOCS_BASE__: JSON.stringify(mode === 'docs' ? process.env.VITEPRESS_BASE || '/' : null),
     },
     plugins: [

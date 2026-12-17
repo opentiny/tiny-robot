@@ -5,6 +5,7 @@ import reactLogo from './brand/react.svg'
 import tinyRobotLogo from './brand/tinyrobot.svg'
 import vueLogo from './brand/vue.svg'
 import EditorFiles from './EditorFiles.vue'
+import FrameworkLinks from './FrameworkLinks.vue'
 import FrameworkVersionPicker from './FrameworkVersionPicker.vue'
 import { emptyImportMapSource, importMapFile, readImportMapEntries } from './import-map'
 import PlaygroundActions from './PlaygroundActions.vue'
@@ -172,11 +173,8 @@ async function share() {
                 <img :src="tinyRobotLogo" alt="" width="24" height="24" />
                 <span>TinyRobot Playground</span>
               </span>
-              <span v-if="framework" class="context-component">
-                <img :src="framework.logo" alt="" width="17" height="17" />
-                <span>{{ framework.name }}</span>
-              </span>
             </h1>
+            <FrameworkLinks :current="draft?.framework" :frameworks="frameworks" />
           </div>
           <PlaygroundActions v-if="draft" :sharing="sharing || validation === 'pending'" @share="share">
             <FrameworkVersionPicker

@@ -4,6 +4,7 @@ import { importMapFile } from './import-map'
 import { makeProjectLink, projectHashPrefix, readProjectSnapshot, type PlaygroundProject } from './project-link.mjs'
 import { previewDocument, previewErrorType, previewReadyType } from './preview'
 import { compilationProblems, type Problem } from './problems'
+import { starterLinks } from './starter-links'
 import { resolvePreviewImports } from './preview-dependencies'
 import { preparePreviewModuleGraph } from './preview-module-graph'
 
@@ -15,7 +16,6 @@ type PreviewModuleLookup = {
   abort: AbortController
   started: boolean
 }
-declare const __PLAYGROUND_STARTER_HASH__: string
 
 function sameProjectContent(left: PlaygroundProject, right: PlaygroundProject) {
   const files = Object.keys(left.files)
@@ -196,7 +196,7 @@ export function useProjectPreview(onOpenProject: () => void) {
       const legacy = hash && !hash.startsWith(projectHashPrefix)
       const project = legacy
         ? await (await import('./legacy-vue-link.mjs')).readLegacyVueLink(hash)
-        : await readProjectSnapshot(hash || __PLAYGROUND_STARTER_HASH__)
+        : await readProjectSnapshot(hash || starterLinks.vue)
       if (current !== revision) return
       if (hash && !legacy) saved.value = project
       const next = reactive({

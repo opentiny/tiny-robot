@@ -45,6 +45,46 @@ for (const framework of ['vue', 'react', 'angular'] as const) {
   })
 }
 
+test('从框架入口在新标签页打开其他 Playground 并保留当前草稿', async ({ page }) => {
+  await page.goto(await fixtureLink())
+  await expect(preview(page).getByText(localLabel)).toBeVisible()
+  const initial = page.url()
+  const brokenDraft = '<script setup>const draft = ;</script><template>原标签页的草稿</template>'
+  await sourceEditor(page).fill(brokenDraft)
+  await expect(page.getByRole('region', { name: '预览问题' })).toBeVisible()
+
+  const switcher = page.getByRole('button', { name: '打开其他框架的 Playground' })
+  await expect(switcher).toBeVisible()
+  await switcher.focus()
+  await switcher.press('Enter')
+  const react = page.getByRole('link', { name: '在新标签页打开 React Playground' })
+  await expect(react).toBeVisible()
+  await react.focus()
+  await react.press('Escape')
+  await expect(switcher).toBeFocused()
+  await expect(react).toBeHidden()
+
+  for (const [name, entry] of [
+    ['React', 'main.tsx'],
+    ['Angular', 'main.ts'],
+  ] as const) {
+    await switcher.click()
+    const link = page.getByRole('link', { name: `在新标签页打开 ${name} Playground` })
+    const [popup] = await Promise.all([page.waitForEvent('popup'), link.click()])
+    try {
+      await expect(popup.getByRole('heading', { name: `TinyRobot Playground · ${name}` })).toBeVisible()
+      await expect(tab(popup, entry)).toBeVisible()
+      const counter = preview(popup).getByRole('button', { name: '点击次数：0' })
+      await counter.click()
+      await expect(preview(popup).getByRole('button', { name: '点击次数：1' })).toBeVisible()
+    } finally {
+      await popup.close()
+    }
+  }
+  await expect(page).toHaveURL(initial)
+  await expect(sourceEditor(page)).toContainText('原标签页的草稿')
+})
+
 test('独立部署在子目录时，目录地址和 index.html 读取同一项目链接', async ({ page }) => {
   await page.route(/\/playground\//, async (route) => {
     const url = new URL(route.request().url())
