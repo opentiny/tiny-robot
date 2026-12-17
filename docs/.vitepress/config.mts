@@ -1,6 +1,6 @@
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { fileURLToPath } from 'url'
-import { normalizePath } from 'vite'
+import { normalizePath, type Plugin } from 'vite'
 import { defineConfig } from 'vitepress'
 import { multiFrameworkDemo } from '@opentiny/vitepress-plugin-multi-framework-demo'
 import { docsDemoMarkdown } from './plugins/docs-demo'
@@ -28,6 +28,27 @@ const prodAlias = {
 }
 
 const base = process.env.VITEPRESS_BASE || '/'
+// Production serves the legacy directory index from public assets. VitePress dev needs an explicit route.
+const legacyPlaygroundPath = `${base.replace(/\/$/, '')}/playground`
+const legacyPlaygroundRedirect: Plugin = {
+  name: 'tiny-robot-legacy-playground-redirect',
+  apply: 'serve',
+  configureServer(server) {
+    server.middlewares.use((request, response, next) => {
+      const url = new URL(request.url ?? '/', 'http://localhost')
+      if (url.pathname !== legacyPlaygroundPath && url.pathname !== `${legacyPlaygroundPath}/`) {
+        return next()
+      }
+
+      response
+        .writeHead(302, {
+          Location: `${legacyPlaygroundPath}/index.html${url.search}`,
+        })
+        .end()
+    })
+  },
+}
+
 const demoDirectory = normalizePath(fileURLToPath(new URL('../demos/', import.meta.url)))
 const alias = [
   ...(process.env.VP_MODE === 'development'
@@ -93,7 +114,7 @@ export default defineConfig({
     ],
   ],
   vite: {
-    plugins: [demos.vitePlugin, vueJsx(), SidebarBadgePlugin(), vanillaThemePlugin()],
+    plugins: [demos.vitePlugin, vueJsx(), SidebarBadgePlugin(), vanillaThemePlugin(), legacyPlaygroundRedirect],
     server: {
       open: true,
     },
