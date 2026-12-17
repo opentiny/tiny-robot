@@ -1,0 +1,50 @@
+:root {
+  color-scheme: light dark;
+  --ink: light-dark(#17233d, #e5ecf8);
+  --muted: light-dark(#51627d, #a4b1c9);
+  --surface: light-dark(#fff, #171e2d);
+  --sidebar: light-dark(#f4f7fc, #111827);
+  --canvas: light-dark(#f7f9fd, #111827);
+  --line: light-dark(#dce4f1, #2b364b);
+  --accent: light-dark(#436cdb, #4670d5);
+  --selection: light-dark(#e6edff, #233c70);
+  --selection-text: light-dark(#204aa9, #c4d6ff);
+  --error: light-dark(#a12532, #ffb1b8);
+
+  --pg-on-accent: #fff;
+  --pg-focus-ring: var(--accent);
+
+  --pg-button-bg: var(--surface);
+  --pg-button-text: var(--ink);
+  --pg-button-border: var(--line);
+
+  --pg-icon-button-bg: transparent;
+  --pg-icon-button-text: var(--muted);
+  --pg-icon-button-border: var(--line);
+  --pg-icon-button-hover-bg: var(--selection);
+  --pg-icon-button-hover-text: var(--selection-text);
+  --pg-icon-button-hover-border: var(--line);
+
+  --pg-toolbar-button-text: var(--ink);
+  --pg-toolbar-button-hover-bg: var(--selection);
+
+  --pg-field-bg: var(--surface);
+  --pg-field-text: var(--ink);
+  --pg-field-border: var(--line);
+  --pg-field-invalid-border: var(--error);
+
+  --pg-group-button-text: var(--ink);
+  --pg-group-button-hover-bg: var(--selection);
+  --pg-nav-option-text: var(--muted);
+  --pg-option-text: var(--ink);
+  --pg-option-hover-bg: var(--selection);
+  --pg-option-hover-text: var(--selection-text);
+  --pg-option-selected-bg: var(--selection);
+  --pg-option-selected-text: var(--selection-text);
+
+  --pg-tab-text: var(--ink);
+  --pg-tab-selected-bg: var(--surface);
+  --pg-tab-edit-bg: light-dark(#eaf1ff, #25344f);
+  --pg-tab-selected-text: var(--selection-text);
+  --pg-tab-selected-indicator: var(--accent);
+}
