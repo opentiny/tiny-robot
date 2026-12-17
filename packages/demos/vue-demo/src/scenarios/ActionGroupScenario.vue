@@ -8,6 +8,7 @@ const events = ref<string[]>([])
 <template>
   <section class="demo-card" data-testid="action-group-scenario">
     <h2>ActionGroup</h2>
+    <button type="button" data-testid="action-group-outside">Outside control</button>
     <ActionGroup :max-num="1" @item-click="events.push($event)">
       <ActionGroupItem name="primary" label="Primary">
         <button type="button">Primary</button>

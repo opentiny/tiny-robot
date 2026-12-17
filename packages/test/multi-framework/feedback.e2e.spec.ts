@@ -27,9 +27,12 @@ test('FB-01 keeps operation overflow, sources, and actions observable', async ({
   await scenario.getByText('删除', { exact: true }).click()
   await expect(scenario.getByTestId('feedback-operation-events')).toHaveText('edit,delete')
 
-  await scenario.getByText('2条来源', { exact: true }).click()
-  await expect(scenario.getByRole('link', { name: 'Source one' })).toBeVisible()
-  await expect(scenario.getByRole('link', { name: 'Source two' })).toBeVisible()
+  const sources = scenario.getByText('2条来源', { exact: true })
+  await sources.click()
+  await expect(scenario.getByRole('link', { name: 'Source one' })).toHaveAttribute('href', 'https://example.com/one')
+  await expect(scenario.getByRole('link', { name: 'Source two' })).toHaveAttribute('href', 'https://example.com/two')
+  await sources.click()
+  await expect(scenario.getByRole('link', { name: 'Source one' })).toBeHidden()
 
   await clickLastVisibleButton(scenario.getByTestId('feedback-component').locator('button'))
   await scenario.getByText('刷新', { exact: true }).click()

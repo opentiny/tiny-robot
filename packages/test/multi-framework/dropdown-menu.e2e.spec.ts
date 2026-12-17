@@ -11,6 +11,12 @@ test('DM-01 opens, navigates, selects, and restores focus in a dropdown menu', a
   await page.getByRole('menuitem', { name: 'Fast model' }).press('Enter')
   await expect(scenario.getByTestId('selected-item')).toHaveText('fast')
   await expect(trigger).toBeFocused()
+
+  await trigger.press('Enter')
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.getByRole('menuitem', { name: 'Reasoning model' }).press('Escape')
+  await expect(page.getByRole('menu')).toBeHidden()
+  await expect(trigger).toBeFocused()
 })
 
 test('DM-02 closes from an external control', async ({ page }) => {

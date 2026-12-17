@@ -37,9 +37,12 @@ test.describe('Feedback Vue baseline', () => {
   test('FB-01 expands sources and emits an action name from the overflow group', async ({ mount }) => {
     const component = await mount(FeedbackFixture)
 
-    await component.getByText('2条来源', { exact: true }).click()
+    const sources = component.getByText('2条来源', { exact: true })
+    await sources.click()
     await expect(component.getByRole('link', { name: 'Source one' })).toHaveAttribute('href', 'https://example.com/one')
     await expect(component.getByRole('link', { name: 'Source two' })).toHaveAttribute('href', 'https://example.com/two')
+    await sources.click()
+    await expect(component.getByRole('link', { name: 'Source one' })).toBeHidden()
 
     await clickLastVisibleButton(component.getByTestId('feedback').locator('button'))
     await component.getByText('刷新', { exact: true }).click()
