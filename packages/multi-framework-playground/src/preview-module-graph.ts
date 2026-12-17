@@ -214,7 +214,8 @@ export function preparePreviewModuleGraph(
           const module: PreviewModule | undefined = stored[offset]
           const info = module ?? cachedModule(url)
           if (!info) continue
-          visitModule(info, url)
+          // Import map entries can seed cache restoration without granting source map access.
+          if (scheduled.has(url)) visitModule(info, url)
           frontier.push(...moduleImports(info.specifiers, url))
           if (module?.source && characters + module.source.length <= 24 * 1024 * 1024) {
             characters += module.source.length

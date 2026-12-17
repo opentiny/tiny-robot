@@ -120,3 +120,64 @@ test('预览和保存先于源码映射发现，下一次重建只放行实际�
   )
   expect(results).toEqual([200, 200, 200, 'blocked', 'blocked', 'blocked'])
 })
+
+test('缓存中的未使用映射不会扩大当前预览的源码映射权限', async ({ page, baseURL }) => {
+  const origin = 'https://modules.example'
+  const used = origin + '/used.js'
+  const unused = origin + '/unused.js'
+  await page.route(origin + '/**', (route) => {
+    const path = new URL(route.request().url()).pathname
+    const headers = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=120' }
+    if (path.endsWith('.map')) return route.fulfill({ headers, json: {} })
+    const label = path.startsWith('/used') ? '当前依赖' : '之前的依赖'
+    return route.fulfill({
+      headers,
+      contentType: 'text/javascript',
+      body: 'export const label = ' + JSON.stringify(label) + '\n//# sourceMappingURL=' + path + '.map',
+    })
+  })
+
+  const link = (source: string) =>
+    makeProjectLink(new URL(baseURL!), {
+      framework: 'vue',
+      entry: 'start.js',
+      files: {
+        'start.js': source,
+        'import-map.json': fixtureImports('vue', { used, unused }),
+      },
+    })
+  const marker = page.getByTitle('Playground 预览').contentFrame().locator('#app')
+  await page.goto(
+    await link(
+      "import { label } from 'used'; import { label as previous } from 'unused'; document.querySelector('#app').textContent = label + previous",
+    ),
+  )
+  await expect(marker).toHaveText('当前依赖之前的依赖')
+  await expect
+    .poll(() =>
+      page.evaluate(
+        async (urls) => {
+          const entries = await Promise.all(urls.map((url) => caches.match(url)))
+          return entries.filter(Boolean).length
+        },
+        [used, unused],
+      ),
+    )
+    .toBe(2)
+
+  await page.goto(await link("import { label } from 'used'; document.querySelector('#app').textContent = label"))
+  await expect(marker).toHaveText('当前依赖')
+  const maps = await marker.evaluate(
+    (_, urls) =>
+      Promise.all(
+        urls.map((url) =>
+          fetch(url + '.map').then(
+            ({ status }) => status,
+            () => 'blocked',
+          ),
+        ),
+      ),
+    [used, unused],
+  )
+  expect(maps).toEqual([200, 'blocked'])
+})
