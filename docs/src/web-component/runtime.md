@@ -84,19 +84,21 @@ const histories = runtime.conversations.value
 
 ## 编辑消息和重新生成
 
-给已绑定 Runtime 的 `tr-chat` 配置消息操作，可在消息下方显示「编辑」和「重新生成」。
+给已绑定 Runtime 的 `tr-chat` 配置消息操作。用户消息显示「编辑」，助手回复的操作栏同时显示「复制」和「重新生成」。
 
 ```ts
 chat.ui = {
   ...chat.ui,
   bubble: {
     ...chat.ui?.bubble,
-    actions: { user: ['edit'], assistant: ['regenerate'] },
+    actions: { user: ['edit'], assistant: ['copy', 'regenerate'] },
   },
 }
 ```
 
-操作适用于使用已配置模型的最新纯文本轮次。组件通过 `runtime.actions.getMessageCapabilities` 检查当前消息是否支持操作，再调用 `editMessage` 或 `regenerateMessage`。含附件或工具调用的轮次不支持这两项操作。
+编辑和重新生成适用于使用已配置模型的最新纯文本轮次。组件通过 `runtime.actions.getMessageCapabilities` 检查当前消息是否支持操作，再调用 `editMessage` 或 `regenerateMessage`。含附件或工具调用的轮次不支持这两项操作。
+
+如果宿主之前通过 `bubble-after` Renderer 渲染了复制按钮，切换到内置操作栏时移除该自定义按钮，使复制与重新生成集中在同一栏。
 
 ## 释放约定
 

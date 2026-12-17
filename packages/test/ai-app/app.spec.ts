@@ -263,14 +263,23 @@ test('Web Component 可编辑消息并重新生成回复', async ({ page }) => {
   await expect(input).toBeVisible()
   await chat.evaluate((element) => {
     const chatElement = element as TrChatHTMLElement
+    const renderers = { ...chatElement.renderers }
+    delete renderers['bubble-after']
+    chatElement.renderers = renderers
     chatElement.ui = {
       ...chatElement.ui,
-      bubble: { ...chatElement.ui?.bubble, actions: { user: ['edit'], assistant: ['regenerate'] } },
+      bubble: { ...chatElement.ui?.bubble, actions: { user: ['edit'], assistant: ['copy', 'regenerate'] } },
     }
   })
   await input.fill('原始提问')
   await chat.locator('.tr-sender-submit-button').click()
   await expect(chat.getByText('收到：原始提问。这是本地协议验证回复。', { exact: true })).toBeVisible()
+  const regenerate = chat.getByRole('button', { name: '重新生成', exact: true })
+  const copy = chat.getByRole('button', { name: /^复制(?:回复)?$/ })
+  await expect(regenerate).toBeVisible()
+  await expect(copy).toBeVisible()
+  const [copyBox, regenerateBox] = await Promise.all([copy.boundingBox(), regenerate.boundingBox()])
+  expect(copyBox!.y).toBeCloseTo(regenerateBox!.y, 0)
 
   await chat.locator('.tr-bubble[data-role="user"]').getByText('原始提问', { exact: true }).hover()
   await chat.getByRole('button', { name: '编辑', exact: true }).click()
@@ -281,7 +290,6 @@ test('Web Component 可编辑消息并重新生成回复', async ({ page }) => {
   const reply = chat.getByText('收到：更正后的提问。这是本地协议验证回复。', { exact: true })
   await expect(reply).toBeVisible()
 
-  const regenerate = chat.getByRole('button', { name: '重新生成', exact: true })
   await Promise.all([
     page.waitForRequest((request) => {
       if (request.method() !== 'POST' || new URL(request.url()).port !== '4550') return false
