@@ -392,3 +392,14 @@ test('keeps the keyboard tab stop when a manual directory with a matcher is togg
   await toggle.click()
   await expect(rows.nth(1)).toHaveAttribute('tabindex', '0')
 })
+
+test('captures reused matcher segments per item and reacts to segment edits', async ({ mount }) => {
+  const component = await mount(AnchorFixture, { props: { count: 2, manual: true, reuseSegments: true } })
+  await component.getByTestId('toggle').click()
+  await component.getByRole('searchbox').fill('question')
+  const rows = component.getByRole('navigation').getByRole('button')
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toHaveText('Original')
+  await component.getByRole('button', { name: 'Update segment' }).click()
+  await expect(rows).toHaveText('Updated')
+})

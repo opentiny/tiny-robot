@@ -156,11 +156,10 @@ export function connectAnchor(
   function select(id: string) {
     const item = options.items.find((entry) => entry.id === id)
     if (!item) return
-    const container = options.scrollContainer
-    scroll.scrollTo(id)
+    const scrolled = scroll.scrollTo(id)
     if (destroyed) return
-    if (container === options.scrollContainer)
-      feedback.activate(id, options.targetFeedbackClass, options.targetFeedbackDuration)
+    if (scrolled) feedback.activate(id, options.targetFeedbackClass, options.targetFeedbackDuration)
+    else feedback.clear()
     scheduleMeasure()
     callbacks.onSelect(item)
   }
@@ -239,6 +238,7 @@ export function connectAnchor(
       }
       case 'Escape':
         if (canAutoExpand()) {
+          cancelHover()
           event.preventDefault()
           layout.pinItem()
           store.setExpanded(false)
@@ -306,7 +306,7 @@ export function connectAnchor(
         previous.items.length !== next.items.length ||
         next.items.some((item, i) => item.id !== previous.items[i].id)
       ) {
-        scroll.clearPending()
+        scroll.release()
       }
       scheduleMeasure()
     }
@@ -382,6 +382,7 @@ export function connectAnchor(
     update,
     destroy() {
       destroyed = true
+      scroll.release()
       lifetime.abort()
       scrollListeners?.abort()
       observer?.disconnect()
