@@ -10,33 +10,33 @@ outline: [1, 3]
 
 直接传入数组数据，或者传入分组数据。
 
-<demo vue="../../demos/history/basic.vue" />
+<DocsDemo entry="history/basic.vue" />
 
 ### 空状态
 
-<demo vue="../../demos/history/empty.vue" />
+<DocsDemo entry="history/empty.vue" />
 
 ### 自定义菜单项
 
 通过 `menuItems` 属性可以自定义历史项的菜单选项。
 
-<demo vue="../../demos/history/custom-menu.vue" />
+<DocsDemo entry="history/custom-menu.vue" />
 
 ### 前置图标
 
 通过 `icon` 属性可以为历史项添加前置图标。
 
-<demo vue="../../demos/history/icon.vue" />
+<DocsDemo entry="history/icon.vue" />
 
 ### 插槽
 
 通过 `item-prefix` 插槽可以自定义历史项的前置内容。例如：复选框等。
 
-<demo vue="../../demos/history/slot-item-prefix.vue" />
+<DocsDemo entry="history/slot-item-prefix.vue" />
 
 通过 `item-title` 插槽可以自定义历史项的标题显示内容。
 
-<demo vue="../../demos/history/slot-item-title.vue" />
+<DocsDemo entry="history/slot-item-title.vue" />
 
 ## Props
 

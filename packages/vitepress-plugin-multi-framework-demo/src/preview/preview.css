@@ -1,0 +1,20 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  color: #23262e;
+  background: #f6f7fa;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  color: #e7e7ed;
+  background: #22242a;
+}
+
+body {
+  margin: 0;
+}
+
+#app {
+  padding: 16px;
+}

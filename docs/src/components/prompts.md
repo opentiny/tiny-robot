@@ -12,49 +12,49 @@ Prompts 是一个用于展示提示列表的通用组件，包含多个提示项
 
 基本用法
 
-<demo vue="../../demos/prompts/basic.vue" />
+<DocsDemo entry="prompts/basic.vue" />
 
 ### 大小
 
 使用 `size` 属性，控制 Prompt 项的大小。默认大小为 `medium`，可选值为 `small`、`medium`、`large`。
 
-<demo vue="../../demos/prompts/size.vue" />
+<DocsDemo entry="prompts/size.vue" />
 
 ### 禁用状态
 
 要将 Prompt 标记为禁用，请向 Prompt 添加 `disabled` 属性
 
-<demo vue="../../demos/prompts/disabled.vue" />
+<DocsDemo entry="prompts/disabled.vue" />
 
 ### 徽章
 
 使用 `badge` 属性，给 Prompt 项右上角添加徽章
 
-<demo vue="../../demos/prompts/badge.vue" />
+<DocsDemo entry="prompts/badge.vue" />
 
 ### 纵向展示
 
 使用 `vertical` 属性，控制 Prompts 展示方向。
 
-<demo vue="../../demos/prompts/vertical.vue" />
+<DocsDemo entry="prompts/vertical.vue" />
 
 ### 自动换行
 
 使用 `wrap` 属性，控制 Prompts 超出区域长度时是否可以换行
 
-<demo vue="../../demos/prompts/wrap.vue" />
+<DocsDemo entry="prompts/wrap.vue" />
 
 ### 响应式布局
 
 配合 `wrap` 与 `item-style` 或者 `item-class` 实现响应式布局
 
-<demo vue="../../demos/prompts/responsive.vue" />
+<DocsDemo entry="prompts/responsive.vue" />
 
 ### 底部内容
 
 使用 `footer` 插槽，给 Prompts 列表底部添加内容
 
-<demo vue="../../demos/prompts/footer.vue" />
+<DocsDemo entry="prompts/footer.vue" />
 
 ## Props
 

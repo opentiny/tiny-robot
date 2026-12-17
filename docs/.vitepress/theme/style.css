@@ -19,98 +19,21 @@ body,
   scrollbar-width: thin;
 }
 
-/* ===== VitePress Demo 插件样式 ===== */
-.vitepress-demo-plugin__container {
-  background-color: #fafafa;
-  border-radius: 0.5rem;
-  border: 1px solid rgba(0, 0, 0, 0.1);
-  transition: all 0.2s ease;
+/* 示例区沿用页面背景。 */
+.demo-container-page-bg .example-preview {
+  --demo-preview-background: var(--vp-c-bg);
 }
 
-.vitepress-demo-plugin__container:hover {
-  border-color: rgba(100, 108, 255, 0.3);
+div:has(h1[id='bubble-气泡组件']) table {
+  overflow: auto;
 }
 
-.vitepress-demo-plugin__container li + li {
-  margin: 0;
+.chat-example-page.VPDoc {
+  padding-top: 0;
 }
 
-/* HTML 快速帮助演示需要足够的高度展示正文和划词浮层。 */
-.VPDoc:has(h1[id='quickassist-智能帮助']) .vitepress-demo-plugin-preview iframe {
-  min-height: 540px !important;
-}
-
-@media (max-width: 640px) {
-  .VPDoc:has(h1[id='quickassist-智能帮助']) .vitepress-demo-plugin-preview iframe {
-    min-height: 900px !important;
-  }
-}
-
-/* 主题示例内容较短；预览区随 iframe 高度布局，避免溢出并遮住下方边框。 */
-.qa-theme-demo .vitepress-demo-plugin__container > .vitepress-demo-plugin-preview {
-  height: auto !important;
-}
-
-.VPDoc:has(h1[id='quickassist-智能帮助']) .qa-theme-demo .vitepress-demo-plugin-preview iframe {
-  display: block;
-  min-height: 340px !important;
-}
-
-/* 暗色模式下的 Demo 插件样式 */
-.dark .vitepress-demo-plugin__container {
-  background-color: #191919;
-  border-color: rgba(255, 255, 255, 0.1);
-}
-
-.demo-container-page-bg .vitepress-demo-plugin__container {
-  background-color: var(--vp-c-bg);
-}
-
-/* 新扩展文档 Demo 的辅助控制区，不依赖全局 button 默认样式。 */
-.demo-aux-controls {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-
-.demo-aux-control {
-  min-height: 32px;
-  padding: 5px 12px;
-  border: 1px solid var(--vp-c-text-2);
-  border-radius: 6px;
-  background: var(--vp-c-bg);
-  color: var(--vp-c-text-1);
-  cursor: pointer;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 20px;
-}
-
-.demo-aux-control:hover:not(:disabled) {
-  background: var(--vp-c-bg-soft);
-}
-
-.demo-aux-control:focus-visible {
-  outline: 2px solid var(--vp-c-brand-1);
-  outline-offset: 2px;
-}
-
-.demo-aux-control:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-
-/* Bubble 组件 Demo 样式 */
-div:has(h1[id='bubble-气泡组件']) {
-  .vitepress-demo-plugin-preview {
-    font-size: 16px;
-  }
-  table {
-    overflow: auto;
-  }
+.chat-example-page .VPDocFooter {
+  display: none;
 }
 
 /* Chat Runtime API tables contain long public TypeScript signatures. */
@@ -341,8 +264,7 @@ div:has(h1[id='chat-运行时']) table {
     margin: 0 auto;
   }
 
-  .main-content .VPDoc:has(.vitepress-demo-plugin__container) .content-container,
-  .main-content .VPDoc:has(.vitepress-demo-plugin-placeholder__container) .content-container {
+  .main-content .VPDoc:has(.example-preview) .content-container {
     max-width: min(100%, var(--tr-doc-demo-content-max-width)) !important;
   }
 

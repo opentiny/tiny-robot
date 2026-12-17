@@ -124,7 +124,7 @@ const activeData = computed(() =>
   --tr-layout-height: 100%;
   display: flex;
   flex-direction: column;
-  height: min(660px, calc(100vh - 200px));
+  height: min(660px, calc(var(--docs-viewport-height, 100vh) - 200px));
   min-height: 520px;
 }
 

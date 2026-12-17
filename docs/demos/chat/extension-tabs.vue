@@ -68,7 +68,7 @@ const {
 .extension-tabs-demo {
   --tr-layout-height: 100%;
   --tr-layout-drawer-width: 100%;
-  height: min(680px, calc(100vh - 240px));
+  height: min(680px, calc(var(--docs-viewport-height, 100vh) - 240px));
   min-height: 520px;
 }
 

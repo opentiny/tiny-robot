@@ -1,6 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { isRef, MaybeRefOrGetter, toValue } from 'vue'
+import { isRef } from 'vue'
+import type { Ref } from 'vue'
+
+type MaybeRefOrGetter<T> = T | Ref<T> | (() => T)
+
+const toValue = <T>(source: MaybeRefOrGetter<T>): T => {
+  if (typeof source === 'function') return (source as () => T)()
+  return isRef(source) ? source.value : source
+}
 
 // https://github.com/vueuse/vueuse/blob/0c346a9382e038b5ee35353fe3992a710e0fbb7f/packages/shared/useThrottleFn/index.ts
 export type FunctionArgs<Args extends any[] = any[], Return = unknown> = (...args: Args) => Return

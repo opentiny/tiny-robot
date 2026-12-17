@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, getCurrentInstance, onBeforeUnmount, ref } from 'vue'
 import { createWebMcpAdapter } from '@opentiny/tiny-robot'
 import { TrChat, useChatRuntime, type ChatRuntimeActionErrorPayload } from '@opentiny/tiny-robot-chat'
 import '@opentiny/tiny-robot-chat/dist/style.css'
@@ -26,6 +26,8 @@ const section = pageTools.section
 const statusToolAdded = pageTools.statusToolAdded
 const registrationError = pageTools.registrationError
 const pageToolsInChat = computed(() => runtime.composer.mcp?.tools.value['page-webmcp'] ?? [])
+const expandedToolDescriptions = ref(new Set<number>())
+const toolDescriptionIdPrefix = `webmcp-demo-${getCurrentInstance()?.uid ?? 0}`
 
 onBeforeUnmount(() => {
   pageTools.dispose()
@@ -34,6 +36,17 @@ onBeforeUnmount(() => {
 
 function handleRuntimeActionError(payload: ChatRuntimeActionErrorPayload) {
   actionStatus.value = `运行时操作失败：${payload.action}`
+}
+
+function toggleToolDescription(index: number) {
+  const next = new Set(expandedToolDescriptions.value)
+  if (next.has(index)) next.delete(index)
+  else next.add(index)
+  expandedToolDescriptions.value = next
+}
+
+function getToolDescriptionId(toolId: string) {
+  return `${toolDescriptionIdPrefix}-tool-description-${toolId}`
 }
 </script>
 
@@ -54,9 +67,27 @@ function handleRuntimeActionError(payload: ChatRuntimeActionErrorPayload) {
       <span v-if="registrationError" role="alert">页面工具注册失败：{{ registrationError }}</span>
     </div>
     <ul class="webmcp-demo__tools">
-      <li v-for="tool in pageToolsInChat" :key="tool.id">
+      <li v-for="(tool, index) in pageToolsInChat" :key="tool.id">
         <code>{{ tool.name }}</code>
-        <span>{{ tool.description || '暂无描述' }}</span>
+        <div v-if="tool.description" class="webmcp-demo__tool-description">
+          <span
+            :id="getToolDescriptionId(tool.id)"
+            :class="{ 'is-expanded': expandedToolDescriptions.has(index) }"
+            :title="tool.description"
+          >
+            {{ tool.description }}
+          </span>
+          <button
+            type="button"
+            class="webmcp-demo__tool-description-toggle"
+            :aria-expanded="expandedToolDescriptions.has(index)"
+            :aria-controls="getToolDescriptionId(tool.id)"
+            @click="toggleToolDescription(index)"
+          >
+            {{ expandedToolDescriptions.has(index) ? '收起' : '展开' }}
+          </button>
+        </div>
+        <span v-else>暂无描述</span>
       </li>
     </ul>
     <div class="webmcp-demo__chat">
@@ -125,6 +156,42 @@ function handleRuntimeActionError(payload: ChatRuntimeActionErrorPayload) {
 
 .webmcp-demo__tools code {
   color: var(--tr-text-primary, #191919);
+}
+
+.webmcp-demo__tool-description {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.webmcp-demo__tool-description > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.webmcp-demo__tool-description > span.is-expanded {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.webmcp-demo__tool-description-toggle {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  color: var(--tr-text-link, #1476ff);
+  background: transparent;
+  cursor: pointer;
+  font-size: inherit;
+}
+
+.webmcp-demo__tools li > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .webmcp-demo__chat {

@@ -7,6 +7,8 @@ import type {
 import { describe, expect, it, vi } from 'vitest'
 import { createNativeMessageAdapter } from '../adapters/native'
 import { createMessageEngine } from '../core/engine'
+import { createCompletionTraceCollector } from '../../trace/completionTraceCollector'
+import type { TraceEvent, TraceSink } from '../../trace/completionTraceTypes'
 import {
   lengthPlugin,
   thinkingPlugin,
@@ -72,6 +74,34 @@ const assistantCompletion = (content: string, finishReason: 'stop' | 'length' = 
 })
 
 describe('toolPlugin', () => {
+  it.each(['sync', 'async'] as const)(
+    'preserves approval and resume after a %s pending notification failure',
+    async (mode) => {
+      let requestCount = 0
+      const notifications: string[] = []
+      const plugin = toolPlugin({
+        getTools: () => [{ type: 'function', function: { name: 'lookup' } }],
+        callTool: () => 'approved result',
+        shouldPauseToolCall: () => true,
+        onToolCallPending(_tool, context) {
+          notifications.push(context.getState().processingState ?? '')
+          if (mode === 'async') return Promise.reject(new Error('notification failed'))
+          throw new Error('notification failed')
+        },
+      })
+      const engine = createTestMessageEngine({
+        plugins: [...silentDefaultPlugins, plugin],
+        responseProvider: async () =>
+          requestCount++ === 0 ? toolCallCompletion('approval') : assistantCompletion('done'),
+      })
+      await engine.sendMessage('lookup')
+      expect(engine.getState().requestState).toBe('paused')
+      expect(notifications).toHaveLength(1)
+      await engine.dispatchCommand(TOOL_RESUME_COMMAND, { toolCallId: 'approval' })
+      expect(engine.getState().requestState).toBe('completed')
+      expect(engine.getState().messages.find((message) => message.role === 'tool')?.content).toBe('approved result')
+    },
+  )
   it.each([
     { name: undefined, leadingDisabled: true, sourceDisabled: false, result: 'anonymous result' },
     { name: undefined, leadingDisabled: false, sourceDisabled: true, result: 'Tool call disabled.' },
@@ -2505,7 +2535,7 @@ describe('toolPlugin', () => {
     })
   })
 
-  it('persists paused turn metadata and restores it from reloaded conversation messages', async () => {
+  it.each([false, true])('restores persisted approvals with a shared trace sink: %s', async (sharedTrace) => {
     const values = new Map<string, string>()
     vi.stubGlobal('localStorage', {
       getItem: (key: string) => values.get(key) ?? null,
@@ -2529,7 +2559,7 @@ describe('toolPlugin', () => {
               index: 0,
               message: {
                 role: 'assistant',
-                content: '',
+                content: 'first answer',
                 tool_calls: [
                   {
                     id: 'call-persisted',
@@ -2563,7 +2593,7 @@ describe('toolPlugin', () => {
             index: 0,
             message: {
               role: 'assistant',
-              content: 'restored and completed',
+              content: 'second answer',
             },
             finish_reason: 'stop',
           },
@@ -2571,9 +2601,10 @@ describe('toolPlugin', () => {
       } as ChatCompletion
     })
 
-    const createPausedEngine = (initialMessages: ChatMessage[] = []) =>
+    const createPausedEngine = (initialMessages: ChatMessage[] = [], trace?: TraceSink) =>
       createTestMessageEngine({
         initialMessages,
+        trace,
         plugins: [
           ...silentDefaultPlugins,
           toolPlugin({
@@ -2592,8 +2623,17 @@ describe('toolPlugin', () => {
         responseProvider,
       })
 
+    const traceEvents: TraceEvent[] = []
+    const traceCollector = createCompletionTraceCollector()
+    const trace: TraceSink = {
+      record(event) {
+        traceEvents.push(event)
+        traceCollector.record(event)
+      },
+    }
+
     try {
-      const firstEngine = createPausedEngine()
+      const firstEngine = createPausedEngine([], sharedTrace ? trace : undefined)
       await firstEngine.sendMessage('persist this turn')
 
       expect(firstEngine.getState()).toMatchObject({ requestState: 'paused', isPaused: true })
@@ -2603,7 +2643,7 @@ describe('toolPlugin', () => {
       shouldPause = false
       const persistedMessages = JSON.parse(JSON.stringify(firstEngine.getState().messages)) as ChatMessage[]
 
-      const restoredEngine = createPausedEngine(persistedMessages)
+      const restoredEngine = createPausedEngine(persistedMessages, trace)
       expect(restoredEngine.getState()).toMatchObject({
         requestState: 'paused',
         isPaused: true,
@@ -2627,12 +2667,58 @@ describe('toolPlugin', () => {
       })
 
       expect(callTool).toHaveBeenCalledOnce()
+      const resumedEvent = traceEvents.find((event) => event.type === 'turn.resumed')
+      const pendingToolEvent = traceEvents.find((event) => event.type === 'tool.pending')
+      const startedToolEvent = traceEvents.find((event) => event.type === 'tool.started')
+      const endedToolEvent = traceEvents.find((event) => event.type === 'tool.ended')
+      expect(resumedEvent).toBeDefined()
+      expect(startedToolEvent).toMatchObject({
+        type: 'tool.started',
+        turnId: resumedEvent?.turnId,
+        requestId: pendingToolEvent?.requestId,
+        toolCallId: 'call-persisted',
+      })
+      expect(endedToolEvent).toMatchObject({
+        type: 'tool.ended',
+        turnId: startedToolEvent?.turnId,
+        requestId: startedToolEvent?.requestId,
+        toolCallId: 'call-persisted',
+      })
+      expect(traceCollector.getItems().some((item) => item.meta?.toolCallId === 'call-persisted')).toBe(true)
+      expect(
+        traceCollector
+          .getItems()
+          .filter((item) => item.type === 'model_request' && item.meta?.traceRequestId === startedToolEvent?.requestId),
+      ).toHaveLength(1)
+      const requestStarts = traceEvents.filter((event) => event.type === 'request.started')
+      expect(requestStarts).toHaveLength(sharedTrace ? 2 : 1)
+      expect(new Set(requestStarts.map((event) => event.requestId)).size).toBe(requestStarts.length)
+      expect(new Set(requestStarts.map((event) => event.turnId)).size).toBe(1)
+      expect(traceCollector.getItems().filter((item) => item.type === 'model_request')).toHaveLength(
+        requestStarts.length,
+      )
+      for (const [index, request] of requestStarts.entries()) {
+        const answer = sharedTrace && index === 0 ? 'first answer' : 'second answer'
+        expect(
+          traceCollector
+            .getItems()
+            .filter(
+              (item) =>
+                item.label === 'assistant' &&
+                item.meta?.traceRequestId === request.requestId &&
+                item.message === answer,
+            ),
+        ).toHaveLength(1)
+      }
       expect(restoredEngine.getState()).toMatchObject({ requestState: 'completed' })
       expect(restoredEngine.getState().messages.at(-1)).toMatchObject({
         role: 'assistant',
-        content: 'restored and completed',
+        content: 'second answer',
       })
       expect(values.has('__tiny-robot-turn')).toBe(false)
+      expect(traceCollector.getItems().some((item) => item.details?.status === 'pending')).toBe(false)
+      traceCollector.clearHistory()
+      expect(traceCollector.getItems()).toEqual([])
     } finally {
       vi.unstubAllGlobals()
     }

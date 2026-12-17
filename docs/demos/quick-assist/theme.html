@@ -67,8 +67,6 @@
     <script>
       ;(async () => {
         // === 1. 文档站预览适配：如独立项目已通过 <script src=".../vanilla.global.js"> 引入，可整体删除本段 ===
-        // 文档的 HTML 预览会复制宿主样式；移除副本以展示组件自带的配色。
-        document.querySelectorAll('style[replace="true"], link[as="style"]').forEach((element) => element.remove())
         if (!window.TinyRobotVanilla) {
           let previewGlobalUrl
           try {

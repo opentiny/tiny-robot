@@ -22,6 +22,7 @@ export type {
   ToolProvider,
   ToolProviderItem,
   ToolSource,
+  ToolCallTraceObserver,
 } from './toolPlugin'
 export {
   ASK_USER_TOOL_NAME,

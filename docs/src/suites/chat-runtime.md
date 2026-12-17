@@ -179,13 +179,9 @@ console.log(model.featureValues?.value)
 
 通过外部按钮或业务逻辑发送消息，并在回答生成过程中停止请求。
 
-<demo
-  vue="../../demos/chat/runtime-actions.vue"
-  :vueFiles="[
-    '../../demos/chat/runtime-actions.vue',
-    '../../demos/chat/shared/modelProviders.ts',
-    '../../demos/chat/shared/runtime-demo.css'
-  ]"
+<DocsDemo
+  entry="chat/runtime-actions.vue"
+  files="chat/shared/modelProviders.ts, chat/shared/runtime-demo.css"
   title="通过外部按钮发送与取消"
   description="点击外部按钮发送预设问题，在回答生成过程中停止请求。"
 />
@@ -213,13 +209,9 @@ await runtime.actions.abort?.()
 
 发送前检查登录状态、权限或输入内容，按检查结果决定是否继续发送。
 
-<demo
-  vue="../../demos/chat/runtime-before-send.vue"
-  :vueFiles="[
-    '../../demos/chat/runtime-before-send.vue',
-    '../../demos/chat/shared/modelProviders.ts',
-    '../../demos/chat/shared/runtime-demo.css'
-  ]"
+<DocsDemo
+  entry="chat/runtime-before-send.vue"
+  files="chat/shared/modelProviders.ts, chat/shared/runtime-demo.css"
   title="发送前检查登录状态"
   description="切换“已登录”开关，比较阻止发送与正常发送；不执行真实登录。"
 />
@@ -249,13 +241,9 @@ const runtime = useChatRuntime({
 
 根据业务状态禁用整个输入区，或仅禁止提交并保留编辑能力。
 
-<demo
-  vue="../../demos/chat/runtime-composer.vue"
-  :vueFiles="[
-    '../../demos/chat/runtime-composer.vue',
-    '../../demos/chat/shared/modelProviders.ts',
-    '../../demos/chat/shared/runtime-demo.css'
-  ]"
+<DocsDemo
+  entry="chat/runtime-composer.vue"
+  files="chat/shared/modelProviders.ts, chat/shared/runtime-demo.css"
   title="禁用输入区与仅禁用提交"
   description="点击“填入预设问题”，切换禁用状态，比较输入编辑和发送按钮的变化。"
 />
@@ -295,14 +283,9 @@ const runtime = useChatRuntime({
 
 通过内置历史列表切换、重命名和删除会话，并按需创建新会话。
 
-<demo
-  vue="../../demos/chat/runtime-conversations.vue"
-  :vueFiles="[
-    '../../demos/chat/runtime-conversations.vue',
-    '../../demos/chat/shared/modelProviders.ts',
-    '../../demos/chat/shared/mockConversationStorage.ts',
-    '../../demos/chat/shared/runtime-demo.css'
-  ]"
+<DocsDemo
+  entry="chat/runtime-conversations.vue"
+  files="chat/shared/modelProviders.ts, chat/shared/mockConversationStorage.ts, chat/shared/runtime-demo.css"
   title="使用内置历史列表管理会话"
   description="在历史列表中切换、重命名和删除会话，对比两种新建方式。会话保存在浏览器中，刷新后保留。"
 />
@@ -363,12 +346,12 @@ const runtime = useChatRuntime({
   modelProviders,
   mcp: {
     servers: [
-    {
-      id: 'project-tools',
-      name: '项目工具',
-      baseUrl: 'https://your-service.example.com/mcp/project-tools',
-    },
-  ],
+      {
+        id: 'project-tools',
+        name: '项目工具',
+        baseUrl: 'https://your-service.example.com/mcp/project-tools',
+      },
+    ],
   },
 })
 ```
@@ -388,7 +371,13 @@ const runtime = useChatRuntime({
 const runtime = useChatRuntime({
   modelProviders,
   mcp: {
-    servers: mcpServers,
+    servers: [
+      {
+        id: 'project-tools',
+        name: '项目工具',
+        baseUrl: 'https://your-service.example.com/mcp/project-tools',
+      },
+    ],
     adapters: [webmcpAdapter, builtinMcpAdapter],
   },
 })
@@ -400,7 +389,7 @@ const runtime = useChatRuntime({
 
 WebMCP Adapter 属于 @opentiny/tiny-robot 的公共 MCP 能力，本节只说明如何将它接入 Chat Runtime。Adapter 契约、生命周期和非 Chat 用法见 [MCP Adapter 公共 API](../components/mcp-extension#mcp-adapter-公共-api) 与 [MCP Adapter 与 WebMCP](/best-practices/webmcp-chat-integration)。
 
-如果页面通过 `document.modelContext` 提供 WebMCP 工具，可以使用 `createWebMcpAdapter` 将页面工具接入当前 Chat Runtime：
+如果页面通过 `document.modelContext` 提供 WebMCP 工具，请先完成 WebMCP 初始化和页面工具注册；初始化是异步流程时，等待 Context 可用后再创建 Adapter 和挂载 Chat。然后使用 `createWebMcpAdapter` 将页面工具接入当前 Chat Runtime：
 
 ```ts
 import { createWebMcpAdapter } from '@opentiny/tiny-robot'
@@ -417,7 +406,6 @@ const webmcp = createWebMcpAdapter({
 const runtime = useChatRuntime({
   modelProviders,
   mcp: {
-    servers: mcpServers,
     adapters: [webmcp],
   },
 })
@@ -426,6 +414,8 @@ const runtime = useChatRuntime({
 `createWebMcpAdapter` 会读取 `listTools` 或 `getTools`，将工具 Schema 归一化为模型可用的对象，并监听 `toolchange` 更新 MCP 面板。模型侧通常使用 `${serverId}__${toolName}` 命名空间；名称超过模型 API 限制时会生成稳定短别名，实际调用仍使用页面工具的原始名称。
 
 也可以传入实现了 `WebMcpToolSource` 的业务工具源，从而不直接依赖 `document.modelContext`：
+
+以下 `listTools`、`callTool` 和 `onToolsChanged` 由业务应用实现，分别负责工具发现、调用和变化订阅。
 
 ```ts
 const webmcp = createWebMcpAdapter({
@@ -441,7 +431,7 @@ const webmcp = createWebMcpAdapter({
 })
 ```
 
-页面工具的注册、权限控制、用户确认、业务副作用和持久化仍由应用负责。`removeServer(id)` 会将服务设为未安装、禁用，清空工具并停止监听，之后可通过 `addServer(id)` 重新安装；它不会注销 `document.modelContext` 中的业务工具。组合 Adapter 的 `removeAdapter(adapter)` 会解除 Adapter 接入并调用 `close()`；页面卸载时应用仍需注销 SDK 工具。WebMCP polyfill 和浏览器兼容初始化也不由 Chat Runtime 自动执行。
+页面工具的注册、权限控制、用户确认、业务副作用和持久化仍由应用负责。对 WebMCP Adapter 和静态配置的 Server，`removeServer(id)` 会将服务设为未安装、禁用，清空工具并停止监听，之后可通过 `addServer(id)` 重新安装；它不会注销 `document.modelContext` 中的业务工具。对于内置 Runtime，通过 `runtime.registerMcpServer(config)` 动态注册的 URL Server 在移除后会删除运行时配置，不能通过 `addServer(id)` 恢复，必须再次注册。组合 Adapter 的 `removeAdapter(adapter)` 会解除 Adapter 接入并调用 `close()`；页面卸载时应用仍需注销 SDK 工具。WebMCP polyfill 和浏览器兼容初始化也不由 Chat Runtime 自动执行。详细生命周期见 [MCP Adapter 公共 API](../components/mcp-extension#mcp-adapter-公共-api)。
 
 ## 高级用法
 
@@ -484,9 +474,8 @@ const runtime = useChatRuntime({
 
 需要自行处理会话创建、消息保存和请求时，可自定义发送流程。
 
-<demo
-  vue="../../demos/chat/runtime-send.vue"
-  :vueFiles="['../../demos/chat/runtime-send.vue']"
+<DocsDemo
+  entry="chat/runtime-send.vue"
   title="默认发送与自定义发送"
   description="比较两种发送方式对空文本的处理。示例仅展示这一差异，不包含实际请求和消息保存。"
 />
@@ -512,9 +501,8 @@ const runtime = useChatRuntimeFromConversation({
 
 单独使用 `TrChatUI` 时，可复用已有 `runtime`，连接消息展示、发送和会话操作。
 
-<demo
-  vue="../../demos/chat/runtime-adapter.vue"
-  :vueFiles="['../../demos/chat/runtime-adapter.vue']"
+<DocsDemo
+  entry="chat/runtime-adapter.vue"
   title="在 TrChatUI 中复用 Runtime"
   description="展示输入、发送及会话切换、重命名、删除的绑定方式。"
 />
@@ -820,7 +808,7 @@ const history = useChatHistoryData({
 | `listTools` | `(serverIds: readonly string[], toolIds: Readonly<Record<string, readonly string[]>>)` | 根据服务 ID 和每个服务选中的工具 ID 获取工具定义，返回工具定义只读数组的 Promise。 |
 | `callTool`  | `(serverId: string, toolName: string, args: Record<string, unknown>)`                  | 使用服务 ID、工具原始名称和调用参数执行工具，返回 `Promise<unknown>`。             |
 
-Adapter 还可以提供以下可选能力：`refreshServer(serverId)` 用于按 Server 刷新；`refresh()` 用于整体刷新；`close()` 用于释放连接和监听器。动态注册 URL 型 MCP Server 的正式入口是 `runtime.registerMcpServer(config)`；Adapter 顶层 `registerMcpServer` 仅为兼容旧代码保留。一个 Adapter 管理多个 Server 时，应优先实现 `refreshServer`，避免禁用 Server 的刷新错误影响其他 Server。
+Adapter 还可以提供以下可选能力：`refreshServer(serverId)` 用于按 Server 刷新；`refresh()` 用于整体刷新；`close()` 用于释放连接和监听器。对于内置 Adapter，动态注册 URL 型 MCP Server 的正式入口是 `runtime.registerMcpServer(config)`；Adapter 顶层 `registerMcpServer` 仅为兼容旧代码保留。一个 Adapter 管理多个 Server 时，应优先实现 `refreshServer`，避免禁用 Server 的刷新错误影响其他 Server。
 
 `listTools` 返回的每项包含 `serverId: string`、`id: string`、`name: string`、`originalName: string`，以及可选的 `description?: string`、`inputSchema?: Record<string, unknown>`。`name` 是提供给模型的工具名称，`originalName` 是服务中的原始名称。
 

@@ -25,12 +25,19 @@ jobs:
         )
       )
     uses: ./.github/workflows/pr-ci-build.yml
-    with:
-      skip-playground: true
 
-  # 发布包预览（依赖构建，仅 PR 事件）
-  publish-packages:
+  # 文档构建及产物校验与浏览器测试并行
+  verify:
     needs: [build]
+    uses: ./.github/workflows/pr-ci-verify.yml
+
+  docs:
+    needs: [build]
+    uses: ./.github/workflows/pr-ci-docs.yml
+
+  # 校验通过后发布包预览（仅 PR 事件）
+  publish-packages:
+    needs: [build, verify, docs]
     if: github.event_name == 'pull_request'
     uses: ./.github/workflows/pr-ci-publish-packages.yml
     with:
@@ -41,3 +48,8 @@ jobs:
   e2e-test:
     needs: [build]
     uses: ./.github/workflows/pr-ci-e2e-test.yml
+
+  # 视觉回归基线检查（依赖构建）
+  visual-test:
+    needs: [build]
+    uses: ./.github/workflows/pr-ci-visual.yml

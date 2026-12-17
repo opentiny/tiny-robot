@@ -63,6 +63,8 @@ const sharedSidebarItems = [
     items: [
       { text: 'MCP 与 Skill 扩展管理', link: 'extension-manager-integration' },
       { text: 'MCP Adapter 与 WebMCP', link: 'webmcp-chat-integration' },
+      { text: 'TrChat 接入 GenUI SDK', link: 'genui-sdk-integration' },
+      { text: 'TinyPro 接入 TrChat WebMCP', link: 'tinypro-trchat-webmcp' },
     ],
   },
   {
@@ -95,6 +97,7 @@ const sidebar = {
         { text: 'DeepSeek', link: 'chat-deepseek' },
         { text: 'Gemini', link: 'chat-gemini' },
         { text: 'Assistant 综合示例', link: 'assistant' },
+        { text: '三端示例', link: 'multi-framework' },
       ],
     },
   ],

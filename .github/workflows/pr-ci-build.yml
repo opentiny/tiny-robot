@@ -2,11 +2,6 @@ name: 'CI: Build'
 
 on:
   workflow_call:
-    inputs:
-      skip-playground:
-        description: 'Skip playground build'
-        type: boolean
-        default: false
 
 jobs:
   build-job:
@@ -16,64 +11,39 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v5
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          package-manager-cache: false
-
-      - name: Get pnpm store directory
-        id: pnpm-cache
-        run: echo "pnpm_cache_dir=$(pnpm store path)" >> $GITHUB_OUTPUT
-
-      - name: Setup pnpm cache
-        uses: actions/cache@v5
-        with:
-          path: ${{ steps.pnpm-cache.outputs.pnpm_cache_dir }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/package.json', 'pnpm-workspace.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-
-      - name: Install dependencies
-        run: pnpm i --no-frozen-lockfile
-
-      - name: Test release scripts
-        run: pnpm test:release-scripts
-
-      - name: Test kit
-        run: pnpm -F @opentiny/tiny-robot-kit test
-
-      - name: Test Kit types
-        run: pnpm -F @opentiny/tiny-robot-kit test:types
-
-      - name: Test vanilla theme scripts
-        run: pnpm -F @opentiny/tiny-robot test:vanilla-theme
+      - name: Set up workspace
+        uses: ./.github/actions/setup-workspace
 
       - name: Build components
         run: pnpm build
 
-      - name: Test npm and pnpm package installation
-        run: pnpm test:package-install
+      - name: Build multi-framework adapters and demos
+        run: |
+          pnpm -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular build
+          pnpm -F demo-vue -F demo-react -F demo-angular build
+          test -f packages/demos/angular-demo/dist/demo-angular/browser/index.html
 
-      - name: Build docs
-        run: pnpm -F docs build
+      # Angular tests compare the local build and source timestamps.
+      - name: Type-check and test multi-framework packages
+        run: |
+          pnpm -F @opentiny/tiny-robot-core -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular type-check
+          pnpm test:multi-framework:unit
 
-      - name: Save PR number
-        if: github.event_name == 'pull_request'
-        run: echo "${{ github.event.pull_request.number }}" > pr_number.txt
-
-      - name: Upload build artifacts
+      # The archive is relative to packages/, the common parent of these paths.
+      - name: Upload browser and package build artifacts
         uses: actions/upload-artifact@v6
         with:
-          name: build-${{ github.event.pull_request.head.sha || github.sha }}
+          name: runtime-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
+            packages/core/dist
+            packages/styles/dist
             packages/components/dist
             packages/chat/dist
             packages/kit/dist
             packages/svgs/dist
-            docs/dist
-            pr_number.txt
+            packages/react/dist
+            packages/angular/dist
+            packages/demos/vue-demo/dist
+            packages/demos/react-demo/dist
+            packages/demos/angular-demo/dist
           retention-days: 1

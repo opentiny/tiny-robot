@@ -8,7 +8,7 @@ outline: deep
 
 ### 使用插槽
 
-<demo vue="../../demos/suggestion/pills-popper.vue" />
+<DocsDemo entry="suggestion/pills-popper.vue" />
 
 ## Props
 

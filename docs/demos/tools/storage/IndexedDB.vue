@@ -71,7 +71,7 @@ const {
     },
   },
   storage: indexedDBStorageStrategyFactory({
-    dbName: 'demo-chat-db',
+    dbName: 'demo-storage-indexeddb',
     dbVersion: 1,
   }),
   autoSaveMessages: true, // 启用自动保存消息

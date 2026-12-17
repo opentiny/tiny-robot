@@ -1,0 +1,474 @@
+export type VisualTheme = 'light' | 'dark'
+export type VisualViewport = 'desktop' | 'mobile'
+export type VisualFramework = 'vue' | 'react' | 'angular'
+export type VisualGroup = 'basic' | 'chat-core' | 'layout-nav' | 'extensions' | 'vanilla-and-chat'
+
+export interface VisualScenario {
+  readonly group: VisualGroup
+  readonly component: string
+  readonly scenario: string
+  readonly themes: readonly VisualTheme[]
+  readonly viewports: readonly VisualViewport[]
+  readonly frameworks: readonly VisualFramework[]
+  /**
+   * `'root'` captures `[data-testid="visual-root"]` (default for inline components).
+   * `'page'` captures the full viewport so Teleported/fixed overlays, popovers, and shadows are included.
+   */
+  readonly captureTarget?: 'root' | 'page'
+  /**
+   * Optional inputs to fill (and blur) before assertions and capture (e.g. search filter scenarios).
+   */
+  readonly fillInputs?: ReadonlyArray<{ readonly testId: string; readonly value: string }>
+  /**
+   * Optional text markers that must be visible inside the stage before taking a screenshot,
+   * ensuring custom slots or dynamic content actually rendered.
+   */
+  readonly assertVisibleText?: readonly string[]
+  /**
+   * Optional text markers that must NOT be rendered in the stage before capture (e.g. filtered-out items).
+   */
+  readonly assertHiddenText?: readonly string[]
+  /**
+   * Optional CSS selectors that must be visible before capture (e.g. async Markdown code blocks or alert roles).
+   */
+  readonly assertVisibleSelectors?: readonly string[]
+  /**
+   * Optional exact occurrence counts for text markers (e.g. ensuring a single word counter renders).
+   */
+  readonly assertTextCounts?: Readonly<Record<string, number>>
+  /**
+   * Optional text markers whose bounding box must be fully contained inside the viewport (ratio: 1)
+   * before taking a screenshot (e.g. fixed-position container footers).
+   */
+  readonly assertInViewportText?: readonly string[]
+  /**
+   * Optional CSS selectors whose elements must be 100% inside the viewport (ratio: 1) across all viewports.
+   */
+  readonly assertFullViewportSelectors?: readonly string[]
+}
+
+export const VISUAL_VIEWPORTS: Record<VisualViewport, { width: number; height: number }> = {
+  desktop: { width: 1280, height: 800 },
+  mobile: { width: 375, height: 812 },
+}
+
+export function buildSnapshotFileName(scenario: string, theme: VisualTheme, viewport: VisualViewport): string {
+  const parts = [scenario]
+  if (theme === 'dark') parts.push('dark')
+  if (viewport === 'mobile') parts.push('mobile')
+  return `${parts.join('.')}.png`
+}
+
+/**
+ * Single source of truth for TinyRobot's cross-framework visual baseline matrix.
+ * As components are migrated to React 18 and Angular 20, append `'react'` and `'angular'`
+ * to each component's `frameworks` array so all stacks validate against the shared baseline.
+ */
+export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
+  // ===== Basic & Infrastructure =====
+  {
+    group: 'basic',
+    component: 'infrastructure',
+    scenario: 'default',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue', 'react', 'angular'],
+  },
+  {
+    group: 'basic',
+    component: 'welcome',
+    scenario: 'default',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'basic',
+    component: 'welcome',
+    scenario: 'with-extra',
+    themes: ['light', 'dark'],
+    viewports: ['desktop'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'basic',
+    component: 'prompts',
+    scenario: 'default',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'basic',
+    component: 'prompts',
+    scenario: 'vertical-disabled',
+    themes: ['light', 'dark'],
+    viewports: ['desktop'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'basic',
+    component: 'icon-button',
+    scenario: 'variants',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'basic',
+    component: 'feedback',
+    scenario: 'default',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'basic',
+    component: 'feedback',
+    scenario: 'expanded',
+    themes: ['light', 'dark'],
+    viewports: ['desktop'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'basic',
+    component: 'anchor',
+    scenario: 'default',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'basic',
+    component: 'theme-provider',
+    scenario: 'scoped',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+  },
+
+  // ===== Chat Core =====
+  {
+    group: 'chat-core',
+    component: 'bubble',
+    scenario: 'basic-roles',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'chat-core',
+    component: 'bubble',
+    scenario: 'markdown-code',
+    themes: ['light', 'dark'],
+    viewports: ['desktop'],
+    frameworks: ['vue'],
+    assertVisibleText: ['视觉测试核心约束', 'toHaveScreenshot'],
+    assertVisibleSelectors: ['[data-type="markdown"] h3', '[data-type="markdown"] pre code'],
+  },
+  {
+    group: 'chat-core',
+    component: 'bubble',
+    scenario: 'tool-call',
+    themes: ['light', 'dark'],
+    viewports: ['desktop'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'chat-core',
+    component: 'bubble',
+    scenario: 'loading-error',
+    themes: ['light', 'dark'],
+    viewports: ['desktop'],
+    frameworks: ['vue'],
+    assertVisibleText: ['模型响应超时，请稍后重试。'],
+    assertVisibleSelectors: ['[role="alert"]'],
+  },
+  {
+    group: 'chat-core',
+    component: 'sender',
+    scenario: 'default',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'chat-core',
+    component: 'sender',
+    scenario: 'multiline-actions',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+    assertVisibleText: ['深度思考', '联网搜索'],
+    assertTextCounts: { '36/200': 1 },
+  },
+  {
+    group: 'chat-core',
+    component: 'sender',
+    scenario: 'disabled',
+    themes: ['light', 'dark'],
+    viewports: ['desktop'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'chat-core',
+    component: 'sender',
+    scenario: 'loading',
+    themes: ['light', 'dark'],
+    viewports: ['desktop'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'chat-core',
+    component: 'sender',
+    scenario: 'header-footer-template',
+    themes: ['light', 'dark'],
+    viewports: ['desktop'],
+    frameworks: ['vue'],
+    assertVisibleText: ['已接入 MCP', 'packages/styles/src/tokens/variables.css'],
+  },
+  {
+    group: 'chat-core',
+    component: 'sender-compat',
+    scenario: 'default',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'chat-core',
+    component: 'attachments',
+    scenario: 'files-and-status',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'chat-core',
+    component: 'suggestion-pills',
+    scenario: 'default',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'chat-core',
+    component: 'suggestion-pills',
+    scenario: 'expanded',
+    themes: ['light', 'dark'],
+    viewports: ['desktop'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'chat-core',
+    component: 'suggestion-popover',
+    scenario: 'open-list',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+    captureTarget: 'page',
+  },
+  {
+    group: 'chat-core',
+    component: 'suggestion-popover',
+    scenario: 'empty-loading',
+    themes: ['light', 'dark'],
+    viewports: ['desktop'],
+    frameworks: ['vue'],
+    captureTarget: 'page',
+  },
+  {
+    group: 'chat-core',
+    component: 'dropdown-menu',
+    scenario: 'open',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+    captureTarget: 'page',
+  },
+
+  // ===== Layout & Navigation =====
+  {
+    group: 'layout-nav',
+    component: 'history',
+    scenario: 'default',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'layout-nav',
+    component: 'history',
+    scenario: 'empty',
+    themes: ['light', 'dark'],
+    viewports: ['desktop'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'layout-nav',
+    component: 'container',
+    scenario: 'default',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+    captureTarget: 'page',
+    assertInViewportText: ['容器主体区域', '底部操作栏插槽'],
+  },
+  {
+    group: 'layout-nav',
+    component: 'layout',
+    scenario: 'expanded',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'layout-nav',
+    component: 'layout',
+    scenario: 'collapsed',
+    themes: ['light', 'dark'],
+    viewports: ['desktop'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'layout-nav',
+    component: 'drag-overlay',
+    scenario: 'active',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+  },
+
+  // ===== Model & Extensions (MCP / Skill) =====
+  {
+    group: 'extensions',
+    component: 'model-selector',
+    scenario: 'trigger',
+    themes: ['light', 'dark'],
+    viewports: ['desktop'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'extensions',
+    component: 'model-selector',
+    scenario: 'open-panel',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+    captureTarget: 'page',
+  },
+  {
+    group: 'extensions',
+    component: 'mcp-server-picker',
+    scenario: 'installed',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+    captureTarget: 'page',
+    assertFullViewportSelectors: ['.mcp-server-picker', '.mcp-server-picker__header-right-close'],
+  },
+  {
+    group: 'extensions',
+    component: 'mcp-server-picker',
+    scenario: 'market-empty',
+    themes: ['light', 'dark'],
+    viewports: ['desktop'],
+    frameworks: ['vue'],
+    captureTarget: 'page',
+    assertFullViewportSelectors: ['.mcp-server-picker', '.mcp-server-picker__header-right-close'],
+  },
+  {
+    group: 'extensions',
+    component: 'mcp-add-form',
+    scenario: 'form-mode',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'extensions',
+    component: 'mcp-add-form',
+    scenario: 'code-mode',
+    themes: ['light', 'dark'],
+    viewports: ['desktop'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'extensions',
+    component: 'extension-manager',
+    scenario: 'grid',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'extensions',
+    component: 'extension-manager',
+    scenario: 'filtered',
+    themes: ['light', 'dark'],
+    viewports: ['desktop'],
+    frameworks: ['vue'],
+    fillInputs: [{ testId: 'filter-search', value: 'Playwright' }],
+    assertVisibleText: ['Playwright Visual MCP'],
+    assertHiddenText: ['Git Workspace MCP'],
+  },
+  {
+    group: 'extensions',
+    component: 'mcp-extension-form',
+    scenario: 'default',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'extensions',
+    component: 'mcp-extension-detail',
+    scenario: 'default',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'extensions',
+    component: 'skill-import-form',
+    scenario: 'default',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'extensions',
+    component: 'skill-extension-detail',
+    scenario: 'default',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+  },
+
+  // ===== Vanilla & Chat Suite =====
+  {
+    group: 'vanilla-and-chat',
+    component: 'quick-assist',
+    scenario: 'panel-open',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+    captureTarget: 'page',
+  },
+  {
+    group: 'vanilla-and-chat',
+    component: 'chat',
+    scenario: 'empty',
+    themes: ['light', 'dark'],
+    viewports: ['desktop'],
+    frameworks: ['vue'],
+  },
+  {
+    group: 'vanilla-and-chat',
+    component: 'chat',
+    scenario: 'conversation',
+    themes: ['light', 'dark'],
+    viewports: ['desktop', 'mobile'],
+    frameworks: ['vue'],
+  },
+]

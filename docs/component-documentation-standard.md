@@ -86,7 +86,7 @@
 
 - Demo 文件放在 `docs/demos/<component>/`；
 - 组件页面放在 `docs/src/components/`；
-- 页面通过 `<demo>` 引入可运行示例。
+- 页面通过 `<DocsDemo>` 引入可运行示例。
 
 示例不得依赖不可控的真实后端、随机数据、当前时间、登录态或不稳定远程资源。异步场景应使用确定性本地 mock，并提供可重复触发和恢复的方式。
 
@@ -401,42 +401,39 @@ docs/demos/model-selector/custom-trigger.vue
 标准和复杂组件的 Demo SHOULD 显式提供 `title` 和 `description`：
 
 ```html
-<demo
-  vue="../../demos/<component>/controlled-selection.vue"
+<DocsDemo
+  entry="<component>/controlled-selection.vue"
   title="受控选择"
   description="由父组件持有当前模型，并在选择事件后同步状态。"
 />
 ```
 
-上面的 `<component>` 是规范中的路径占位符，使用时必须替换为真实组件目录和已经创建的 Demo 文件。
+`entry` 路径相对于 `docs/demos/`。将示例中的 `<component>` 替换为真实组件目录。
 
 非常简单且紧邻明确正文的 L0 Demo MAY 只写：
 
 ```html
-<demo vue="../../demos/prompts/basic.vue" />
+<DocsDemo entry="prompts/basic.vue" />
 ```
 
 `title` 应说明场景，`description` 应说明结果或适用时机，不要重复标题或写“这是一个示例”。
 
 ### 6.3 多文件 Demo
 
-当示例必须拆出类型、mock 数据或样式时，将相关文件放在同一 Demo 目录，并使用 `:vueFiles` 明确展示：
+当示例必须拆出类型、mock 数据或样式时，将相关文件放在同一 Demo 目录，用相对于 `docs/demos/` 的路径填写 `entry`。在 `files` 中列出需一并展示的文件，以逗号分隔：
 
 ```html
-<demo
-  vue="../../demos/example/async-state.vue"
-  :vueFiles="[
-    '../../demos/example/async-state.vue',
-    '../../demos/example/mock-data.ts',
-  ]"
+<DocsDemo
+  entry="example/async-state.vue"
+  files="example/mock-data.ts"
   title="异步状态"
   description="使用确定性本地数据演示加载、成功与失败反馈。"
 />
 ```
 
-只有理解主要示例所必需的文件才能进入 `vueFiles`。纯测试夹具、生成文件和无关工具不得展示给读者。
+只有理解主要示例所必需的文件才能进入 `files`。纯测试夹具、生成文件和无关工具不得展示给读者。
 
-多个 Demo 共享 helper 时，helper MUST 位于同一组件 Demo 目录，并在首次出现时完整展示。后续 Demo 如果直接导入该 helper，且读者复制主文件时必须依赖它，仍 MUST 将它列入 `vueFiles`；只有当 helper 不是理解或运行当前示例的必需依赖时，才 MAY 用稳定链接指向首次的完整说明。
+多个 Demo 共享 helper 时，helper MUST 位于同一组件 Demo 目录，并在首次出现时完整展示。后续 Demo 如果直接导入该 helper，且读者复制主文件时必须依赖它，仍 MUST 将它列入 `files`；只有当 helper 不是理解或运行当前示例的必需依赖时，才 MAY 用稳定链接指向首次的完整说明。
 
 ### 6.4 组件导入与模板标签
 
@@ -508,7 +505,7 @@ Markdown 内联代码 MAY 用于：
 - 展示一个很短的类型或调用片段；
 - 解释无需运行的局部语法。
 
-承担行为证明、交互说明或状态演示的代码 MUST 放入 `docs/demos/` 并通过 `<demo>` 引入。
+承担行为证明、交互说明或状态演示的代码 MUST 放入 `docs/demos/` 并通过 `<DocsDemo>` 引入。
 
 ## 7. API 编写规范
 
@@ -795,8 +792,8 @@ outline: [1, 3]
 
 先放置满足 L0 的基础 Demo，不额外创建“最小可运行示例”等同义标题。用一句话说明示例完成的典型场景和可见结果。
 
-<demo
-  vue="../../demos/example/basic.vue"
+<DocsDemo
+  entry="example/basic.vue"
   title="基础用法"
   description="使用最少必要配置完成一个可直接运行的典型场景。"
 />
@@ -805,8 +802,8 @@ outline: [1, 3]
 
 根据组件实际能力组织任务；不要直接提交占位标题。下面的 Demo 只表示同一任务下的常用变体。
 
-<demo
-  vue="../../demos/example/variants.vue"
+<DocsDemo
+  entry="example/variants.vue"
   title="常用变体"
   description="对比组件最常用的展示形态。"
 />
@@ -815,8 +812,8 @@ outline: [1, 3]
 
 H4 只用于任务域内的具体场景。若该内容已经形成可脱离父任务域的主要能力，则提升为 H3；若仍是域内场景但需要快速定位，则保留 H4 并使用 `outline: [1, 4]`。
 
-<demo
-  vue="../../demos/example/loading.vue"
+<DocsDemo
+  entry="example/loading.vue"
   title="加载状态"
   description="展示异步期间的视觉反馈和可用操作。"
 />
@@ -825,8 +822,8 @@ H4 只用于任务域内的具体场景。若该内容已经形成可脱离父�
 
 只在存在事件、v-model 或需要说明状态所有权时保留。若同一状态同时支持受控和非受控模式，优先在同一小节中说明两者关系。
 
-<demo
-  vue="../../demos/example/selection-state.vue"
+<DocsDemo
+  entry="example/selection-state.vue"
   title="选择状态"
   description="说明当前值的来源、更新事件，以及需要由父组件同步的受控场景。"
 />
@@ -972,8 +969,8 @@ const handleItemClick = (_event: MouseEvent, item: PromptProps) => {
 
 传入提示项列表即可渲染多个提示项，展示列表的基本结构。
 
-<demo
-  vue="../../demos/prompts/basic.vue"
+<DocsDemo
+  entry="prompts/basic.vue"
   title="基础用法"
   description="使用三项用途不同的提示数据渲染提示列表。"
 />
@@ -990,8 +987,8 @@ const handleItemClick = (_event: MouseEvent, item: PromptProps) => {
 
 通过 `vertical` 选择横向或纵向排列；内容较长或容器较窄时使用纵向布局。
 
-<demo
-  vue="../../demos/prompts/vertical.vue"
+<DocsDemo
+  entry="prompts/vertical.vue"
   title="展示方向"
   description="对比横向和纵向提示列表。"
 />
@@ -1008,8 +1005,8 @@ const handleItemClick = (_event: MouseEvent, item: PromptProps) => {
 
 禁用项仍然展示内容，但不能触发选择事件。
 
-<demo
-  vue="../../demos/prompts/disabled.vue"
+<DocsDemo
+  entry="prompts/disabled.vue"
   title="禁用状态"
   description="对比可用和禁用提示项的展示与交互。"
 />
@@ -1026,8 +1023,8 @@ const handleItemClick = (_event: MouseEvent, item: PromptProps) => {
 
 组件发出被选中的提示项，应用根据事件更新后续状态。
 
-<demo
-  vue="../../demos/prompts/item-click.vue"
+<DocsDemo
+  entry="prompts/item-click.vue"
   title="处理选择事件"
   description="选择提示项后，在页面中展示应用接收到的结果。"
 />

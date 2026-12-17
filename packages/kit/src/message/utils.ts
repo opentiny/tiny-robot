@@ -173,9 +173,8 @@ export const combineDeltaData = (target: Record<string, any>, source: Record<str
 
     if (targetValue) {
       if (typeof targetValue === 'string' && typeof sourceValue === 'string') {
-        // Both are strings, concatenate them
-        // 如果 sourceKey 为 'type' 且 targetValue 有值时，暂时排除 type 字段
-        if (!(sourceKey === 'type' && targetValue)) {
+        // Identifiers and message discriminators stay stable across delta fragments.
+        if (!['id', 'tool_call_id', 'type', 'role'].includes(sourceKey)) {
           target[sourceKey] = targetValue + sourceValue
         }
       } else if (Array.isArray(targetValue) && Array.isArray(sourceValue)) {

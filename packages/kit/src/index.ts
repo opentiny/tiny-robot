@@ -6,5 +6,6 @@ export * from './storage'
 export * from './types'
 export { extractTextFromResponse, formatMessages, handleSSEStream, sseStreamToGenerator } from './utils'
 export * from './vue'
+export * from './trace'
 
 export { isAutoContinuationMessage } from './message/continuation'

@@ -11,6 +11,7 @@ const props = withDefaults(defineProps<SenderProps>(), {
   submitType: 'enter',
   enterkeyhint: 'send',
   hasExternalContent: false,
+  alwaysShowSubmit: false,
   extensions: () => [],
   autoSize: () => ({ minRows: 1, maxRows: 5 }),
 })

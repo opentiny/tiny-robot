@@ -51,7 +51,7 @@ onUnmounted(handleCancel)
 <style scoped>
 .controlled-ui-demo {
   --tr-layout-height: 100%;
-  height: min(620px, calc(100vh - 240px));
+  height: min(620px, calc(var(--docs-viewport-height, 100vh) - 240px));
   min-height: 480px;
 }
 

@@ -1,10 +1,11 @@
 <template>
   <div>
     <p class="hint">
-      使用 <code>onCompletionChunk</code> 处理每个数据块（如统计、转换），再调用
-      <code>runDefault()</code> 执行默认合并。
+      使用顶层 <code>onCompletionChunk</code> 处理选定 choice 的每个分片（如统计、转换），再调用
+      <code>runDefault()</code> 执行默认合并。计数包含首次选定时重放的暂存分片，跳过
+      <code>choices: []</code> 的用量分片。
     </p>
-    <p class="chunk-count">本回合已收到数据块数：{{ chunkCount }}</p>
+    <p class="chunk-count">本回合已处理的选定 choice 分片数：{{ chunkCount }}</p>
     <tr-bubble-list :messages="messages" :role-configs="roles"></tr-bubble-list>
     <tr-sender
       v-model="inputMessage"
@@ -31,7 +32,7 @@ const { messages, isProcessing, sendMessage, abortRequest, chunkCount } = useMes
 
 const inputMessage = ref('')
 
-// 用户发送消息（新回合）时重置数据块计数
+// 用户发送消息（新回合）时重置选定 choice 分片计数
 function handleSubmit(content: string) {
   if (!content?.trim() || isProcessing.value) return
   chunkCount.value = 0

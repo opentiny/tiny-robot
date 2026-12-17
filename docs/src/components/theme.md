@@ -53,7 +53,7 @@ setTheme('custom-theme') // 设置主题
 
 使用 `[data-tr-theme='custom-theme']` 属性选择器来自定义你的主题 css 变量。
 
-<demo vue="../../demos/theme-provider/Theme.vue" :vueFiles="['../../demos/theme-provider/Theme.vue', '../../demos/theme-provider/ThemeComp.vue']" />
+<DocsDemo entry="theme-provider/Theme.vue" files="theme-provider/ThemeComp.vue" />
 
 ## 颜色模式切换
 
@@ -61,13 +61,13 @@ setTheme('custom-theme') // 设置主题
 
 使用 `[data-tr-color-mode='light']` 和 `[data-tr-color-mode='dark']` 属性选择器来自定义你的颜色模式 css 变量。
 
-<demo vue="../../demos/theme-provider/ColorMode.vue" :vueFiles="['../../demos/theme-provider/ColorMode.vue', '../../demos/theme-provider/ColorModeComp.vue']" />
+<DocsDemo entry="theme-provider/ColorMode.vue" files="theme-provider/ColorModeComp.vue" />
 
 ## 嵌套主题
 
 `ThemeProvider` 可以嵌套使用。组件会往上查找最近的 `ThemeProvider` 提供的主题和颜色模式。
 
-<demo vue="../../demos/theme-provider/NestedTheme.vue" :vueFiles="['../../demos/theme-provider/NestedTheme.vue', '../../demos/theme-provider/ThemeComp.vue']" />
+<DocsDemo entry="theme-provider/NestedTheme.vue" files="theme-provider/ThemeComp.vue" />
 
 ## 主题数据持久化
 
@@ -75,7 +75,7 @@ setTheme('custom-theme') // 设置主题
 
 下面例子中，切换主题和颜色模式时，主题数据会持久化到 `localStorage` 中，刷新页面后，主题数据会从 `localStorage` 中恢复。
 
-<demo vue="../../demos/theme-provider/Storage.vue" :vueFiles="['../../demos/theme-provider/Storage.vue', '../../demos/theme-provider/StorageComp.vue']" />
+<DocsDemo entry="theme-provider/Storage.vue" files="theme-provider/StorageComp.vue" />
 
 ## Props
 

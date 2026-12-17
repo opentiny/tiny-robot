@@ -27,6 +27,9 @@ yarn-error.log*
 *.log
 *.stackdump
 
+# Local Claude Code link to the shared skills directory
+/.claude/skills
+
 tgzs
 *.tgz
 
@@ -44,3 +47,6 @@ pnpm-lock.yaml
 yarn.lock
 packages/svgs/src/components
 cui.config.js
+
+# VitePress demo preview snapshots
+/docs/.vitepress/.multi-framework-demo/

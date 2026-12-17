@@ -2,8 +2,9 @@ import type { ChatProviderConfig } from '@opentiny/tiny-robot-chat'
 import type { ModelSelectorField } from '@opentiny/tiny-robot'
 import { IconBailian, IconDeepseek } from '@opentiny/tiny-robot-svgs'
 
-const runtimeOrigin = typeof window === 'undefined' ? 'http://localhost' : window.location.origin
-const defaultApiUrl = new URL(`${import.meta.env.BASE_URL}api`, runtimeOrigin).toString()
+// document.baseURI also works in the Playground's about:srcdoc preview.
+const runtimeBase = typeof document === 'undefined' ? 'http://localhost' : document.baseURI
+const defaultApiUrl = new URL(`${import.meta.env.BASE_URL}api`, runtimeBase).toString()
 
 const reasoningFields: readonly ModelSelectorField[] = [
   {

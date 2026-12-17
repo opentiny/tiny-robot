@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { TrModelSelector, TrSender, type ModelSelectorOption } from '@opentiny/tiny-robot'
+import { TrModelSelector, TrSender, type ModelSelectorOption, type StructuredData } from '@opentiny/tiny-robot'
 import { IconPlus, IconVoice } from '@opentiny/tiny-robot-svgs'
 import type { ChatModelRuntime, ChatStructuredData } from '@opentiny/tiny-robot-chat'
 
@@ -21,6 +21,10 @@ const props = defineProps<GeminiComposerProps>()
 const modelOptions = computed<ModelSelectorOption[]>(() =>
   props.model.options.value.map((option) => ({ id: option.id, label: option.label, icon: option.icon })),
 )
+
+function handleSubmit(text: string, structuredData?: StructuredData) {
+  props.submit({ text, structuredData })
+}
 </script>
 
 <template>
@@ -32,7 +36,7 @@ const modelOptions = computed<ModelSelectorOption[]>(() =>
     :disabled="disabled"
     :default-actions="{ submit: { disabled: submitDisabled } }"
     @update:model-value="setInputValue"
-    @submit="(text, structuredData) => submit({ text, structuredData })"
+    @submit="handleSubmit"
     @cancel="cancel"
     @clear="clear"
   >

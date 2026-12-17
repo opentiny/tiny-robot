@@ -1,17 +1,9 @@
-<demo
-  vue="../../demos/chat/tiny-robot/Demo.vue"
-  :vueFiles="[
-    '../../demos/chat/tiny-robot/Demo.vue',
-    '../../demos/chat/ChatDemoShell.vue',
-    '../../demos/chat/tiny-robot/TinyRobotChat.vue',
-    '../../demos/chat/tiny-robot/index.css',
-    '../../demos/chat/tiny-robot/ComposerTools.vue',
-    '../../demos/chat/tiny-robot/WindowHeader.vue',
-    '../../demos/chat/tiny-robot/useWindow.ts',
-    '../../demos/chat/tiny-robot/chat-runtime.ts',
-    '../../demos/chat/tiny-robot/chat-ui.ts',
-    '../../demos/chat/shared/modelProviders.ts',
-    '../../demos/chat/shared/base.css'
-  ]"
+---
+pageClass: chat-example-page
+---
+
+<DocsDemo
+  entry="chat/tiny-robot/Demo.vue"
+  files="chat/ChatDemoShell.vue, chat/tiny-robot/TinyRobotChat.vue, chat/tiny-robot/index.css, chat/tiny-robot/ComposerTools.vue, chat/tiny-robot/WindowHeader.vue, chat/tiny-robot/useWindow.ts, chat/tiny-robot/chat-runtime.ts, chat/tiny-robot/chat-ui.ts, chat/shared/modelProviders.ts, chat/shared/base.css"
   playground="false"
 />

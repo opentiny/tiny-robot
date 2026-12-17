@@ -14,19 +14,19 @@ outline: deep
 
 另外，`operations` 和 `actions` 的每一项可以单独设置 `onClick` 回调，和 `operation` 或 `action` 事件会同时触发
 
-<demo vue="../../demos/feedback/basic.vue" />
+<DocsDemo entry="feedback/basic.vue" />
 
 ### 控制显示数量
 
 使用 `operations-limit`，`actions-limit`，`sources-lines-limit` 来分别控制左侧操作按钮、右侧动作按钮和底部来源展开后显示的最大数量或行数
 
-<demo vue="../../demos/feedback/limit.vue" />
+<DocsDemo entry="feedback/limit.vue" />
 
 ### 自定义动作图标
 
 `action` 内置支持的图标有：`copy`、`refresh`、`like`、`dislike`。可设置 `action.icon` 传入自定义图标，支持 `VNode` 或 `Component`
 
-<demo vue="../../demos/feedback/custom-action-icon.vue" />
+<DocsDemo entry="feedback/custom-action-icon.vue" />
 
 ## Props
 

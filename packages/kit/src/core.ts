@@ -5,6 +5,7 @@ export * from './message/types'
 export * from './message/usage'
 export { combineDeltaData, normalizeToAsyncGenerator } from './message/utils'
 export * from './skills'
+export * from './trace'
 
 export { isAutoContinuationMessage } from './message/continuation'
 export type { ArchiveSkillLoadOptions } from './skills/loader'
