@@ -60,10 +60,14 @@ export function useProjectPreview(onOpenProject: () => void) {
   let activeHash: string | undefined
   let sourceMapLookup: SourceMapLookup | undefined
 
-  function lookupSourceMaps({ dependencies, imports }: PreviewOutput) {
+  function lookupSourceMaps(
+    { dependencies, imports }: Pick<PreviewOutput, 'dependencies' | 'imports'>,
+    preparedURLs: ReadonlySet<string>,
+  ) {
     const urls = [...new Set(dependencies.map(({ url }) => url))].sort()
     const key = JSON.stringify([
       urls,
+      [...preparedURLs].sort(),
       Object.keys(imports)
         .sort()
         .map((name) => [name, imports[name]]),
@@ -73,7 +77,7 @@ export function useProjectPreview(onOpenProject: () => void) {
     sourceMapLookup?.abort.abort()
     sourceMapLookup = {
       key,
-      discovery: prepareSourceMaps(dependencies, imports, location.href),
+      discovery: prepareSourceMaps(dependencies, imports, location.href, preparedURLs),
       abort: new AbortController(),
       started: false,
     }
@@ -98,13 +102,22 @@ export function useProjectPreview(onOpenProject: () => void) {
         updatePreviewValidation()
         return
       }
-      const imports = await resolvePreviewImports(result.imports, result.dependencies, location.href, abort.signal)
+      const runtime = await resolvePreviewImports(result, location.href, abort.signal)
       if (current !== revision) return
-      const lookup = lookupSourceMaps(result)
+      const lookup = lookupSourceMaps(
+        { dependencies: runtime.dependencies, imports: result.imports },
+        runtime.preparedURLs,
+      )
       compiledRevision = current
       frameReady = false
       frame.value = {
-        document: previewDocument(project.framework, imports, result, location.origin, lookup.discovery.paths),
+        document: previewDocument(
+          project.framework,
+          runtime.imports,
+          { ...result, js: runtime.js },
+          location.origin,
+          lookup.discovery.paths,
+        ),
         revision: current,
         output: result,
       }

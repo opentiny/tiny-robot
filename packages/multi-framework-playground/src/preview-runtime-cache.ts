@@ -9,6 +9,13 @@ export function isCacheablePreviewRuntime(url: string) {
   return runtimePattern.test(url)
 }
 
+export function usesTinyVueRuntime(dependencies: readonly { url: string }[]) {
+  return dependencies.some(
+    ({ url }) =>
+      isCacheablePreviewRuntime(url) || /^https:\/\/esm\.sh\/@opentiny\/tiny-robot(?:-chat)?@[^/?]+(?:\?|$)/.test(url),
+  )
+}
+
 export async function readCachedPreviewRuntime(url: string) {
   if (!isCacheablePreviewRuntime(url)) return
 

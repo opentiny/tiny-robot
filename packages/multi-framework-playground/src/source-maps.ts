@@ -116,6 +116,7 @@ export function prepareSourceMaps(
   dependencies: readonly { url: string }[],
   imports: Record<string, string>,
   base: string,
+  preparedURLs: ReadonlySet<string>,
 ) {
   const origins = new Set(Object.values(imports).map((url) => new URL(url).origin))
   const bundled = new Set(Object.keys(bundledRuntimeAssets).map((asset) => new URL(asset, base).href))
@@ -135,7 +136,7 @@ export function prepareSourceMaps(
     const url = approvedURL(value)
     if (!url) return
     url.hash = ''
-    if (bundled.has(url.href) || scheduled.has(url.href)) return
+    if (bundled.has(url.href) || preparedURLs.has(url.href) || scheduled.has(url.href)) return
     scheduled.add(url.href)
     queue.push(url.href)
   }
