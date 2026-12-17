@@ -38,7 +38,7 @@ export function createAnchorScroll(
   getOptions: () => AnchorProps,
   setActiveId: (id: string) => void,
 ) {
-  let pending: { top: number; startedAt: number } | undefined
+  let pending: { id: string; element: HTMLElement; top: number; startedAt: number } | undefined
   let selectionId: string | undefined
   const document = host.ownerDocument
 
@@ -65,11 +65,17 @@ export function createAnchorScroll(
   }
 
   function sync() {
-    const { items, activeOffset = 120 } = getOptions()
+    const { items, activeOffset = 120, scrollContainer } = getOptions()
     const bounds = viewport()
     if (pending) {
-      if (Math.abs(bounds.scrollTop - pending.top) > 2 && Date.now() - pending.startedAt <= 2000) return
-      pending = undefined
+      // Smooth-scroll coordinates belong to the original node, even if its ID is reused.
+      const { id, element, top, startedAt } = pending
+      if (!element.isConnected || !(scrollContainer ?? document).contains(element) || element.dataset.anchorId !== id) {
+        release()
+      } else {
+        if (Math.abs(bounds.scrollTop - top) > 2 && Date.now() - startedAt <= 2000) return
+        pending = undefined
+      }
     }
 
     if (selectionId !== undefined) {
@@ -106,7 +112,7 @@ export function createAnchorScroll(
     const margin = Number.parseFloat(view.getComputedStyle(element).scrollMarginTop) || 0
     const top = bounds.scrollTop + element.getBoundingClientRect().top - bounds.top - margin
     const nextTop = Math.max(0, Math.min(top, bounds.scrollHeight - bounds.clientHeight))
-    pending = { top: nextTop, startedAt: Date.now() }
+    pending = { id, element, top: nextTop, startedAt: Date.now() }
     selectionId = id
     const scrollRoot = getOptions().scrollContainer ?? view
     setActiveId(id)

@@ -205,6 +205,29 @@ describe('Anchor DOM controller', () => {
     f.controller.destroy()
   })
 
+  it.each(['removed', 'replaced'])('releases pending navigation on the next frame when its target is %s', (change) => {
+    const f = fixture({ activeOffset: 0 })
+    vi.advanceTimersByTime(20)
+    f.scrollTo.mockImplementation(() => {})
+    f.rows[1].click()
+    vi.advanceTimersByTime(20)
+    expect(f.store.getSnapshot().activeId).toBe(items[1].id)
+
+    const target = f.targets[1]
+    if (change === 'removed') {
+      target.remove()
+    } else {
+      // The new row is visible, but has not crossed the active offset.
+      const replacement = target.cloneNode(true) as HTMLElement
+      vi.spyOn(replacement, 'getBoundingClientRect').mockReturnValue(rect(80, 160))
+      target.replaceWith(replacement)
+    }
+    f.content.dispatchEvent(new Event('scroll'))
+    vi.advanceTimersByTime(20)
+    expect(f.store.getSnapshot().activeId).toBe('first')
+    f.controller.destroy()
+  })
+
   it.each(['removed', 'no longer truncated'])('hides the tooltip when its row is %s', (reason) => {
     const f = fixture({ expandTrigger: 'manual', expanded: true, tooltipDelay: 0 })
     const row = f.rows[1]
