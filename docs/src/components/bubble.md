@@ -318,7 +318,7 @@ Bubble 组件采用渲染器架构，支持灵活的内容渲染和自定义扩�
 
 <demo vue="../../demos/bubble/reasoning.vue" title="推理内容渲染器" description="使用内置 Reasoning 渲染器展示可展开的推理内容。" />
 
-<demo vue="../../demos/bubble/tools.vue" title="工具调用渲染器" description="使用内置 Tool 与 Tools 渲染器展示工具调用状态和结果。" />
+<demo vue="../../demos/bubble/tools.vue" title="工具调用渲染器" description="点击工具卡片的标题行可展开或收起调用详情。" />
 
 工具描述超过一行时会自动截断，鼠标悬停在描述上可以通过原生提示查看完整内容。
 
@@ -571,7 +571,7 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 
 <demo vue="../../demos/bubble/skill-activity.vue" title="Skill 调用与普通工具的展示" />
 
-- 标题优先使用工具参数中的 Skill 名称，缺省时从工具结果补充。进行中显示最近一个，结束后按首次出现的顺序去重，用「·」分隔。过长的名称渐隐，悬停可滚动查看。
+- 标题优先使用工具参数中的 Skill 名称，缺省时从工具结果补充。进行中显示最近一个，结束后按首次出现的顺序去重，用「·」分隔。空间不足时，标题末尾的 `+N` 表示省略的名称数量。单个名称过长时以省略号截断。悬停标题可查看完整名称。
 - 卡片内的思考默认只显示一行，点击可展开全文。思考进行时，右侧显示「正在思考」。
 
 卡片从 `role: 'assistant'` 消息的 `tool_calls` 中识别 `select_skills`、`load_skills`、`list_skill_files` 和 `read_skill_file`。
@@ -1085,7 +1085,7 @@ type BubbleMessageGroup = {
 | `--tr-bubble-skill-font-size`        | 标题、状态和步骤主文本字号                           | `14px`                                 |
 | `--tr-bubble-skill-color`            | 主文字颜色                                           | `var(--tr-text-primary)`               |
 | `--tr-bubble-skill-secondary-color`  | 状态、辅助文字及默认图标颜色                         | `var(--tr-text-secondary)`             |
-| `--tr-bubble-skill-divider-color`    | 展开区顶部的分隔线颜色                               | `var(--tr-border-color-default)`       |
+| `--tr-bubble-skill-divider-color`    | 展开区顶部的分隔线颜色                               | `#dbdbdb`                              |
 
 **Reasoning 推理**
 

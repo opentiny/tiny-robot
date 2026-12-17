@@ -130,6 +130,44 @@ test('keeps the latest Skill through tool results and thinking until the answer 
   await expect(header).toHaveAccessibleName('Skill weather · timezone 已加载 2 个 Skill')
 })
 
+test('counts the Skill names that do not fit and reveals them when the card widens', async ({ mount, page }) => {
+  const names = ['weather', 'local-time', 'regional-weather-alerts']
+  const component = await mount(SkillActivityFixture, {
+    props: {
+      messages: [
+        {
+          role: 'assistant',
+          tool_calls: [call('load', 'load_skills', { skillNames: names })],
+          state: { toolCall: { load: { status: 'success' } } },
+        },
+      ],
+    },
+  })
+  const setWidth = (width: string) =>
+    component.evaluate((el, value) => el.style.setProperty('--tr-bubble-skill-max-width', value), width)
+  await setWidth('320px')
+  const header = component.getByRole('button', { name: /^Skill/ })
+  const overflowCount = header.getByText('+2', { exact: true }).filter({ visible: true })
+  await expect(overflowCount).toBeVisible()
+  await expect(header).toHaveAccessibleName(/Skill weather · local-time · regional-weather-alerts/)
+
+  await setWidth('560px')
+  await expect(overflowCount).toHaveCount(0)
+  await expect(header.getByText('regional-weather-alerts', { exact: true }).filter({ visible: true })).toBeVisible()
+
+  await page.setViewportSize({ width: 240, height: 480 })
+  const allHiddenCount = header.getByText('+3', { exact: true }).filter({ visible: true })
+  await expect(allHiddenCount).toBeVisible()
+  await expect
+    .poll(() =>
+      allHiddenCount.evaluate((count) => {
+        const title = count.closest('.title-viewport')!
+        return count.getBoundingClientRect().right <= title.getBoundingClientRect().right
+      }),
+    )
+    .toBe(true)
+})
+
 test('identifies individual pending approvals while another Skill call runs', async ({ mount, page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   const component = await mount(SkillActivityFixture, {

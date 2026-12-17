@@ -58,8 +58,9 @@ test('keeps the full name available in the title without repeating it in call de
   const title = tool.getByText(names[0], { exact: true })
   await expect(title).toHaveAttribute('title', names[0])
 
-  const expand = tool.locator('.expand-icon')
-  await expand.click()
+  await title.click()
+  const header = tool.getByRole('button', { name: /等待确认/ })
+  await expect(header).toHaveAttribute('aria-expanded', 'true')
   const callArguments = tool.getByText(/"query":\s*"quarterly report"/)
   await expect(callArguments).toBeVisible()
   await expect(title).toHaveCount(1)
@@ -67,6 +68,6 @@ test('keeps the full name available in the title without repeating it in call de
   await tool.getByRole('button', { name: '允许' }).click({ trial: true })
   await tool.getByRole('button', { name: '拒绝' }).click({ trial: true })
 
-  await expand.click()
+  await header.press('Space')
   await expect(callArguments).toBeHidden()
 })

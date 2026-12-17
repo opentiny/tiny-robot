@@ -20,7 +20,6 @@ const props = defineProps<{ entries: SkillActivityEntry[]; inProgress?: boolean;
 const emit = defineEmits<{ 'bubble-event': [event: BubbleEvent & { messageIndex: number; contentIndex: number }] }>()
 
 const open = ref(false)
-const titleFocused = ref(false)
 const store = useBubbleStore<{ toolCallResults?: Record<string, string> }>()
 const rows = computed(() =>
   props.entries.map((entry) =>
@@ -48,10 +47,6 @@ const titleNames = computed(() => {
   return props.ended && !hasRunningStep.value && !approvals.value.length ? [...new Set(names)] : names.slice(-1)
 })
 
-function trackTitleFocus(event: FocusEvent) {
-  titleFocused.value = event.currentTarget instanceof HTMLElement && event.currentTarget.matches(':focus-visible')
-}
-
 const icons = {
   approval: IconWarning,
   done: IconCheck,
@@ -64,25 +59,19 @@ const icons = {
 
 <template>
   <div class="tr-bubble__skill-activity">
-    <button
-      type="button"
-      class="header"
-      :aria-expanded="open"
-      @click="open = !open"
-      @focus="trackTitleFocus"
-      @blur="titleFocused = false"
-    >
+    <button type="button" class="header" :aria-expanded="open" @click="open = !open">
       <component
         :is="showLoadingIcon ? IconLoading : IconSkill"
         class="skill-icon"
         :class="{ running: showLoadingIcon }"
         aria-hidden="true"
       />
-      <SkillTitle :names="titleNames" :focused="titleFocused" />
+      <SkillTitle :names="titleNames" />
       <span class="summary" :title="summary" aria-live="polite">{{ summary }}</span>
       <IconArrowDown aria-hidden="true" class="chevron" :class="{ collapsed: !open }" />
     </button>
     <SkillApprovalActions v-if="approvals.length" :approvals="approvals" @bubble-event="emit('bubble-event', $event)" />
+    <div v-if="open" class="tr-bubble__tool-divider divider" aria-hidden="true"></div>
     <ol v-if="open" class="steps" role="list" aria-label="Skill 调用步骤" tabindex="0">
       <li v-for="row in rows" :key="row.key">
         <SkillThought v-if="'reasoning' in row" :text="row.reasoning" :thinking="row.key === thinkingKey" />
@@ -149,7 +138,6 @@ const icons = {
 // Share the available width 2:3 when both texts overflow. Short text takes only its intrinsic width.
 .title {
   flex: 2 1 0px;
-  min-width: 2.5em;
   max-width: max-content;
 }
 
@@ -169,13 +157,17 @@ const icons = {
   transform: rotate(-90deg);
 }
 
+.divider {
+  --tool-divider-inset: var(--tr-bubble-skill-padding, 12px);
+  --tool-divider-color: var(--tr-bubble-skill-divider-color);
+}
+
 .steps {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--tr-bubble-skill-step-gap, 8px);
   margin: 0 var(--tr-bubble-skill-padding, 12px);
-  padding: 10px 0 var(--tr-bubble-skill-padding, 12px);
-  border-block-start: 1px solid var(--tr-bubble-skill-divider-color, var(--tr-border-color-default));
+  padding: 0 0 var(--tr-bubble-skill-padding, 12px);
   max-block-size: var(--tr-bubble-skill-steps-max-height, 240px);
   overflow-y: auto;
   list-style: none;
