@@ -2,15 +2,19 @@
 component: Attachments
 status: Active
 packages:
+  - '@opentiny/tiny-robot-core'
+  - '@opentiny/tiny-robot-styles'
   - '@opentiny/tiny-robot'
-decisions: [DEC-0004]
+  - '@opentiny/tiny-robot-react'
+  - '@opentiny/tiny-robot-angular'
+decisions: [DEC-0001, DEC-0002, DEC-0003, DEC-0004]
 ---
 
 # Attachments Specification
 
 ## 1. Scope & Non-goals
 
-Vue 附件列表的迁移前契约。宿主管理上传、重试结果和外部数据回写。
+Attachments 在 Vue、React、Angular 展示附件列表和上传状态。内部 FileCard 展示单个附件并转发交互，ImagePreview 在选定的图片列表内切换和关闭。宿主管理上传、重试结果和外部数据回写。文件接收、拖放和 Sender 的跨端实现独立维护。
 
 ## 2. Data Model & Public Contract
 
@@ -22,16 +26,36 @@ Vue 附件列表的迁移前契约。宿主管理上传、重试结果和外部�
 - 仅含 rawFile 的本地附件默认下载原始内容并沿用文件名。宿主取消 download 事件时跳过默认下载。组件创建的 Blob URL 在下载后及卸载时清理。
 - 通用自定义动作先执行已配置的 handler(file)，再发出包含原始动作配置与对应附件的 action 事件。
 - 宿主可调用 preview 事件参数的 preventDefault() 取消默认预览。默认预览打开所选成功图片，预览列表排除上传中和失败的图片。图片模式下点击上传中或失败的图片仍发出 preview 事件，但不打开预览。
+- 数据模型以 [Core 类型](./types.ts) 为准。`rawFile` 与 `url` 共存时按本地附件识别，沿用宿主 URL、显式类型、名称、大小和 ID，并保留原生 File 引用。远程附件从显式名称、`filename` / `fileName` 和路径识别类型，保留 URL 查询参数和片段。缺省 ID 在同一来源位置保持稳定。宿主应为可重排附件提供唯一 ID。
+- 列表由组件暂存移除结果。外部重新传入列表时覆盖这份结果，包括清空与恢复，外部同步不发事件。Vue 深度观测同一数组，React 在父级重渲染时识别同一数组及条目的字段更新，Angular 信号输入使用新的数组引用发布变更。
+
+| 契约       | Vue                                             | React                                               | Angular                                      |
+| ---------- | ----------------------------------------------- | --------------------------------------------------- | -------------------------------------------- |
+| 入口       | `Attachments` / `TrAttachments`                 | `Attachments`                                       | `TrAttachmentsComponent` / `tr-attachments`  |
+| 列表       | `items` / `update:items`                        | `items` / `onItemsChange`                           | `items` / `itemsChange`                      |
+| 移除、重试 | `remove(file)`、`retry(file)`                   | `onRemove(file)`、`onRetry(file)`                   | `remove`、`retry` 输出附件                   |
+| 下载、预览 | `download(event, file)`、`preview(event, file)` | `onDownload(event, file)`、`onPreview(event, file)` | `download`、`preview` 输出 `{ event, file }` |
+| 自定义动作 | `action({ action, file })`                      | `onAction({ action, file })`                        | `action` 输出 `{ action, file }`             |
+| 类型图标   | Vue Component                                   | React ReactNode                                     | Angular TemplateRef 或原始 SVG 描述符        |
+
+下载和预览传递原生 `MouseEvent`。监听器须同步调用 `preventDefault()`。动作配置控制成功卡片的操作名称和处理函数。图标依次尝试 `fileIcons`、同类型匹配器的图标、内置图标及 other。
 
 ## 3. DOM & ARIA Contract
 
 - 卡片显示文件名。失败卡片显示固定文案「上传失败」和「重试」按钮，附件 message 随重试参数传递。成功卡片显示类型和可用文件大小，悬停时显示下载等已配置操作。
-- 初始指定 card 或 picture 时沿用对应模式。auto 随 items 更新，全为图片时采用 picture，存在非图片时采用 card。卡片模式下，上传中显示「上传中...」，由宿主回写成功状态后提供已配置的成功操作。
+- 指定 card 或 picture 时沿用对应模式。auto 随 items 更新，非空且全为图片时采用 picture，空列表与混合列表采用 card。卡片模式下，上传中显示「上传中...」，由宿主回写成功状态后提供已配置的成功操作。
 - 图片预览支持上一张、下一张和缩略图选择，主图内容随选择更新，首张禁用上一张，末张禁用下一张。
 - 移除是名为「移除文件」的原生按钮。下载为链接，重试为原生按钮。交互沿用浏览器键盘行为。
 - wrap=false 时列表自身横向滚动，320px 容器保持宽度，末项及其重试按钮完整可达。
 
-## 4. Verification
+## 4. Interaction, Keyboard & IME
+
+- 图片模式的卡片、卡片模式的图片图标和预览操作可以触发预览。成功图片以打开时的列表为预览快照。关闭按钮和遮罩背景均可关闭。导航按钮到达边界时禁用。原生按钮与链接使用浏览器键盘行为。
+- 下载链接保留远程附件原有浏览器行为。仅含 File 的附件在取消检查之后创建临时链接和 Blob URL。组件释放创建的 URL、链接和待执行的浏览器回调，宿主传入的 URL 由宿主管理。
+- Vue 将当前列表注册到 Sender 的 `attachments` 来源，外部同步或移除后使用当前值，卸载时注销。各适配器按实例持有列表与预览。无浏览器 DOM 的环境可导入 Core 并渲染 URL 附件。
+
+## 5. Verification
 
 - AT-01 验收重试、失败参数、宿主回写及下载签名。AT-02 验收移除顺序、父级清空及禁用。AT-03 验收真实滚动与末项互动。
+- AT-04 验收预览切换、状态过滤及同步取消。AT-05 验收真实本地下载的文件名、内容和 Blob URL 释放。
 - Vue CT、公开类型检查及共享 E2E 对照 5085133a4。复用应用层 Attachments 与 Sender 附件提交测试，以及 attachments/files-and-status 正式图。VIS-03 对应 attachments/no-wrap-end。

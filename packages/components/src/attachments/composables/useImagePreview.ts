@@ -1,4 +1,5 @@
 import { ref, Ref, h } from 'vue'
+import { getAttachmentPreview } from '@opentiny/tiny-robot-core/attachments'
 import type { Attachment, AttachmentListEmits } from '../index.type'
 import ImagePreview from '../components/ImagePreview.vue'
 
@@ -39,13 +40,10 @@ export function useImagePreview(
     // 如果是图片，则打开图片预览器
     if (file.fileType === 'image') {
       // 过滤出所有图片类型且非错误状态的文件
-      previewImages.value = fileList.value.filter(
-        (item) => item.fileType === 'image' && item.status !== 'error' && item.status !== 'uploading',
-      )
-      const currentIndex = previewImages.value.findIndex((item) => item.id === file.id)
-
-      if (currentIndex !== -1) {
-        previewCurrentIndex.value = currentIndex
+      const preview = getAttachmentPreview(fileList.value, file)
+      if (preview) {
+        previewImages.value = preview.images
+        previewCurrentIndex.value = preview.index
         isPreviewVisible.value = true
       }
     }
@@ -63,6 +61,7 @@ export function useImagePreview(
   // 关闭预览
   const close = () => {
     isPreviewVisible.value = false
+    previewImages.value = []
   }
 
   // 处理下载

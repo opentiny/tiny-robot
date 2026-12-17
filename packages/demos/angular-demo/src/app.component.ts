@@ -7,6 +7,7 @@ import {
 } from '@opentiny/tiny-robot-angular'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/raw'
 import { ANGULAR_SCENARIOS } from './scenarios'
+import { AttachmentsVisualComponent } from './scenarios/attachments-scenario.component'
 
 const VISUAL_MOCK_MODELS: readonly AngularModelSelectorOption[] = [
   {
@@ -46,7 +47,7 @@ const VISUAL_MOCK_MODELS: readonly AngularModelSelectorOption[] = [
 
 @Component({
   selector: 'app-root',
-  imports: [NgComponentOutlet, TrModelSelectorComponent, TrSvgIconDirective],
+  imports: [NgComponentOutlet, TrModelSelectorComponent, TrSvgIconDirective, AttachmentsVisualComponent],
   template: `
     @if (isVisualMode) {
       <div
@@ -89,6 +90,11 @@ const VISUAL_MOCK_MODELS: readonly AngularModelSelectorOption[] = [
               </div>
             }
           </section>
+        } @else if (
+          activeScenario === 'attachments' &&
+          (scenarioVariant === 'files-and-status' || scenarioVariant === 'no-wrap-end')
+        ) {
+          <demo-attachments-visual [scenario]="scenarioVariant" />
         } @else {
           <section class="visual-stage-box" data-testid="unknown-visual-scenario">
             <p>No Angular visual fixture registered for "{{ activeScenario }}/{{ scenarioVariant }}".</p>

@@ -20,11 +20,11 @@ async function compileLess(entryPath) {
   return result.css
 }
 
-const tokensCss = [
+const tokenBundles = [
   readFileSync(resolve(srcDir, 'tokens/variables.css'), 'utf8').trim(),
   readFileSync(resolve(srcDir, 'tokens/animations.css'), 'utf8').trim(),
   readFileSync(resolve(srcDir, 'tokens/root.css'), 'utf8').trim(),
-].join('\n\n')
+]
 
 const componentBundles = []
 const builtFiles = ['dist/tokens.css']
@@ -40,18 +40,25 @@ if (existsSync(componentsDir)) {
     const parts = []
 
     if (existsSync(varsPath)) {
-      parts.push((await compileLess(varsPath)).trim())
+      const variables = (await compileLess(varsPath)).trim()
+      parts.push(variables)
+      if (name === 'attachments') {
+        // Keep the Attachments tokens previously shipped in the global token entry.
+        tokenBundles.push(variables)
+      }
     }
 
-    parts.push((await compileLess(resolve(componentsDir, file))).trim())
+    const rules = (await compileLess(resolve(componentsDir, file))).trim()
+    parts.push(rules)
 
     const componentCss = parts.filter(Boolean).join('\n\n')
     writeFileSync(resolve(distDir, `${name}.css`), `${componentCss}\n`, 'utf8')
     builtFiles.push(`dist/${name}.css`)
-    componentBundles.push(componentCss)
+    componentBundles.push(name === 'attachments' ? rules : componentCss)
   }
 }
 
+const tokensCss = tokenBundles.join('\n\n')
 const indexCss = [tokensCss, ...componentBundles].filter(Boolean).join('\n\n')
 
 writeFileSync(resolve(distDir, 'tokens.css'), `${tokensCss}\n`, 'utf8')
