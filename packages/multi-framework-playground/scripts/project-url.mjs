@@ -1,5 +1,5 @@
 import { makeProjectLink } from '../src/project-link.mjs'
-import { echartsPreset, tinyRobotPreset } from './dependency-presets.mjs'
+import { echartsPreset, tinyRobotImports } from './dependency-presets.mjs'
 import { bundledRuntimes } from './runtime-assets.mjs'
 
 /**
@@ -27,7 +27,7 @@ export function createPlaygroundProject({ tinyRobotVersion, importMap, component
     }
     const tinyVue = 'https://cdn.jsdelivr.net/npm/@opentiny/vue-runtime@3/dist3/'
     componentImports = {
-      '@opentiny/tiny-robot': tinyRobotPreset(tinyRobotVersion),
+      ...tinyRobotImports(tinyRobotVersion),
       '@opentiny/vue': tinyVue + 'tiny-vue-pc.mjs',
       '@opentiny/vue-common': tinyVue + 'tiny-vue-common.mjs',
       '@opentiny/vue-icon': tinyVue + 'tiny-vue-icon.mjs',

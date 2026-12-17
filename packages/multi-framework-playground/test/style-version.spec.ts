@@ -1,0 +1,146 @@
+import { expect, test } from '@playwright/test'
+import { createVueDemoUrl } from '../scripts/vue-demo.mjs'
+import { readProjectSnapshot } from '../src/project-link.mjs'
+
+test('刷新复用外部样式及同源子样式，保留 CSS layer', async ({ page, baseURL }) => {
+  const origin = 'https://styles.example'
+  const root = origin + '/theme/base.css'
+  const child = origin + '/theme/parts/text.css'
+  let online = true
+  const offlineRequests: string[] = []
+  await page.route(origin + '/**', (route) => {
+    const url = route.request().url()
+    if (!online) {
+      offlineRequests.push(url)
+      return route.abort('internetdisconnected')
+    }
+    return route.fulfill({
+      contentType: 'text/css',
+      headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=120' },
+      body: url === root ? '@import "./parts/text.css";' : '.label { color: navy } .accent { color: teal }',
+    })
+  })
+  await page.goto(
+    await createVueDemoUrl(baseURL!, {
+      entry: 'App.vue',
+      stylesheet: 'style.css',
+      files: {
+        'App.vue': '<template><p class="label">复用样式</p><p class="accent">覆盖图层</p></template>',
+        'style.css': `@import "${root}" layer(base); .accent { color: tomato }`,
+      },
+    }),
+  )
+  const frame = page.getByTitle('Playground 预览')
+  const preview = frame.contentFrame()
+  await expect(preview.getByText('复用样式')).toHaveCSS('color', 'rgb(0, 0, 128)')
+  await expect(preview.getByText('覆盖图层')).toHaveCSS('color', 'rgb(255, 99, 71)')
+  await expect
+    .poll(() =>
+      page.evaluate(
+        async (urls) => {
+          const keys = await Promise.all(
+            (await caches.keys()).map(async (name) =>
+              (await (await caches.open(name)).keys()).map((request) => decodeURIComponent(request.url)),
+            ),
+          )
+          return urls.every((url) => keys.flat().some((key) => key.includes(url)))
+        },
+        [root, child],
+      ),
+    )
+    .toBe(true)
+  online = false
+  await page.reload()
+  await expect(preview.getByText('复用样式')).toHaveCSS('color', 'rgb(0, 0, 128)')
+  await expect(preview.getByText('覆盖图层')).toHaveCSS('color', 'rgb(255, 99, 71)')
+  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts')
+  expect(offlineRequests).toEqual([])
+})
+
+test('选 TinyRobot 版本时同步更新子包与样式，刷新恢复选择', async ({ page, baseURL }) => {
+  const version = '1.1.1-rc.3'
+  const packages = ['tiny-robot', 'tiny-robot-chat', 'tiny-robot-kit', 'tiny-robot-svgs']
+  await page.route('https://data.jsdelivr.com/v1/package/npm/@opentiny/tiny-robot**', (route) =>
+    route.fulfill({
+      json: { versions: ['1.1.0', version, ...(route.request().url().endsWith('/tiny-robot') ? ['1.2.0'] : [])] },
+      headers: { 'Access-Control-Allow-Origin': '*' },
+    }),
+  )
+  await page.route('https://esm.sh/@opentiny/tiny-robot**', (route) =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      body: `export const label = "${route.request().url().includes(version) ? version : '1.1.0'}"`,
+    }),
+  )
+  await page.route('https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot**', (route) =>
+    route.fulfill({ contentType: 'text/css', headers: { 'Access-Control-Allow-Origin': '*' }, body: '' }),
+  )
+  await page.goto(
+    await createVueDemoUrl(baseURL!, {
+      entry: 'App.vue',
+      tinyRobotVersion: '1.1.0',
+      stylesheet: 'style.css',
+      files: {
+        'App.vue':
+          "<script setup>import { label } from '@opentiny/tiny-robot'</script><template><p>{{ label }}</p></template>",
+        'style.css': '@import "https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot@1.1.0/dist/style.css" layer(base);',
+      },
+      imports: {
+        custom: 'https://custom.example/index.js',
+        '@opentiny/tiny-robot-kit': 'https://custom.example/kit.js',
+      },
+    }),
+  )
+  const picker = page.getByRole('button', { name: 'TinyRobot 版本', exact: true })
+  await picker.click()
+  const dialog = page.getByRole('group', { name: 'TinyRobot 版本', exact: true })
+  await dialog.getByRole('button', { name: version, exact: true }).click()
+  const frame = page.getByTitle('Playground 预览').contentFrame()
+  await expect(frame.getByText(version, { exact: true })).toBeVisible()
+  await expect
+    .poll(async () => {
+      const project = await readProjectSnapshot(new URL(page.url()).hash)
+      const { imports } = JSON.parse(project.files['import-map.json'])
+      return {
+        matching: packages.filter((name) => imports['@opentiny/' + name].includes('@' + version)),
+        custom: imports.custom,
+        css: project.files['style.css'],
+      }
+    })
+    .toMatchObject({
+      matching: packages,
+      custom: 'https://custom.example/index.js',
+      css: expect.stringContaining('tiny-robot@' + version),
+    })
+  await page.reload()
+  await expect(picker).toHaveText(version)
+  await expect(frame.getByText(version, { exact: true })).toBeVisible()
+})
+
+test('禁止存储的 HTTPS 样式刷新后读取新内容', async ({ page, baseURL }) => {
+  const stylesheet = 'https://styles.example/live.css'
+  let color = 'navy'
+  await page.route(stylesheet, (route) =>
+    route.fulfill({
+      contentType: 'text/css',
+      headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' },
+      body: `p { color: ${color} }`,
+    }),
+  )
+  await page.goto(
+    await createVueDemoUrl(baseURL!, {
+      entry: 'App.vue',
+      stylesheet: 'style.css',
+      files: {
+        'App.vue': '<template><p>实时样式</p></template>',
+        'style.css': `@import "${stylesheet}";`,
+      },
+    }),
+  )
+  const label = page.getByTitle('Playground 预览').contentFrame().getByText('实时样式')
+  await expect(label).toHaveCSS('color', 'rgb(0, 0, 128)')
+  color = 'teal'
+  await page.reload()
+  await expect(label).toHaveCSS('color', 'rgb(0, 128, 128)')
+})

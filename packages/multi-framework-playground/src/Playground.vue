@@ -6,15 +6,21 @@ import tinyRobotLogo from './brand/tinyrobot.svg'
 import vueLogo from './brand/vue.svg'
 import EditorFiles from './EditorFiles.vue'
 import FrameworkLinks from './FrameworkLinks.vue'
-import FrameworkVersionPicker from './FrameworkVersionPicker.vue'
 import { emptyImportMapSource, importMapFile, readImportMapEntries } from './import-map'
 import PlaygroundActions from './PlaygroundActions.vue'
 import PreviewProblems from './PreviewProblems.vue'
 import type { Problem } from './problems'
 import { checkNewFile } from './project-files'
-import { changeRuntime, currentRuntime } from './runtime-versions'
+import { bundledRuntimeLabel, changeRuntime, currentRuntime, loadRuntimeVersions } from './runtime-versions'
 import StatusToast from './StatusToast.vue'
+import {
+  changeTinyRobotVersion,
+  currentTinyRobotVersion,
+  defaultTinyRobotVersion,
+  loadTinyRobotVersions,
+} from './tinyrobot-versions'
 import { useProjectPreview, type Draft } from './useProjectPreview'
+import VersionPicker from './VersionPicker.vue'
 import WorkspaceSplit from './WorkspaceSplit.vue'
 
 const SourceEditor = defineAsyncComponent(() => import('./SourceEditor.vue'))
@@ -44,7 +50,11 @@ const versionPicker = computed(() => {
   if (!project) return
   try {
     const imports = readImportMapEntries(project.files[importMapFile])
-    return { imports, current: currentRuntime(project.framework, imports, location.href) }
+    return {
+      imports,
+      current: currentRuntime(project.framework, imports, location.href),
+      tinyRobot: project.framework === 'vue' ? currentTinyRobotVersion(imports) : undefined,
+    }
   } catch {
     return { current: { id: 'invalid', label: '修复 import map' } }
   }
@@ -81,6 +91,16 @@ function selectVersion(id: string) {
   const source = changeRuntime(edited.framework, imports, id, location.href)
   if (!source) return
   edited.files[importMapFile] = source
+  scheduleCompile(edited)
+}
+
+function selectTinyRobotVersion(id: string) {
+  const edited = draft.value
+  const imports = versionPicker.value?.imports
+  if (!edited || !imports) return
+  const files = changeTinyRobotVersion(imports, edited.files, id)
+  if (!files) return
+  edited.files = files
   scheduleCompile(edited)
 }
 
@@ -183,14 +203,24 @@ async function share() {
             <FrameworkLinks :current="draft?.framework" :frameworks="frameworks" />
           </div>
           <PlaygroundActions v-if="draft" :sharing="sharing || validation === 'pending'" @share="share">
-            <FrameworkVersionPicker
+            <VersionPicker
               v-if="versionPicker && frameworkName"
               :key="draft.framework"
-              :framework="draft.framework"
+              :default-choice="{ id: 'bundled', label: bundledRuntimeLabel(draft.framework) }"
+              :load-versions="() => loadRuntimeVersions(draft!.framework)"
               :label="frameworkName"
               :current="versionPicker.current"
               :disabled="!versionPicker.imports"
               @select="selectVersion"
+            />
+            <VersionPicker
+              v-if="versionPicker?.tinyRobot"
+              label="TinyRobot"
+              :default-choice="defaultTinyRobotVersion"
+              :load-versions="loadTinyRobotVersions"
+              :current="versionPicker.tinyRobot"
+              :disabled="false"
+              @select="selectTinyRobotVersion"
             />
           </PlaygroundActions>
         </div>

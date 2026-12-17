@@ -15,6 +15,7 @@ export function previewDocument(
   { js, css, imports, dependencies, stylesheets }: Awaited<ReturnType<typeof compileExample>>,
   parentOrigin: string,
   sourceMaps: string[],
+  restoredStyles = false,
 ) {
   const origins = new Set(Object.values(imports).map((url) => new URL(url).origin))
   const scripts = ["'unsafe-inline'", 'blob:', 'data:', ...origins]
@@ -30,6 +31,7 @@ export function previewDocument(
   }
   const connectSources = [...connections].join(' ').replaceAll('&', '&amp;') || "'none'"
   const styles = ["'unsafe-inline'", ...styleOrigins]
+  if (restoredStyles) styles.push('data:')
   const fonts = ['data:', ...styleOrigins]
   const workers = imports['monaco-editor/editor/editor.api'] ? 'blob:' : "'none'"
   return `<!doctype html>

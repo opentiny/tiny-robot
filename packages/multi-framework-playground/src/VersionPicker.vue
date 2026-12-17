@@ -1,16 +1,19 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, shallowRef } from 'vue'
-import type { Framework } from './project-link.mjs'
-import { bundledRuntimeLabel, loadRuntimeVersions } from './runtime-versions'
+import { computed, nextTick, onMounted, onUnmounted, shallowRef, useId } from 'vue'
 
 const props = defineProps<{
-  framework: Framework
+  defaultChoice: { id: string; label: string }
+  loadVersions: () => Promise<string[]>
   label: string
   current: { id: string; label: string }
   disabled: boolean
 }>()
 const emit = defineEmits<{ select: [id: string] }>()
 
+const id = useId()
+const labelId = id + '-label'
+const valueId = id + '-value'
+const optionsId = id + '-options'
 const field = shallowRef<HTMLElement>()
 const trigger = shallowRef<HTMLButtonElement>()
 const list = shallowRef<HTMLElement>()
@@ -20,19 +23,18 @@ const open = shallowRef(false)
 const loading = shallowRef(false)
 const failed = shallowRef(false)
 const versions = shallowRef<string[]>()
-const defaultLabel = computed(() => bundledRuntimeLabel(props.framework))
 const term = computed(() => query.value.trim().toLowerCase())
-const showDefault = computed(() => defaultLabel.value.toLowerCase().includes(term.value))
+const showDefault = computed(() => props.defaultChoice.label.toLowerCase().includes(term.value))
 const matchingVersions = computed(() =>
   (versions.value ?? []).filter((version) => version.toLowerCase().includes(term.value)),
 )
 
-async function loadVersions() {
+async function ensureVersions() {
   if (loading.value || versions.value) return
   loading.value = true
   failed.value = false
   try {
-    versions.value = await loadRuntimeVersions(props.framework)
+    versions.value = await props.loadVersions()
   } catch {
     failed.value = true
   } finally {
@@ -42,7 +44,7 @@ async function loadVersions() {
 
 function retry() {
   search.value?.focus()
-  void loadVersions()
+  void ensureVersions()
 }
 
 async function toggle(focusSearch = false) {
@@ -51,7 +53,7 @@ async function toggle(focusSearch = false) {
     return
   }
   open.value = true
-  void loadVersions()
+  void ensureVersions()
   await nextTick()
   list.value?.scrollTo(0, 0)
   if (focusSearch && !matchMedia('(pointer: coarse)').matches) search.value?.focus()
@@ -103,32 +105,26 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOnOutside))
 
 <template>
   <div ref="field" class="runtime-field" @focusout="closeOnOutside" @keydown="handleKeys">
-    <span id="framework-version-label">{{ label }} 版本</span>
+    <span :id="labelId">{{ label }} 版本</span>
     <div class="runtime-control">
       <button
         ref="trigger"
         type="button"
         class="runtime-trigger"
-        aria-labelledby="framework-version-label"
-        aria-describedby="framework-version-value"
-        aria-controls="framework-version-options"
+        :aria-labelledby="labelId"
+        :aria-describedby="valueId"
+        :aria-controls="optionsId"
         :aria-expanded="open"
         :disabled="disabled"
         @click="toggle(true)"
       >
-        <span id="framework-version-value">{{ current.label }}</span>
+        <span :id="valueId">{{ current.label }}</span>
         <!-- Lucide ChevronDown. See public/LICENSE.lucide. -->
         <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
           <path d="m6 9 6 6 6-6" />
         </svg>
       </button>
-      <div
-        v-show="open"
-        id="framework-version-options"
-        class="runtime-options"
-        role="group"
-        aria-labelledby="framework-version-label"
-      >
+      <div v-show="open" :id="optionsId" class="runtime-options" role="group" :aria-labelledby="labelId">
         <input
           ref="search"
           v-model="query"
@@ -144,10 +140,10 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOnOutside))
           <button
             v-if="showDefault"
             type="button"
-            :aria-current="current.id === 'bundled' ? 'true' : undefined"
-            @click="select('bundled')"
+            :aria-current="current.id === defaultChoice.id ? 'true' : undefined"
+            @click="select(defaultChoice.id)"
           >
-            {{ defaultLabel }}
+            {{ defaultChoice.label }}
           </button>
           <p v-if="loading" role="status">正在加载版本…</p>
           <div v-else-if="failed" class="runtime-retry">

@@ -17,14 +17,18 @@ function cacheKey(url: string) {
   return new URL(url).hash ? 'https://playground.invalid/module-cache/' + encodeURIComponent(url) : url
 }
 
-export async function readCachedPreviewModule(url: string): Promise<PreviewModule | undefined> {
+export async function readCachedPreviewResource<T>(key: string): Promise<T | undefined> {
   try {
     const cache = await globalThis.caches?.open(cacheName)
-    const response = await cache?.match(cacheKey(url))
+    const response = await cache?.match(key)
     if (response && Number(response.headers.get(expiryHeader)) > Date.now()) return await response.json()
   } catch {
     // Browser storage is optional.
   }
+}
+
+export function readCachedPreviewModule(url: string) {
+  return readCachedPreviewResource<PreviewModule>(cacheKey(url))
 }
 
 export function storePreviewModule(
@@ -33,8 +37,13 @@ export function storePreviewModule(
   response: Response,
   portableSource: () => string | undefined,
 ) {
-  const cacheControl = response.headers.get('Cache-Control') ?? ''
   const type = response.headers.get('Content-Type') ?? ''
+  if (!/^(?:text|application)\/(?:x-)?(?:javascript|ecmascript)(?:;|$)/i.test(type)) return
+  return storePreviewResource(cacheKey(url), response, () => ({ ...info, source: portableSource() }))
+}
+
+export function previewResourceExpiry(response: Response) {
+  const cacheControl = response.headers.get('Cache-Control') ?? ''
   const vary =
     response.headers
       .get('Vary')
@@ -43,8 +52,7 @@ export function storePreviewModule(
       .map((name) => name.trim()) ?? []
   if (
     /\b(?:private|no-cache|no-store)\b/i.test(cacheControl) ||
-    vary.some((name) => name !== 'origin' && name !== 'accept-encoding') ||
-    !/^(?:text|application)\/(?:x-)?(?:javascript|ecmascript)(?:;|$)/i.test(type)
+    vary.some((name) => name !== 'origin' && name !== 'accept-encoding')
   )
     return
 
@@ -53,8 +61,14 @@ export function storePreviewModule(
   const age = Math.max(0, Number(response.headers.get('Age')) || 0)
   const expires =
     maxAge === undefined ? Date.parse(response.headers.get('Expires') ?? '') : now + (Number(maxAge) - age) * 1000
-  if (!(expires > now)) return
-  const body = JSON.stringify({ ...info, source: portableSource() })
+  if (expires > now) return Math.min(expires, now + maxLifetime)
+}
+
+export function storePreviewResource(key: string, response: Response, content: () => unknown) {
+  const expires = previewResourceExpiry(response)
+  if (!expires) return
+  const now = Date.now()
+  const body = JSON.stringify(content())
   if (body.length > maxModuleBytes) return
   const bytes = new Blob([body]).size
   if (bytes > maxModuleBytes) return
@@ -84,10 +98,10 @@ export function storePreviewModule(
         }
       }
       await cache.put(
-        cacheKey(url),
+        key,
         new Response(body, {
           headers: {
-            [expiryHeader]: String(Math.min(expires, now + maxLifetime)),
+            [expiryHeader]: String(expires),
             'Content-Length': String(bytes),
           },
         }),
@@ -96,4 +110,5 @@ export function storePreviewModule(
     .catch(() => {
       // The iframe can still use the original URL.
     })
+  return writes
 }

@@ -1,4 +1,5 @@
 import { makeProjectLink } from '../src/project-link.mjs'
+import { tinyRobotImports } from './dependency-presets.mjs'
 import { availablePath } from './file-path.mjs'
 import { createPlaygroundProject } from './project-url.mjs'
 
@@ -10,19 +11,8 @@ const monaco = esm + 'monaco-editor@0.57.0'
  * @param {{ entry: string, files: Record<string, string>, title?: string, tinyRobotVersion?: string, imports?: Record<string, string>, stylesheet?: string | false }} options
  */
 export function createVueDemoProject({ entry, files, title, tinyRobotVersion = 'latest', imports = {}, stylesheet }) {
-  const bundle = (name, external = 'vue') =>
-    `${esm}${name}@${tinyRobotVersion}?bundle&external=${external}&target=es2022`
   const dependencies = {
-    '@opentiny/tiny-robot/vanilla': `${cdn}@opentiny/tiny-robot@${tinyRobotVersion}/dist/vanilla/index.js`,
-    '@opentiny/tiny-robot/vanilla/style.css': `${cdn}@opentiny/tiny-robot@${tinyRobotVersion}/dist/vanilla/style.css`,
-    '@opentiny/tiny-robot/dist/style.css': `${cdn}@opentiny/tiny-robot@${tinyRobotVersion}/dist/style.css`,
-    '@opentiny/tiny-robot-kit': bundle('@opentiny/tiny-robot-kit'),
-    '@opentiny/tiny-robot-svgs': bundle('@opentiny/tiny-robot-svgs'),
-    '@opentiny/tiny-robot-chat': bundle(
-      '@opentiny/tiny-robot-chat',
-      'vue,@opentiny/vue,@opentiny/tiny-robot,@opentiny/tiny-robot-kit,@opentiny/tiny-robot-svgs',
-    ),
-    '@opentiny/tiny-robot-chat/dist/style.css': `${cdn}@opentiny/tiny-robot-chat@${tinyRobotVersion}/dist/style.css`,
+    ...tinyRobotImports(tinyRobotVersion),
     '@opentiny/next-sdk': esm + '@opentiny/next-sdk@0.4.11?bundle',
     '@vueuse/core': esm + '@vueuse/core@13.9.0?external=vue&target=es2022',
     'recorder-core': esm + 'recorder-core@1.3.25011100',

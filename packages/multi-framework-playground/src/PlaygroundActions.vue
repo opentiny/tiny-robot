@@ -31,7 +31,9 @@ defineEmits<{
 .context-actions {
   display: flex;
   flex: none;
-  gap: 16px;
+  flex-wrap: wrap;
+  max-inline-size: 100%;
+  gap: 8px 16px;
   margin-inline-start: auto;
 }
 .context-action {

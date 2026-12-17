@@ -7,6 +7,7 @@ import { compilationProblems, type Problem } from './problems'
 import { starterLinks } from './starter-links'
 import { resolvePreviewImports } from './preview-dependencies'
 import { preparePreviewModuleGraph } from './preview-module-graph'
+import { restorePreviewStyles, discoverPreviewStyles } from './preview-styles'
 
 export type Draft = PlaygroundProject & { file: string }
 type PreviewOutput = Awaited<ReturnType<typeof compileExample>>
@@ -109,7 +110,10 @@ export function useProjectPreview(onOpenProject: () => void) {
         { dependencies: runtime.dependencies, imports: result.imports },
         runtime.preparedURLs,
       )
-      const imports = await lookup.graph.restore(runtime.imports, abort.signal)
+      const [imports, styles] = await Promise.all([
+        lookup.graph.restore(runtime.imports, abort.signal),
+        restorePreviewStyles(result.css, result.stylesheets),
+      ])
       if (current !== revision) return
       compiledRevision = current
       frameReady = false
@@ -117,9 +121,10 @@ export function useProjectPreview(onOpenProject: () => void) {
         document: previewDocument(
           project.framework,
           imports,
-          { ...result, js: runtime.js },
+          { ...result, js: runtime.js, css: styles.css },
           location.origin,
           lookup.graph.paths,
+          styles.restored,
         ),
         revision: current,
         output: result,
@@ -157,6 +162,9 @@ export function useProjectPreview(onOpenProject: () => void) {
       frameReady = true
       updatePreviewValidation()
       discoverPreviewModules()
+      if (frame.value?.output.stylesheets.length) {
+        void discoverPreviewStyles(frame.value.output.stylesheets, abort.signal)
+      }
       return
     }
     if (data?.type !== previewErrorType || typeof data.text !== 'string' || !data.text.trim()) return
