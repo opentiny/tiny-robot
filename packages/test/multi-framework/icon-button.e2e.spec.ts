@@ -1,0 +1,47 @@
+import { expect, openScenario, test } from './helpers/harness'
+
+test('IC-01 honors accessible names, keyboard activation, and the disabled state', async ({ page }) => {
+  await openScenario(page, 'icon-button')
+
+  const before = page.getByRole('button', { name: 'Before icon buttons' })
+  const edit = page.getByRole('button', { name: 'Edit message', exact: true })
+  const disabled = page.getByRole('button', { name: 'Edit locked message' })
+  const after = page.getByRole('button', { name: 'After icon buttons' })
+  const editClicks = page.getByTestId('icon-button-edit-clicks')
+
+  await before.focus()
+  await page.keyboard.press('Tab')
+  await expect(edit).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(editClicks).toHaveText('1')
+  await page.keyboard.press('Space')
+  await expect(editClicks).toHaveText('2')
+
+  await expect(disabled).toBeDisabled()
+  await page.keyboard.press('Tab')
+  await expect(after).toBeFocused()
+  await disabled.click({ force: true })
+  await expect(page.getByTestId('icon-button-disabled-clicks')).toHaveText('0')
+})
+
+test('IC-02 applies numeric and CSS unit sizing and renders a custom icon', async ({ page }) => {
+  await openScenario(page, 'icon-button')
+
+  const edit = page.getByRole('button', { name: 'Edit message', exact: true })
+  const editIcon = edit.getByTestId('icon-button-edit-icon')
+  const mark = page.getByRole('button', { name: 'Mark message' })
+  const customIcon = mark.getByRole('img', { name: 'Diamond' })
+
+  await expect(edit).toHaveCSS('width', '36px')
+  await expect(edit).toHaveCSS('height', '36px')
+  await expect(edit).toHaveCSS('border-radius', '8px')
+  await expect(editIcon).toHaveCSS('width', '18px')
+  await expect(editIcon).toHaveCSS('height', '18px')
+
+  await expect(mark).toHaveCSS('width', '40px')
+  await expect(mark).toHaveCSS('height', '40px')
+  await expect(mark).toHaveCSS('border-radius', '999px')
+  await expect(customIcon).toBeVisible()
+  await expect(customIcon).toHaveCSS('width', '20px')
+  await expect(customIcon).toHaveCSS('height', '20px')
+})
