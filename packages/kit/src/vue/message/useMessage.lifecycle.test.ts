@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
+import { watch } from 'vue'
 import type { ChatMessage } from '../../types'
+import { mockResponseProvider } from './mockResponseProvider'
 import type { ChatCompletion, MessageRequestBody, ResponseProvider } from './types'
 import { useMessage } from './useMessage'
 
@@ -345,6 +347,64 @@ describe('useMessage lifecycle', () => {
     })
 
     await expect(engine.sendMessage('fail')).rejects.toBe(providerError)
+  })
+
+  it.each(['completion hook', 'synchronous observer'] as const)(
+    'settles reasoning as completed when the %s cancels on the first answer chunk',
+    async (trigger) => {
+      let stopped: Promise<void> | undefined
+      const engine = useMessage({
+        responseProvider: mockResponseProvider([{ reasoning_content: 'Partial reasoning' }, 'Partial answer']),
+        onCompletionChunk({ currentMessage }, runDefault) {
+          runDefault()
+          if (trigger === 'completion hook' && currentMessage.content === 'Partial answer') {
+            stopped = engine.abortRequest()
+          }
+        },
+      })
+      const stopWatching =
+        trigger === 'synchronous observer'
+          ? watch(
+              () => engine.messages.value.at(-1)?.content,
+              (content) => {
+                if (content === 'Partial answer') stopped = engine.abortRequest()
+              },
+              { flush: 'sync' },
+            )
+          : undefined
+
+      try {
+        await engine.sendMessage('question')
+        await stopped
+
+        expect(engine.requestState.value).toBe('aborted')
+        const message = engine.messages.value.at(-1)
+        expect(message).toMatchObject({ content: 'Partial answer', reasoning_content: 'Partial reasoning' })
+        expect(message?.state).toEqual({ thinking: false, open: false })
+      } finally {
+        stopWatching?.()
+      }
+    },
+  )
+
+  it('settles active reasoning when the provider ends the stream with AbortError', async () => {
+    const responseProvider: ResponseProvider = async function* () {
+      const reasoning = { reasoning_content: 'Partial reasoning' }
+      yield {
+        ...completion(''),
+        choices: [{ index: 0, delta: { role: 'assistant', ...reasoning }, logprobs: null, finish_reason: null }],
+      }
+      throw new DOMException('Provider cancelled the stream', 'AbortError')
+    }
+    const engine = useMessage({ responseProvider })
+
+    await engine.sendMessage('question')
+
+    expect(engine.requestState.value).toBe('aborted')
+    expect(engine.messages.value.at(-1)).toMatchObject({
+      reasoning_content: 'Partial reasoning',
+      state: { thinking: false, open: true, thinkingAborted: true },
+    })
   })
 
   it('aborts an active provider and publishes the aborted lifecycle state', async () => {

@@ -1,4 +1,23 @@
-import type { MessageEnginePlugin } from '../types'
+import type { BasePluginContext, MessageEnginePlugin } from '../types'
+
+const settleStoppedThinking = ({ currentTurn, mutate }: BasePluginContext) => {
+  const thinkingMessages = currentTurn.flatMap(({ role, state, content }) =>
+    role === 'assistant' && state?.thinking === true ? [{ state, hasAnswer: Boolean(content?.length) }] : [],
+  )
+  if (thinkingMessages.length === 0) return
+
+  mutate('messages', () => {
+    for (const { state, hasAnswer } of thinkingMessages) {
+      state.thinking = false
+      if (hasAnswer) {
+        state.open = false
+        delete state.thinkingAborted
+      } else {
+        state.thinkingAborted = true
+      }
+    }
+  })
+}
 
 export const thinkingPlugin = (options: MessageEnginePlugin = {}): MessageEnginePlugin => {
   const stateShouldUpdate = (state: Record<string, unknown>, thinking: boolean) => {
@@ -45,26 +64,13 @@ export const thinkingPlugin = (options: MessageEnginePlugin = {}): MessageEngine
       return options.onCompletionChunk?.(context)
     },
     onTurnAbort(context) {
-      const { currentTurn, mutate } = context
-      const thinkingStates = currentTurn.flatMap(({ role, state }) =>
-        role === 'assistant' && state?.thinking === true ? [state] : [],
-      )
-
-      if (thinkingStates.length > 0) {
-        mutate('messages', () => {
-          for (const state of thinkingStates) {
-            state.thinking = false
-            state.thinkingAborted = true
-          }
-        })
-      }
-
+      settleStoppedThinking(context)
       return options.onTurnAbort?.(context)
     },
     onTurnEnd(context) {
       const { currentTurn, mutate } = context
 
-      // 如果不是流式数据或者请求被中断，thinking 状态可能不会被更新，在 onTurnEnd 中手动更新
+      // 回合可能以推理片段结束，需在正常完成时收起推理。
       const lastMessage = currentTurn.at(-1)
 
       if (
@@ -80,6 +86,11 @@ export const thinkingPlugin = (options: MessageEnginePlugin = {}): MessageEngine
       }
 
       return options.onTurnEnd?.(context)
+    },
+    onFinally(context) {
+      // Provider 自行抛出 AbortError 时，回合会中止，但不会触发 onTurnAbort。
+      if (context.getState().requestState === 'aborted') settleStoppedThinking(context)
+      return options.onFinally?.(context)
     },
   }
 }
