@@ -1,3 +1,4 @@
+import { nestAnchorContainer } from '../../playwright/anchor-scroll'
 import { expect, test } from '@playwright/experimental-ct-vue'
 import AnchorFixture from './Anchor.fixture.vue'
 
@@ -402,4 +403,21 @@ test('captures reused matcher segments per item and reacts to segment edits', as
   await expect(rows).toHaveText('Original')
   await component.getByRole('button', { name: 'Update segment' }).click()
   await expect(rows).toHaveText('Updated')
+})
+
+test.describe('touch navigation', () => {
+  test.use({ hasTouch: true })
+
+  test('limits a tap to the bound container when an outer target has the same id', async ({ mount, page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const component = await mount(AnchorFixture, { props: { count: 4, manual: true } })
+    await component.getByTestId('toggle').click()
+    const content = component.getByTestId('messages')
+    const positions = await nestAnchorContainer(content, 'item-2')
+    expect(await positions()).toEqual([20, 90])
+    await component.getByRole('button', { name: /^Question 3:/ }).tap()
+    await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBe(360)
+    await expect(component.getByTestId('selected')).toHaveText('item-2')
+    expect(await positions()).toEqual([20, 90])
+  })
 })

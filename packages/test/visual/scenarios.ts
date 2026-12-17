@@ -140,7 +140,7 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     scenario: 'default',
     themes: ['light', 'dark'],
     viewports: ['desktop', 'mobile'],
-    frameworks: ['vue'],
+    frameworks: ['vue', 'react', 'angular'],
   },
   {
     group: 'basic',

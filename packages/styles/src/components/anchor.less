@@ -133,7 +133,9 @@
     position: absolute;
     transform: translateY(-50%);
     z-index: var(--tr-z-index-tooltip);
+    box-sizing: border-box;
     width: min(280px, 55vw);
+    max-width: calc(var(--tr-anchor-tooltip-space, 100vw) - var(--tr-anchor-tooltip-gap) - 8px);
     pointer-events: none;
     padding: 6px 12px;
     border-radius: var(--tr-radius-md);

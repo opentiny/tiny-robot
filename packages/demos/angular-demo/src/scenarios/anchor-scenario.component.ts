@@ -22,7 +22,7 @@ import {
       <button (click)="expanded.set(!expanded())">Toggle directory</button>
       <button (click)="locked.set(!locked())">Toggle controlled values</button>
       <button data-testid="anchor-unmount" (click)="mounted.set(false)">Unmount directory</button>
-      <output data-testid="anchor-selection">{{ selection() }}</output>
+      <output data-testid="anchor-selection">{{ selection().join(',') }}</output>
       <output data-testid="anchor-query-request">{{ attempted() }}</output>
       <div style="position: relative; height: 250px; max-width: 560px">
         <div #container data-testid="anchor-content" style="height: 100%; overflow: auto">
@@ -44,7 +44,7 @@ import {
             targetFeedbackClass="anchor-sample-feedback"
             [targetFeedbackDuration]="30000"
             (searchQueryChange)="attempted.set($event)"
-            (selected)="selection.set($event.id)"
+            (selected)="recordSelection($event.id)"
           >
             <ng-template trAnchorItem let-item="item" let-active="active" let-segments="segments">
               <span [attr.data-testid]="'anchor-row-' + item.id" [attr.data-active]="active">
@@ -93,5 +93,8 @@ export class AnchorScenarioComponent {
   protected readonly expanded = signal(true)
   protected readonly locked = signal(false)
   protected readonly attempted = signal('')
-  protected readonly selection = signal('')
+  protected readonly selection = signal<string[]>([])
+  protected recordSelection(id: string) {
+    this.selection.update((ids) => [...ids, id])
+  }
 }

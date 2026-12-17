@@ -205,6 +205,40 @@ describe('Anchor DOM controller', () => {
     if (action === 'rebind') f.controller.destroy()
   })
 
+  it('keeps feedback from a newer selection started by the active-ID callback', () => {
+    const f = fixture({ targetFeedbackClass: 'flash' })
+    f.store.syncConfig({
+      ...f.props,
+      onActiveIdChange: (id) => {
+        if (id === items[1].id) f.rows[0].click()
+      },
+    })
+    f.rows[1].click()
+    expect(f.scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, behavior: 'smooth' })
+    expect(f.targets[0].className).toBe('flash')
+    expect(f.targets[1].className).toBe('')
+    f.controller.destroy()
+  })
+
+  it('keeps navigation when an unrelated entry changes during selection', () => {
+    const f = fixture({ targetFeedbackClass: 'flash' })
+    f.store.syncConfig({ ...f.props, onActiveIdChange: () => f.update({ ...f.props, items: items.slice(0, 2) }) })
+    f.rows[1].click()
+    expect(f.scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 160, behavior: 'smooth' })
+    expect(f.targets[1].className).toBe('flash')
+    f.controller.destroy()
+  })
+
+  it('never scrolls or flashes a replacement target installed by the active-ID callback', () => {
+    const f = fixture({ targetFeedbackClass: 'flash' })
+    const replacement = f.targets[1].cloneNode(true) as HTMLElement
+    f.store.syncConfig({ ...f.props, onActiveIdChange: () => f.targets[1].replaceWith(replacement) })
+    f.rows[1].click()
+    expect(f.scrollTo).not.toHaveBeenCalled()
+    expect(replacement.className).toBe('')
+    f.controller.destroy()
+  })
+
   it('preserves existing target classes on feedback expiry and teardown', () => {
     const f = fixture({ targetFeedbackClass: 'existing flash', targetFeedbackDuration: 40 })
     f.targets[1].className = 'existing'
