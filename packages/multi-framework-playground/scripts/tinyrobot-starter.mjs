@@ -7,14 +7,19 @@ export async function createStarterHash() {
   const bubbleURL = `https://esm.sh/@opentiny/tiny-robot@${tinyRobotVersion}/dist/bubble/index.js?bundle&external=vue,@opentiny/vue-theme/images/image-error.jpg&target=es2022`
   const link = await createPlaygroundUrl('https://playground.invalid/', {
     framework: 'vue',
-    entry: 'App.vue',
-    componentExport: 'default',
+    entry: 'main.ts',
+    openFile: 'App.vue',
     tinyRobotVersion,
     importMap: { imports: { [bubbleEntry]: bubbleURL } },
     files: {
+      'main.ts': `import { createApp } from 'vue'
+import App from './App.vue'
+import './style.css'
+
+createApp(App).mount('#app')
+`,
       'App.vue': `<script setup lang="ts">
 import { Bubble as TrBubble } from '${bubbleEntry}'
-import './style.css'
 </script>
 
 <template>

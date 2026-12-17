@@ -39,7 +39,7 @@ export function previewDocument(
   content="default-src 'none'; script-src ${scripts.join(' ')}; connect-src ${connectSources}; style-src ${styles.join(' ')}; font-src ${fonts.join(' ')}; img-src ${images.join(' ')}; worker-src ${workers}">
 <style>
   :root { color-scheme: light dark; }
-  body { margin: 16px; font: 14px/1.5 system-ui, sans-serif; color: CanvasText; }
+  body { margin: 0; font: 14px/1.5 system-ui, sans-serif; color: CanvasText; }
 </style>
 <script type="importmap">${inline({ imports: resolvedImports })}</script>
 <div id="app"></div>

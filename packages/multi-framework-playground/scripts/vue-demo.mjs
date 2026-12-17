@@ -40,7 +40,7 @@ export function createVueDemoProject({ entry, files, title, tinyRobotVersion = '
   const sources = { ...files }
   let style = stylesheet
   if (style === undefined || usesMonaco) {
-    style = availablePath(sources, 'playground.css')
+    style = availablePath(sources, 'style.css')
     const rules =
       typeof stylesheet === 'string'
         ? [`@import ${JSON.stringify('./' + stylesheet)};`]
@@ -53,7 +53,7 @@ export function createVueDemoProject({ entry, files, title, tinyRobotVersion = '
     if (usesMonaco) rules.push(`@import "${monaco}/es2022/editor/editor.api.css";`)
     sources[style] = rules.join('\n') + '\n'
   }
-  const startup = availablePath(sources, 'playground-main.ts')
+  const startup = availablePath(sources, 'main.ts')
   sources[startup] = [
     "import { createApp } from 'vue'",
     `import App from ${JSON.stringify('./' + entry)}`,
@@ -75,8 +75,15 @@ export function createVueDemoProject({ entry, files, title, tinyRobotVersion = '
 
 /** @param {Record<string, string>} files @param {string} filename */
 function availablePath(files, filename) {
+  const dot = filename.lastIndexOf('.')
+  const stem = filename.slice(0, dot)
+  const extension = filename.slice(dot)
+  const paths = Object.keys(files)
   let name = filename
-  while (Object.hasOwn(files, name)) name = 'project-' + name
+  let suffix = 2
+  while (paths.some((path) => path === name || path.startsWith(name + '/'))) {
+    name = stem + '-' + suffix++ + extension
+  }
   return name
 }
 

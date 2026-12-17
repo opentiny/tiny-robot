@@ -114,6 +114,7 @@ test('独立应用可从 URL 直接运行自定义启动脚本', async ({ page, 
   await page.goto(await makeProjectLink(new URL(baseURL!), project))
   await expect(tab(page, 'start.ts')).toHaveAttribute('aria-selected', 'true')
   await expect(preview(page).getByText('由 URL 中的启动脚本渲染')).toBeVisible()
+  await expect(preview(page).locator('body')).toHaveCSS('margin', '0px')
 })
 
 test('错误的 URL 显示加载错误，切换到有效链接后可正常运行', async ({ page }) => {
