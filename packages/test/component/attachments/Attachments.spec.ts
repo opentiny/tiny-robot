@@ -276,7 +276,7 @@ test('opens a successful picture preview and removes it when unmounted', async (
   )
   const images = page.getByRole('img', { name: 'first.png', exact: true })
   await expect(images).toHaveCount(3)
-  const image = images.last()
+  const image = images.nth(1)
   await expect(image).toBeVisible()
   await expect(image).toHaveJSProperty('naturalWidth', 1)
   await component.unmount()
