@@ -842,7 +842,9 @@ export class TrModelSelectorComponent implements OnInit {
     try {
       didRequest = store.requestClose()
     } catch (error) {
-      this.pendingFocusRestore = null
+      if (store.getSnapshot().isOpen) {
+        this.pendingFocusRestore = null
+      }
       throw error
     }
     if (!didRequest) {

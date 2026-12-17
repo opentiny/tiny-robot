@@ -38,6 +38,24 @@ const defaultOpenEvents = shallowRef<boolean[]>([])
 const showDefaultOpen = shallowRef(false)
 const selectionEvents = shallowRef<string[]>([])
 const rapidOpen = shallowRef(false)
+const reactiveLocale = shallowRef<'en' | 'zh'>('en')
+const reactiveAllowedIds = shallowRef<readonly string[]>(['alpha'])
+
+function reactiveTriggerText({ model }: { model: ModelSelectorOption }) {
+  return `${reactiveLocale.value}:${model.label}`
+}
+
+function reactiveCatalogFilter(query: string, option: ModelSelectorOption) {
+  return reactiveAllowedIds.value.includes(option.id) && option.label.toLowerCase().includes(query.trim().toLowerCase())
+}
+
+function toggleReactiveLocale() {
+  reactiveLocale.value = reactiveLocale.value === 'en' ? 'zh' : 'en'
+}
+
+function expandReactiveCatalog() {
+  reactiveAllowedIds.value = ['alpha', 'beta']
+}
 
 function loadModels() {
   asyncModels.value = models
@@ -165,5 +183,19 @@ function setRapidOpen() {
         <button data-testid="load-wide-models" type="button" @click="loadWideModels">Load wide models</button>
       </template>
     </TrModelSelector>
+
+    <button data-testid="toggle-reactive-locale" type="button" @click="toggleReactiveLocale">Toggle locale</button>
+    <button data-testid="expand-reactive-catalog" type="button" @click="expandReactiveCatalog">
+      Expand reactive catalog
+    </button>
+    <TrModelSelector
+      data-testid="reactive-callback-selector"
+      :models="models"
+      default-value="alpha"
+      searchable
+      search-placeholder="Reactive filter"
+      :render-trigger-text="reactiveTriggerText"
+      :filter-method="reactiveCatalogFilter"
+    />
   </main>
 </template>

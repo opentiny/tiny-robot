@@ -213,3 +213,33 @@ test('disabled selector cannot open its panel', async ({ mount, page }) => {
   await trigger.dispatchEvent('click')
   await expect(page.getByRole('listbox')).toHaveCount(0)
 })
+
+test('tracks reactive ref reads inside stable renderTriggerText and filterMethod callbacks', async ({
+  mount,
+  page,
+}) => {
+  const component = await mount(ModelSelectorRegression)
+  const trigger = component.getByTestId('reactive-callback-selector').getByRole('button')
+
+  await expect(trigger).toContainText('en:Alpha model')
+  await expect(trigger).toHaveAttribute('title', 'en:Alpha model')
+  await expect(trigger).toHaveAttribute('aria-label', 'en:Alpha model')
+
+  await component.getByTestId('toggle-reactive-locale').click()
+  await expect(trigger).toContainText('zh:Alpha model')
+  await expect(trigger).toHaveAttribute('title', 'zh:Alpha model')
+  await expect(trigger).toHaveAttribute('aria-label', 'zh:Alpha model')
+
+  await trigger.click()
+  const panel = await getPanel(page, 'reactive-callback-selector')
+  const search = panel.getByRole('combobox', { name: 'Reactive filter' })
+  const listbox = panel.getByRole('listbox')
+
+  await search.fill('model')
+  await expect(listbox.getByRole('option')).toHaveCount(1)
+  await expect(listbox.getByRole('option')).toContainText('Alpha model')
+
+  await component.getByTestId('expand-reactive-catalog').evaluate((el: HTMLButtonElement) => el.click())
+  await expect(listbox.getByRole('option')).toHaveCount(2)
+  await expect(listbox.getByRole('option').nth(1)).toContainText('Beta model')
+})

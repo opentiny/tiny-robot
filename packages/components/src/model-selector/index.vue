@@ -243,7 +243,9 @@ function requestClose(restoreFocus: boolean) {
   try {
     didRequestClose = store.requestClose()
   } catch (error) {
-    pendingFocusRestore.value = null
+    if (store.getSnapshot().isOpen) {
+      pendingFocusRestore.value = null
+    }
     throw error
   }
 

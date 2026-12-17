@@ -541,7 +541,9 @@ export function ModelSelector(props: ModelSelectorProps) {
       try {
         didRequestClose = store.requestClose()
       } catch (error) {
-        pendingFocusRestoreRef.current = null
+        if (store.getSnapshot().isOpen) {
+          pendingFocusRestoreRef.current = null
+        }
         throw error
       }
       if (!didRequestClose) {

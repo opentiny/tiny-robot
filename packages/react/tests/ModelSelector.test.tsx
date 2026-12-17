@@ -352,6 +352,46 @@ describe('TrModelSelector (React 18+)', () => {
     expect(onOpenChange).toHaveBeenCalledTimes(2)
     guardedView.unmount()
 
+    // 3b. Uncontrolled outside-click close whose onOpenChange(false) throws preserves restoreFocus=false
+    const throwingUncontrolledClose = vi.fn((nextOpen: boolean) => {
+      if (!nextOpen) {
+        throw new Error('uncontrolled close failed')
+      }
+    })
+    const uncontrolledView = render(
+      <div>
+        <button type="button" data-testid="outside-btn">
+          Outside
+        </button>
+        <TrModelSelector
+          models={MODELS}
+          defaultValue="alpha"
+          defaultOpen
+          searchable
+          onOpenChange={throwingUncontrolledClose}
+        />
+      </div>,
+    )
+    const uncontrolledTrigger = screen.getByRole('button', { name: 'Alpha model' })
+    const searchInput = screen.getByRole('combobox')
+    searchInput.focus()
+    expect(document.activeElement).toBe(searchInput)
+    const outsideBtn = screen.getByTestId('outside-btn')
+    const suppressUncontrolledError = (event: ErrorEvent) => {
+      if (event.error instanceof Error && event.error.message === 'uncontrolled close failed') {
+        event.preventDefault()
+      }
+    }
+    window.addEventListener('error', suppressUncontrolledError)
+    try {
+      fireEvent.pointerDown(outsideBtn)
+    } finally {
+      window.removeEventListener('error', suppressUncontrolledError)
+    }
+    expect(uncontrolledTrigger.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).not.toBe(uncontrolledTrigger)
+    uncontrolledView.unmount()
+
     // 4. Switching uncontrolled -> controlled open warns once in dev
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const modeView = render(<TrModelSelector models={MODELS} defaultValue="alpha" />)
