@@ -44,7 +44,7 @@ Playground 从项目 URL 读取框架、组件或启动入口，以及包含 `im
 
 站点构建时会预生成已登记的固定版本依赖。当前包括 ECharts，以及从 TinyRobot 发布包公开入口解析出的组件模块。TinyRobot 使用 `latest` 时，只有 CDN 确认的版本与预构建版本一致，才使用这批组件资源。预览只读取当前项目实际需要的资源，主页面用内容哈希校验并缓存它们，再交给隔离的 iframe 执行。使用自定义映射或其他版本时，预览沿用项目的 CDN 地址。
 
-Playground 也会后台缓存 TinyVue CDN 中可移植的运行脚本，最多复用 15 分钟。
+对于 import map 中的 HTTPS 依赖，预览先按原地址启动。宿主在后台遍历可读取的 JavaScript 模块，依据 HTTP 响应声明的有效期缓存，最长复用 24 小时。缓存规则按请求地址和响应处理。刷新时，沙箱复用能够保留原始导入地址的缓存模块，包括相对导入和字符串形式的动态导入。响应禁止存储、跨域读取受限或模块需要浏览器原生解析时，预览继续按原地址加载。
 
 Vue 的单文件组件支持组件内声明的 props 类型。需要在 `defineProps<Props>()` 中使用类型时，可将 `Props` 声明放在同一组件的 `<script setup lang="ts">` 中。 [Vue 编译入口](./src/vue-compiler.ts)
 
@@ -79,7 +79,7 @@ const url = await createPlaygroundUrl('https://example.com/playground/', {
 
 文档构建时将 Demo 源码和默认依赖映射编码进链接。浏览器解码后建立内存草稿，文件编辑、依赖映射变更和版本选择都更新这份草稿。 [项目链接协议](./src/project-link.mjs) · [运行资源清单](./scripts/runtime-assets.mjs)
 
-编译器读取草稿，将项目文件打包为 JS 和 CSS，预览依赖解析器用 import map 将外部模块交给沙箱 iframe。预构建资源清单记录可加载的模块、内容哈希和模块间依赖。Vue 单文件组件由独立适配器选择对应版本的 SFC 编译器。iframe 回报启动结果后，预览协调模块才允许当前修订写入 URL。自动保存和分享共用这项检查。 [编译入口](./src/compile.ts) · [Vue 编译适配](./src/vue-compiler.ts) · [预构建资源](./scripts/prepare-dependencies.mjs) · [预览与保存](./src/useProjectPreview.ts)
+编译器读取草稿，将项目文件打包为 JS 和 CSS，预览依赖解析器用 import map 将外部模块交给沙箱 iframe。预构建清单记录本地静态产物的内容哈希和依赖关系。外部模块按 HTTP 缓存规则独立复用。Vue 单文件组件由独立适配器选择对应版本的 SFC 编译器。iframe 回报启动结果后，预览协调模块才允许当前修订写入 URL。自动保存和分享共用这项检查。 [编译入口](./src/compile.ts) · [Vue 编译适配](./src/vue-compiler.ts) · [预构建资源](./scripts/prepare-dependencies.mjs) · [外部模块缓存](./src/preview-module-cache.ts) · [预览与保存](./src/useProjectPreview.ts)
 
 ## 验收
 

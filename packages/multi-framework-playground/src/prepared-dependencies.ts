@@ -1,14 +1,13 @@
 import { parse } from 'es-module-lexer/js'
 import type { compileExample } from './compile'
 import { createImportResolver } from './import-map'
-import { usesTinyVueRuntime } from './preview-runtime-cache'
 
 type Output = Awaited<ReturnType<typeof compileExample>>
 type Asset = { path: string; digest: string; imports: string[] }
 
 declare const __PLAYGROUND_PREPARED_DEPENDENCIES__: {
   modules: Record<string, Asset>
-  aliases: Record<string, { module: string; runtime?: 'tiny-vue' }>
+  aliases: Record<string, { module: string; whenImported?: string[] }>
   tinyRobot: { version: string; pinned: string; latest: string; exports: Record<string, string> }
 }
 
@@ -144,11 +143,10 @@ export async function preparePreviewDependencies(output: Output, base: string, s
   }
 
   const active = [...dependencies.filter(({ url }) => !preparedURLs.has(url)), ...external.values()]
-  const runtimes = new Set(usesTinyVueRuntime(active) ? ['tiny-vue'] : [])
   for (const url of new Set(Object.values(imports))) {
     if (!Object.hasOwn(aliases, url)) continue
-    const { module, runtime } = aliases[url]
-    if (!active.some((dependency) => dependency.url === url) && !(runtime && runtimes.has(runtime))) continue
+    const { module, whenImported } = aliases[url]
+    if (!active.some((dependency) => dependency.url === url || whenImported?.includes(dependency.name))) continue
     if (await embed([module])) {
       for (const [alias, target] of Object.entries(imports)) {
         if (target === url) embedded[alias] = embedded[module]

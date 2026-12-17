@@ -118,7 +118,12 @@ export async function prepareDependencies() {
     manifest: {
       modules,
       aliases: entryIds.echarts
-        ? { [echartsPreset(echartsVersion)]: { module: entryIds.echarts, runtime: 'tiny-vue' } }
+        ? {
+            [echartsPreset(echartsVersion)]: {
+              module: entryIds.echarts,
+              whenImported: ['@opentiny/vue', '@opentiny/tiny-robot', '@opentiny/tiny-robot-chat'],
+            },
+          }
         : {},
       tinyRobot: {
         version: manifest.version,

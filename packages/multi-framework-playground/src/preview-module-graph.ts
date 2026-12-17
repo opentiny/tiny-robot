@@ -1,6 +1,7 @@
 import { parse, type ImportSpecifier } from 'es-module-lexer/js'
 import { createImportResolver } from './import-map'
-import { cachePreviewRuntime, isCacheablePreviewRuntime, readCachedPreviewRuntime } from './preview-runtime-cache'
+import { readCachedPreviewModule, storePreviewModule, type PreviewModule } from './preview-module-cache'
+import { normalizeModuleSpecifier, portableModuleSource } from './preview-module-source'
 import { bundledRuntimeAssets } from './runtime-presets'
 
 const maxModules = 1024
@@ -22,15 +23,6 @@ function mapAnnotation(source: string) {
 function moduleSpecifiers(imports: readonly ImportSpecifier[]) {
   return imports.flatMap(({ n, at }) => (n && !at?.some(([key]) => key === 'type') ? [n] : []))
 }
-
-// These bare imports keep using the project's import map when the runtime comes from a data URL.
-const portableRuntimeImports = new Set([
-  'vue',
-  '@opentiny/vue-common',
-  '@opentiny/vue-icon',
-  '@opentiny/vue-locale',
-  'echarts',
-])
 
 async function readSource(response: Response, onPreamble: (source: string) => void) {
   if (!response.body) return response.text()
@@ -71,38 +63,27 @@ async function readModule(
   if (cached) return cached
 
   try {
-    let source = await readCachedPreviewRuntime(url)
-    let response: Response | undefined
-    if (source === undefined) {
-      response = await fetch(url, {
-        credentials: 'omit',
-        redirect: 'error',
-        referrerPolicy: 'no-referrer',
-        priority: 'low',
-        signal,
-      })
-      if (!response.ok) return
-      source = await readSource(response, (preamble) => {
-        try {
-          onSpecifiers(moduleSpecifiers(parse(preamble, url)[0]))
-        } catch {
-          // An incomplete preamble will be parsed with the full module.
-        }
-      })
-    }
-    const sourceMap =
-      response?.headers.get('SourceMap') ?? response?.headers.get('X-SourceMap') ?? mapAnnotation(source)
+    const stored = await readCachedPreviewModule(url)
+    if (stored) return stored
+    const response = await fetch(url, {
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+      priority: 'low',
+      signal,
+    })
+    if (!response.ok) return
+    const source = await readSource(response, (preamble) => {
+      try {
+        onSpecifiers(moduleSpecifiers(parse(preamble, url)[0]))
+      } catch {
+        // An incomplete preamble will be parsed with the full module.
+      }
+    })
+    const sourceMap = response.headers.get('SourceMap') ?? response.headers.get('X-SourceMap') ?? mapAnnotation(source)
     const [imports] = parse(source, url)
     const info = { specifiers: moduleSpecifiers(imports), sourceMap }
-    if (
-      response &&
-      !sourceMap &&
-      isCacheablePreviewRuntime(url) &&
-      /^(?:text|application)\/(?:javascript|ecmascript)(?:;|$)/i.test(response.headers.get('Content-Type') ?? '') &&
-      imports.every(({ n, d, at }) => n && d === -1 && !at && portableRuntimeImports.has(n))
-    ) {
-      void cachePreviewRuntime(url, source, response.headers.get('Cache-Control') ?? '')
-    }
+    storePreviewModule(url, info, response, () => portableModuleSource(source, url, imports, sourceMap))
     moduleCache.delete(url)
     if (moduleCache.size >= maxModules) moduleCache.delete(moduleCache.keys().next().value!)
     moduleCache.set(url, { info, expires: Date.now() + cacheDuration })
@@ -112,14 +93,18 @@ async function readModule(
   }
 }
 
-export function prepareSourceMaps(
-  dependencies: readonly { url: string }[],
+export function preparePreviewModuleGraph(
+  dependencies: readonly { name: string; url: string }[],
   imports: Record<string, string>,
   base: string,
   preparedURLs: ReadonlySet<string>,
 ) {
-  const origins = new Set(Object.values(imports).map((url) => new URL(url).origin))
   const bundled = new Set(Object.keys(bundledRuntimeAssets).map((asset) => new URL(asset, base).href))
+  const origins = new Set(
+    Object.values(imports)
+      .filter((url) => !bundled.has(url))
+      .map((url) => new URL(url).origin),
+  )
   const resolveImport = createImportResolver(imports)
   const maps = new Set<string>()
   const scheduled = new Set<string>()
@@ -131,24 +116,30 @@ export function prepareSourceMaps(
     if (url.protocol === 'https:' && !url.username && !url.password && origins.has(url.origin)) return url
   }
 
+  function moduleURL(value: string) {
+    const url = approvedURL(value)
+    if (url && !bundled.has(url.href) && !preparedURLs.has(url.href)) return url.href
+  }
+
   function enqueue(value: string) {
     if (scheduled.size >= maxModules) return
-    const url = approvedURL(value)
-    if (!url) return
-    url.hash = ''
-    if (bundled.has(url.href) || preparedURLs.has(url.href) || scheduled.has(url.href)) return
-    scheduled.add(url.href)
-    queue.push(url.href)
+    const url = moduleURL(value)
+    if (!url || scheduled.has(url)) return
+    scheduled.add(url)
+    queue.push(url)
+  }
+
+  function moduleImports(specifiers: string[], referrer: string) {
+    return specifiers.flatMap((specifier) => {
+      const name = normalizeModuleSpecifier(specifier, referrer)
+      if (name === undefined) return []
+      const target = resolveImport(name) ?? (URL.canParse(name) ? name : undefined)
+      return target ? [{ name, url: target }] : []
+    })
   }
 
   function visitSpecifiers(specifiers: string[], referrer: string) {
-    for (const specifier of specifiers) {
-      const urlLike = /^(?:\.{1,2})?\//.test(specifier) || URL.canParse(specifier)
-      if (urlLike && !URL.canParse(specifier, referrer)) continue
-      const name = urlLike ? new URL(specifier, referrer).href : specifier
-      const target = resolveImport(name) ?? (urlLike ? name : undefined)
-      if (target) enqueue(target)
-    }
+    for (const { url } of moduleImports(specifiers, referrer)) enqueue(url)
   }
 
   function visitModule(info: ModuleInfo, url: string) {
@@ -195,7 +186,47 @@ export function prepareSourceMaps(
     })
   }
 
+  async function restore(resolvedImports: Record<string, string>, signal: AbortSignal) {
+    const aliases = new Map(Object.entries(resolvedImports))
+    const restored = new Map<string, string>()
+    const visited = new Set<string>()
+    let frontier = [...dependencies]
+    let characters = 0
+    while (frontier.length && !signal.aborted) {
+      const batch = new Set<string>()
+      for (const { name, url } of frontier) {
+        const target = moduleURL(url)
+        if (!target) continue
+        if (!aliases.has(name)) aliases.set(name, target)
+        if (!resolveImport(target)) aliases.set(target, target)
+        if (!visited.has(target) && visited.size < maxModules) {
+          visited.add(target)
+          batch.add(target)
+        }
+      }
+      frontier = []
+      const urls = [...batch]
+      for (let index = 0; index < urls.length && !signal.aborted; index += maxConcurrentRequests) {
+        const group = urls.slice(index, index + maxConcurrentRequests)
+        const stored = await Promise.all(group.map(readCachedPreviewModule))
+        for (const [offset, url] of group.entries()) {
+          const module: PreviewModule | undefined = stored[offset]
+          const info = module ?? cachedModule(url)
+          if (!info) continue
+          visitModule(info, url)
+          frontier.push(...moduleImports(info.specifiers, url))
+          if (module?.source && characters + module.source.length <= 24 * 1024 * 1024) {
+            characters += module.source.length
+            restored.set(url, 'data:text/javascript;charset=utf-8,' + encodeURIComponent(module.source))
+          }
+        }
+      }
+    }
+    return Object.fromEntries([...aliases].map(([name, url]) => [name, restored.get(url) ?? url]))
+  }
+
   return {
+    restore,
     get paths() {
       return [...maps].sort()
     },

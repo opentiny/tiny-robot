@@ -5,13 +5,13 @@ import { makeProjectLink, projectHashPrefix, readProjectSnapshot, type Playgroun
 import { previewDocument, previewErrorType, previewReadyType } from './preview'
 import { compilationProblems, type Problem } from './problems'
 import { resolvePreviewImports } from './preview-dependencies'
-import { prepareSourceMaps } from './source-maps'
+import { preparePreviewModuleGraph } from './preview-module-graph'
 
 export type Draft = PlaygroundProject & { file: string }
 type PreviewOutput = Awaited<ReturnType<typeof compileExample>>
-type SourceMapLookup = {
+type PreviewModuleLookup = {
   key: string
-  discovery: ReturnType<typeof prepareSourceMaps>
+  graph: ReturnType<typeof preparePreviewModuleGraph>
   abort: AbortController
   started: boolean
 }
@@ -58,36 +58,36 @@ export function useProjectPreview(onOpenProject: () => void) {
   const validation = shallowRef<'pending' | 'ready' | 'failed'>('pending')
 
   let activeHash: string | undefined
-  let sourceMapLookup: SourceMapLookup | undefined
+  let previewModuleLookup: PreviewModuleLookup | undefined
 
-  function lookupSourceMaps(
+  function lookupPreviewModules(
     { dependencies, imports }: Pick<PreviewOutput, 'dependencies' | 'imports'>,
     preparedURLs: ReadonlySet<string>,
   ) {
-    const urls = [...new Set(dependencies.map(({ url }) => url))].sort()
+    const entries = dependencies.map(({ name, url }) => [name, url])
     const key = JSON.stringify([
-      urls,
+      entries,
       [...preparedURLs].sort(),
       Object.keys(imports)
         .sort()
         .map((name) => [name, imports[name]]),
     ])
-    if (sourceMapLookup?.key === key) return sourceMapLookup
+    if (previewModuleLookup?.key === key) return previewModuleLookup
 
-    sourceMapLookup?.abort.abort()
-    sourceMapLookup = {
+    previewModuleLookup?.abort.abort()
+    previewModuleLookup = {
       key,
-      discovery: prepareSourceMaps(dependencies, imports, location.href, preparedURLs),
+      graph: preparePreviewModuleGraph(dependencies, imports, location.href, preparedURLs),
       abort: new AbortController(),
       started: false,
     }
-    return sourceMapLookup
+    return previewModuleLookup
   }
 
-  function discoverPreviewSourceMaps() {
-    if (!sourceMapLookup || sourceMapLookup.started) return
-    sourceMapLookup.started = true
-    void sourceMapLookup.discovery.discover(sourceMapLookup.abort.signal)
+  function discoverPreviewModules() {
+    if (!previewModuleLookup || previewModuleLookup.started) return
+    previewModuleLookup.started = true
+    void previewModuleLookup.graph.discover(previewModuleLookup.abort.signal)
   }
 
   async function compile(current: number, project: Draft) {
@@ -104,19 +104,21 @@ export function useProjectPreview(onOpenProject: () => void) {
       }
       const runtime = await resolvePreviewImports(result, location.href, abort.signal)
       if (current !== revision) return
-      const lookup = lookupSourceMaps(
+      const lookup = lookupPreviewModules(
         { dependencies: runtime.dependencies, imports: result.imports },
         runtime.preparedURLs,
       )
+      const imports = await lookup.graph.restore(runtime.imports, abort.signal)
+      if (current !== revision) return
       compiledRevision = current
       frameReady = false
       frame.value = {
         document: previewDocument(
           project.framework,
-          runtime.imports,
+          imports,
           { ...result, js: runtime.js },
           location.origin,
-          lookup.discovery.paths,
+          lookup.graph.paths,
         ),
         revision: current,
         output: result,
@@ -153,11 +155,11 @@ export function useProjectPreview(onOpenProject: () => void) {
     if (data?.type === previewReadyType) {
       frameReady = true
       updatePreviewValidation()
-      discoverPreviewSourceMaps()
+      discoverPreviewModules()
       return
     }
     if (data?.type !== previewErrorType || typeof data.text !== 'string' || !data.text.trim()) return
-    discoverPreviewSourceMaps()
+    discoverPreviewModules()
     const text = data.text.slice(0, 10000)
     const files = draft.value?.files
     const file = data.dependency === true && files && Object.hasOwn(files, importMapFile) ? importMapFile : undefined
@@ -172,8 +174,8 @@ export function useProjectPreview(onOpenProject: () => void) {
     const hash = location.hash
     if (hash === activeHash) return
     activeHash = hash
-    sourceMapLookup?.abort.abort()
-    sourceMapLookup = undefined
+    previewModuleLookup?.abort.abort()
+    previewModuleLookup = undefined
     abort.abort()
     abort = new AbortController()
     const current = ++revision
@@ -291,7 +293,7 @@ export function useProjectPreview(onOpenProject: () => void) {
     window.removeEventListener('popstate', openProject)
     window.removeEventListener('hashchange', openProject)
     window.removeEventListener('message', receivePreviewStatus)
-    sourceMapLookup?.abort.abort()
+    previewModuleLookup?.abort.abort()
     abort.abort()
     clearTimeout(timer)
     clearTimeout(saveTimer)
