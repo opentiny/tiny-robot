@@ -35,7 +35,7 @@ const toolResults: Record<string, object> = {
 }
 
 type Round = { reasoning?: string[]; text?: string[]; calls?: Omit<ToolCall, 'index'>[] }
-const scenarios: Record<'flow' | 'mixed', Round[]> = {
+const scenarios: Record<'flow' | 'mixed' | 'failure', Round[]> = {
   flow: [
     { calls: [load] },
     {
@@ -57,6 +57,7 @@ const scenarios: Record<'flow' | 'mixed', Round[]> = {
     },
     { text: ['周六多云，', '周日小雨。'] },
   ],
+  failure: [{ calls: [readGuide] }, { text: ['未找到天气 Skill 的使用指南。'] }],
 }
 
 function* responseDeltas(round: Round) {
@@ -134,6 +135,9 @@ const { messages, sendMessage, isProcessing, canStartTurn, requestState, abortRe
         })),
       callTool: async (toolCall) => {
         await wait(800)
+        if (scenario.value === 'failure' && toolCall.id === readGuide.id) {
+          return JSON.stringify({ error: 'file_not_found' })
+        }
         return JSON.stringify(toolResults[toolCall.id])
       },
     }),
@@ -157,6 +161,7 @@ onBeforeUnmount(() => void abortRequest())
       <select id="skill-demo-scenario" v-model="scenario" :disabled="!canStartTurn" @change="messages = []">
         <option value="flow">连续调用</option>
         <option value="mixed">混合工具</option>
+        <option value="failure">读取失败</option>
       </select>
       <TinyButton type="primary" size="small" :disabled="!canStartTurn" @click="play">
         {{ isProcessing ? '播放中…' : messages.length ? '重新播放' : '播放' }}

@@ -272,6 +272,8 @@ Bubble 组件采用渲染器架构，支持灵活的内容渲染和自定义扩�
 
 > `BubbleProvider` 注入的 attributes 会在对应的 Box / Content 上统一生效；如果某个匹配规则本身也配置了 `attributes`，会在 Provider attributes 的基础上继续合并。
 
+多条消息合并为一张 Skill 卡片时，`content-attributes` 使用卡片中首次调用 Skill 的消息和内容索引 `0`。
+
 #### 渲染器匹配优先级
 
 匹配规则可以使用 `priority` 属性来设置优先级，值越小优先级越高。系统提供了以下优先级常量：
@@ -568,6 +570,7 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 
 - **连续调用**展示从加载 Skill、查找文件到读完 `references/guide.md` 的过程。最终摘要为「已读取 1 个文件」。
 - **混合工具**展示同一条助手消息包含思考、正文、Skill 调用和普通工具时的展示顺序。
+- **读取失败**展示找不到文件时的卡片状态。切换回「连续调用」并播放可重新查看成功流程。
 
 <demo vue="../../demos/bubble/skill-activity.vue" title="Skill 调用与普通工具的展示" />
 
@@ -1058,8 +1061,14 @@ type BubbleMessageGroup = {
 在 `BubbleList` 或包裹它的容器上设置 `--tr-bubble-skill-*`，即可单独调整该范围内的 Skill 卡片。背景色和宽度默认沿用工具卡片变量。
 
 ```vue
+<script setup lang="ts">
+import { TrBubbleList, type BubbleMessage } from '@opentiny/tiny-robot'
+
+defineProps<{ messages: BubbleMessage[] }>()
+</script>
+
 <template>
-  <BubbleList :messages="messages" class="chat-messages" />
+  <tr-bubble-list :messages="messages" class="chat-messages" />
 </template>
 
 <style scoped>

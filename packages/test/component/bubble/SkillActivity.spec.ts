@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
-import type { BubbleMessage, ToolCall } from '../../../components/src/bubble/index.type'
+import type { BubbleMessage, ToolCall } from '@opentiny/tiny-robot'
 import SkillActivityFixture from './SkillActivity.fixture.vue'
 
 const call = (id: string, name: string, args: Record<string, unknown> = {}): ToolCall => ({
@@ -14,6 +14,105 @@ const result = (tool_call_id: string, value: Record<string, unknown>): BubbleMes
   content: JSON.stringify(value),
 })
 
+test('keeps the provider renderer selected after reasoning handles its field', async ({ mount }) => {
+  const component = await mount(SkillActivityFixture, {
+    props: {
+      customSkillRenderer: true,
+      messages: [
+        {
+          role: 'assistant',
+          reasoning_content: '先选择合适的 Skill。',
+          tool_calls: [call('load', 'load_skills', { skillNames: ['weather'] })],
+          state: { toolCall: { load: { status: 'awaiting-approval' } } },
+        },
+      ],
+    },
+  })
+
+  await expect(component.getByText('先选择合适的 Skill。')).toBeVisible()
+  await expect(component.getByTestId('test-content-renderer')).toBeVisible()
+  await expect(component.getByRole('button', { name: '允许' })).toHaveCount(0)
+})
+
+test('takes the grouped Skill card attributes from the first tool call message', async ({ mount }) => {
+  const component = await mount(SkillActivityFixture, {
+    props: {
+      markContent: true,
+      messages: [
+        {
+          id: 'load-message',
+          role: 'assistant',
+          tool_calls: [call('load', 'load_skills', { skillNames: ['weather'] })],
+        },
+        {
+          id: 'read-message',
+          role: 'assistant',
+          tool_calls: [call('read', 'read_skill_file', { skillName: 'weather' })],
+        },
+      ],
+    },
+  })
+
+  const card = component.locator('[data-source-message="load-message"][data-source-content="0"]')
+  await expect(card.getByRole('button', { name: /^Skill weather/ })).toBeVisible()
+})
+
+test('lets a custom tool-result renderer own the result content', async ({ mount }) => {
+  const payload = { file: { skillName: 'private-skill', path: 'guide.md' } }
+  const component = await mount(SkillActivityFixture, {
+    props: {
+      customBody: JSON.stringify(payload),
+      messages: [{ role: 'assistant', tool_calls: [call('read', 'read_skill_file')] }, result('read', payload)],
+    },
+  })
+
+  await expect(component.getByTestId('test-content-renderer')).toBeVisible()
+  await expect(component.getByRole('button', { name: /^Skill/ })).toHaveAccessibleName('Skill 等待工具结果')
+})
+
+test('only counts results paired with the current Skill call when an id is reused', async ({ mount }) => {
+  const read = (path: string): BubbleMessage => ({
+    role: 'assistant',
+    tool_calls: [call('read', 'read_skill_file', { skillName: 'weather', path })],
+  })
+  const messages = [
+    read('old.md'),
+    result('read', { file: { path: 'old.md' } }),
+    { role: 'user', content: '再读新文件' },
+    read('new.md'),
+  ]
+  const component = await mount(SkillActivityFixture, { props: { messages, groupStrategy: 'consecutive' } })
+  const cards = component.getByRole('button', { name: /^Skill/ })
+  await expect(cards.first()).toHaveAccessibleName('Skill weather 已读取 1 个文件')
+  await expect(cards.last()).toHaveAccessibleName('Skill weather 等待工具结果')
+
+  await component.update({ props: { messages: [...messages, result('read', { file: { path: 'new.md' } })] } })
+  await expect(cards.last()).toHaveAccessibleName('Skill weather 已读取 1 个文件')
+  await cards.first().click()
+  await cards.last().click()
+  await expect(component.getByRole('listitem')).toHaveText(['已读取 weather / old.md', '已读取 weather / new.md'])
+})
+
+test('shows an omitted Skill scope before confirming a file listing', async ({ mount }) => {
+  const component = await mount(SkillActivityFixture, {
+    props: {
+      messages: [
+        {
+          role: 'assistant',
+          tool_calls: [call('list', 'list_skill_files')],
+          state: { toolCall: { list: { status: 'awaiting-approval' } } },
+        },
+      ],
+    },
+  })
+
+  const header = component.getByRole('button', { name: /^Skill .*未指定 Skill/ })
+  await expect(header).toHaveAttribute('aria-expanded', 'false')
+  const approval = component.getByRole('group', { name: /未指定 Skill/ })
+  await expect(approval.getByText(/未指定 Skill，可能列出全部/)).toBeVisible()
+  await expect(approval.getByRole('button', { name: '允许' })).toBeVisible()
+})
+
 for (const configuration of ['provider default', 'call state'] as const) {
   test(`shows approval actions under the collapsed Skill header from ${configuration}`, async ({ mount }) => {
     const messages: BubbleMessage[] = [
@@ -26,14 +125,13 @@ for (const configuration of ['provider default', 'call state'] as const) {
     ]
     const store = configuration === 'provider default' ? { toolCallDefaultStatus: 'awaiting-approval' } : undefined
     const component = await mount(SkillActivityFixture, { props: { messages, store } })
-    const card = component.locator('.tr-bubble__skill-activity')
-    await expect(card.getByRole('button', { name: /^Skill.*等待确认/ })).toHaveAttribute('aria-expanded', 'false')
+    await expect(component.getByRole('button', { name: /^Skill.*等待确认/ })).toHaveAttribute('aria-expanded', 'false')
 
     for (const [label, action] of [
       ['允许', 'resume'],
       ['拒绝', 'reject'],
     ]) {
-      await card.getByRole('button', { name: label, exact: true }).click()
+      await component.getByRole('button', { name: label, exact: true }).click()
       await expect(component.getByTestId('last-event')).toHaveText(
         JSON.stringify({
           name: `tool-call:${action}`,

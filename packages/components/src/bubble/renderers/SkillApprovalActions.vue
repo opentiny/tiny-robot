@@ -3,14 +3,16 @@ import type { BubbleEvent } from '../index.type'
 import type { SkillCall } from '../skillActivity'
 import ToolApprovalActions from './ToolApprovalActions.vue'
 
-defineProps<{ approvals: (Pick<SkillCall, 'key' | 'messageIndex' | 'call'> & { label: string })[] }>()
+defineProps<{ approvals: (Pick<SkillCall, 'key' | 'messageIndex' | 'call' | 'name'> & { label: string })[] }>()
 defineEmits<{ 'bubble-event': [event: BubbleEvent & { messageIndex: number; contentIndex: number }] }>()
 </script>
 
 <template>
   <div class="approvals">
     <div v-for="approval in approvals" :key="approval.key" role="group" :aria-label="approval.label">
-      <div v-if="approvals.length > 1" class="approval-label">{{ approval.label }}</div>
+      <div v-if="approvals.length > 1 || approval.name === 'list_skill_files'" class="approval-label">
+        {{ approval.label }}
+      </div>
       <ToolApprovalActions
         @action="
           (action) =>

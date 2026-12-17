@@ -1,5 +1,5 @@
 import type { ToolCallState } from './composables/useToolCall'
-import type { ToolCall } from './index.type'
+import type { BubbleMessage, ToolCall } from './index.type'
 
 const skillToolNames = ['select_skills', 'load_skills', 'list_skill_files', 'read_skill_file'] as const
 type SkillToolName = (typeof skillToolNames)[number]
@@ -7,12 +7,36 @@ type SkillToolName = (typeof skillToolNames)[number]
 export const getSkillToolName = (call: ToolCall) =>
   call.type === 'function' ? skillToolNames.find((name) => name === call.function?.name) : undefined
 
+export function collectSkillCallResults(messages: BubbleMessage[]) {
+  const callsById = new Map<string, { message: BubbleMessage; index: number }>()
+  const results = new Map<BubbleMessage, Map<number, BubbleMessage>>()
+
+  for (const message of messages) {
+    if (message.role === 'assistant') {
+      message.tool_calls?.forEach((call, index) => {
+        if (!call.id) return
+        if (getSkillToolName(call)) callsById.set(call.id, { message, index })
+        else callsById.delete(call.id)
+      })
+    }
+    if (message.role !== 'tool' || message.loading || message.state?.error != null || !message.tool_call_id) continue
+    const call = callsById.get(message.tool_call_id)
+    if (call && typeof message.content === 'string') {
+      const messageResults = results.get(call.message) ?? new Map<number, BubbleMessage>()
+      messageResults.set(call.index, message)
+      results.set(call.message, messageResults)
+    }
+  }
+  return results
+}
+
 export type SkillCall = {
   key: string
   messageIndex: number
   name: SkillToolName
   call: ToolCall
   status?: ToolCallState['status']
+  result?: string
 }
 
 export type SkillActivityEntry = SkillCall | { key: string; reasoning: string; thinking?: boolean }
@@ -116,6 +140,7 @@ const describeCall = (
       const summary = count === undefined ? '已查看文件列表' : `已找到 ${count} 个文件`
       return {
         progress: skill ? `正在查看 ${skill} 的文件` : '正在查看 Skill 文件列表',
+        approval: skill ? `查看 ${skill} 的文件` : '查看文件列表（未指定 Skill，可能列出全部）',
         label: skill ? `${summary} · ${skill}` : summary,
         summary,
         failure: '查看文件列表失败',
@@ -134,8 +159,8 @@ const describeCall = (
   }
 }
 
-export const getSkillStep = (entry: SkillCall, rawResult: string | undefined) => {
-  const result = parseRecord(rawResult)
+export const getSkillStep = (entry: SkillCall) => {
+  const result = parseRecord(entry.result)
   const copy = describeCall(
     entry.name,
     parseRecord(entry.call.function.arguments),
@@ -143,7 +168,8 @@ export const getSkillStep = (entry: SkillCall, rawResult: string | undefined) =>
   )
   if (entry.status === 'awaiting-approval' && entry.call.id) {
     const summary = copy.progress.replace(/^正在/, '等待确认 · ')
-    return { kind: 'approval' as const, label: copy.approval ? `等待确认 · ${copy.approval}` : summary, summary }
+    const label = `等待确认 · ${copy.approval}`
+    return { kind: 'approval' as const, label, summary: entry.name === 'list_skill_files' ? label : summary }
   }
   if (entry.status === 'running') {
     return { kind: 'running' as const, label: copy.progress, summary: copy.progress }

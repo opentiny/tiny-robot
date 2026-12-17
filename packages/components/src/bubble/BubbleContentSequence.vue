@@ -9,12 +9,18 @@ import {
   useBubbleStore,
   useContentResolver,
 } from './composables'
-import { BUBBLE_CONTENT_RENDERER_MATCHES_KEY } from './constants'
-import type { BubbleEvent, BubbleMessage, ChatMessageContent } from './index.type'
+import { useBubbleContentAttributes } from './composables/useBubbleContentRenderer'
+import { BUBBLE_CONTENT_RENDERER_MATCHES_KEY, BUBBLE_LIST_CONTEXT_KEY } from './constants'
+import type { BubbleAttributes, BubbleEvent, BubbleMessage, ChatMessageContent } from './index.type'
 import { defaultContentRendererMatches } from './renderers/defaultRenderers'
 import SkillActivity from './renderers/SkillActivity.vue'
 import { resolveToolCallStatus, type ToolCallState, type ToolCallStatus } from './composables/useToolCall'
-import { getSkillToolName, isSkillToolNameFragment, type SkillActivityEntry } from './skillActivity'
+import {
+  collectSkillCallResults,
+  getSkillToolName,
+  isSkillToolNameFragment,
+  type SkillActivityEntry,
+} from './skillActivity'
 
 const props = defineProps<{
   messages: BubbleMessage[]
@@ -29,8 +35,14 @@ const emit = defineEmits<{
 }>()
 
 const resolveContent = useContentResolver()
+const resolveContentAttributes = useBubbleContentAttributes()
 const errorRenderer = useBubbleErrorRenderer()
 const store = useBubbleStore<{ toolCallDefaultStatus?: ToolCallStatus }>()
+const listContext = inject(BUBBLE_LIST_CONTEXT_KEY)
+const localSkillResults = computed(() => collectSkillCallResults(props.messages))
+const getSkillCallResult =
+  listContext?.getSkillCallResult ??
+  ((message: BubbleMessage, index: number) => localSkillResults.value.get(message)?.get(index))
 const rendererMatches = inject(BUBBLE_CONTENT_RENDERER_MATCHES_KEY, defaultContentRendererMatches)
 const customMatches = computed(() =>
   toValue(rendererMatches).filter((match) => !defaultContentRendererMatches.includes(match)),
@@ -53,6 +65,14 @@ const hasCustomRenderer = (message: BubbleMessage, content: ChatMessageContent |
     ),
   )
 
+const usesCustomRenderer = (message: BubbleMessage, content: ChatMessageContent | undefined) => {
+  const item = getContentItems(content)[0]
+  const match = toValue(rendererMatches).find((candidate) =>
+    candidate.find(message, item, 0, { resolvedMessageContent: content }),
+  )
+  return match !== undefined && customMatches.value.includes(match)
+}
+
 const terminalStatuses = new Set<ToolCallStatus>(['success', 'failed', 'cancelled', 'denied'])
 
 type ContentRow = {
@@ -65,6 +85,7 @@ type ContentRow = {
 type SkillActivityRow = {
   key: string
   entries: SkillActivityEntry[]
+  attributes?: BubbleAttributes
   inProgress?: boolean
   ended?: boolean
 }
@@ -162,9 +183,19 @@ const rows = computed(() => {
       continue
     }
 
+    const toolMessage = { ...message }
+    if (reasoning) delete toolMessage.reasoning_content
+    const toolContent = reasoning ? resolveContent(toolMessage) : content
+    const toolContentItem = getContentItems(toolContent)[0]
+    // Reasoning recursively selects a renderer for the remainder before Tools handles the calls.
+    if (reasoning && customMatches.value.length && usesCustomRenderer(toolMessage, toolContent)) {
+      endActivity()
+      output.push(row)
+      continue
+    }
+
     // Tools resolves the body again after the reasoning and tool-call renderers consume their fields.
-    const { tool_calls: _toolCalls, ...bodyMessage } = message
-    if (reasoning) delete bodyMessage.reasoning_content
+    const { tool_calls: _toolCalls, ...bodyMessage } = toolMessage
     const hasBody = hasContent || hasVisibleContent(getContentItems(resolveContent(bodyMessage)))
     const foldReasoning = Boolean(reasoning && !hasBody && (toolNames[0] || incompleteNames[0]))
     if (hasBody || (reasoning && !foldReasoning)) {
@@ -189,7 +220,11 @@ const rows = computed(() => {
       }
 
       if (!activity) {
-        activity = { key: `${toolRow.key}-activity`, entries: [] }
+        activity = {
+          key: `${toolRow.key}-activity`,
+          entries: [],
+          attributes: resolveContentAttributes(toolMessage, toolContentItem, 0),
+        }
         output.push(activity)
       }
       activity.entries.push(...takeReasoning())
@@ -197,7 +232,17 @@ const rows = computed(() => {
         activity.entries.push({ key: row.key, reasoning })
       }
       const status = resolveToolCallStatus(toolStates?.[call.id]?.status, store.toolCallDefaultStatus)
-      activity.entries.push({ key: toolRow.key, messageIndex, name, call, status })
+      const result = getSkillCallResult(message, toolCallIndex)
+      const usesCustomResult =
+        result && customMatches.value.length && usesCustomRenderer(result, resolveContent(result))
+      activity.entries.push({
+        key: toolRow.key,
+        messageIndex,
+        name,
+        call,
+        status,
+        result: !usesCustomResult && typeof result?.content === 'string' ? result.content : undefined,
+      })
     }
   }
   const thinking = pendingReasoning.some(({ messageIndex }) => props.messages[messageIndex].state?.thinking === true)
@@ -241,6 +286,7 @@ const contentIndexes = (row: ContentRow) => {
   <template v-for="row in rows" :key="row.key">
     <SkillActivity
       v-if="'entries' in row"
+      v-bind="row.attributes"
       :entries="row.entries"
       :in-progress="row.inProgress"
       :ended="row.ended"

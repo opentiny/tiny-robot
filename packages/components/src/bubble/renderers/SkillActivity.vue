@@ -9,7 +9,6 @@ import {
   IconWarning,
 } from '@opentiny/tiny-robot-svgs'
 import { computed, ref } from 'vue'
-import { useBubbleStore } from '../composables'
 import type { BubbleEvent } from '../index.type'
 import { getSkillCallNames, getSkillStep, summarizeSkillSteps, type SkillActivityEntry } from '../skillActivity'
 import SkillApprovalActions from './SkillApprovalActions.vue'
@@ -20,11 +19,8 @@ const props = defineProps<{ entries: SkillActivityEntry[]; inProgress?: boolean;
 const emit = defineEmits<{ 'bubble-event': [event: BubbleEvent & { messageIndex: number; contentIndex: number }] }>()
 
 const open = ref(false)
-const store = useBubbleStore<{ toolCallResults?: Record<string, string> }>()
 const rows = computed(() =>
-  props.entries.map((entry) =>
-    'reasoning' in entry ? entry : { ...entry, ...getSkillStep(entry, store.toolCallResults?.[entry.call.id]) },
-  ),
+  props.entries.map((entry) => ('reasoning' in entry ? entry : { ...entry, ...getSkillStep(entry) })),
 )
 const approvals = computed(() => rows.value.filter((row) => 'kind' in row && row.kind === 'approval'))
 const thinkingKey = computed(() => {
@@ -41,9 +37,7 @@ const summary = computed(() => {
 const hasRunningStep = computed(() => rows.value.some((row) => 'kind' in row && row.kind === 'running'))
 const showLoadingIcon = computed(() => hasRunningStep.value || (!props.ended && !approvals.value.length))
 const titleNames = computed(() => {
-  const names = props.entries.flatMap((entry) =>
-    'call' in entry ? getSkillCallNames(entry.call, store.toolCallResults?.[entry.call.id]) : [],
-  )
+  const names = props.entries.flatMap((entry) => ('call' in entry ? getSkillCallNames(entry.call, entry.result) : []))
   return props.ended && !hasRunningStep.value && !approvals.value.length ? [...new Set(names)] : names.slice(-1)
 })
 

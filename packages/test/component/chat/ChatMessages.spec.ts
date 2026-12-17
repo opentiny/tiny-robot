@@ -49,21 +49,26 @@ test('keeps only the current Skill group active while the Chat request continues
   const component = await mount(ChatMessagesFixture, {
     props: { messages, request: { state: 'processing' } },
   })
-  const summaries = component.getByTestId('default-chat-messages').locator('.tr-bubble__skill-activity .summary')
-  await expect(summaries).toHaveText(['已读取 1 个文件', '正在处理 Skill'])
+  const messagePanel = component.getByTestId('default-chat-messages')
+  const cards = messagePanel.getByRole('button', { name: /^Skill/ })
+  await expect(cards).toHaveCount(2)
+  await expect(cards.first()).toHaveAccessibleName(/已读取 1 个文件/)
+  await expect(cards.last()).toHaveAccessibleName(/正在处理 Skill/)
 
   await component.update({ props: { messages, request: { state: 'completed' } } })
-  await expect(summaries).toHaveText(['已读取 1 个文件', '已读取 1 个文件'])
+  await expect(cards.first()).toHaveAccessibleName(/已读取 1 个文件/)
+  await expect(cards.last()).toHaveAccessibleName(/已读取 1 个文件/)
 
   const interrupted: ChatMessageItem[] = [
     ...messages,
     { role: 'assistant', reasoning_content: '继续核对资料。', state: { thinking: true } },
   ]
   await component.update({ props: { messages: interrupted, request: { state: 'processing' } } })
-  await expect(summaries).toHaveText(['已读取 1 个文件', '正在思考'])
+  await expect(cards.first()).toHaveAccessibleName(/已读取 1 个文件/)
+  await expect(cards.last()).toHaveAccessibleName(/正在思考/)
   await component.update({ props: { messages: interrupted, request: { state: 'aborted' } } })
-  await expect(summaries).toHaveText(['已读取 1 个文件', '已读取 1 个文件'])
-  const currentCard = component.getByTestId('default-chat-messages').locator('.tr-bubble__skill-activity').last()
-  await currentCard.getByRole('button', { name: /^Skill/ }).click()
-  await expect(currentCard.getByRole('button', { name: '已思考，展开思考' })).toBeVisible()
+  await expect(cards.first()).toHaveAccessibleName(/已读取 1 个文件/)
+  await expect(cards.last()).toHaveAccessibleName(/已读取 1 个文件/)
+  await cards.last().click()
+  await expect(messagePanel.getByRole('button', { name: '已思考，展开思考' })).toBeVisible()
 })
