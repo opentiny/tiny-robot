@@ -7,8 +7,12 @@ test('DM-01 opens, navigates, selects, and restores focus in a dropdown menu', a
 
   await trigger.focus()
   await trigger.press('ArrowDown')
-  await expect(page.getByRole('menuitem', { name: 'Reasoning model' })).toBeFocused()
-  await page.getByRole('menuitem', { name: 'Fast model' }).press('Enter')
+  const reasoning = page.getByRole('menuitem', { name: 'Reasoning model' })
+  const fast = page.getByRole('menuitem', { name: 'Fast model' })
+  await expect(reasoning).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(fast).toBeFocused()
+  await page.keyboard.press('Enter')
   await expect(scenario.getByTestId('selected-item')).toHaveText('fast')
   await expect(trigger).toBeFocused()
 
