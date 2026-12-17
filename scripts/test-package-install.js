@@ -6,16 +6,20 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import semver from 'semver'
 
+import { packageManagerCommand } from './package-manager-command.js'
 import { preparePublishPackages } from './prepare-publish-packages.js'
 import { PUBLISHED_DEPENDENCY_SECTIONS, PUBLISH_PACKAGES, readPublishPackages } from './publish-version-utils.js'
 
 function run(command, args, options = {}) {
-  const result = spawnSync(command, args, {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-    ...options,
-  })
+  const result = spawnSync(
+    ...packageManagerCommand(command, args, {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      ...options,
+    }),
+  )
 
+  if (result.error) throw result.error
   if (result.status !== 0) {
     if (result.stdout) process.stdout.write(result.stdout)
     if (result.stderr) process.stderr.write(result.stderr)
