@@ -2,19 +2,24 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { runStylesCheck } from '../packages/styles/scripts/check-styles.mjs'
+import { packageManagerCommand } from './package-manager-command.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const rootDir = path.resolve(__dirname, '..')
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tiny-robot-mf-tarballs-'))
+const tsc = path.join(rootDir, 'packages/react/node_modules/typescript/bin/tsc')
+const angularCompilerDir = path.join(rootDir, 'packages/angular/node_modules/@angular/compiler-cli')
 
 function run(cmd, args, cwd) {
-  return execFileSync(cmd, args, {
+  const options = {
     cwd,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
-  }).trim()
+  }
+  return execFileSync(...packageManagerCommand(cmd, args, options)).trim()
 }
 
 function pack(dir) {
@@ -215,7 +220,7 @@ try {
   function linkPackage(nmRoot, pkgName, sourceDir) {
     const dest = path.join(nmRoot, pkgName)
     fs.mkdirSync(path.dirname(dest), { recursive: true })
-    fs.symlinkSync(sourceDir, dest, 'dir')
+    fs.symlinkSync(sourceDir, dest, process.platform === 'win32' ? 'junction' : 'dir')
   }
 
   // 6a. Isolated React consumer (NO vue anywhere in its node_modules!)
@@ -276,11 +281,7 @@ export function App() {
 }
 `,
   )
-  run(
-    path.join(rootDir, 'packages/react/node_modules/.bin/tsc'),
-    ['-p', path.join(reactAppDir, 'tsconfig.json')],
-    reactAppDir,
-  )
+  run(process.execPath, [tsc, '-p', path.join(reactAppDir, 'tsconfig.json')], reactAppDir)
   console.log('[verify-tarballs] Isolated React consumer (no vue) type-check PASSED!')
 
   // 6a-node16. Data-driven Node16 ESM (.mts) + CommonJS (.cts) declaration resolution across ALL subpaths
@@ -326,11 +327,7 @@ export const check = [
 `
   fs.writeFileSync(path.join(reactAppDir, 'consumer-esm.mts'), node16Probe)
   fs.writeFileSync(path.join(reactAppDir, 'consumer-cjs.cts'), node16Probe)
-  run(
-    path.join(rootDir, 'packages/react/node_modules/.bin/tsc'),
-    ['-p', path.join(reactAppDir, 'tsconfig.node16.json')],
-    reactAppDir,
-  )
+  run(process.execPath, [tsc, '-p', path.join(reactAppDir, 'tsconfig.node16.json')], reactAppDir)
   console.log(
     `[verify-tarballs] Isolated Node16 ESM (.mts) & CommonJS (.cts) declaration check (${allDualSpecifiers.length} entrypoints) PASSED!`,
   )
@@ -454,9 +451,10 @@ export class SmokeComponent {
 }
 `,
   )
+  const { bin } = JSON.parse(fs.readFileSync(path.join(angularCompilerDir, 'package.json'), 'utf8'))
   run(
-    path.join(rootDir, 'packages/angular/node_modules/.bin/ngc'),
-    ['-p', path.join(ngAppDir, 'tsconfig.json'), '--noEmit'],
+    process.execPath,
+    [path.join(angularCompilerDir, bin.ngc), '-p', path.join(ngAppDir, 'tsconfig.json'), '--noEmit'],
     ngAppDir,
   )
   console.log('[verify-tarballs] Isolated Angular consumer (no vue, strictTemplates AOT ngc) PASSED!')
