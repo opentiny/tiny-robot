@@ -753,6 +753,55 @@ describe('createMessageEngine', () => {
     expect(messages[1].metadata?.completedAt).toBeUndefined()
   })
 
+  it.each([
+    { phase: 'reasoning', answer: '', state: { thinking: false, open: true, thinkingAborted: true } },
+    { phase: 'answering', answer: 'Partial answer', state: { thinking: false, open: false } },
+  ])('keeps the correct thinking state when stopped while $phase', async ({ answer, state }) => {
+    let markStreaming!: () => void
+    const streaming = new Promise<void>((resolve) => {
+      markStreaming = resolve
+    })
+    const engine = createTestMessageEngine({
+      responseProvider: async function* (_body, signal) {
+        const interrupted = new Promise<void>((resolve) => {
+          signal.addEventListener('abort', () => resolve(), { once: true })
+        })
+        const chunk = {
+          id: 'reasoning-stream',
+          object: 'chat.completion.chunk' as const,
+          created: 1,
+          model: 'test-model',
+        }
+        yield {
+          ...chunk,
+          choices: [
+            { index: 0, delta: { reasoning_content: 'Partial reasoning' }, finish_reason: null, logprobs: null },
+          ],
+        }
+        if (answer) {
+          yield { ...chunk, choices: [{ index: 0, delta: { content: answer }, finish_reason: null, logprobs: null }] }
+        }
+        markStreaming()
+        await interrupted
+        yield {
+          ...chunk,
+          choices: [{ index: 0, delta: { reasoning_content: 'Late reasoning' }, finish_reason: null, logprobs: null }],
+        }
+      },
+    })
+
+    const turn = engine.sendMessage('question')
+    await streaming
+    await engine.abort()
+    await turn
+
+    expect(engine.getState().requestState).toBe('aborted')
+    const message = engine.getState().messages.at(-1)
+    expect(message?.state).toEqual(state)
+    expect(message).toMatchObject({ role: 'assistant', content: answer })
+    expect(message?.reasoning_content).toContain('Partial reasoning')
+  })
+
   it('thinking plugin should update thinking state correctly', async () => {
     const engine = createTestMessageEngine({
       plugins: [...silentDefaultPlugins, thinkingPlugin()],
