@@ -8,6 +8,7 @@ try {
   // Build components unless --nocomponents flag is present
   if (!skipComponents) {
     execSync('pnpm build:components', { stdio: 'inherit' })
+    execSync('pnpm -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular build', { stdio: 'inherit' })
   } else {
     console.log('Skipping components build (--nocomponents flag detected)')
   }

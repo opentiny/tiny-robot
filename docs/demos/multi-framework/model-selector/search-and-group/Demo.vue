@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import '@opentiny/tiny-robot-styles'
 import { shallowRef } from 'vue'
 import { TrModelSelector, type ModelSelectorOption } from '@opentiny/tiny-robot'
 import { IconAi, IconAtom, IconThink } from '@opentiny/tiny-robot-svgs'
@@ -40,18 +41,10 @@ const models = [
 
 <template>
   <div class="model-selector-search-demo">
-    <TrModelSelector v-model="model" :models="models" searchable search-placeholder="搜索名称、能力或分组" />
+    <tr-model-selector v-model="model" :models="models" searchable search-placeholder="搜索名称、能力或分组" />
   </div>
 </template>
 
 <style scoped>
-.model-selector-search-demo {
-  display: flex;
-  min-height: 120px;
-  align-items: center;
-  padding: 20px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 12px;
-  background: var(--vp-c-bg);
-}
+/* @example-styles */
 </style>
