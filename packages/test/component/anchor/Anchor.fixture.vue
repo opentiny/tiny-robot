@@ -11,6 +11,7 @@ const props = withDefaults(
     manual?: boolean
     search?: boolean
     reactiveMatcher?: boolean
+    reuseSegments?: boolean
     activeIndex?: number
   }>(),
   { count: 22, height: 300, placement: 'right' },
@@ -20,6 +21,13 @@ const active = ref('item-0')
 const expanded = ref(false)
 const selected = ref('')
 const onlyFirst = ref(false)
+const segments = ref([{ text: 'Original', highlighted: false }])
+const buffer: typeof segments.value = []
+const reuse: AnchorSearchMatcher = (item, query) => {
+  buffer.length = 0
+  if (query && item.id === 'item-0') buffer.push(segments.value[0])
+  return buffer
+}
 const filter: AnchorSearchMatcher = (item, query) =>
   query && item.label.toLowerCase().includes(query.toLowerCase()) && (!onlyFirst.value || item.id === 'item-0')
     ? [{ text: item.label, highlighted: false }]
@@ -35,6 +43,7 @@ const items = computed(() =>
 <template>
   <main>
     <button data-testid="toggle" @click="expanded = !expanded">Toggle</button>
+    <button v-if="reuseSegments" @click="segments[0].text = 'Updated'">Update segment</button>
     <button v-if="reactiveMatcher" @click="onlyFirst = !onlyFirst">Limit match to first item</button>
     <button data-testid="activate-last" @click="active = `item-${count - 1}`">Activate last</button>
     <output data-testid="selected">{{ selected }}</output>
@@ -51,7 +60,9 @@ const items = computed(() =>
         :placement="placement"
         :expand-trigger="manual ? 'manual' : 'hover'"
         :expanded="expanded"
-        :search-options="reactiveMatcher ? { matcher: filter } : search ? {} : undefined"
+        :search-options="
+          reuseSegments ? { matcher: reuse } : reactiveMatcher ? { matcher: filter } : search ? {} : undefined
+        "
         @select="selected = $event.id"
       />
     </div>

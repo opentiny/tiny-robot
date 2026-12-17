@@ -14,11 +14,12 @@ export function createAnchorFeedback(view: Window, resolveTarget: (id: string) =
     clear,
     activate(id: string, className?: string, duration = 700) {
       clear()
-      classes = (className ?? '').split(/\s+/).filter(Boolean)
-      if (!classes.length) return
+      if (!className) return
       target = resolveTarget(id)
       if (!target) return
-      target.classList.remove(...classes)
+      const existing = target.classList
+      classes = className.split(/\s+/).filter((name) => name && !existing.contains(name))
+      if (!classes.length) return
       void target.offsetWidth
       target.classList.add(...classes)
       timer = view.setTimeout(clear, Math.max(0, duration))

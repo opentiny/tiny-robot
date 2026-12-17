@@ -158,6 +158,65 @@ describe('Anchor DOM controller', () => {
     expect(f.scrollTo).toHaveBeenCalledTimes(2)
   })
 
+  it('cancels a delayed hover on Escape and permits the next entry', () => {
+    const f = fixture({ hoverExpandDelay: 50 })
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => f.rows[0] })
+    f.rows[0].focus()
+    key(f.rows[0], 'Escape')
+    mouse(f.overlay, 'mouseenter')
+    key(f.rows[0], 'Escape')
+    vi.advanceTimersByTime(60)
+    expect(f.store.getSnapshot().expanded).toBe(false)
+    mouse(f.overlay, 'mouseleave')
+    mouse(f.overlay, 'mouseenter')
+    vi.advanceTimersByTime(60)
+    expect(f.store.getSnapshot().expanded).toBe(true)
+    f.controller.destroy()
+  })
+
+  it('stops requesting a removed ID even when its content remains visible', () => {
+    const f = fixture({ activeId: 'first' })
+    const onActiveIdChange = vi.fn()
+    f.store.syncConfig({ ...f.props, onActiveIdChange })
+    f.rows[1].click()
+    expect(onActiveIdChange).toHaveBeenCalledWith(items[1].id)
+    onActiveIdChange.mockClear()
+    const next = { ...f.props, items: [items[0]], onActiveIdChange }
+    f.store.syncConfig(next)
+    f.update(next)
+    vi.advanceTimersByTime(20)
+    expect(onActiveIdChange).not.toHaveBeenCalled()
+    f.controller.destroy()
+  })
+
+  it.each(['destroy', 'rebind'])('cancels native scroll after synchronous %s', (action) => {
+    const f = fixture({ targetFeedbackClass: 'flash' })
+    f.store.syncConfig({
+      ...f.props,
+      onActiveIdChange: () => {
+        if (action === 'destroy') return f.controller.destroy()
+        f.update({ ...f.props, scrollContainer: document.createElement('div') })
+        f.update()
+      },
+    })
+    f.rows[1].click()
+    expect(f.scrollTo).not.toHaveBeenCalled()
+    expect(f.targets[1].className).toBe('')
+    if (action === 'rebind') f.controller.destroy()
+  })
+
+  it('preserves existing target classes on feedback expiry and teardown', () => {
+    const f = fixture({ targetFeedbackClass: 'existing flash', targetFeedbackDuration: 40 })
+    f.targets[1].className = 'existing'
+    f.rows[1].click()
+    expect(f.targets[1].classList.contains('flash')).toBe(true)
+    vi.advanceTimersByTime(45)
+    expect(f.targets[1].className).toBe('existing')
+    f.rows[1].click()
+    f.controller.destroy()
+    expect(f.targets[1].className).toBe('existing')
+  })
+
   it('leaves custom search buttons in charge of their keyboard events', () => {
     const f = fixture({ expandTrigger: 'manual', expanded: true })
     const button = document.createElement('button')
@@ -205,28 +264,32 @@ describe('Anchor DOM controller', () => {
     f.controller.destroy()
   })
 
-  it.each(['removed', 'replaced'])('releases pending navigation on the next frame when its target is %s', (change) => {
-    const f = fixture({ activeOffset: 0 })
-    vi.advanceTimersByTime(20)
-    f.scrollTo.mockImplementation(() => {})
-    f.rows[1].click()
-    vi.advanceTimersByTime(20)
-    expect(f.store.getSnapshot().activeId).toBe(items[1].id)
+  it.each(['removed', 'replaced', 'replaced during a directory update'])(
+    'releases pending navigation on the next frame when its target is %s',
+    (change) => {
+      const f = fixture({ activeOffset: 0 })
+      vi.advanceTimersByTime(20)
+      f.scrollTo.mockImplementation(() => {})
+      f.rows[1].click()
+      vi.advanceTimersByTime(20)
+      expect(f.store.getSnapshot().activeId).toBe(items[1].id)
 
-    const target = f.targets[1]
-    if (change === 'removed') {
-      target.remove()
-    } else {
-      // The new row is visible, but has not crossed the active offset.
-      const replacement = target.cloneNode(true) as HTMLElement
-      vi.spyOn(replacement, 'getBoundingClientRect').mockReturnValue(rect(80, 160))
-      target.replaceWith(replacement)
-    }
-    f.content.dispatchEvent(new Event('scroll'))
-    vi.advanceTimersByTime(20)
-    expect(f.store.getSnapshot().activeId).toBe('first')
-    f.controller.destroy()
-  })
+      const target = f.targets[1]
+      if (change === 'removed') {
+        target.remove()
+      } else {
+        // The new row is visible, but has not crossed the active offset.
+        const replacement = target.cloneNode(true) as HTMLElement
+        vi.spyOn(replacement, 'getBoundingClientRect').mockReturnValue(rect(80, 160))
+        target.replaceWith(replacement)
+        if (change === 'replaced during a directory update') f.update({ ...f.props, items: items.slice(0, 2) })
+      }
+      f.content.dispatchEvent(new Event('scroll'))
+      vi.advanceTimersByTime(20)
+      expect(f.store.getSnapshot().activeId).toBe('first')
+      f.controller.destroy()
+    },
+  )
 
   it.each(['removed', 'no longer truncated'])('hides the tooltip when its row is %s', (reason) => {
     const f = fixture({ expandTrigger: 'manual', expanded: true, tooltipDelay: 0 })

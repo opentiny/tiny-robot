@@ -33,9 +33,11 @@ watch(
 
 const store = createAnchorStore({ items: items.value })
 const snapshot = shallowRef(store.getSnapshot())
+const localQuery = ref(snapshot.value.searchQuery)
 const view = shallowRef<AnchorViewState>({})
 const unsubscribe = store.subscribe(() => {
   snapshot.value = store.getSnapshot()
+  if (props.searchQuery === undefined) localQuery.value = snapshot.value.searchQuery
 })
 
 const tooltip = computed(() => view.value.tooltip)
@@ -44,12 +46,18 @@ const controller = shallowRef<ReturnType<typeof connectAnchor>>()
 // Run the custom filter in Vue's reactive context, including dependencies
 // read only after the user types into an uncontrolled search field.
 const customMatcher = computed(() => props.searchOptions?.matcher)
-const effectiveQuery = computed(() => props.searchQuery ?? snapshot.value.searchQuery)
+const effectiveQuery = computed(() => props.searchQuery ?? localQuery.value)
 const trackedMatcher = computed<AnchorSearchMatcher | undefined>(() => {
   const matcher = customMatcher.value
   if (!matcher) return
   const query = effectiveQuery.value.trim()
-  const matches = new Map(items.value.map((item) => [item, matcher(item, query)]))
+  const matches = new Map(
+    items.value.map((item) => {
+      const segments = matcher(item, query)
+      // A matcher can reuse its buffer. Read reactive fields before the next call.
+      return [item, segments && segments.map((segment) => ({ ...segment }))] as const
+    }),
+  )
   return (item, keyword) => (keyword === query ? (matches.get(item) ?? false) : matcher(item, keyword))
 })
 

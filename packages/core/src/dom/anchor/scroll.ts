@@ -112,16 +112,18 @@ export function createAnchorScroll(
     const margin = Number.parseFloat(view.getComputedStyle(element).scrollMarginTop) || 0
     const top = bounds.scrollTop + element.getBoundingClientRect().top - bounds.top - margin
     const nextTop = Math.max(0, Math.min(top, bounds.scrollHeight - bounds.clientHeight))
-    pending = { id, element, top: nextTop, startedAt: Date.now() }
+    const request = { id, element, top: nextTop, startedAt: Date.now() }
+    pending = request
     selectionId = id
     const scrollRoot = getOptions().scrollContainer ?? view
     setActiveId(id)
-    // The active-ID callback can synchronously bind the controller to another pane.
-    if (scrollRoot !== (getOptions().scrollContainer ?? view)) return
+    // A synchronous callback can destroy, rebind or start another navigation.
+    if (pending !== request) return false
     scrollRoot.scrollTo({
       top: nextTop,
       behavior: view.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
     })
+    return true
   }
 
   function release() {
@@ -150,9 +152,6 @@ export function createAnchorScroll(
     scrollTo,
     release,
     handleKeydown,
-    clearPending() {
-      pending = undefined
-    },
     reconcileActiveId(id?: string) {
       if (selectionId !== id) selectionId = undefined
     },

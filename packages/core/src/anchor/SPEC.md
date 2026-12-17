@@ -33,7 +33,7 @@ Anchor provides a compact, expandable directory for sections or messages in an e
 ## 4. Interaction, Keyboard & IME
 
 - Hover expands after the configured delay (300 ms by default), focus opens immediately, and leaving the directory closes it in hover mode. An editable control retains an open panel while focused. Preserve the hovered or focused row when sizing the directory and bound the directory to the visible frame. Manual mode leaves expansion to the host.
-- Arrow Up/Down and Home/End move row focus without wrapping. Enter and Space activate the focused row. Escape collapses automatic expansion. Editable controls retain native editing keys. Composing keys, including the legacy key code 229, bypass directory navigation.
+- Arrow Up/Down and Home/End move row focus without wrapping. Enter and Space activate the focused row. Escape cancels pending hover expansion and collapses automatic expansion. Editable controls retain native editing keys. Composing keys, including the legacy key code 229, bypass directory navigation.
 
 ## 5. Slots & Contextual Renderers
 
@@ -43,7 +43,7 @@ Anchor provides a compact, expandable directory for sections or messages in an e
 ## 6. Invariants & Edge Cases
 
 - Store snapshots retain reference identity for equivalent inputs and do not mutate historical state. Item and metadata objects belong to the application, with original identity retained for callbacks and renderers.
-- The browser controller owns geometry, scroll listeners, resizing, hover, and feedback. The adapters connect it after the directory DOM is committed. Instances own their scroll and hover state. Unmount or removal of the directory detaches listeners and observers, cancels timers and animation frames, and clears temporary feedback. Missing targets do not scroll the page.
+- The browser controller owns geometry, scroll listeners, resizing, hover, and feedback. The adapters connect it after the directory DOM is committed. Instances own their scroll and hover state. Unmount or removal of the directory detaches listeners and observers, cancels timers and animation frames, and clears temporary feedback. Feedback cleanup preserves classes already present on a target. Missing targets do not scroll the page.
 
 ## 7. Verification & References
 
