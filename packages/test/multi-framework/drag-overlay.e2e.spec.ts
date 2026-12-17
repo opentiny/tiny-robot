@@ -23,18 +23,22 @@ function expectCalls(page: Page, calls: unknown[][]) {
 }
 
 async function expectTargetGeometry(overlay: Locator, target: Locator) {
-  const rect = await target.boundingBox()
-  if (!rect) throw new Error('Expected a measurable drop target')
+  if (!(await target.boundingBox())) throw new Error('Expected a measurable drop target')
   await expect(overlay).toBeVisible()
   // The legacy overlay uses the target size for its content box and adds 40px of padding on each side.
   await expect
-    .poll(() => overlay.boundingBox())
-    .toEqual({
-      x: rect.x,
-      y: rect.y,
-      width: rect.width + 80,
-      height: rect.height + 80,
+    .poll(async () => {
+      const rect = await target.boundingBox()
+      const box = await overlay.boundingBox()
+      if (!rect || !box) return null
+      return {
+        x: box.x - rect.x,
+        y: box.y - rect.y,
+        width: box.width - rect.width,
+        height: box.height - rect.height,
+      }
     })
+    .toEqual({ x: 0, y: 0, width: 80, height: 80 })
 }
 
 test('DO-01 follows a nested target on scroll, switches targets, and removes the old overlay', async ({ page }) => {

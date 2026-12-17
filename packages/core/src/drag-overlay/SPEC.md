@@ -14,10 +14,10 @@ Vue 拖放遮罩和文件接收指令的迁移前契约。宿主负责遮罩状�
 
 ## 2. Data Model & Public Contract
 
-- 根入口导出 DragOverlay、TrDragOverlay 和 vDropzone。遮罩由 isDragging 与 dragTarget 控制，目标为 HTMLElement 或 null。
+- 根入口导出 DragOverlay、TrDragOverlay 和 vDropzone。遮罩由 isDragging 和 dragTarget 控制，目标为 HTMLElement 或 null。省略 isDragging 或 dragTarget 时不显示遮罩。省略 overlayTitle 时标题为空，省略 overlayDescription 时不显示描述行。fullscreen 省略时为 false，仅改变遮罩内容的内边距和虚线边框，不改变由目标测量值确定的定位和尺寸。各 prop 按当前输入渲染。
 - 有效遮罩使用 fixed 定位，以目标 getBoundingClientRect() 的左上角和完整尺寸设置定位及 CSS 宽高。嵌套容器滚动时重新测量。目标为 null 时隐藏。
 - 默认内容含「上传文件」图标、标题和描述。overlay 插槽接收 { isDragging }。遮罩不拦截指针，也不改变键盘焦点。
-- vDropzone 使用 DropzoneBinding。每个绑定独立记录嵌套进入次数。首次进入回调 onDraggingChange(true, element)，计数归零回调 onDraggingChange(false, null)。
+- vDropzone 使用 DropzoneBinding。省略 multiple 时默认为 true，maxFiles 默认为 3，maxSize 默认为 10MB（10 × 1024 × 1024 字节），disabled 默认为 false。每个绑定独立记录嵌套进入次数。首次进入回调 onDraggingChange(true, element)，计数归零回调 onDraggingChange(false, null)。
 
 ## 3. File Rejection & Lifecycle
 

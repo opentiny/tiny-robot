@@ -15,7 +15,7 @@ Vue 附件列表的迁移前契约。宿主管理上传、重试结果和外部�
 ## 2. Data Model & Public Contract
 
 - 从 `@opentiny/tiny-robot` 导出 `Attachments` 和 `TrAttachments`。附件可提供 URL 或原生 File。列表归一化文件名、类型和状态，省略状态时使用 success。
-- items 外部更新后同步显示。移除时先从当前列表删除对应 ID，再依次发出 remove(file) 和 update:items(remaining)。disabled 隐藏移除入口并阻止移除。本基线仅验收该禁用语义。
+- items 是宿主持有的有效附件列表。初始化时组件按 items 建立显示列表，初始化和外部 items 同步均不发出更新事件。移除时组件先从当前显示列表删除对应 ID，再依次发出 remove(file) 和 update:items(remaining) 作为候选值。宿主接受、转换或拒绝该候选值后，应把决定后的有效列表传回 items，组件以传入值同步显示。若宿主仍传入包含被移除附件的列表，附件会重新显示。disabled 隐藏移除入口并阻止移除。本基线仅验收该禁用语义。
 - 重试发出 retry(file)，保留失败状态及 message，直到宿主传入更新后的附件。下载发出 download(MouseEvent, file)，宿主可取消默认动作。
 - 支持 fileIcons、fileMatchers 和 actions。预览发出 preview(MouseEvent, file)，自定义动作发出 action({ action, file })。
 - fileMatchers 对原生 File 与 URL 附件均生效，自定义匹配先于内置匹配。fileIcons 指定的图标优先于匹配器图标。

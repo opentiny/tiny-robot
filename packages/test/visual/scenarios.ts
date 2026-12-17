@@ -258,7 +258,7 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     assertInViewportText: ['quarterly-accounting-report-with-a-long-filename.pdf', '上传失败', '重试'],
     async prepare(page) {
       const host = page.getByTestId('attachment-host')
-      const list = host.locator('.tr-attachments__file-list')
+      const list = host.locator('[data-file-type]').first().locator('..')
       const width = (await host.boundingBox())?.width
       expect(width).toBe(285)
       expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0)

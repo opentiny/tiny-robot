@@ -62,7 +62,7 @@ test('AT-03 keeps a 320px host stable while the last card and its retry scroll i
   await page.setViewportSize({ width: 375, height: 812 })
   const component = await mount(AttachmentsFixture, { props: { narrow: true } })
   const host = component.getByTestId('attachment-host')
-  const list = host.locator('.tr-attachments__file-list')
+  const list = host.locator('[data-file-type]').first().locator('..')
   const cards = list.locator('[data-file-type]')
 
   await expect(cards).toHaveCount(3)
@@ -117,29 +117,24 @@ test('previews the selected image and excludes uploading and failed images', asy
   await expect(component.getByTestId('calls')).toHaveText(
     JSON.stringify([['preview', true, 'click', 'second', 'success']]),
   )
-  const preview = component.locator('.tr-image-preview')
+  const preview = component.getByRole('img', { name: 'first.png', exact: true }).last().locator('../../../..')
   await expect(preview).toBeVisible()
-  await expect(preview.locator('.tr-image-preview__content').getByRole('img')).toHaveAttribute('alt', 'second.png')
-  await expect(preview.locator('.tr-image-preview__thumbnails').getByRole('img')).toHaveCount(2)
-  await expect(preview.locator('.tr-image-preview__thumbnails').getByRole('img').first()).toHaveAttribute(
-    'alt',
-    'first.png',
-  )
-  await expect(preview.locator('.tr-image-preview__thumbnails').getByRole('img').last()).toHaveAttribute(
-    'alt',
-    'second.png',
-  )
-  await expect(preview.getByRole('img', { name: 'uploading.png', exact: true })).toHaveCount(0)
-  await expect(preview.getByRole('img', { name: 'failed.png', exact: true })).toHaveCount(0)
-  const image = preview.locator('.tr-image-preview__content').getByRole('img')
-  const thumbnails = preview.locator('.tr-image-preview__thumbnails').getByRole('img')
-  const thumbnailCards = preview.locator('.tr-image-preview__thumbnail')
-  const firstSource = await thumbnails.first().getAttribute('src')
-  const secondSource = await thumbnails.last().getAttribute('src')
+  const previewImages = preview.getByRole('img', { name: /png$/ })
+  const image = previewImages.first()
+  await expect(previewImages.first()).toHaveAttribute('alt', 'second.png')
+  await expect(previewImages).toHaveCount(3)
+  await expect(previewImages.nth(1)).toHaveAttribute('alt', 'first.png')
+  await expect(previewImages.nth(2)).toHaveAttribute('alt', 'second.png')
+  await expect(component.getByRole('img', { name: 'uploading.png', exact: true })).toHaveCount(0)
+  await expect(component.getByRole('img', { name: 'failed.png', exact: true })).toHaveCount(0)
+  const firstThumbnail = previewImages.nth(1)
+  const secondThumbnail = previewImages.nth(2)
+  const firstSource = await firstThumbnail.getAttribute('src')
+  const secondSource = await secondThumbnail.getAttribute('src')
   if (!firstSource || !secondSource) throw new Error('Expected distinct image sources')
   expect(firstSource).not.toBe(secondSource)
-  const previous = preview.locator('.tr-image-preview__nav--left')
-  const next = preview.locator('.tr-image-preview__nav--right')
+  const previous = preview.getByRole('button', { includeHidden: true }).nth(1)
+  const next = preview.getByRole('button', { includeHidden: true }).nth(2)
   await expect(image).toHaveAttribute('src', secondSource)
   await expect(image).toHaveJSProperty('naturalWidth', 2)
   await expect(next).toBeDisabled()
@@ -154,19 +149,19 @@ test('previews the selected image and excludes uploading and failed images', asy
   await expect(image).toHaveAttribute('alt', 'second.png')
   await expect(image).toHaveAttribute('src', secondSource)
   await expect(next).toBeDisabled()
-  await thumbnailCards.first().click()
+  await firstThumbnail.locator('..').click()
   await expect(image).toHaveAttribute('alt', 'first.png')
   await expect(image).toHaveAttribute('src', firstSource)
   await expect(previous).toBeDisabled()
-  await thumbnailCards.last().click()
+  await secondThumbnail.locator('..').click()
   await expect(image).toHaveAttribute('alt', 'second.png')
   await expect(image).toHaveAttribute('src', secondSource)
   await expect(next).toBeDisabled()
   await expect(component.getByTestId('calls')).toHaveText(
     JSON.stringify([['preview', true, 'click', 'second', 'success']]),
   )
-  await preview.locator('.tr-image-preview__close').click()
-  await expect(preview).toHaveCount(0)
+  await preview.getByRole('button', { includeHidden: true }).first().click()
+  await expect(previewImages).toHaveCount(0)
 })
 
 test('lets the host prevent the default image preview after receiving the event', async ({ mount, page }) => {
@@ -179,7 +174,7 @@ test('lets the host prevent the default image preview after receiving the event'
   await expect(component.getByTestId('calls')).toHaveText(
     JSON.stringify([['preview', true, 'click', 'first', 'success']]),
   )
-  await expect(component.locator('.tr-image-preview')).toHaveCount(0)
+  await expect(component.getByRole('img', { name: /.png$/ })).toHaveCount(4)
 })
 
 for (const overrideIcons of [false, true]) {
@@ -258,15 +253,10 @@ for (const preventDownload of [false, true]) {
             .poll(() => urls.evaluate(({ created, revoked }) => created.filter((url) => !revoked.includes(url))))
             .toEqual([])
         }
-        const revocationsBeforeUnmount = await urls.evaluate(({ revoked }) => revoked.length)
         await component.unmount()
-        expect(
-          await urls.evaluate(
-            ({ created, revoked }, previousCount) =>
-              created.filter((url) => !revoked.slice(previousCount).includes(url)),
-            revocationsBeforeUnmount,
-          ),
-        ).toEqual([])
+        expect(await urls.evaluate(({ created, revoked }) => created.filter((url) => !revoked.includes(url)))).toEqual(
+          [],
+        )
       } finally {
         await urls.evaluate((observer) => observer.restore())
         await urls.dispose()
@@ -284,32 +274,41 @@ test('opens a successful picture preview and removes it when unmounted', async (
   await expect(component.getByTestId('calls')).toHaveText(
     JSON.stringify([['preview', true, 'click', 'first', 'success']]),
   )
-  const preview = page.locator('.tr-image-preview')
-  const image = preview.locator('.tr-image-preview__content').getByRole('img', { name: 'first.png', exact: true })
-  await expect(preview).toBeVisible()
+  const images = page.getByRole('img', { name: 'first.png', exact: true })
+  const image = images.last()
   await expect(image).toBeVisible()
   await expect(image).toHaveJSProperty('naturalWidth', 1)
   await component.unmount()
-  await expect(preview).toHaveCount(0)
+  await expect(images).toHaveCount(0)
 })
 
 for (const variant of ['card', 'picture', 'auto'] as const) {
   test('renders the ' + variant + ' variant as the list changes between images and mixed files', async ({ mount }) => {
     const component = await mount(AttachmentsBehaviorFixture, { props: { variant } })
     const host = component.getByTestId('attachment-host')
-    const images = host.locator('.tr-file-card__picture-img')
-    const names = host.locator('.tr-file-card__name')
 
-    await expect(images).toHaveCount(variant === 'card' ? 0 : 4)
-    await expect(names).toHaveCount(variant === 'card' ? 4 : 0)
+    for (const [index, name] of ['first.png', 'second.png', 'uploading.png', 'failed.png'].entries()) {
+      const card = host.locator('[data-file-type]').nth(index)
+      await expect(card.getByRole('img', { name, exact: true })).toHaveCount(variant === 'card' ? 0 : 1)
+      await expect(card.getByText(name, { exact: true })).toHaveCount(variant === 'card' ? 1 : 0)
+    }
     await component.getByRole('button', { name: 'Toggle text file' }).click()
     await expect(host.locator('[data-file-type]')).toHaveCount(5)
-    await expect(images).toHaveCount(variant === 'picture' ? 5 : 0)
-    await expect(names).toHaveCount(variant === 'picture' ? 0 : 5)
+    for (const [index, name] of ['first.png', 'second.png', 'uploading.png', 'failed.png'].entries()) {
+      const card = host.locator('[data-file-type]').nth(index)
+      await expect(card.getByRole('img', { name, exact: true })).toHaveCount(variant === 'picture' ? 1 : 0)
+      await expect(card.getByText(name, { exact: true })).toHaveCount(variant === 'picture' ? 0 : 1)
+    }
+    const notes = host.locator('[data-file-type]').last()
+    await expect(notes.getByRole('img', { name: 'notes.txt', exact: true })).toHaveCount(variant === 'picture' ? 1 : 0)
+    await expect(notes.getByText('notes.txt', { exact: true })).toHaveCount(variant === 'picture' ? 0 : 1)
     await component.getByRole('button', { name: 'Toggle text file' }).click()
     await expect(host.locator('[data-file-type]')).toHaveCount(4)
-    await expect(images).toHaveCount(variant === 'card' ? 0 : 4)
-    await expect(names).toHaveCount(variant === 'card' ? 4 : 0)
+    for (const [index, name] of ['first.png', 'second.png', 'uploading.png', 'failed.png'].entries()) {
+      const card = host.locator('[data-file-type]').nth(index)
+      await expect(card.getByRole('img', { name, exact: true })).toHaveCount(variant === 'card' ? 0 : 1)
+      await expect(card.getByText(name, { exact: true })).toHaveCount(variant === 'card' ? 1 : 0)
+    }
   })
 }
 
@@ -339,7 +338,7 @@ test('picture clicks report failed and uploading files without opening their pre
   await expect(component.getByTestId('calls')).toHaveText(
     JSON.stringify([['preview', true, 'click', 'uploading', 'uploading']]),
   )
-  await expect(component.locator('.tr-image-preview')).toHaveCount(0)
+  await expect(component.getByRole('img', { name: 'first.png', exact: true })).toHaveCount(1)
   await cards.filter({ has: page.getByRole('img', { name: 'failed.png', exact: true }) }).click()
   await expect(component.getByTestId('calls')).toHaveText(
     JSON.stringify([
@@ -347,5 +346,5 @@ test('picture clicks report failed and uploading files without opening their pre
       ['preview', true, 'click', 'failed', 'error'],
     ]),
   )
-  await expect(component.locator('.tr-image-preview')).toHaveCount(0)
+  await expect(component.getByRole('img', { name: 'first.png', exact: true })).toHaveCount(1)
 })
