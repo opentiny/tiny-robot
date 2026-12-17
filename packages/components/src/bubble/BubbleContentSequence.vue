@@ -6,6 +6,7 @@ import {
   getAskUserContentFromToolCall,
   isAskUserContent,
   useBubbleErrorRenderer,
+  useBubbleMessageGroup,
   useBubbleStore,
   useContentResolver,
 } from './composables'
@@ -13,7 +14,10 @@ import { useBubbleContentAttributes } from './composables/useBubbleContentRender
 import { BUBBLE_CONTENT_RENDERER_MATCHES_KEY, BUBBLE_LIST_CONTEXT_KEY } from './constants'
 import type { BubbleAttributes, BubbleEvent, BubbleMessage, ChatMessageContent } from './index.type'
 import { defaultContentRendererMatches } from './renderers/defaultRenderers'
+import Reasoning from './renderers/Reasoning.vue'
 import SkillActivity from './renderers/SkillActivity.vue'
+import ToolRole from './renderers/ToolRole.vue'
+import Tools from './renderers/Tools.vue'
 import { resolveToolCallStatus, type ToolCallState, type ToolCallStatus } from './composables/useToolCall'
 import {
   collectSkillCallResults,
@@ -39,10 +43,14 @@ const resolveContentAttributes = useBubbleContentAttributes()
 const errorRenderer = useBubbleErrorRenderer()
 const store = useBubbleStore<{ toolCallDefaultStatus?: ToolCallStatus }>()
 const listContext = inject(BUBBLE_LIST_CONTEXT_KEY)
-const localSkillResults = computed(() => collectSkillCallResults(props.messages))
-const getSkillCallResult =
-  listContext?.getSkillCallResult ??
-  ((message: BubbleMessage, index: number) => localSkillResults.value.get(message)?.get(index))
+const messageGroup = useBubbleMessageGroup()
+const localSkillResults = computed(() => collectSkillCallResults(props.messages.entries()))
+const getSkillCallResult = (messageIndex: number, toolCallIndex: number) => {
+  const group = toValue(messageGroup)
+  return listContext && group
+    ? listContext.getSkillCallResult(group, messageIndex, toolCallIndex)
+    : localSkillResults.value.get(messageIndex)?.get(toolCallIndex)
+}
 const rendererMatches = inject(BUBBLE_CONTENT_RENDERER_MATCHES_KEY, defaultContentRendererMatches)
 const customMatches = computed(() =>
   toValue(rendererMatches).filter((match) => !defaultContentRendererMatches.includes(match)),
@@ -65,12 +73,25 @@ const hasCustomRenderer = (message: BubbleMessage, content: ChatMessageContent |
     ),
   )
 
-const usesCustomRenderer = (message: BubbleMessage, content: ChatMessageContent | undefined) => {
+const findRendererMatch = (message: BubbleMessage, content: ChatMessageContent | undefined) => {
   const item = getContentItems(content)[0]
-  const match = toValue(rendererMatches).find((candidate) =>
+  return toValue(rendererMatches).find((candidate) =>
     candidate.find(message, item, 0, { resolvedMessageContent: content }),
   )
-  return match !== undefined && customMatches.value.includes(match)
+}
+
+// Match the same remainder as Reasoning and Tools before sharing a result with the Skill card.
+function renderToolResult(message: BubbleMessage): string | undefined {
+  const renderer = findRendererMatch(message, resolveContent(message))?.renderer
+  if (renderer === Reasoning && message.reasoning_content) {
+    const { reasoning_content: _reasoning, ...remainder } = message
+    return renderToolResult(remainder)
+  }
+  if (renderer === Tools && message.tool_calls?.length) {
+    const { tool_calls: _calls, ...remainder } = message
+    return renderToolResult(remainder)
+  }
+  if (renderer === ToolRole && typeof message.content === 'string') return message.content
 }
 
 const terminalStatuses = new Set<ToolCallStatus>(['success', 'failed', 'cancelled', 'denied'])
@@ -188,7 +209,9 @@ const rows = computed(() => {
     const toolContent = reasoning ? resolveContent(toolMessage) : content
     const toolContentItem = getContentItems(toolContent)[0]
     // Reasoning recursively selects a renderer for the remainder before Tools handles the calls.
-    if (reasoning && customMatches.value.length && usesCustomRenderer(toolMessage, toolContent)) {
+    const toolRenderer =
+      reasoning && customMatches.value.length ? findRendererMatch(toolMessage, toolContent) : undefined
+    if (toolRenderer && customMatches.value.includes(toolRenderer)) {
       endActivity()
       output.push(row)
       continue
@@ -232,16 +255,14 @@ const rows = computed(() => {
         activity.entries.push({ key: row.key, reasoning })
       }
       const status = resolveToolCallStatus(toolStates?.[call.id]?.status, store.toolCallDefaultStatus)
-      const result = getSkillCallResult(message, toolCallIndex)
-      const usesCustomResult =
-        result && customMatches.value.length && usesCustomRenderer(result, resolveContent(result))
+      const result = getSkillCallResult(messageIndex, toolCallIndex)
       activity.entries.push({
         key: toolRow.key,
         messageIndex,
         name,
         call,
         status,
-        result: !usesCustomResult && typeof result?.content === 'string' ? result.content : undefined,
+        result: result && renderToolResult(result),
       })
     }
   }

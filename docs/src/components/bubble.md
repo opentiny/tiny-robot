@@ -594,7 +594,7 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 
 卡片从 `role: 'assistant'` 消息的 `tool_calls` 中识别 `select_skills`、`load_skills`、`list_skill_files` 和 `read_skill_file`。
 
-用 `Bubble` 展示单条助手消息，用 `BubbleList` 合并同组内的调用。`role: 'tool'` 消息通过 `tool_call_id` 关联到对应调用。
+用 `Bubble` 展示单条助手消息，用 `BubbleList` 合并同组内的调用。`role: 'tool'` 消息通过 `tool_call_id` 关联到对应调用。自行组装消息时，为每次调用分配唯一 ID，并把结果放在对应调用之后，确保回放时能识别结果归属。
 
 在独立的 `BubbleList` 中，工具结果可以先更新摘要。展示静态记录时，每次调用的 `state.toolCall[toolCallId].status` 都为 `success`、`failed`、`cancelled` 或 `denied`，卡片便会结束。
 

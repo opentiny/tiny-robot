@@ -232,6 +232,7 @@ const handleClick = () => {
   color: inherit;
   background: transparent;
   font: inherit;
+  text-rendering: inherit;
   text-align: start;
   cursor: pointer;
 

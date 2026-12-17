@@ -63,8 +63,12 @@ export const BUBBLE_ERROR_RENDERER_KEY: InjectionKey<
 export const BUBBLE_LIST_CONTEXT_KEY: InjectionKey<{
   /** 没有可用的 Chat 请求状态时返回 undefined，由气泡根据消息判断。 */
   isRequestProcessing: (group: BubbleMessageGroup | undefined) => boolean | undefined
-  /** 在列表分组前按具体调用匹配结果，支持调用与结果分属不同气泡。 */
-  getSkillCallResult: (message: BubbleMessage, toolCallIndex: number) => BubbleMessage | undefined
+  /** 按消息顺序匹配实际渲染的调用与结果，支持它们分属不同气泡。 */
+  getSkillCallResult: (
+    group: BubbleMessageGroup,
+    messageIndex: number,
+    toolCallIndex: number,
+  ) => BubbleMessage | undefined
 }> = Symbol('bubble-list-context')
 
 /** Reads the current turn state provided by ChatMessages across package boundaries. */

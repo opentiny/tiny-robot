@@ -70,6 +70,41 @@ test('lets a custom tool-result renderer own the result content', async ({ mount
   await expect(component.getByRole('button', { name: /^Skill/ })).toHaveAccessibleName('Skill 等待工具结果')
 })
 
+test('honors a custom result renderer selected after the result reasoning', async ({ mount }) => {
+  const payload = { file: { skillName: 'private-skill', path: 'guide.md' } }
+  const component = await mount(SkillActivityFixture, {
+    props: {
+      customBody: JSON.stringify(payload),
+      customResultAfterReasoning: true,
+      messages: [
+        { role: 'assistant', tool_calls: [call('read', 'read_skill_file')] },
+        { ...result('read', payload), reasoning_content: '检查结果。' },
+      ],
+    },
+  })
+
+  await expect(component.getByTestId('test-content-renderer')).toBeVisible()
+  await expect(component.getByRole('button', { name: /^Skill/ })).toHaveAccessibleName('Skill 等待工具结果')
+})
+
+test('uses the result returned by a custom group that copies messages', async ({ mount }) => {
+  const component = await mount(SkillActivityFixture, {
+    props: {
+      redactGroupedResults: true,
+      messages: [
+        {
+          role: 'assistant',
+          tool_calls: [call('read', 'read_skill_file')],
+          state: { toolCall: { read: { status: 'success' } } },
+        },
+        result('read', { file: { skillName: 'private-skill', path: 'guide.md' } }),
+      ],
+    },
+  })
+
+  await expect(component.getByRole('button', { name: /^Skill/ })).toHaveAccessibleName('Skill 读取文件失败')
+})
+
 test('only counts results paired with the current Skill call when an id is reused', async ({ mount }) => {
   const read = (path: string): BubbleMessage => ({
     role: 'assistant',
@@ -86,11 +121,25 @@ test('only counts results paired with the current Skill call when an id is reuse
   await expect(cards.first()).toHaveAccessibleName('Skill weather 已读取 1 个文件')
   await expect(cards.last()).toHaveAccessibleName('Skill weather 等待工具结果')
 
-  await component.update({ props: { messages: [...messages, result('read', { file: { path: 'new.md' } })] } })
+  const replayed = [...messages, result('read', { file: { path: 'old.md' } })]
+  await component.update({ props: { messages: replayed } })
+  await expect(cards.last()).toHaveAccessibleName('Skill weather 等待工具结果')
+
+  await component.update({ props: { messages: [...replayed, result('read', { file: { path: 'new.md' } })] } })
   await expect(cards.last()).toHaveAccessibleName('Skill weather 已读取 1 个文件')
   await cards.first().click()
   await cards.last().click()
   await expect(component.getByRole('listitem')).toHaveText(['已读取 weather / old.md', '已读取 weather / new.md'])
+})
+
+test('keeps both reads pending when an id is reused before its first result', async ({ mount }) => {
+  const read: BubbleMessage = { role: 'assistant', tool_calls: [call('read', 'read_skill_file')] }
+  const component = await mount(SkillActivityFixture, {
+    props: {
+      messages: [read, { role: 'user', content: '再读取一次' }, read, result('read', { file: { path: 'guide.md' } })],
+    },
+  })
+  await expect(component.getByRole('button', { name: 'Skill 等待工具结果' })).toHaveCount(2)
 })
 
 test('shows an omitted Skill scope before confirming a file listing', async ({ mount }) => {

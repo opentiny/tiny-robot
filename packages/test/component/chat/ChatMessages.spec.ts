@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
-import type { ChatMessageItem } from '../../../chat/src/types'
+import type { BubbleMessage } from '@opentiny/tiny-robot'
 import ChatMessagesFixture from './ChatMessages.fixture.vue'
 
 test.describe('ChatMessages error renderer', () => {
@@ -32,7 +32,7 @@ test.describe('ChatMessages error renderer', () => {
 test('keeps only the current Skill group active while the Chat request continues after a tool result', async ({
   mount,
 }) => {
-  const messages: ChatMessageItem[] = ['previous', 'current'].flatMap((id): ChatMessageItem[] => [
+  const messages = ['previous', 'current'].flatMap((id): BubbleMessage[] => [
     { role: 'user', content: '查天气' },
     {
       role: 'assistant',
@@ -59,7 +59,7 @@ test('keeps only the current Skill group active while the Chat request continues
   await expect(cards.first()).toHaveAccessibleName(/已读取 1 个文件/)
   await expect(cards.last()).toHaveAccessibleName(/已读取 1 个文件/)
 
-  const interrupted: ChatMessageItem[] = [
+  const interrupted: BubbleMessage[] = [
     ...messages,
     { role: 'assistant', reasoning_content: '继续核对资料。', state: { thinking: true } },
   ]

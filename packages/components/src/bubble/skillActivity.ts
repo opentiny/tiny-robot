@@ -7,25 +7,39 @@ type SkillToolName = (typeof skillToolNames)[number]
 export const getSkillToolName = (call: ToolCall) =>
   call.type === 'function' ? skillToolNames.find((name) => name === call.function?.name) : undefined
 
-export function collectSkillCallResults(messages: BubbleMessage[]) {
-  const callsById = new Map<string, { message: BubbleMessage; index: number }>()
-  const results = new Map<BubbleMessage, Map<number, BubbleMessage>>()
+export function collectSkillCallResults(messages: Iterable<[number, BubbleMessage]>) {
+  const callsById = new Map<
+    string,
+    { messageIndex: number; index: number; call: ToolCall; repeated: boolean; ambiguous: boolean; hasResult: boolean }
+  >()
+  const results = new Map<number, Map<number, BubbleMessage>>()
 
-  for (const message of messages) {
+  for (const [messageIndex, message] of messages) {
     if (message.role === 'assistant') {
       message.tool_calls?.forEach((call, index) => {
         if (!call.id) return
-        if (getSkillToolName(call)) callsById.set(call.id, { message, index })
-        else callsById.delete(call.id)
+        const previous = callsById.get(call.id)
+        callsById.set(call.id, {
+          messageIndex,
+          index,
+          call,
+          repeated: previous !== undefined,
+          ambiguous: previous !== undefined && !previous.hasResult,
+          hasResult: false,
+        })
       })
     }
     if (message.role !== 'tool' || message.loading || message.state?.error != null || !message.tool_call_id) continue
-    const call = callsById.get(message.tool_call_id)
-    if (call && typeof message.content === 'string') {
-      const messageResults = results.get(call.message) ?? new Map<number, BubbleMessage>()
-      messageResults.set(call.index, message)
-      results.set(call.message, messageResults)
-    }
+    const owner = callsById.get(message.tool_call_id)
+    if (!owner || owner.ambiguous || typeof message.content !== 'string' || !message.content.trim()) continue
+    const name = getSkillToolName(owner.call)
+    if (owner.repeated && name === 'read_skill_file' && hasConflictingFile(owner.call, message.content)) continue
+
+    owner.hasResult = true
+    if (!name) continue
+    const messageResults = results.get(owner.messageIndex) ?? new Map<number, BubbleMessage>()
+    messageResults.set(owner.index, message)
+    results.set(owner.messageIndex, messageResults)
   }
   return results
 }
@@ -54,6 +68,18 @@ const parseRecord = (source: string | undefined) => {
 
 const stringValue = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 const namesFrom = (value: unknown) => (Array.isArray(value) ? value.map(stringValue).filter(Boolean) : [])
+
+function hasConflictingFile(call: ToolCall, content: string) {
+  const args = parseRecord(call.function.arguments)
+  const result = parseRecord(content)
+  const file = record(result?.file) ?? result
+  return (['skillName', 'path'] as const).some((key) => {
+    const requested = stringValue(args?.[key])
+    const returned = stringValue(file?.[key])
+    return requested && returned && requested !== returned
+  })
+}
+
 export const isSkillToolNameFragment = (call: ToolCall) =>
   (!call.type || call.type === 'function') && skillToolNames.some((name) => name.startsWith(call.function?.name ?? ''))
 
