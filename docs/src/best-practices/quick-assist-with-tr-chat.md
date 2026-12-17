@@ -9,6 +9,10 @@ const { theme } = useData()
 
 # QuickAssist 与 TrChat 联合实践
 
+::: warning 实验性依赖
+本页的联合示例使用实验性的 `tr-chat` Web Component。接入前请阅读 [TrChat 使用指南](/web-component/)中的稳定性说明。
+:::
+
 `QuickAssist`（`@opentiny/tiny-robot/vanilla`）负责页面级轻量 AI 触发、推荐问题、有限上下文采集与脱敏；`tr-chat` Web Component（`@opentiny/tiny-robot-chat/experimental`）负责完整的流式多轮对话、会话历史、模型切换、MCP 工具与悬浮/侧栏交互。两者均**不绑定前端技术栈**，可以组合接入原生 JS、React、Angular、Vue 等各类前端工作台。
 
 > [!TIP]
@@ -193,6 +197,6 @@ VITE_DEEPSEEK_API_URL=/api/deepseek/chat/completions
 ## 相关文档
 
 - [QuickAssist 智能帮助组件文档](/components/quick-assist)
-- [TrChat Web Component 使用指南](/web-component/index)
+- [TrChat Web Component 使用指南](/web-component/)
 - [Runtime 创建与释放](/web-component/runtime)
 - [Web Component 内容定制](/web-component/customization)

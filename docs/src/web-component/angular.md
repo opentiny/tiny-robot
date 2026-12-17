@@ -1,9 +1,15 @@
+---
+titleBadge: experimental
+---
+
 <script setup>
 import { useData } from 'vitepress'
 const { theme } = useData()
 </script>
 
 # Angular 接入
+
+<!--@include: ../../snippets/web-component-experimental-warning.md-->
 
 在 Angular 应用中使用 `tr-chat` Web Component，接入聊天服务并通过 Angular 模板定制内容。以下示例适用于 Angular 20 的 standalone 组件。
 
@@ -12,7 +18,7 @@ const { theme } = useData()
 1. 安装 Chat 包：
 
    ```sh
-   pnpm add -E @opentiny/tiny-robot-chat@1.0.1-alpha.3
+   pnpm add -E @opentiny/tiny-robot-chat
    ```
 
 2. 在 `src/main.ts` 注册元素并启动应用：

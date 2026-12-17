@@ -1,4 +1,10 @@
+---
+titleBadge: experimental
+---
+
 # Runtime 创建与释放
+
+<!--@include: ../../snippets/web-component-experimental-warning.md-->
 
 `createChatRuntime(options)` 为 Angular、React 和原生 JavaScript 创建独立的聊天 Runtime。将返回的 `runtime` 绑定到 `tr-chat`，在所属页面或应用销毁时调用 `dispose()`。
 
@@ -58,10 +64,10 @@ const owned = createChatRuntime({
 })
 ```
 
-直接导入存储策略时，安装相同版本的 Kit 包：
+直接导入存储策略时，使用与 Chat 兼容的 Kit 版本。新项目可以同时安装 Chat 和 Kit。
 
 ```sh
-pnpm add -E @opentiny/tiny-robot-kit@1.0.1-alpha.3
+pnpm add -E @opentiny/tiny-robot-chat @opentiny/tiny-robot-kit
 ```
 
 MCP 服务按需安装和启用；模型服务和 MCP 地址应由浏览器可访问。存储中的会话可以从聊天界面的历史列表恢复。

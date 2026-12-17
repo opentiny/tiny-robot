@@ -1,10 +1,15 @@
 ---
 outline: [1, 3]
+titleBadge: experimental
 ---
 
 # TrChat Web Component
 
+<!--@include: ../../snippets/web-component-experimental-warning.md-->
+
 在 Angular、React 或原生 JavaScript 应用中，通过 `tr-chat` 接入完整聊天功能，通过 `tr-chat-ui` 使用由业务管理数据的聊天界面。元素注册、类型和自定义内容接口从 `@opentiny/tiny-robot-chat/experimental` 导入。
+
+本指南适用于提供 Web Component 入口的 TinyRobot 1.1.x 版本。
 
 | 元素         | 适用场景                                         | 数据与操作                              |
 | ------------ | ------------------------------------------------ | --------------------------------------- |
@@ -16,7 +21,7 @@ outline: [1, 3]
 1. 在已有应用中安装 Chat 包：
 
    ```sh
-   pnpm add -E @opentiny/tiny-robot-chat@1.0.1-alpha.3
+   pnpm add -E @opentiny/tiny-robot-chat
    ```
 
 2. 在浏览器入口注册元素并引入样式：

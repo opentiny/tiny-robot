@@ -1,9 +1,15 @@
+---
+titleBadge: experimental
+---
+
 <script setup>
 import { useData } from 'vitepress'
 const { theme } = useData()
 </script>
 
 # React 接入
+
+<!--@include: ../../snippets/web-component-experimental-warning.md-->
 
 在 React 应用中使用 `tr-chat` Web Component，通过 DOM ref 接入聊天服务并使用 JSX 定制内容。以下示例适用于 React 19。
 
@@ -12,7 +18,7 @@ const { theme } = useData()
 1. 安装 Chat 包：
 
    ```sh
-   pnpm add -E @opentiny/tiny-robot-chat@1.0.1-alpha.3
+   pnpm add -E @opentiny/tiny-robot-chat
    ```
 
 2. 在浏览器入口、首次渲染前注册元素并引入样式：

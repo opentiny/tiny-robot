@@ -1,4 +1,10 @@
+---
+titleBadge: experimental
+---
+
 # 内容定制
+
+<!--@include: ../../snippets/web-component-experimental-warning.md-->
 
 Web Component 提供三种内容入口：普通 Slot 放入宿主已有的节点；`renderers` 根据聊天上下文生成内容；`bubbleRenderers` 根据消息内容生成正文。两种元素使用相同的定制接口。
 

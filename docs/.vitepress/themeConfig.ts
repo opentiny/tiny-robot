@@ -1,3 +1,5 @@
+import { withBadge } from './plugins/badge/utils'
+
 // 定义共享的侧边栏配置
 const sharedSidebarItems = [
   {
@@ -20,10 +22,10 @@ const sharedSidebarItems = [
     ],
   },
   {
-    text: 'Web Component',
+    text: withBadge('Web Component', 'experimental'),
     base: '/web-component/',
     items: [
-      { text: 'TrChat 使用指南', link: 'index' },
+      { text: 'TrChat 使用指南', base: '/', link: 'web-component/' },
       { text: 'Runtime 创建与释放', link: 'runtime' },
       { text: '内容定制', link: 'customization' },
       { text: 'Angular 接入', link: 'angular' },
