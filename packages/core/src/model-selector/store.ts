@@ -147,8 +147,10 @@ export function deriveModelSelectorSnapshot<TIcon = unknown>(
   const inputFeatureValues = flags.featureValuesControlled ? (config.featureValues ?? {}) : internal.storedFeatureValues
   const currentValues = resolveModelFeatureValues(currentFields, inputFeatureValues)
 
-  const visibleOptions = filterModelOptions(normalizedOptions, internal.query, searchable, config.filterMethod)
+  const effectiveQuery = searchable ? internal.query : ''
+  const visibleOptions = filterModelOptions(normalizedOptions, effectiveQuery, searchable, config.filterMethod)
   const groups = groupModelOptions(visibleOptions)
+  const orderedVisibleOptions = groups.flatMap((group) => group.items)
   const isEmpty = visibleOptions.length === 0
 
   const triggerLabel = currentOption?.label ?? placeholder
@@ -157,7 +159,12 @@ export function deriveModelSelectorSnapshot<TIcon = unknown>(
     triggerLabel
 
   const effectiveHighlightedKey = isOpen
-    ? resolveHighlightKey(visibleOptions, selectedValue, internal.highlightedKey, internal.lastTrackedSelectedValue)
+    ? resolveHighlightKey(
+        orderedVisibleOptions,
+        selectedValue,
+        internal.highlightedKey,
+        internal.lastTrackedSelectedValue,
+      )
     : null
   const highlightedOption = effectiveHighlightedKey
     ? (visibleOptions.find((option) => option.key === effectiveHighlightedKey) ?? null)
@@ -169,7 +176,7 @@ export function deriveModelSelectorSnapshot<TIcon = unknown>(
     isOpen,
     disabled,
     searchable,
-    query: internal.query,
+    query: effectiveQuery,
     normalizedOptions,
     duplicateIds,
     visibleOptions,
@@ -230,6 +237,7 @@ export function createModelSelectorStore<TIcon = unknown>(
   let lastWarnedDuplicateSignature = ''
   let warnedValueModeSwitch = false
   let warnedOpenModeSwitch = false
+  let warnedFeatureValuesModeSwitch = false
 
   const listeners = new Set<() => void>()
   const pendingEvents: Array<() => void> = []
@@ -393,6 +401,14 @@ export function createModelSelectorStore<TIcon = unknown>(
             '[TrModelSelector] open cannot switch between controlled and uncontrolled modes during the component lifetime.',
           )
         }
+
+        const nextFeatureValuesControlled = nextConfig.featureValuesControlled ?? nextConfig.featureValues !== undefined
+        if (!warnedFeatureValuesModeSwitch && nextFeatureValuesControlled !== featureValuesControlled) {
+          warnedFeatureValuesModeSwitch = true
+          console.warn(
+            '[TrModelSelector] featureValues cannot switch between controlled and uncontrolled modes during the component lifetime.',
+          )
+        }
       }
 
       const configChanged =
@@ -416,9 +432,10 @@ export function createModelSelectorStore<TIcon = unknown>(
 
       let internalMutated = false
 
-      // Only emit close when disabled actually transitions from false -> true while open.
+      // Only emit close when disabled actually transitions from false -> true while still open.
       const disabledTransitionedToTrue = Boolean(nextConfig.disabled) && !prevDerived.disabled
-      const shouldEmitDisabledClose = disabledTransitionedToTrue && prevDerived.rawOpen
+      const nextRawOpen = openControlled ? Boolean(nextConfig.open) : prevDerived.rawOpen
+      const shouldEmitDisabledClose = disabledTransitionedToTrue && prevDerived.rawOpen && nextRawOpen
       if (shouldEmitDisabledClose && !openControlled) {
         internalMutated =
           updateInternal({ internalOpen: false, query: '', highlightedKey: null }, false) || internalMutated
@@ -612,7 +629,7 @@ export function createModelSelectorStore<TIcon = unknown>(
 
   function moveHighlight(step: 1 | -1) {
     const derived = getSnapshot()
-    const selectableOptions = derived.visibleOptions.filter((option) => !option.disabled)
+    const selectableOptions = derived.groups.flatMap((group) => group.items).filter((option) => !option.disabled)
     if (selectableOptions.length === 0) {
       updateInternal({ highlightedKey: null })
       return
@@ -631,7 +648,7 @@ export function createModelSelectorStore<TIcon = unknown>(
 
   function highlightBoundary(boundary: 'first' | 'last') {
     const derived = getSnapshot()
-    const selectableOptions = derived.visibleOptions.filter((option) => !option.disabled)
+    const selectableOptions = derived.groups.flatMap((group) => group.items).filter((option) => !option.disabled)
     const option = boundary === 'first' ? selectableOptions[0] : selectableOptions[selectableOptions.length - 1]
     updateInternal({ highlightedKey: option?.key ?? null })
   }

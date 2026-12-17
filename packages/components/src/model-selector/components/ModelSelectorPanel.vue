@@ -51,6 +51,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   select: [option: ModelSelectorOption]
+  'select-highlighted': []
   'set-feature-value': [key: string, value: ModelSelectorFeatureValue]
   'update-query': [query: string]
   'set-highlighted-key': [key: string | null]
@@ -121,9 +122,7 @@ async function focusPrimary() {
 }
 
 function selectHighlightedOption() {
-  if (props.highlightedOption) {
-    emit('select', props.highlightedOption.raw)
-  }
+  emit('select-highlighted')
 }
 
 function onSearchKeydown(event: KeyboardEvent) {

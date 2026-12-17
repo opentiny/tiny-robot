@@ -763,4 +763,73 @@ describe('model-selector helpers (featureFields, options, dom)', () => {
     expect(fallbackWidths).toEqual([150])
     stopFallback()
   })
+
+  it('navigates in rendered group order, resets derived query when searchable turns off, and validates mode-switch & combined disable/close', () => {
+    // 1. Interleaved groups A/G1, B/G2, C/G1 render as [A, C, B]
+    const interleavedStore = createModelSelectorStore({
+      models: [
+        { id: 'a', label: 'A', group: 'G1' },
+        { id: 'b', label: 'B', group: 'G2' },
+        { id: 'c', label: 'C', group: 'G1' },
+      ],
+      defaultValue: 'a',
+      defaultOpen: true,
+    })
+    expect(interleavedStore.getSnapshot().highlightedKey).toBe('id:a')
+    interleavedStore.moveHighlight(1)
+    expect(interleavedStore.getSnapshot().highlightedKey).toBe('id:c')
+    interleavedStore.highlightBoundary('last')
+    expect(interleavedStore.getSnapshot().highlightedKey).toBe('id:b')
+
+    // 2. deriveSnapshot clears query immediately when searchable becomes false
+    const searchStore = createModelSelectorStore({
+      models: SAMPLE_MODELS,
+      defaultOpen: true,
+      searchable: true,
+    })
+    searchStore.setQuery('alpha')
+    expect(searchStore.getSnapshot().query).toBe('alpha')
+    const derivedNonSearchable = searchStore.deriveSnapshot({
+      models: SAMPLE_MODELS,
+      defaultOpen: true,
+      searchable: false,
+    })
+    expect(derivedNonSearchable.query).toBe('')
+
+    // 3. Combined { disabled: true, open: false } update does not emit redundant onOpenChange(false)
+    const onOpenChange = vi.fn()
+    const controlledStore = createModelSelectorStore({
+      models: SAMPLE_MODELS,
+      open: true,
+      disabled: false,
+      onOpenChange,
+    })
+    controlledStore.syncConfig({
+      models: SAMPLE_MODELS,
+      open: false,
+      disabled: true,
+      onOpenChange,
+    })
+    expect(onOpenChange).not.toHaveBeenCalled()
+
+    // 4. featureValues controlled-mode switch emits one-time dev warning
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const modeStore = createModelSelectorStore({
+      models: SAMPLE_MODELS,
+      devWarnings: true,
+    })
+    modeStore.syncConfig({
+      models: SAMPLE_MODELS,
+      featureValues: { search: true },
+      devWarnings: true,
+    })
+    modeStore.syncConfig({
+      models: SAMPLE_MODELS,
+      featureValues: { search: false },
+      devWarnings: true,
+    })
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(warnSpy.mock.calls[0][0]).toContain('featureValues')
+    warnSpy.mockRestore()
+  })
 })

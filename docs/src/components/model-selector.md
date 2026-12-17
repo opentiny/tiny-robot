@@ -307,43 +307,27 @@ const filterMethod: AngularModelSelectorFilterMethod = (query, option) => {
 
 传入受控选中值和受控展开状态时，由父组件保存状态并响应对应的更新事件。
 
-::: code-group
+<MultiFrameworkExamplePreview example="model-selector-controlled" title="完全控制状态" description="由父组件管理当前模型与面板开关状态，并实时展示受控值。" :min-height="260">
 
-```vue [Vue]
-<script setup lang="ts">
-import { shallowRef } from 'vue'
-import { TrModelSelector } from '@opentiny/tiny-robot'
+<template #vue>
 
-const model = shallowRef<string | null>('general-model')
-const open = shallowRef(false)
-</script>
+<<< ../../demos/multi-framework/model-selector/controlled/Demo.vue
 
-<template>
-  <tr-model-selector v-model="model" v-model:open="open" :models="models" />
 </template>
-```
 
-```tsx [React]
-import { useState } from 'react'
-import { TrModelSelector } from '@opentiny/tiny-robot-react'
+<template #react>
 
-const [model, setModel] = useState<string | null>('general-model')
-const [open, setOpen] = useState(false)
+<<< ../../demos/multi-framework/model-selector/controlled/Demo.tsx
 
-;<TrModelSelector value={model} onValueChange={setModel} open={open} onOpenChange={setOpen} models={models} />
-```
+</template>
 
-```html [Angular]
-<tr-model-selector
-  [modelValue]="model()"
-  [open]="open()"
-  [models]="models"
-  (modelValueChange)="model.set($event)"
-  (openChange)="open.set($event)"
-/>
-```
+<template #angular>
 
-:::
+<<< ../../demos/multi-framework/model-selector/controlled/demo.component.ts
+
+</template>
+
+</MultiFrameworkExamplePreview>
 
 未传入初始值时，组件显示 `placeholder`，不会自动选择第一项。当前值不存在或对应模型被移除时，组件保留原值并显示 `placeholder`，避免模型列表异步变化时替用户选择其他模型。
 
@@ -445,10 +429,10 @@ const [open, setOpen] = useState(false)
 
 基础数据与配置类型在 `@opentiny/tiny-robot`、`@opentiny/tiny-robot-react` 和 `@opentiny/tiny-robot-angular` 中均有导出：
 
-- 共享类型：`ModelSelectorVariant`、`ModelSelectorSize`、`ModelSelectorPanelClass`、`ModelSelectorFeatureValue`、`ModelSelectorFeatureValues`、`ModelSelectorFieldBase`、`ModelSelectorField`、`ModelSelectorSnapshot`、`Placement`
-- Vue 专属入口（`@opentiny/tiny-robot`）：`ModelSelectorOption`、`ModelSelectorFilterMethod`、`ModelSelectorTriggerTextContext`、`ModelSelectorProps`、`ModelSelectorSlots`、`ModelSelectorEmits` 及各 Slot Props 类型
-- React 专属入口（`@opentiny/tiny-robot-react`）：`ReactModelSelectorIcon`、`ReactModelSelectorOption`、`ReactModelSelectorFilterMethod`、`ReactModelSelectorTriggerTextContext`、`ReactModelSelectorTriggerContext`、`ReactModelSelectorItemContext`、`ReactModelSelectorPanelContext`、`ReactModelSelectorFooterContext`、`ModelSelectorProps`
-- Angular 专属入口（`@opentiny/tiny-robot-angular`）：`AngularModelSelectorIcon`、`AngularModelSelectorOption`、`AngularModelSelectorFilterMethod`、`AngularModelSelectorTriggerTextContext`、`AngularModelSelectorSelectionChangeEvent` 及各 Template Context 类型
+- 共享类型：`ModelSelectorVariant`、`ModelSelectorSize`、`ModelSelectorPanelClass`、`ModelSelectorFeatureValue`、`ModelSelectorFeatureValues`、`ModelSelectorFieldBase`、`ModelSelectorField`、`ModelSelectorSnapshot`
+- Vue 专属入口（`@opentiny/tiny-robot`）：`ModelSelectorOption`、`ModelSelectorFilterMethod`、`ModelSelectorTriggerTextContext`、`ModelSelectorProps`、`ModelSelectorSlots`、`ModelSelectorEmits` 及各 Slot Props 类型（`Placement` 未从 Vue 包根再导出，可从 `@floating-ui/dom` 导入或通过 `ModelSelectorProps['placement']` 获取）
+- React 专属入口（`@opentiny/tiny-robot-react`）：`Placement`、`ReactModelSelectorIcon`、`ReactModelSelectorOption`、`ReactModelSelectorFilterMethod`、`ReactModelSelectorTriggerTextContext`、`ReactModelSelectorTriggerContext`、`ReactModelSelectorItemContext`、`ReactModelSelectorPanelContext`、`ReactModelSelectorFooterContext`、`ModelSelectorProps`
+- Angular 专属入口（`@opentiny/tiny-robot-angular`）：`Placement`、`AngularModelSelectorIcon`、`AngularModelSelectorOption`、`AngularModelSelectorFilterMethod`、`AngularModelSelectorTriggerTextContext`、`AngularModelSelectorSelectionChangeEvent` 及各 Template Context 类型
 
 以下为 Vue 入口 `@opentiny/tiny-robot` 的主要类型定义：
 

@@ -1,5 +1,5 @@
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import React, { forwardRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TrModelSelector, type ReactModelSelectorOption } from '../src'
@@ -92,17 +92,27 @@ describe('TrModelSelector (React 18+)', () => {
     fireEvent.click(highBtn)
     expect(highBtn.getAttribute('aria-pressed')).toBe('true')
 
-    // IME composition guard ignores Enter and Escape while composing
+    // IME composition guard ignores ArrowDown and Escape without canceling default IME actions
     const activeBefore = search.getAttribute('aria-activedescendant')
     const composingArrowDown = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })
     Object.defineProperty(composingArrowDown, 'isComposing', { value: true })
     search.dispatchEvent(composingArrowDown)
+    expect(composingArrowDown.defaultPrevented).toBe(false)
     expect(search.getAttribute('aria-activedescendant')).toBe(activeBefore)
 
     const composingEscape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
     Object.defineProperty(composingEscape, 'isComposing', { value: true })
     search.dispatchEvent(composingEscape)
+    expect(composingEscape.defaultPrevented).toBe(false)
     expect(trigger.getAttribute('aria-expanded')).toBe('true')
+
+    // Non-composing ArrowDown consumes the event and advances highlight
+    const nonComposingArrowDown = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })
+    act(() => {
+      search.dispatchEvent(nonComposingArrowDown)
+    })
+    expect(nonComposingArrowDown.defaultPrevented).toBe(true)
+    expect(search.getAttribute('aria-activedescendant')).not.toBe(activeBefore)
 
     // Search filters options
     fireEvent.change(search, { target: { value: 'Reasoning' } })
@@ -268,5 +278,87 @@ describe('TrModelSelector (React 18+)', () => {
     // Unmount cleanly removes portal
     unmount()
     expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('wraps Fragment icons, resolves newly mounted appendTo targets, recovers from throwing close callbacks, and warns on mode switches', () => {
+    // 1. Fragment icon gets wrapped with className + aria-hidden
+    const { unmount } = render(
+      <TrModelSelector
+        models={[
+          {
+            id: 'frag',
+            label: 'Frag model',
+            icon: (
+              <>
+                <svg data-testid="frag-svg">
+                  <title>Provider</title>
+                </svg>
+              </>
+            ),
+          },
+        ]}
+        defaultValue="frag"
+      />,
+    )
+    const fragSvg = screen.getByTestId('frag-svg')
+    expect(fragSvg.parentElement?.className).toContain('tr-model-selector__trigger-icon')
+    expect(fragSvg.parentElement?.getAttribute('aria-hidden')).toBe('true')
+    unmount()
+
+    // 2. appendTo targeting a host mounted in the same render resolves after DOM commit
+    function DynamicAppendHost({ mountHost }: { mountHost: boolean }) {
+      return (
+        <div>
+          <TrModelSelector
+            models={MODELS}
+            defaultValue="alpha"
+            defaultOpen
+            appendTo={mountHost ? '#dynamic-panel-host' : undefined}
+          />
+          {mountHost ? <div id="dynamic-panel-host" data-testid="dynamic-host" /> : null}
+        </div>
+      )
+    }
+    const dynamicView = render(<DynamicAppendHost mountHost={false} />)
+    dynamicView.rerender(<DynamicAppendHost mountHost={true} />)
+    const hostEl = screen.getByTestId('dynamic-host')
+    expect(hostEl.querySelector('[role="listbox"]')).toBeTruthy()
+    dynamicView.unmount()
+
+    // 3. Throwing onOpenChange(false) releases close guard so subsequent Escape works
+    let shouldThrow = true
+    const onOpenChange = vi.fn(() => {
+      if (shouldThrow) {
+        throw new Error('close failed')
+      }
+    })
+    const guardedView = render(
+      <TrModelSelector models={MODELS} defaultValue="alpha" open={true} onOpenChange={onOpenChange} />,
+    )
+    const listbox = screen.getByRole('listbox')
+    const suppressExpectedError = (event: ErrorEvent) => {
+      if (event.error instanceof Error && event.error.message === 'close failed') {
+        event.preventDefault()
+      }
+    }
+    window.addEventListener('error', suppressExpectedError)
+    try {
+      fireEvent.keyDown(listbox, { key: 'Escape' })
+    } finally {
+      window.removeEventListener('error', suppressExpectedError)
+    }
+    shouldThrow = false
+    fireEvent.keyDown(listbox, { key: 'Escape' })
+    expect(onOpenChange).toHaveBeenCalledTimes(2)
+    guardedView.unmount()
+
+    // 4. Switching uncontrolled -> controlled open warns once in dev
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const modeView = render(<TrModelSelector models={MODELS} defaultValue="alpha" />)
+    modeView.rerender(<TrModelSelector models={MODELS} defaultValue="alpha" open={true} />)
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(warnSpy.mock.calls[0][0]).toContain('open')
+    warnSpy.mockRestore()
+    modeView.unmount()
   })
 })

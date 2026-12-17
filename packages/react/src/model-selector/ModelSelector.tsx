@@ -23,6 +23,7 @@ import {
 } from '@opentiny/tiny-robot-core/model-selector'
 import { IconArrowDown, IconCheck, IconNoData, IconSearch } from '@opentiny/tiny-robot-svgs/react'
 import {
+  Fragment,
   cloneElement,
   isValidElement,
   useCallback,
@@ -61,7 +62,7 @@ function renderIcon(icon: ReactModelSelectorIcon | string | undefined, className
   if (typeof icon === 'string') {
     return <img src={icon} className={className} alt="" aria-hidden="true" />
   }
-  if (isValidElement(icon)) {
+  if (isValidElement(icon) && icon.type !== Fragment) {
     return cloneElement(icon as ReactElement<Record<string, unknown>>, {
       className: [className, (icon.props as { className?: string })?.className].filter(Boolean).join(' '),
       'aria-hidden': 'true',
@@ -518,13 +519,16 @@ export function ModelSelector(props: ModelSelectorProps) {
     }
   }, [clearPendingResetTimer])
 
-  const portalTarget = useMemo(() => {
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | ShadowRoot | null>(null)
+
+  useIsomorphicLayoutEffect(() => {
     void layoutModeRevision
     if (!isMounted) {
-      return null
+      setPortalTarget(null)
+      return
     }
-    return resolveOverlayTarget(referenceRef.current, { requestedTarget: appendTo })
-  }, [isMounted, appendTo, layoutModeRevision])
+    setPortalTarget(resolveOverlayTarget(referenceRef.current, { requestedTarget: appendTo }))
+  }, [isMounted, appendTo, layoutModeRevision, snapshot.isOpen])
 
   const requestClose = useCallback(
     (restoreFocus: boolean) => {
@@ -533,7 +537,13 @@ export function ModelSelector(props: ModelSelectorProps) {
       }
 
       pendingFocusRestoreRef.current = restoreFocus
-      const didRequestClose = store.requestClose()
+      let didRequestClose = false
+      try {
+        didRequestClose = store.requestClose()
+      } catch (error) {
+        pendingFocusRestoreRef.current = null
+        throw error
+      }
       if (!didRequestClose) {
         pendingFocusRestoreRef.current = null
         return

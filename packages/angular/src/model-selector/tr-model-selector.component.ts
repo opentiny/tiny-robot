@@ -432,13 +432,13 @@ export class TrModelSelectorComponent implements OnInit {
     models: this.models(),
     value: this.modelValue(),
     defaultValue: this.defaultValue(),
-    valueControlled: this.valueControlled,
+    valueControlled: this.modelValue() !== undefined,
     featureValues: this.featureValues(),
     defaultFeatureValues: this.defaultFeatureValues(),
-    featureValuesControlled: this.featureValuesControlled,
+    featureValuesControlled: this.featureValues() !== undefined,
     open: this.open(),
     defaultOpen: this.defaultOpen(),
-    openControlled: this.openControlled,
+    openControlled: this.open() !== undefined,
     closeOnSelect: this.closeOnSelect(),
     disabled: this.disabled(),
     searchable: this.searchable(),
@@ -838,7 +838,13 @@ export class TrModelSelectorComponent implements OnInit {
     }
 
     this.pendingFocusRestore = restoreFocus
-    const didRequest = store.requestClose()
+    let didRequest = false
+    try {
+      didRequest = store.requestClose()
+    } catch (error) {
+      this.pendingFocusRestore = null
+      throw error
+    }
     if (!didRequest) {
       this.pendingFocusRestore = null
       return

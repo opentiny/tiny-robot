@@ -52,35 +52,48 @@ const emit = defineEmits<ModelSelectorEmits>()
 defineSlots<ModelSelectorSlots>()
 
 const instance = getCurrentInstance()
-const initialVNodeProps = instance?.vnode.props ?? {}
-const hasInitialVNodeProp = (...names: string[]) => {
-  return names.some((name) => Object.prototype.hasOwnProperty.call(initialVNodeProps, name))
+const hasVNodeProp = (...names: string[]) => {
+  const vnodeProps = instance?.vnode.props ?? {}
+  return names.some((name) => Object.prototype.hasOwnProperty.call(vnodeProps, name))
 }
 
-const valueControlled = hasInitialVNodeProp('modelValue', 'model-value')
-const openControlled = hasInitialVNodeProp('open')
-const featureValuesControlled = hasInitialVNodeProp('featureValues', 'feature-values')
+const suppliedOptionById = computed(() => {
+  const map = new Map<string, ModelSelectorOption>()
+  for (const item of props.models) {
+    if (!map.has(item.id)) {
+      map.set(item.id, item)
+    }
+  }
+  return map
+})
+
+function resolveSuppliedOption(option: ModelSelectorOption | null | undefined): ModelSelectorOption | null {
+  if (!option) {
+    return null
+  }
+  return suppliedOptionById.value.get(option.id) ?? option
+}
 
 function buildCoreConfig(): ModelSelectorCoreConfig<Component> {
   return {
     models: props.models,
     value: props.modelValue,
     defaultValue: props.defaultValue,
-    valueControlled,
+    valueControlled: hasVNodeProp('modelValue', 'model-value'),
     featureValues: props.featureValues,
     defaultFeatureValues: props.defaultFeatureValues,
-    featureValuesControlled,
+    featureValuesControlled: hasVNodeProp('featureValues', 'feature-values'),
     open: props.open,
     defaultOpen: props.defaultOpen,
-    openControlled,
+    openControlled: hasVNodeProp('open'),
     closeOnSelect: props.closeOnSelect,
     disabled: props.disabled,
     searchable: props.searchable,
     placeholder: props.placeholder,
     searchPlaceholder: props.searchPlaceholder,
     emptyText: props.emptyText,
-    filterMethod: props.filterMethod,
-    renderTriggerText: props.renderTriggerText,
+    filterMethod: props.filterMethod ? wrappedFilterMethod : undefined,
+    renderTriggerText: undefined,
     unwrapIcon: (icon) => toRaw(icon),
     devWarnings: import.meta.env.DEV,
     onValueChange: (value) => emit('update:modelValue', value),
@@ -91,9 +104,36 @@ function buildCoreConfig(): ModelSelectorCoreConfig<Component> {
 
 const store = createModelSelectorStore<Component>(buildCoreConfig())
 const snapshot = shallowRef(store.getSnapshot())
+const trackedQuery = shallowRef(snapshot.value.query)
 const unsubscribe = store.subscribe(() => {
-  snapshot.value = store.getSnapshot()
+  const next = store.getSnapshot()
+  snapshot.value = next
+  if (trackedQuery.value !== next.query) {
+    trackedQuery.value = next.query
+  }
 })
+
+const trackedFilterCache = computed(() => {
+  const filterFn = props.filterMethod
+  const keyword = trackedQuery.value.trim()
+  if (!filterFn || !props.searchable || !keyword) {
+    return null
+  }
+  const results = new Map<string, boolean>()
+  for (const [id, supplied] of suppliedOptionById.value) {
+    results.set(id, Boolean(filterFn(keyword, supplied)))
+  }
+  return { keyword, results }
+})
+
+function wrappedFilterMethod(keyword: string, option: ModelSelectorOption): boolean {
+  const cached = trackedFilterCache.value
+  if (cached && cached.keyword === keyword && cached.results.has(option.id)) {
+    return cached.results.get(option.id)!
+  }
+  const supplied = resolveSuppliedOption(option) ?? option
+  return Boolean(props.filterMethod?.(keyword, supplied))
+}
 
 watch(
   () => [
@@ -112,7 +152,6 @@ watch(
     store.syncConfig(buildCoreConfig())
     snapshot.value = store.getSnapshot()
   },
-  { flush: 'sync' },
 )
 
 watch(
@@ -121,8 +160,16 @@ watch(
     store.syncConfig(buildCoreConfig(), { force: true })
     snapshot.value = store.getSnapshot()
   },
-  { flush: 'sync', deep: true },
+  { deep: true },
 )
+
+watch(trackedFilterCache, () => {
+  if (!props.filterMethod || !props.searchable) {
+    return
+  }
+  store.syncConfig(buildCoreConfig(), { force: true })
+  snapshot.value = store.getSnapshot()
+})
 
 const idPrefix = `tr-model-selector-${useStableId()}`
 const listboxId = `${idPrefix}-listbox`
@@ -153,16 +200,28 @@ const teleportTarget = computed(() => {
   })
 })
 
+const triggerText = computed(() => {
+  const current = snapshot.value.currentOption
+  if (!current || !props.renderTriggerText) {
+    return snapshot.value.triggerLabel
+  }
+  const supplied = resolveSuppliedOption(current.raw) ?? current.raw
+  return (
+    props.renderTriggerText({ model: supplied, featureValues: snapshot.value.currentValues }) ||
+    snapshot.value.triggerLabel
+  )
+})
+
 const triggerSlotProps = computed<ModelSelectorTriggerSlotProps>(() => ({
-  option: snapshot.value.currentOption?.raw ?? null,
+  option: resolveSuppliedOption(snapshot.value.currentOption?.raw),
   label: snapshot.value.triggerLabel,
   open: snapshot.value.isOpen,
   featureValues: snapshot.value.currentValues,
-  text: snapshot.value.triggerText,
+  text: triggerText.value,
 }))
 
 const panelSlotContext = computed(() => ({
-  option: snapshot.value.currentOption?.raw ?? null,
+  option: resolveSuppliedOption(snapshot.value.currentOption?.raw),
   close: closeFromSlot,
 }))
 
@@ -180,7 +239,13 @@ function requestClose(restoreFocus: boolean) {
   }
 
   pendingFocusRestore.value = restoreFocus
-  const didRequestClose = store.requestClose()
+  let didRequestClose = false
+  try {
+    didRequestClose = store.requestClose()
+  } catch (error) {
+    pendingFocusRestore.value = null
+    throw error
+  }
 
   if (!didRequestClose) {
     pendingFocusRestore.value = null
@@ -218,6 +283,14 @@ function handleTriggerEnter() {
 
 function handleSelectOption(option: ModelSelectorOption) {
   const result = store.selectOption(option.id)
+
+  if (result.shouldClose) {
+    requestClose(true)
+  }
+}
+
+function handleSelectHighlighted() {
+  const result = store.selectHighlightedOption()
 
   if (result.shouldClose) {
     requestClose(true)
@@ -286,7 +359,7 @@ onScopeDispose(() => {
       <ModelSelectorTrigger
         :open="snapshot.isOpen"
         :disabled="disabled"
-        :text="snapshot.triggerText"
+        :text="triggerText"
         :icon="snapshot.currentOption?.icon"
         :controls-id="listboxId"
         :variant="variant"
@@ -328,6 +401,7 @@ onScopeDispose(() => {
             :panel-class="panelClass"
             :slot-context="panelSlotContext"
             @select="handleSelectOption"
+            @select-highlighted="handleSelectHighlighted"
             @set-feature-value="setFeatureValue"
             @update-query="store.setQuery"
             @set-highlighted-key="store.setHighlightedKey"
@@ -339,7 +413,10 @@ onScopeDispose(() => {
               <slot name="header" v-bind="slotProps" />
             </template>
             <template v-if="$slots.item" #item="slotProps">
-              <slot name="item" v-bind="slotProps" />
+              <slot
+                name="item"
+                v-bind="{ ...slotProps, option: resolveSuppliedOption(slotProps.option) ?? slotProps.option }"
+              />
             </template>
             <template v-if="$slots.empty" #empty="slotProps">
               <slot name="empty" v-bind="slotProps" />

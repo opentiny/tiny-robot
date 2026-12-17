@@ -93,4 +93,9 @@ export const examples: DemoRegistry = {
     react: () => import('./.generated/model-selector/slots/Demo').then((module) => module.default),
     angular: () => import('./.angular/model-selector/slots/demo.component.js').then((module) => module.Demo),
   },
+  'model-selector-controlled': {
+    vue: async () => withDocsTheme((await import('./.generated/model-selector/controlled/Demo.vue')).default),
+    react: () => import('./.generated/model-selector/controlled/Demo').then((module) => module.default),
+    angular: () => import('./.angular/model-selector/controlled/demo.component.js').then((module) => module.Demo),
+  },
 }

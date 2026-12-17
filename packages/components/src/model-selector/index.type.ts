@@ -5,7 +5,6 @@ import type {
   ModelSelectorFeatureValues,
   ModelSelectorField,
   ModelSelectorFieldBase,
-  ModelSelectorFilterMethod as CoreModelSelectorFilterMethod,
   ModelSelectorFooterContext,
   ModelSelectorItemContext,
   ModelSelectorOption as CoreModelSelectorOption,
@@ -30,9 +29,12 @@ export type {
   ModelSelectorSnapshot,
 }
 
-export type ModelSelectorOption = CoreModelSelectorOption<Component>
-export type ModelSelectorFilterMethod = CoreModelSelectorFilterMethod<Component>
-export type ModelSelectorTriggerTextContext = CoreModelSelectorTriggerTextContext<Component>
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface ModelSelectorOption extends CoreModelSelectorOption<Component> {}
+export type ModelSelectorFilterMethod = (query: string, option: ModelSelectorOption) => boolean
+export interface ModelSelectorTriggerTextContext extends CoreModelSelectorTriggerTextContext<Component> {
+  model: ModelSelectorOption
+}
 
 export interface ModelSelectorProps {
   models?: readonly ModelSelectorOption[]
@@ -58,11 +60,20 @@ export interface ModelSelectorProps {
   panelClass?: ModelSelectorPanelClass
 }
 
-export type ModelSelectorTriggerSlotProps = ModelSelectorTriggerContext<Component>
-export type ModelSelectorItemSlotProps = ModelSelectorItemContext<Component>
-export type ModelSelectorEmptySlotProps = ModelSelectorEmptyContext
-export type ModelSelectorSlotProps = ModelSelectorPanelContext<Component>
-export type ModelSelectorFooterSlotProps = ModelSelectorFooterContext<Component>
+export interface ModelSelectorTriggerSlotProps extends ModelSelectorTriggerContext<Component> {
+  option: ModelSelectorOption | null
+}
+export interface ModelSelectorItemSlotProps extends ModelSelectorItemContext<Component> {
+  option: ModelSelectorOption
+}
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface ModelSelectorEmptySlotProps extends ModelSelectorEmptyContext {}
+export interface ModelSelectorSlotProps extends ModelSelectorPanelContext<Component> {
+  option: ModelSelectorOption | null
+}
+export interface ModelSelectorFooterSlotProps extends ModelSelectorFooterContext<Component> {
+  option: ModelSelectorOption | null
+}
 
 export interface ModelSelectorSlots {
   trigger?: (props: ModelSelectorTriggerSlotProps) => VNode | VNode[]

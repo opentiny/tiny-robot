@@ -30,32 +30,18 @@ export function useModelSelector(props: ModelSelectorProps): UseModelSelectorRes
     }
   })
 
-  const controlledFlagsRef = useRef<{
-    valueControlled: boolean
-    openControlled: boolean
-    featureValuesControlled: boolean
-  } | null>(null)
-
-  if (!controlledFlagsRef.current) {
-    controlledFlagsRef.current = {
-      valueControlled: props.value !== undefined,
-      openControlled: props.open !== undefined,
-      featureValuesControlled: props.featureValues !== undefined,
-    }
-  }
-
   const latestConfig = useMemo<ModelSelectorCoreConfig<ReactModelSelectorIcon>>(
     () => ({
       models: props.models ?? [],
       value: props.value,
       defaultValue: props.defaultValue ?? MODEL_SELECTOR_DEFAULTS.defaultValue,
-      valueControlled: controlledFlagsRef.current!.valueControlled,
+      valueControlled: props.value !== undefined,
       featureValues: props.featureValues,
       defaultFeatureValues: props.defaultFeatureValues,
-      featureValuesControlled: controlledFlagsRef.current!.featureValuesControlled,
+      featureValuesControlled: props.featureValues !== undefined,
       open: props.open,
       defaultOpen: props.defaultOpen ?? MODEL_SELECTOR_DEFAULTS.defaultOpen,
-      openControlled: controlledFlagsRef.current!.openControlled,
+      openControlled: props.open !== undefined,
       closeOnSelect: props.closeOnSelect ?? MODEL_SELECTOR_DEFAULTS.closeOnSelect,
       disabled: props.disabled ?? MODEL_SELECTOR_DEFAULTS.disabled,
       searchable: props.searchable ?? MODEL_SELECTOR_DEFAULTS.searchable,
