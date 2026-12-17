@@ -316,6 +316,8 @@ Bubble 组件采用渲染器架构，支持灵活的内容渲染和自定义扩�
 
 自定义错误渲染器接收 `{ message }`，不接收 `contentIndex`。省略 `errorRenderer` 或传入 `null` 时，不渲染独立的消息级错误视图。
 
+内置 Reasoning 根据消息状态展示标题。`state.thinking` 为 `true` 时显示「正在思考」并播放动画。Kit 的思考插件在推理中止时写入 `state.thinkingAborted`，此时标题为「停止思考」，已收到的推理内容仍可查看。推理完成后标题为「已思考」。
+
 <demo vue="../../demos/bubble/reasoning.vue" title="推理内容渲染器" description="使用内置 Reasoning 渲染器展示可展开的推理内容。" />
 
 <demo vue="../../demos/bubble/tools.vue" title="工具调用渲染器" description="使用内置 Tool 与 Tools 渲染器展示工具调用状态和结果。" />
