@@ -1,7 +1,7 @@
 import type { PlaygroundProject } from './project-link.mjs'
 import { build, initialize, type Loader, type Plugin } from 'esbuild-wasm'
 import wasmURL from 'esbuild-wasm/esbuild.wasm?url'
-import { componentEntry } from './component-entry'
+import { componentEntry } from './component-entry.mjs'
 import { createImportResolver, importMapFile, readProjectImports } from './import-map'
 import { fileExtension, type EditableExtension } from './project-files'
 import { createVueCompiler } from './vue-compiler'

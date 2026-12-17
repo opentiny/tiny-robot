@@ -1,4 +1,5 @@
 import { makeProjectLink } from '../src/project-link.mjs'
+import { availablePath } from './file-path.mjs'
 import { createPlaygroundProject } from './project-url.mjs'
 
 const cdn = 'https://cdn.jsdelivr.net/npm/'
@@ -71,20 +72,6 @@ export function createVueDemoProject({ entry, files, title, tinyRobotVersion = '
     ...(title === undefined ? {} : { title }),
     importMap: { imports: { ...dependencies, ...monacoImports, ...imports } },
   })
-}
-
-/** @param {Record<string, string>} files @param {string} filename */
-function availablePath(files, filename) {
-  const dot = filename.lastIndexOf('.')
-  const stem = filename.slice(0, dot)
-  const extension = filename.slice(dot)
-  const paths = Object.keys(files)
-  let name = filename
-  let suffix = 2
-  while (paths.some((path) => path === name || path.startsWith(name + '/'))) {
-    name = stem + '-' + suffix++ + extension
-  }
-  return name
 }
 
 /** @param {URL | string} base @param {Parameters<typeof createVueDemoProject>[0]} options */

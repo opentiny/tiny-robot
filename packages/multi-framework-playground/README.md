@@ -15,7 +15,7 @@ Playground 在浏览器里编辑和运行一个 Vue、React 或 Angular 项目�
 
 Playground 从项目 URL 读取框架、组件或启动入口，以及包含 `import-map.json` 的文件集合。Demo 链接由 Playground 自动挂载组件。独立项目链接也可以指定 JavaScript 或 TypeScript 启动脚本。链接可以附带项目标题 `title` 和初始打开的文件 `openFile`。省略 `openFile` 时，编辑器打开入口文件。
 
-默认气泡示例和从 Vue 组件文档生成的项目使用 `main.ts` 挂载组件，并通过 `style.css` 加载全局样式。示例已使用同名路径时，生成的文件会加数字后缀。
+从文档生成的示例使用 `style.css` 加载全局样式。Vue 和 Angular 的启动脚本为 `main.ts`，React 的启动脚本为 `main.tsx`。示例已使用同名路径时，生成的文件会加数字后缀。
 
 右上角带「默认」标记的是 Playground 随附的框架版本，离线时也能选择。展开下拉列表会在线获取当前框架的可选版本，可在列表顶部按版本号搜索。选择版本会更新项目的 `import-map.json` 并重新启动预览，预览成功后自动将新版本保存到 URL。
 

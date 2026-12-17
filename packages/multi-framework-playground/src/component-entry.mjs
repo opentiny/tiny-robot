@@ -1,6 +1,9 @@
-import type { Framework } from './project-link.mjs'
-
-export function componentEntry(framework: Framework, entry: string, componentExport: string) {
+/**
+ * @param {import('./project-link.mjs').Framework} framework
+ * @param {string} entry
+ * @param {string} componentExport
+ */
+export function componentEntry(framework, entry, componentExport) {
   const path = JSON.stringify('./' + entry)
   const component =
     componentExport !== 'default' ? `import { ${componentExport} as Demo } from ${path}` : `import Demo from ${path}`
