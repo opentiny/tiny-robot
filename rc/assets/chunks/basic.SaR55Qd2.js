@@ -1,0 +1,5 @@
+import{U as o}from"./theme.BSsHrmG3.js";import{d as s,o as a,e as c,q as n,g as r,J as i,x as l}from"./framework.DzQ3WQwd.js";const u=s({__name:"basic",setup(m){const t={name:"example-skill",description:"一个不依赖网络的最小 Skill 定义。",instructions:`# 使用说明
+
+先阅读输入，再输出三条重点。`,resources:[{path:"references/format.md",kind:"text",resourceId:"references/format.md",text:`# 输出格式
+
+先给结论，再列出依据。`}]};return(d,e)=>(a(),c("section",null,[e[0]||(e[0]=n("p",null,[r("查看 Skill 正文和 "),n("code",null,"references/format.md"),r(" 文本资源。")],-1)),i(l(o),{definition:t})]))}});export{u as default};
