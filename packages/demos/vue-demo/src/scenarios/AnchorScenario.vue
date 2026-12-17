@@ -16,6 +16,12 @@ const locked = ref(false)
 const attempted = ref('')
 const selection = ref('')
 
+function editSearch(event: Event, setQuery: (value: string) => void, query: string) {
+  const input = event.target as HTMLInputElement
+  setQuery(input.value)
+  if (locked.value) input.value = query
+}
+
 function changeQuery(query: string) {
   attempted.value = query
 }
@@ -62,7 +68,7 @@ function changeQuery(query: string) {
             type="search"
             :aria-label="searchOptions.placeholder"
             :value="searchQuery"
-            @input="setSearchQuery(($event.target as HTMLInputElement).value)"
+            @input="editSearch($event, setSearchQuery, searchQuery)"
           />
         </template>
         <template #empty>No sections found</template>

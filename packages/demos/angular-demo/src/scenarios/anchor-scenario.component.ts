@@ -71,7 +71,7 @@ import {
                 type="search"
                 [attr.aria-label]="options.placeholder"
                 [value]="query"
-                (input)="setQuery(search.value)"
+                (input)="setQuery(search.value); locked() && (search.value = query)"
               />
             </ng-template>
             <ng-template trAnchorEmpty>No sections found</ng-template>

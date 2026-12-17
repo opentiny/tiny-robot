@@ -74,10 +74,10 @@ export function connectAnchor(
     const item = row && options.items.find(({ id }) => id === row.dataset.itemId)
     if (!row || !nav.contains(row) || !item || !label || label.scrollWidth <= label.clientWidth) return clearTooltip()
     const rect = row.getBoundingClientRect()
-    tooltip = {
-      text: item.tooltipText || item.label,
-      top: rect.top + rect.height / 2 - overlay.getBoundingClientRect().top,
-    }
+    const text = item.tooltipText || item.label
+    const top = rect.top + rect.height / 2 - overlay.getBoundingClientRect().top
+    if (tooltip?.text === text && tooltip.top === top) return
+    tooltip = { text, top }
     publishView()
   }
 
@@ -156,9 +156,11 @@ export function connectAnchor(
   function select(id: string) {
     const item = options.items.find((entry) => entry.id === id)
     if (!item) return
+    const container = options.scrollContainer
     scroll.scrollTo(id)
     if (destroyed) return
-    feedback.activate(id, options.targetFeedbackClass, options.targetFeedbackDuration)
+    if (container === options.scrollContainer)
+      feedback.activate(id, options.targetFeedbackClass, options.targetFeedbackDuration)
     scheduleMeasure()
     callbacks.onSelect(item)
   }
@@ -202,8 +204,10 @@ export function connectAnchor(
 
   function keydown(event: KeyboardEvent) {
     if (isAnchorEditable(event.target)) return
+    const focusedId = rowAt(event.target)?.dataset.itemId
+    if (focusedId === undefined && event.key !== 'Escape') return
     if (isComposingKeyboardEvent(event)) {
-      if (rowAt(event.target) && (event.key === 'Enter' || event.key === ' ')) event.preventDefault()
+      if (event.key === 'Enter' || event.key === ' ') event.preventDefault()
       return
     }
     if (retained) {
@@ -211,7 +215,6 @@ export function connectAnchor(
       scheduleTooltip()
     }
     browsing = true
-    const focusedId = rowAt(event.target)?.dataset.itemId
     switch (event.key) {
       case 'ArrowDown':
       case 'ArrowUp':
@@ -228,10 +231,9 @@ export function connectAnchor(
       }
       case 'Enter':
       case ' ': {
-        const id = focusedId ?? store.getSnapshot().highlightedId
-        if (id !== undefined) {
+        if (focusedId !== undefined) {
           event.preventDefault()
-          select(id)
+          select(focusedId)
         }
         break
       }
@@ -331,6 +333,7 @@ export function connectAnchor(
       searchCap = cap
       layout.sync()
     }
+    if (contentChanged && tooltip) measureTooltip()
     if (contentChanged || activeChanged) {
       revealCurrent()
       scheduleMeasure()

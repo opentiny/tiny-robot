@@ -108,8 +108,10 @@ export function createAnchorScroll(
     const nextTop = Math.max(0, Math.min(top, bounds.scrollHeight - bounds.clientHeight))
     pending = { top: nextTop, startedAt: Date.now() }
     selectionId = id
-    setActiveId(id)
     const scrollRoot = getOptions().scrollContainer ?? view
+    setActiveId(id)
+    // The active-ID callback can synchronously bind the controller to another pane.
+    if (scrollRoot !== (getOptions().scrollContainer ?? view)) return
     scrollRoot.scrollTo({
       top: nextTop,
       behavior: view.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
