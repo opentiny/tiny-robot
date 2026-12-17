@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import { gzipSync } from 'node:zlib'
 import { createDemoProject } from '../scripts/demo-project.mjs'
 import { makeProjectLink, readProjectSnapshot } from '../src/project-link.mjs'
 
-const base = new URL('https://example.com/docs/demo-playground/index.html')
+const base = new URL('https://example.com/docs/playground/index.html')
 const importMap = 'import-map.json'
 const helper = 'nested/helper.ts'
 const projects = [
@@ -47,6 +48,14 @@ function packedHash(payload) {
   return '#code=v2.' + gzipSync(JSON.stringify(payload)).toString('base64url')
 }
 
+test('round-trips a documentation project whose link exceeds 8 KiB', async () => {
+  const helpers = Array.from({ length: 300 }, (_, index) => createHash('sha256').update(String(index)).digest('hex'))
+  const project = { ...projects[0], files: { ...projects[0].files, 'data.json': JSON.stringify(helpers) } }
+  const link = new URL(await makeProjectLink(base, project))
+  assert.ok(link.href.length > 8192)
+  assert.deepEqual(await readProjectSnapshot(link.hash), project)
+})
+
 const valid = projects[0]
 const { files } = valid
 const cases = {
@@ -72,12 +81,12 @@ for (const [label, malformed] of Object.entries(cases)) {
 }
 
 test('rejects corrupt, unsupported, and oversized links', async () => {
-  for (const hash of ['#code=v2.broken', '#code=v1.unsupported', '#code=v2.' + 'a'.repeat(8192)]) {
+  for (const hash of ['#code=v2.broken', '#code=v1.unsupported', '#code=v2.' + 'a'.repeat(32768)]) {
     await assert.rejects(readProjectSnapshot(hash), /无法打开/)
   }
 
   const overInflatedLimit = { ...valid, files: { ...files, 'large.ts': 'x'.repeat(256 * 1024) } }
   await assert.rejects(makeProjectLink(base, overInflatedLimit), /源码过长/)
   await assert.rejects(readProjectSnapshot(packedHash(overInflatedLimit)), /无法打开/)
-  await assert.rejects(makeProjectLink(new URL('https://example.com/' + 'a'.repeat(8192)), valid), /源码过长/)
+  await assert.rejects(makeProjectLink(new URL('https://example.com/' + 'a'.repeat(32768)), valid), /源码过长/)
 })

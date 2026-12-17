@@ -12,20 +12,7 @@ try {
     console.log('Skipping components build (--nocomponents flag detected)')
   }
 
-  // Build playground
-  const docsBase = process.env.VITEPRESS_BASE || '/'
-  execSync('pnpm build:playground', {
-    stdio: 'inherit',
-    env: {
-      ...process.env,
-      PLAYGROUND_BASE: process.env.PLAYGROUND_BASE || `${docsBase.replace(/\/$/, '')}/playground/`,
-    },
-  })
-
-  // Build docs
   execSync('pnpm -F docs build', { stdio: 'inherit' })
-
-  execSync('node scripts/copy-playground.js packages/playground/dist docs/dist/playground', { stdio: 'inherit' })
 
   console.log('✓ Docs build completed successfully')
 } catch (error) {

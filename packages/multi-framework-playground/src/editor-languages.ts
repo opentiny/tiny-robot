@@ -1,6 +1,6 @@
 import type { Framework } from './project-link.mjs'
 import { css, cssLanguage } from '@codemirror/lang-css'
-import { htmlLanguage } from '@codemirror/lang-html'
+import { html, htmlLanguage } from '@codemirror/lang-html'
 import { javascript, typescriptLanguage } from '@codemirror/lang-javascript'
 import { json } from '@codemirror/lang-json'
 import { vue } from '@codemirror/lang-vue'
@@ -31,6 +31,8 @@ export function editorLanguage(file: string, framework: Framework) {
       return vue()
     case 'css':
       return css()
+    case 'html':
+      return html()
     case 'json':
       return json()
     case 'ts':

@@ -94,8 +94,9 @@ export function readProjectImports(source: string | undefined, base: string, fra
 
   const resolved = Object.fromEntries(
     Object.entries(imports).map(([name, target]) => {
+      if (name.startsWith('https://')) return [moduleURL(name, name, base), moduleURL(name, target, base)]
       if (!bareName.test(name) || name.split('/').some((part) => part === '.' || part === '..')) {
-        throw new ImportMapError(`「${name}」需要是包名或包内路径。`)
+        throw new ImportMapError(`「${name}」需要是包名、包内路径或 HTTPS 模块地址。`)
       }
       return [name, moduleURL(name, target, base)]
     }),

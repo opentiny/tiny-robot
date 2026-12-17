@@ -9,8 +9,8 @@ import { bundledRuntimes } from './runtime-assets.mjs'
  * }} ProjectUrlOptions
  */
 
-/** @param {URL | string} base @param {ProjectUrlOptions} options */
-export function createPlaygroundUrl(base, { tinyRobotVersion, importMap, ...project }) {
+/** @param {ProjectUrlOptions} options */
+export function createPlaygroundProject({ tinyRobotVersion, importMap, ...project }) {
   const runtime = bundledRuntimes[project.framework]
   if (!runtime) throw new Error('不支持的 Playground 框架。')
 
@@ -32,8 +32,13 @@ export function createPlaygroundUrl(base, { tinyRobotVersion, importMap, ...proj
 
   const savedMap = JSON.parse(project.files['import-map.json'] ?? '{}')
   const imports = { ...runtime.imports, ...componentImports, ...savedMap.imports, ...importMap?.imports }
-  return makeProjectLink(new URL(base), {
+  return {
     ...project,
     files: { ...project.files, 'import-map.json': JSON.stringify({ imports }, null, 2) + '\n' },
-  })
+  }
+}
+
+/** @param {URL | string} base @param {ProjectUrlOptions} options */
+export function createPlaygroundUrl(base, options) {
+  return makeProjectLink(new URL(base), createPlaygroundProject(options))
 }

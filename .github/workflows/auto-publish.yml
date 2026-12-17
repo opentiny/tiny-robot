@@ -95,7 +95,6 @@ jobs:
         run: pnpm build:docs --nocomponents
         env:
           VITEPRESS_BASE: /tiny-robot/${{ steps.parse_tag.outputs.dist_tag }}/
-          PLAYGROUND_BASE: /tiny-robot/${{ steps.parse_tag.outputs.dist_tag }}/playground
 
       - name: Verify build output
         run: ls -la ./docs/dist

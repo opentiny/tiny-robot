@@ -6,7 +6,8 @@
   "exports": {
     "./demo-project": "./scripts/demo-project.mjs",
     "./project-link": "./src/project-link.mjs",
-    "./project-url": "./scripts/project-url.mjs"
+    "./project-url": "./scripts/project-url.mjs",
+    "./vue-demo": "./scripts/vue-demo.mjs"
   },
   "scripts": {
     "dev": "vite",

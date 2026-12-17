@@ -1,9 +1,9 @@
 /** @typedef {'vue' | 'react' | 'angular'} Framework */
 /** @typedef {{ framework: Framework, entry: string, componentExport?: string, files: Record<string, string>, title?: string, openFile?: string }} PlaygroundProject */
 
-const prefix = '#code=v2.'
-const maxLinkLength = 8192
-const maxSourceBytes = 256 * 1024
+export const projectHashPrefix = '#code=v2.'
+export const maxLinkLength = 32 * 1024
+export const maxSourceBytes = 256 * 1024
 
 /** @param {string} path */
 export function isProjectPath(path) {
@@ -52,7 +52,7 @@ export async function makeProjectLink(base, project) {
   if (compressed.byteLength > maxLinkLength) throw new Error(tooLong)
   const encoded = btoa(String.fromCharCode(...new Uint8Array(compressed)))
   const url = new URL(base)
-  url.hash = prefix + encoded.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  url.hash = projectHashPrefix + encoded.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
   if (url.href.length > maxLinkLength) throw new Error(tooLong)
   return url.href
 }
@@ -60,29 +60,34 @@ export async function makeProjectLink(base, project) {
 /** @param {string} hash @returns {Promise<PlaygroundProject>} */
 export async function readProjectSnapshot(hash) {
   try {
-    if (!hash.startsWith(prefix) || hash.length > maxLinkLength) throw new Error()
-    const encoded = hash.slice(prefix.length)
+    if (!hash.startsWith(projectHashPrefix) || hash.length > maxLinkLength) throw new Error()
+    const encoded = hash.slice(projectHashPrefix.length)
     if (!/^[\w-]+$/.test(encoded)) throw new Error()
     const compressed = Uint8Array.from(atob(encoded.replace(/-/g, '+').replace(/_/g, '/')), (byte) =>
       byte.charCodeAt(0),
     )
-    const reader = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip')).getReader()
-    const decoder = new TextDecoder('utf-8', { fatal: true })
-    let size = 0
-    let json = ''
-    try {
-      for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-        size += chunk.value.byteLength
-        if (size > maxSourceBytes) throw new Error()
-        json += decoder.decode(chunk.value, { stream: true })
-      }
-    } finally {
-      await reader.cancel()
-    }
-    const project = JSON.parse(json + decoder.decode())
+    const project = await readCompressedJson(compressed, 'gzip')
     if (!isProject(project)) throw new Error()
     return project
   } catch {
     throw new Error('无法打开 Playground 项目。链接可能不完整或使用了不支持的格式。')
   }
+}
+
+/** @param {Uint8Array<ArrayBuffer>} bytes @param {'gzip' | 'deflate'} format */
+export async function readCompressedJson(bytes, format) {
+  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format)).getReader()
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  let size = 0
+  let json = ''
+  try {
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+      size += chunk.value.byteLength
+      if (size > maxSourceBytes) throw new Error('Playground 项目源码过长。')
+      json += decoder.decode(chunk.value, { stream: true })
+    }
+  } finally {
+    await reader.cancel()
+  }
+  return JSON.parse(json + decoder.decode())
 }

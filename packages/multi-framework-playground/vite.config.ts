@@ -4,7 +4,7 @@ import { prepareRuntimes } from './scripts/prepare-assets.mjs'
 import { bundledRuntimes, runtimeAssetManifest, runtimeVersions } from './scripts/runtime-assets.mjs'
 import { createStarterHash } from './scripts/tinyrobot-starter.mjs'
 
-export default defineConfig(async ({ isPreview }) => {
+export default defineConfig(async ({ isPreview, mode }) => {
   const entries = Object.fromEntries(
     Object.entries(runtimeAssetManifest).map(([asset, { entry }]) => [asset.slice(7, -3), entry]),
   )
@@ -21,6 +21,7 @@ export default defineConfig(async ({ isPreview }) => {
       ),
       __PLAYGROUND_VUE_VERSION__: JSON.stringify(runtimeVersions.vue),
       __PLAYGROUND_STARTER_HASH__: JSON.stringify(await createStarterHash()),
+      __PLAYGROUND_DOCS_BASE__: JSON.stringify(mode === 'docs' ? process.env.VITEPRESS_BASE || '/' : null),
     },
     plugins: [
       vue(),

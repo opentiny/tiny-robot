@@ -6,7 +6,7 @@ Playground 在浏览器里编辑和运行一个 Vue、React 或 Angular 项目�
 
 - 编辑后预览实时更新。停下编辑约 750 毫秒后，能成功启动预览的版本会自动保存到地址栏。预览出错时显示当前错误，地址栏保留最近一次成功保存的项目。刷新或重新打开链接时，从 URL 读取项目。
 - 预览成功后，点击「复制分享链接」会立即保存并复制当前项目链接。剪贴板不可用时，页面会显示地址供手动复制。
-- 分享链接保存入口、全部源码和 `import-map.json`。在新的浏览器会话中打开同一个地址，会加载链接中的版本。链接上限为 8192 个字符，解压后的项目数据上限为 256 KiB。
+- 分享链接保存入口、全部源码和 `import-map.json`。在新的浏览器会话中打开同一个地址，会加载链接中的版本。链接上限为 32 KiB，解压后的项目数据上限为 256 KiB。
 - 点击文件标签切换源码。点击 `+` 后可以输入相对路径，例如 `lib/label.ts`。按 Enter 或点击输入区外确认，按 Esc 取消。双击辅助文件名或按 F2 可以原地重命名。点击文件名旁的「×」会打开删除确认框。入口文件和 Import Map 受保护。
 - 在编辑器内按 Tab，会在光标处插入制表符，按两列对齐。选中内容后按 Tab 会缩进所选行，Shift+Tab 减少缩进。先按 Escape 再按 Tab 可移出编辑器。
 - 编译或运行出错时，预览会清空。使用「问题」区定位并修复，也可以刷新页面恢复地址栏中最近一次成功保存的项目。
@@ -46,13 +46,13 @@ Vue 的单文件组件支持组件内声明的 props 类型。需要在 `defineP
 
 ## 本地运行
 
-在仓库根目录安装依赖后，启动文档，再从「三端示例」页面的 Playground 图标进入。文档命令会将 Playground 构建到 `docs/src/public/demo-playground/`，随站点一起提供服务。
+在仓库根目录安装依赖后，启动文档，再从示例的 Playground 图标进入。Vue、React 和 Angular 的新链接均使用 `/demo-playground/`。文档原有的 `/playground/` 入口会带着链接中的快照跳到新版。新版能读取原 Vue REPL 的分享快照，预览启动成功后会生成当前项目链接。
 
 ```sh
 pnpm dev:docs
 ```
 
-也可从包目录运行 `pnpm dev`。开发服务默认位于 `http://127.0.0.1:4320/`。独立部署时运行 `pnpm build`，发布整个 `dist/`。站点可以部署在根路径或子目录。
+也可从仓库根目录运行 `pnpm dev:playground`。开发服务默认位于 `http://127.0.0.1:4320/`。独立部署时运行 `pnpm build:playground`，发布本包的整个 `dist/`。站点可以部署在根路径或子目录。
 
 ## 生成项目链接
 
@@ -96,7 +96,7 @@ Playwright 使用独立 fixture 验证三端预览、编辑、导入映射、文
 PLAYGROUND_LIVE_CDN=1 PLAYGROUND_TEST_MODE=production pnpm test tinyrobot-live.spec.ts
 ```
 
-在仓库根目录启动文档后，再从包目录运行以下命令。三端验收均从文档的计数器链接进入，并验证框架交互和源码随链接传输。
+在仓库根目录启动文档后，再从包目录运行以下命令。用例覆盖三端计数器、原有 Vue 示例按钮和旧 Vue 分享快照。要验证 Monaco 示例在新版中解释选区，可加 `QUICK_ASSIST_PLAYGROUND_CDN=1`。
 
 ```sh
 PLAYGROUND_DOCS_URL=http://127.0.0.1:5173/ pnpm exec playwright test --config playwright-docs.config.ts

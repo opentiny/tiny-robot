@@ -3,6 +3,7 @@ import type { compileExample } from './compile'
 
 export const previewErrorType = 'tinyrobot-playground-error'
 export const previewReadyType = 'tinyrobot-playground-ready'
+declare const __PLAYGROUND_DOCS_BASE__: string | null
 
 function inline(value: unknown) {
   return JSON.stringify(value).replaceAll('<', '\\u003c')
@@ -18,13 +19,23 @@ export function previewDocument(
   const origins = new Set(Object.values(imports).map((url) => new URL(url).origin))
   const scripts = ["'unsafe-inline'", 'blob:', 'data:', ...origins]
   if (framework === 'angular') scripts.push("'unsafe-eval'")
-  const connections = sourceMaps.length ? sourceMaps.join(' ') : "'none'"
-  const styles = ["'unsafe-inline'", ...new Set(stylesheets.map((url) => new URL(url).origin))]
+  const connections = new Set(sourceMaps)
+  const styleOrigins = new Set(stylesheets.map((url) => new URL(url).origin))
+  const images = ['data:', 'blob:']
+  if (__PLAYGROUND_DOCS_BASE__) {
+    const docs = new URL(__PLAYGROUND_DOCS_BASE__, parentOrigin)
+    connections.add(new URL('api/', docs).href)
+    connections.add(new URL('/api/', docs).href)
+    images.push(docs.origin)
+  }
+  const styles = ["'unsafe-inline'", ...styleOrigins]
+  const fonts = ['data:', ...styleOrigins]
+  const workers = imports['monaco-editor/editor/editor.api'] ? 'blob:' : "'none'"
   return `<!doctype html>
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src ${scripts.join(' ')}; connect-src ${connections}; style-src ${styles.join(' ')}; img-src data: blob:">
+  content="default-src 'none'; script-src ${scripts.join(' ')}; connect-src ${[...connections].join(' ') || "'none'"}; style-src ${styles.join(' ')}; font-src ${fonts.join(' ')}; img-src ${images.join(' ')}; worker-src ${workers}">
 <style>
   :root { color-scheme: light dark; }
   body { margin: 16px; font: 14px/1.5 system-ui, sans-serif; color: CanvasText; }

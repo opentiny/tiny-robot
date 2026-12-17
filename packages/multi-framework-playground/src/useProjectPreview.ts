@@ -1,7 +1,7 @@
 import { computed, onMounted, onUnmounted, reactive, shallowRef } from 'vue'
 import type { compileExample } from './compile'
 import { importMapFile } from './import-map'
-import { makeProjectLink, readProjectSnapshot, type PlaygroundProject } from './project-link.mjs'
+import { makeProjectLink, projectHashPrefix, readProjectSnapshot, type PlaygroundProject } from './project-link.mjs'
 import { previewDocument, previewErrorType, previewReadyType } from './preview'
 import { compilationProblems, type Problem } from './problems'
 import { resolvePreviewImports, runtimeSourceMaps } from './preview-dependencies'
@@ -140,9 +140,12 @@ export function useProjectPreview(onOpenProject: () => void) {
     onOpenProject()
     loading.value = true
     try {
-      const project = await readProjectSnapshot(hash || __PLAYGROUND_STARTER_HASH__)
+      const legacy = hash && !hash.startsWith(projectHashPrefix)
+      const project = legacy
+        ? await (await import('./legacy-vue-link.mjs')).readLegacyVueLink(hash)
+        : await readProjectSnapshot(hash || __PLAYGROUND_STARTER_HASH__)
       if (current !== revision) return
-      if (hash) saved.value = project
+      if (hash && !legacy) saved.value = project
       const next = reactive({
         ...project,
         files: { ...project.files },
@@ -201,6 +204,7 @@ export function useProjectPreview(onOpenProject: () => void) {
       history.replaceState(history.state, '', link)
       activeHash = location.hash
       saved.value = project
+      notifyPlaygroundHost(link)
       return link
     } catch (cause) {
       if (edited === draft.value && current === revision) {
@@ -241,4 +245,12 @@ export function useProjectPreview(onOpenProject: () => void) {
   })
 
   return { draft, frame, previewFrame, problems, error, loading, validation, saveError, scheduleCompile, saveCurrent }
+}
+
+function notifyPlaygroundHost(link: string) {
+  if (window.parent === window || !URL.canParse(document.referrer)) return
+  const host = new URL(document.referrer)
+  if (host.origin !== 'https://playground.opentiny.design' && !['localhost', '127.0.0.1'].includes(host.hostname))
+    return
+  window.parent.postMessage({ type: 'playground-hash-change', url: link, hash: location.hash }, host.origin)
 }

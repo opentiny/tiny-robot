@@ -8,6 +8,7 @@ import { createVueCompiler } from './vue-compiler'
 
 const loaders = {
   css: 'css',
+  html: 'text',
   js: 'js',
   jsx: 'jsx',
   json: 'json',
@@ -62,8 +63,21 @@ export async function compileExample({ framework, entry, componentExport, files 
         contents: generatedStyles.get(path),
         loader: 'css',
       }))
+      onLoad({ filter: /.*/, namespace: 'external-style' }, ({ path }) => ({
+        contents: `@import ${JSON.stringify(path)};`,
+        loader: 'css',
+      }))
+      onLoad({ filter: /.*/, namespace: 'raw' }, ({ path }) => ({
+        contents: sources.get(path),
+        loader: 'text',
+      }))
       onResolve({ filter: /.*/ }, ({ path, importer, kind }) => {
-        if ((kind === 'import-statement' || kind === 'dynamic-import') && mappedKey(path)) {
+        const key = mappedKey(path)
+        if (kind === 'import-statement' && key && new URL(imports[key]).pathname.endsWith('.css')) {
+          const url = path === key ? imports[key] : new URL(path.slice(key.length), imports[key]).href
+          return { path: url, namespace: 'external-style' }
+        }
+        if ((kind === 'import-statement' || kind === 'dynamic-import') && key) {
           return { path, external: true }
         }
         if (kind === 'import-rule' && path.startsWith('https://') && URL.canParse(path)) {
@@ -76,6 +90,9 @@ export async function compileExample({ framework, entry, componentExport, files 
         }
         const sourcePath = importer.startsWith(vueStylePrefix) ? importer.slice(vueStylePrefix.length) : importer
         const target = new URL(path, virtualOrigin + (sourcePath || '/'))
+        if (target.origin === virtualOrigin && target.search === '?raw' && sources.has(target.pathname)) {
+          return { path: target.pathname, namespace: 'raw' }
+        }
         const resolved = [
           target.pathname,
           target.pathname + '.ts',

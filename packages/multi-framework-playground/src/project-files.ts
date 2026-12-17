@@ -1,6 +1,6 @@
 import { isProjectPath, type Framework } from './project-link.mjs'
 
-const editableExtensions = ['css', 'js', 'jsx', 'json', 'ts', 'tsx', 'svg'] as const
+const editableExtensions = ['css', 'html', 'js', 'jsx', 'json', 'ts', 'tsx', 'svg'] as const
 export type EditableExtension = (typeof editableExtensions)[number]
 
 export function fileExtension(path: string) {
