@@ -112,6 +112,26 @@ test.describe('Trace vanilla component', () => {
     await expect(page.locator('.tr-trajectory__item')).toHaveAttribute('aria-pressed', 'false')
   })
 
+  test('shows request details once when no source is provided', async ({ page }) => {
+    await page.evaluate(() => {
+      window.traceFixture.trace.setItems([
+        {
+          id: 'request-only',
+          type: 'info',
+          message: 'request only',
+          startTime: 0,
+          endTime: 100,
+          details: { request: { endpoint: '/orders/TR-1001', method: 'GET' } },
+        },
+      ])
+    })
+    await page.locator('.tr-trajectory__item').click()
+    const details = page.locator('.tr-trajectory__details')
+    await expect(details.locator('.tr-trajectory__detail-field').filter({ hasText: '来源' })).toContainText('info')
+    await expect(details.locator('.tr-trajectory__detail-field').filter({ hasText: '请求' })).toHaveCount(1)
+    await expect(details).not.toContainText('来源请求 #')
+  })
+
   test('shows actual timing in details when idle time is compacted', async ({ page }) => {
     await page.evaluate(() => window.traceFixture.trace.updateOptions({ axis: { compact: true } }))
     await page.evaluate(() =>
@@ -686,6 +706,45 @@ test.describe('Trace vanilla component', () => {
     await expect(segments.nth(0)).toHaveAttribute('aria-pressed', 'true')
     await page.locator('.tr-trajectory__item').nth(1).click()
     await expect(segments.nth(1)).toHaveAttribute('aria-pressed', 'true')
+
+    await page.locator('.tr-trajectory__item').nth(0).click()
+    const innerBox = await page
+      .locator('[data-tr-trajectory-id="inner"][data-tr-trajectory-source="timeline"]')
+      .boundingBox()
+    await page.mouse.click(innerBox.x + innerBox.width / 2, innerBox.y + innerBox.height / 2)
+    await expect(page.locator('[data-tr-trajectory-id="inner"][data-tr-trajectory-source="timeline"]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+  })
+
+  test('keeps the current UI when range rendering fails', async ({ page }) => {
+    await page.evaluate(() => {
+      Object.assign(window, { traceRangeFormatFailure: false })
+      window.traceFixture.trace.setItems([
+        { id: 'range-item', type: 'info', message: 'range', startTime: 0, endTime: 100 },
+      ])
+      window.traceFixture.trace.updateOptions({
+        formatDuration: () => {
+          if ((window as typeof window & { traceRangeFormatFailure?: boolean }).traceRangeFormatFailure) {
+            throw new Error('range formatter failed')
+          }
+          return 'ok'
+        },
+      })
+      window.traceFixture.resetEvents()
+      ;(window as typeof window & { traceRangeFormatFailure?: boolean }).traceRangeFormatFailure = true
+    })
+
+    const track = await page.locator('.tr-trajectory__track').boundingBox()
+    await page.mouse.move(track.x + 30, track.y + 4)
+    await page.mouse.down()
+    await page.mouse.move(track.x + 100, track.y + 4)
+    await page.mouse.up()
+
+    await expect(page.locator('.tr-trajectory__item')).toHaveCount(1)
+    await expect(page.locator('.tr-trajectory__error')).toHaveCount(0)
+    expect(await page.evaluate(() => window.traceFixture.events.map((event) => event.type))).toEqual(['error'])
   })
 
   test('keeps parallel branches inside the single main timeline', async ({ page }) => {

@@ -468,8 +468,7 @@ function renderDetails(document: Document, model: TrajectoryRenderModel, onClose
     (typeof usage?.inputTokens === 'number' ? usage.inputTokens : 0) +
       (typeof usage?.outputTokens === 'number' ? usage.outputTokens : 0) +
       (typeof usage?.reasoningTokens === 'number' ? usage.reasoningTokens : 0)
-  const source =
-    details?.source ?? (details?.request === undefined ? selected.label : `请求 #${formatDetailValue(details.request)}`)
+  const source = details?.source ?? selected.label ?? selected.item.type
   fields.append(renderDetailField(document, '来源', source))
   if (details?.status !== undefined) fields.append(renderDetailField(document, '状态', formatStatus(details.status)))
   if (totalTokens > 0) fields.append(renderDetailField(document, 'Token', `${totalTokens} tok`))
@@ -636,6 +635,19 @@ export function createTrajectoryUI(options: {
     options.onSelect(id, source)
   }
 
+  const timelineIdsAtPoint = (event: PointerEvent, fallbackId: string): string[] => {
+    const view = options.document.defaultView
+    if (!view?.document.elementsFromPoint || (event.clientX === 0 && event.clientY === 0)) return [fallbackId]
+    const ids: string[] = []
+    for (const element of view.document.elementsFromPoint(event.clientX, event.clientY)) {
+      const candidate = (element as Element).closest<HTMLElement>('[data-tr-trajectory-source="timeline"]')
+      if (!candidate || !host.contains(candidate)) continue
+      const candidateId = candidate.dataset.trTrajectoryId
+      if (candidateId && !ids.includes(candidateId)) ids.push(candidateId)
+    }
+    return ids.length ? ids : [fallbackId]
+  }
+
   const bindRangeSelection = (axis: HTMLElement, track: HTMLElement, model: TrajectoryRenderModel): void => {
     let drag: { pointerId: number; startTime: number; startX: number; moved: boolean; itemId?: string } | undefined
     const timeAt = (event: PointerEvent): number => {
@@ -678,7 +690,10 @@ export function createTrajectoryUI(options: {
           suppressNextClick = false
         }, 0)
         if (previous.itemId !== undefined) {
-          options.onSelect(previous.itemId, 'timeline')
+          const ids = timelineIdsAtPoint(event, previous.itemId)
+          const selectedIndex = model.selectedId === null ? -1 : ids.indexOf(model.selectedId)
+          const nextId = selectedIndex >= 0 ? ids[(selectedIndex + 1) % ids.length] : (ids[0] ?? previous.itemId)
+          options.onSelect(nextId, 'timeline')
           return
         }
         const visibleCount = model.time.items.filter((item) => item.visible).length

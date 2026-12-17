@@ -164,7 +164,6 @@ export function createTrace(input: TrajectoryOptions): TrajectoryInstance {
       } catch (error) {
         selectedRange = previousRange
         const normalizedError = asError(error)
-        ui.renderError(normalizedError)
         emit({ type: 'error', error: normalizedError })
         return
       }
