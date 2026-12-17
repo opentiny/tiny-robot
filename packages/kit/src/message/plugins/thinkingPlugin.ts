@@ -1,13 +1,23 @@
 import type { BasePluginContext, MessageEnginePlugin } from '../types'
 
 const settleStoppedThinking = ({ currentTurn, mutate }: BasePluginContext) => {
-  const thinkingMessages = currentTurn.flatMap(({ role, state, content }) =>
-    role === 'assistant' && state?.thinking === true ? [{ state, hasAnswer: Boolean(content?.length) }] : [],
-  )
+  const thinkingMessages = currentTurn.flatMap((message) => {
+    const { role, state, content, reasoning_content } = message
+    if (role !== 'assistant') return []
+
+    const hasAnswer = Boolean(content?.length)
+    const uninitializedThinking =
+      state?.thinking === undefined && typeof reasoning_content === 'string' && reasoning_content.trim().length > 0
+    const stoppedThinkingWithAnswer = state?.thinkingAborted === true && hasAnswer
+    return state?.thinking === true || uninitializedThinking || stoppedThinkingWithAnswer
+      ? [{ message, hasAnswer }]
+      : []
+  })
   if (thinkingMessages.length === 0) return
 
   mutate('messages', () => {
-    for (const { state, hasAnswer } of thinkingMessages) {
+    for (const { message, hasAnswer } of thinkingMessages) {
+      const state = (message.state ??= {})
       state.thinking = false
       if (hasAnswer) {
         state.open = false
@@ -88,7 +98,7 @@ export const thinkingPlugin = (options: MessageEnginePlugin = {}): MessageEngine
       return options.onTurnEnd?.(context)
     },
     onFinally(context) {
-      // Provider 自行抛出 AbortError 时，回合会中止，但不会触发 onTurnAbort。
+      // Provider 可能自行中止，取消后也可能保留已缓冲的正文片段。
       if (context.getState().requestState === 'aborted') settleStoppedThinking(context)
       return options.onFinally?.(context)
     },

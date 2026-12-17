@@ -223,7 +223,7 @@ type ResponseProvider<T = ChatCompletion> = (
 
 `thinkingPlugin` 根据 `reasoning_content` 更新助手消息的 `state.thinking` 和 `state.open`。收到思考内容时展开，收到正文或回合正常完成时收起。
 
-用户取消请求或 Provider 以 `AbortError` 中止时，插件会结束仍在进行的思考。已收到正文的消息收起思考内容并显示「已思考」。尚无正文的消息写入 `state.thinkingAborted`，内置气泡显示「停止思考」，并保留已有的思考内容和展开状态。
+用户取消请求或 Provider 以 `AbortError` 中止时，插件会结束仍在进行的思考。回合结束时，保留了正文的消息会收起思考内容并显示「已思考」，包括取消后仍写入消息的缓冲正文。尚无正文的消息写入 `state.thinkingAborted`，内置气泡显示「停止思考」，并保留已有的思考内容和展开状态。
 
 插件默认启用，其他配置来自通用插件字段。
 

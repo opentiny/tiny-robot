@@ -22,6 +22,14 @@ const completion = (content: string): ChatCompletion => ({
   ],
 })
 
+const completionChunk = (delta: { content?: string; reasoning_content?: string }) => ({
+  id: 'streamed-completion',
+  object: 'chat.completion.chunk' as const,
+  created: 1,
+  model: 'mock',
+  choices: [{ index: 0, delta: { role: 'assistant' as const, ...delta }, logprobs: null, finish_reason: null }],
+})
+
 describe('useMessage lifecycle', () => {
   it('stores usage from a final chunk without choices', async () => {
     const responseProvider: ResponseProvider = async function* () {
@@ -387,13 +395,62 @@ describe('useMessage lifecycle', () => {
     },
   )
 
+  it('marks reasoning as stopped when the first reasoning chunk triggers cancellation before initialization', async () => {
+    let stopped: Promise<void> | undefined
+    const engine = useMessage({
+      responseProvider: mockResponseProvider({ reasoning_content: 'Partial reasoning' }),
+      onCompletionChunk({ currentMessage }, runDefault) {
+        runDefault()
+        if (currentMessage.reasoning_content === 'Partial reasoning') stopped = engine.abortRequest()
+      },
+    })
+
+    await engine.sendMessage('question')
+    await stopped
+
+    expect(engine.requestState.value).toBe('aborted')
+    expect(engine.messages.value.at(-1)).toMatchObject({
+      reasoning_content: 'Partial reasoning',
+      state: { thinking: false, thinkingAborted: true },
+    })
+  })
+
+  it('settles reasoning as completed when the cancelled stream still delivers a buffered answer', async () => {
+    let stopped: Promise<void> | undefined
+    const engine = useMessage({
+      responseProvider: async function* (_body, signal) {
+        const aborted = new Promise<void>((resolve) => {
+          signal.addEventListener('abort', () => resolve(), { once: true })
+        })
+        yield completionChunk({ reasoning_content: 'Partial reasoning' })
+        await aborted
+        yield completionChunk({ content: 'Buffered answer' })
+      },
+    })
+    const stopWatching = watch(
+      () => engine.messages.value.at(-1)?.state?.thinking,
+      (thinking) => {
+        if (thinking) stopped = engine.abortRequest()
+      },
+      { flush: 'sync' },
+    )
+
+    try {
+      await engine.sendMessage('question')
+      await stopped
+
+      expect(engine.requestState.value).toBe('aborted')
+      const message = engine.messages.value.at(-1)
+      expect(message).toMatchObject({ content: 'Buffered answer', reasoning_content: 'Partial reasoning' })
+      expect(message?.state).toEqual({ thinking: false, open: false })
+    } finally {
+      stopWatching()
+    }
+  })
+
   it('settles active reasoning when the provider ends the stream with AbortError', async () => {
     const responseProvider: ResponseProvider = async function* () {
-      const reasoning = { reasoning_content: 'Partial reasoning' }
-      yield {
-        ...completion(''),
-        choices: [{ index: 0, delta: { role: 'assistant', ...reasoning }, logprobs: null, finish_reason: null }],
-      }
+      yield completionChunk({ reasoning_content: 'Partial reasoning' })
       throw new DOMException('Provider cancelled the stream', 'AbortError')
     }
     const engine = useMessage({ responseProvider })
