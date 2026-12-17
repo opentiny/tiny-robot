@@ -21,6 +21,7 @@ const sources: FeedbackProps['sources'] = [
 <template>
   <section class="demo-card" data-testid="feedback-scenario">
     <h2>Feedback</h2>
+    <button type="button" data-testid="feedback-outside">Outside control</button>
     <TrFeedback
       data-testid="feedback-component"
       :operations="operations"

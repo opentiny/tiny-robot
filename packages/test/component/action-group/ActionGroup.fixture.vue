@@ -19,6 +19,9 @@ function record(name: string) {
       <ActionGroupItem name="overflow" label="Overflow">
         <button type="button" aria-label="Overflow action">Overflow</button>
       </ActionGroupItem>
+      <ActionGroupItem name="secondary" label="Secondary">
+        <button type="button" aria-label="Secondary action">Secondary</button>
+      </ActionGroupItem>
       <template #moreBtn>
         <button type="button" aria-label="More actions">More</button>
       </template>

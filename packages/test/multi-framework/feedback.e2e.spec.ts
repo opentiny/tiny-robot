@@ -20,6 +20,10 @@ test('FB-01 keeps operation overflow, sources, and actions observable', async ({
   await expect(scenario.getByTestId('feedback-operation-events')).toHaveText('edit')
 
   await scenario.getByRole('button', { name: '更多' }).click()
+  await scenario.getByTestId('feedback-outside').click()
+  await expect(scenario.getByText('删除', { exact: true })).toBeHidden()
+
+  await scenario.getByRole('button', { name: '更多' }).click()
   await scenario.getByText('删除', { exact: true }).click()
   await expect(scenario.getByTestId('feedback-operation-events')).toHaveText('edit,delete')
 

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import Feedback from '../../../components/src/feedback'
-import type { FeedbackProps } from '../../../components/src/feedback/index.type'
+import { Feedback, type FeedbackProps } from '@opentiny/tiny-robot'
 
 const operationEvents = ref<string[]>([])
 const actionEvents = ref<string[]>([])
@@ -23,6 +22,7 @@ const sources: FeedbackProps['sources'] = [
 
 <template>
   <main>
+    <button type="button" data-testid="outside-control">Outside control</button>
     <Feedback
       data-testid="feedback"
       :operations="operations"

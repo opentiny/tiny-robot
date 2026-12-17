@@ -24,6 +24,10 @@ test.describe('Feedback Vue baseline', () => {
 
     await component.getByRole('button', { name: '更多' }).click()
     await expect(component.getByText('删除', { exact: true })).toBeVisible()
+    await component.getByTestId('outside-control').click()
+    await expect(component.getByText('删除', { exact: true })).toBeHidden()
+
+    await component.getByRole('button', { name: '更多' }).click()
     await component.getByText('删除', { exact: true }).click()
     await expect(component.getByTestId('operation-events')).toHaveText('edit,delete')
     await expect(component.getByTestId('callback-events')).toHaveText('edit,delete')

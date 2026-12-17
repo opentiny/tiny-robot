@@ -32,7 +32,7 @@ test.describe('ActionGroup Vue baseline', () => {
 
     await component.getByRole('button', { name: 'More actions' }).click()
     await expect(component.getByRole('button', { name: 'Overflow action' })).toBeVisible()
-    await component.getByRole('button', { name: 'Overflow action' }).click()
+    await component.getByRole('button', { name: 'Overflow action' }).press('Enter')
     await expect(component.getByTestId('events')).toHaveText('overflow')
   })
 })

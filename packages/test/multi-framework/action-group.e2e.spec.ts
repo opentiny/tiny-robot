@@ -6,7 +6,9 @@ test('AG-01 reports primary and overflow operation names', async ({ page }) => {
 
   await scenario.getByRole('button', { name: 'Primary' }).click()
   await expect(scenario.getByTestId('action-group-events')).toHaveText('primary')
-  await scenario.getByRole('button', { name: '更多' }).click()
-  await scenario.getByText('Overflow', { exact: true }).click()
+  await scenario.getByRole('button', { name: 'More actions' }).click()
+  const overflow = scenario.getByRole('button', { name: 'Overflow' })
+  await overflow.click()
   await expect(scenario.getByTestId('action-group-events')).toHaveText('primary,overflow')
+  await expect(overflow).toBeHidden()
 })

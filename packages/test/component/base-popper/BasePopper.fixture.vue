@@ -5,6 +5,7 @@ import { BasePopper } from '@opentiny/tiny-robot'
 const show = ref(false)
 const props = defineProps<{ appendTo?: string }>()
 const updateCount = ref(0)
+const ancestorOffset = ref(0)
 const popper = ref<InstanceType<typeof BasePopper> | null>(null)
 
 function updatePosition() {
@@ -16,8 +17,9 @@ function updatePosition() {
 <template>
   <main>
     <button type="button" @click="updatePosition">Update position</button>
+    <button type="button" @click="ancestorOffset = 40">Move ancestor</button>
     <output data-testid="update-count">{{ updateCount }}</output>
-    <div class="scroll-host" data-testid="scroll-host">
+    <div class="scroll-host" data-testid="scroll-host" :style="{ transform: `translateY(${ancestorOffset}px)` }">
       <div class="spacer" aria-hidden="true"></div>
       <BasePopper
         ref="popper"

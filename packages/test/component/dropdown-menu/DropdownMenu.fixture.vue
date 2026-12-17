@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import DropdownMenu from '../../../components/src/dropdown-menu/index.vue'
-import type { DropdownMenuItem } from '../../../components/src/dropdown-menu/index.type'
+import { DropdownMenu, type DropdownMenuItem } from '@opentiny/tiny-robot'
 
 const items: DropdownMenuItem[] = [
   { id: 'reasoning', text: 'Reasoning model' },
