@@ -72,7 +72,7 @@ export function connectAnchor(
     const row = hovered()
     const label = row?.querySelector<HTMLElement>('.tr-anchor__item-label')
     const item = row && options.items.find(({ id }) => id === row.dataset.itemId)
-    if (!row || !nav.contains(row) || !item || !label || label.scrollWidth <= label.clientWidth) return
+    if (!row || !nav.contains(row) || !item || !label || label.scrollWidth <= label.clientWidth) return clearTooltip()
     const rect = row.getBoundingClientRect()
     tooltip = {
       text: item.tooltipText || item.label,
@@ -299,7 +299,13 @@ export function connectAnchor(
       scheduleResize()
     }
     if (previous.items !== next.items) {
-      scroll.clearPending()
+      // A host can rebuild the same directory in response to selection.
+      if (
+        previous.items.length !== next.items.length ||
+        next.items.some((item, i) => item.id !== previous.items[i].id)
+      ) {
+        scroll.clearPending()
+      }
       scheduleMeasure()
     }
     if (previous.activeId !== next.activeId) scroll.reconcileActiveId(next.activeId)
@@ -309,8 +315,10 @@ export function connectAnchor(
       cancelHover()
       retained = undefined
     }
+    const previousRow = hovered()
     if (retained && !nav.contains(retained.row)) retained = undefined
     if (pointerRow && !nav.contains(pointerRow)) pointerRow = undefined
+    if (previousRow !== hovered()) clearTooltip()
     if (expandedChanged) {
       if (!snapshot.expanded) retained = undefined
       layout.startTransition()

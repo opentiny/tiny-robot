@@ -1,5 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common'
 import {
+  afterNextRender,
   afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
@@ -8,6 +9,7 @@ import {
   DestroyRef,
   ElementRef,
   inject,
+  Injector,
   input,
   output,
   signal,
@@ -62,6 +64,7 @@ export class TrAnchorComponent {
   protected readonly searchTemplate = contentChild(TrAnchorSearchDirective)
   protected readonly emptyTemplate = contentChild(TrAnchorEmptyDirective)
 
+  private readonly injector = inject(Injector)
   private readonly host = viewChild<ElementRef<HTMLElement>>('host')
   private readonly overlay = viewChild<ElementRef<HTMLElement>>('overlay')
   private readonly nav = viewChild<ElementRef<HTMLElement>>('nav')
@@ -134,6 +137,20 @@ export class TrAnchorComponent {
   protected handleSearch(event: Event) {
     const input = event.target as HTMLInputElement
     this.setSearchQuery(input.value)
-    input.value = this.searchQuery() ?? input.value
+    if (!(event as InputEvent).isComposing) this.reconcileSearch(input)
+  }
+
+  protected reconcileSearch(input: HTMLInputElement) {
+    if (this.searchQuery() === undefined) return
+    // The host may accept the edit during the next change detection pass.
+    afterNextRender(
+      {
+        write: () => {
+          const query = this.searchQuery()
+          if (query !== undefined && input.value !== query) input.value = query
+        },
+      },
+      { injector: this.injector },
+    )
   }
 }

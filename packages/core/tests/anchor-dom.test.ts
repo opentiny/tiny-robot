@@ -67,7 +67,7 @@ function fixture(config: Partial<AnchorProps> = {}) {
     scrollTo: { value: scrollTo },
   })
   Object.defineProperties(nav, { scrollHeight: { value: 96 } })
-  Object.defineProperties(label, { scrollWidth: { value: 120 }, clientWidth: { value: 60 } })
+  Object.defineProperties(label, { scrollWidth: { value: 120 }, clientWidth: { value: 60, configurable: true } })
   const props = { items, scrollContainer: content, ...config }
   const store = createAnchorStore(props)
   const callbacks = { onSelect: vi.fn(), onViewChange: vi.fn() }
@@ -156,6 +156,37 @@ describe('Anchor DOM controller', () => {
     vi.runOnlyPendingTimers()
     expect(f.callbacks.onSelect).toHaveBeenCalledTimes(3)
     expect(f.scrollTo).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps smooth navigation locked across equivalent item arrays', () => {
+    const f = fixture({ activeOffset: 0 })
+    vi.advanceTimersByTime(20)
+    f.scrollTo.mockImplementation(() => {}) // The first smooth scroll frame has not arrived yet.
+    f.rows[1].click()
+    const next = { ...f.props, items: items.map((item) => ({ ...item })) }
+    f.store.syncConfig(next)
+    f.update(next)
+    vi.advanceTimersByTime(20)
+    expect(f.store.getSnapshot().activeId).toBe(items[1].id)
+    f.controller.destroy()
+  })
+
+  it.each(['removed', 'no longer truncated'])('hides the tooltip when its row is %s', (reason) => {
+    const f = fixture({ expandTrigger: 'manual', expanded: true, tooltipDelay: 0 })
+    const row = f.rows[1]
+    mouse(row, 'mouseover')
+    vi.advanceTimersByTime(20)
+    expect(f.callbacks.onViewChange.mock.lastCall?.[0].tooltip?.text).toBe('Full second title')
+    if (reason === 'removed') {
+      row.remove()
+      f.update()
+    } else {
+      const label = row.firstElementChild!
+      Object.defineProperty(label, 'clientWidth', { value: 150 })
+      label.dispatchEvent(Object.assign(new Event('transitionend', { bubbles: true }), { propertyName: 'max-width' }))
+    }
+    expect(f.callbacks.onViewChange.mock.lastCall?.[0].tooltip).toBeUndefined()
+    f.controller.destroy()
   })
 
   it('cancels delayed hover, preserves search space and reveals a truncated label', () => {
