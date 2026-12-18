@@ -105,7 +105,7 @@ PLAYGROUND_TEST_MODE=production pnpm test
 
 Playwright 使用独立 fixture 验证三端预览、编辑、导入映射、文件操作、保存和分享，fixture 使用框架本身与本地文件。
 
-可以单独验证默认气泡示例使用真实 CDN 加载 TinyRobot `latest`、应用样式并分享修改后的项目。在可访问 CDN 的环境中，从包目录执行以下命令。
+可以单独验证默认气泡示例使用真实 CDN 加载 TinyRobot `latest`、缓存资源，并在断开 CDN 后刷新、编辑和分享项目。在可访问 CDN 的环境中，从包目录执行以下命令。
 
 ```sh
 PLAYGROUND_LIVE_CDN=1 PLAYGROUND_TEST_MODE=production pnpm test tinyrobot-live.spec.ts

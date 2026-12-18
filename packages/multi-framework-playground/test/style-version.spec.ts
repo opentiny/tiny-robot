@@ -223,3 +223,44 @@ for (const { name, type, body } of [
     await expect.poll(beforeContent).toBe('"café"')
   })
 }
+
+for (const childCanCache of [true, false]) {
+  test(childCanCache ? '缓存子样式继承父样式编码' : '子样式须联网时保留父样式的编码', async ({ page, baseURL }) => {
+    const origin = 'https://styles.example'
+    const parent = origin + '/parent.css'
+    const child = origin + '/child.css'
+    let online = true
+    await page.context().route(origin + '/**', (route) => {
+      const isParent = route.request().url() === parent
+      if (!online) return route.abort('internetdisconnected')
+      return route.fulfill({
+        contentType: isParent ? 'text/css; charset=windows-1252' : 'text/css',
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Expose-Headers': '*',
+          'Cache-Control': isParent || childCanCache ? 'public, max-age=120' : 'no-store',
+        },
+        body: isParent ? '@import "./child.css";' : Buffer.from('p::before { content: "café"; }', 'latin1'),
+      })
+    })
+    await page.goto(
+      await createVueDemoUrl(baseURL!, {
+        entry: 'App.vue',
+        stylesheet: 'style.css',
+        files: {
+          'App.vue': '<template><p>嵌套样式</p></template>',
+          'style.css': '@import "' + parent + '";',
+        },
+      }),
+    )
+    const text = page.getByTitle('Playground 预览').contentFrame().getByText('嵌套样式')
+    const beforeContent = () => text.evaluate((el) => getComputedStyle(el, '::before').content)
+    await expect.poll(beforeContent).toBe('"café"')
+    const lastCachedUrl = childCanCache ? child : parent
+    const key = 'https://playground.invalid/stylesheet-cache/' + encodeURIComponent(lastCachedUrl)
+    await expect.poll(() => page.evaluate(async (key) => !!(await caches.match(key)), key)).toBe(true)
+    if (childCanCache) online = false
+    await page.reload()
+    await expect.poll(beforeContent).toBe('"café"')
+  })
+}
