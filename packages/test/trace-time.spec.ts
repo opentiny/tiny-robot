@@ -94,6 +94,35 @@ test.describe('Trace time normalization', () => {
     expect(result.fromPosition(0.75, 'end')).toBe(5000)
   })
 
+  test('maps a compacted gap boundary to the adjacent real times', () => {
+    const result = normalizeTrajectory(
+      [
+        { id: 'before-gap', type: 'info', message: '', startTime: 0, endTime: 7 },
+        { id: 'after-gap', type: 'success', message: '', startTime: 100, endTime: 118 },
+      ],
+      undefined,
+      DEFAULT_LABEL_STYLES,
+    )
+
+    expect(result.fromPosition(0.28, 'start')).toBe(7)
+    expect(result.fromPosition(0.28, 'end')).toBe(100)
+  })
+
+  test('keeps the outer boundaries when multiple gaps collapse together', () => {
+    const result = normalizeTrajectory(
+      [
+        { id: 'first', type: 'info', message: '', startTime: 0, endTime: 10 },
+        { id: 'point', type: 'success', message: '', startTime: 100, endTime: 100 },
+        { id: 'last', type: 'warning', message: '', startTime: 200, endTime: 210 },
+      ],
+      undefined,
+      DEFAULT_LABEL_STYLES,
+    )
+
+    expect(result.fromPosition(0.5, 'start')).toBe(10)
+    expect(result.fromPosition(0.5, 'end')).toBe(200)
+  })
+
   test('keeps all overlapping records on the main timeline', () => {
     const result = normalizeTrajectory(
       [

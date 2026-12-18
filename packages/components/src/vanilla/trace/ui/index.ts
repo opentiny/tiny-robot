@@ -577,6 +577,79 @@ function getFocusedTarget(host: HTMLElement): { id: string; source: string } | u
   return id && source ? { id, source } : undefined
 }
 
+type DetailsViewState = {
+  itemId: string
+  scrollTop: number
+  openSections: Array<{ label: string; open: boolean }>
+  focused: 'close' | string | undefined
+}
+
+function getActiveElement(host: HTMLElement): HTMLElement | undefined {
+  const root = host.getRootNode()
+  const active = root.nodeType === 9 || root.nodeType === 11 ? (root as Document | ShadowRoot).activeElement : null
+  return active?.nodeType === 1 && host.contains(active) ? (active as HTMLElement) : undefined
+}
+
+function getDetailsViewState(host: HTMLElement, itemId: string | null): DetailsViewState | undefined {
+  if (!itemId) return undefined
+  const panel = host.querySelector<HTMLElement>('.tr-trajectory__details')
+  if (!panel) return undefined
+  const body = panel.querySelector<HTMLElement>('.tr-trajectory__details-body')
+  if (!body) return undefined
+  const sections = Array.from(panel.querySelectorAll<HTMLElement>('.tr-trajectory__detail-section'))
+  const active = getActiveElement(host)
+  let focused: DetailsViewState['focused']
+  if (active?.classList.contains('tr-trajectory__details-close')) focused = 'close'
+  else {
+    const sectionIndex = sections.findIndex((section) => active !== undefined && section.contains(active))
+    if (sectionIndex >= 0) {
+      focused = sections[sectionIndex].querySelector<HTMLButtonElement>(
+        '.tr-trajectory__detail-section-toggle',
+      )?.textContent
+    }
+  }
+  return {
+    itemId,
+    scrollTop: body.scrollTop,
+    openSections: sections.map((section) => ({
+      label: section.querySelector<HTMLButtonElement>('.tr-trajectory__detail-section-toggle')?.textContent ?? '',
+      open: section.dataset.trTrajectoryDetailOpen !== 'false',
+    })),
+    focused,
+  }
+}
+
+function restoreDetailsViewState(host: HTMLElement, state: DetailsViewState | undefined, itemId: string | null): void {
+  if (!state || state.itemId !== itemId) return
+  const panel = host.querySelector<HTMLElement>('.tr-trajectory__details')
+  const body = panel?.querySelector<HTMLElement>('.tr-trajectory__details-body')
+  if (!panel || !body) return
+  const sections = Array.from(panel.querySelectorAll<HTMLElement>('.tr-trajectory__detail-section'))
+  const sectionsByLabel = new Map(
+    sections.map((section) => [
+      section.querySelector<HTMLButtonElement>('.tr-trajectory__detail-section-toggle')?.textContent ?? '',
+      section,
+    ]),
+  )
+  state.openSections.forEach(({ label, open }) => {
+    const section = sectionsByLabel.get(label)
+    if (!section) return
+    section.dataset.trTrajectoryDetailOpen = String(open)
+    const toggle = section.querySelector<HTMLButtonElement>('.tr-trajectory__detail-section-toggle')
+    const content = section.children[1] as HTMLElement | undefined
+    toggle?.setAttribute('aria-expanded', String(open))
+    if (content) content.hidden = !open
+  })
+  if (state.focused === 'close') panel.querySelector<HTMLButtonElement>('.tr-trajectory__details-close')?.focus()
+  else if (typeof state.focused === 'string') {
+    sectionsByLabel
+      .get(state.focused)
+      ?.querySelector<HTMLButtonElement>('.tr-trajectory__detail-section-toggle')
+      ?.focus()
+  }
+  body.scrollTop = state.scrollTop
+}
+
 function restoreFocus(host: HTMLElement, target: { id: string; source: string } | undefined): void {
   if (!target) return
   const element = Array.from(host.querySelectorAll<HTMLElement>('[data-tr-trajectory-id]')).find(
@@ -636,15 +709,24 @@ export function createTrajectoryUI(options: {
   }
 
   const timelineIdsAtPoint = (event: PointerEvent, fallbackId: string): string[] => {
-    const view = options.document.defaultView
-    if (!view?.document.elementsFromPoint || (event.clientX === 0 && event.clientY === 0)) return [fallbackId]
-    const ids: string[] = []
-    for (const element of view.document.elementsFromPoint(event.clientX, event.clientY)) {
-      const candidate = (element as Element).closest<HTMLElement>('[data-tr-trajectory-source="timeline"]')
-      if (!candidate || !host.contains(candidate)) continue
-      const candidateId = candidate.dataset.trTrajectoryId
-      if (candidateId && !ids.includes(candidateId)) ids.push(candidateId)
-    }
+    if (event.clientX === 0 && event.clientY === 0) return [fallbackId]
+    const itemOrder = new Map(currentModel?.time.items.map((item, index) => [item.item.id, index]))
+    const ids = Array.from(host.querySelectorAll<HTMLButtonElement>('[data-tr-trajectory-source="timeline"]'))
+      .map((element) => {
+        const rect = element.getBoundingClientRect()
+        return { element, rect }
+      })
+      .filter(
+        ({ rect }) =>
+          event.clientX >= rect.left &&
+          event.clientX <= rect.right &&
+          event.clientY >= rect.top &&
+          event.clientY <= rect.bottom,
+      )
+      .map(({ element }, index) => ({ id: element.dataset.trTrajectoryId, index }))
+      .filter((entry): entry is { id: string; index: number } => Boolean(entry.id))
+      .sort((left, right) => (itemOrder.get(left.id) ?? left.index) - (itemOrder.get(right.id) ?? right.index))
+      .map(({ id }) => id)
     return ids.length ? ids : [fallbackId]
   }
 
@@ -657,8 +739,8 @@ export function createTrajectoryUI(options: {
     axis.addEventListener(
       'pointerdown',
       (event) => {
-        if (event.button !== 0 || model.time.displayTotal <= 0) return
         const target = (event.target as Element | null)?.closest<HTMLElement>('[data-tr-trajectory-source="timeline"]')
+        if (event.button !== 0 || (model.time.displayTotal <= 0 && !target)) return
         drag = {
           pointerId: event.pointerId,
           startTime: timeAt(event),
@@ -705,6 +787,15 @@ export function createTrajectoryUI(options: {
         })
         return
       }
+      if (model.time.displayTotal <= 0) {
+        if (previous.itemId !== undefined) {
+          const ids = timelineIdsAtPoint(event, previous.itemId)
+          const selectedIndex = model.selectedId === null ? -1 : ids.indexOf(model.selectedId)
+          const nextId = selectedIndex >= 0 ? ids[(selectedIndex + 1) % ids.length] : (ids[0] ?? previous.itemId)
+          options.onSelect(nextId, 'timeline')
+        }
+        return
+      }
       suppressNextClick = true
       setTimeout(() => {
         suppressNextClick = false
@@ -725,13 +816,15 @@ export function createTrajectoryUI(options: {
     if (destroyed) return
     rendering = true
     try {
-      currentModel = model
+      const previousModel = currentModel
       const focusedTarget = getFocusedTarget(host)
-      resizeObserver?.disconnect()
+      const detailsState = getDetailsViewState(host, previousModel?.selectedId ?? null)
       if (!model.time.items.length) {
         const empty = createElement(options.document, 'div', 'tr-trajectory__empty')
         setText(empty, model.messages.empty)
+        resizeObserver?.disconnect()
         host.replaceChildren(empty)
+        currentModel = model
         return
       }
       const timeline = renderTimeline(options.document, model)
@@ -742,7 +835,9 @@ export function createTrajectoryUI(options: {
       main.append(timeline, renderList(options.document, model))
       content.append(main)
       if (detail) content.append(detail)
+      resizeObserver?.disconnect()
       host.replaceChildren(content)
+      currentModel = model
       const track = timeline.querySelector<HTMLElement>('.tr-trajectory__track')
       if (track) {
         bindRangeSelection(timeline, track, model)
@@ -752,6 +847,7 @@ export function createTrajectoryUI(options: {
         resizeObserver?.observe(track)
       }
       restoreFocus(host, focusedTarget)
+      restoreDetailsViewState(host, detailsState, model.selectedId)
     } finally {
       rendering = false
     }

@@ -65,6 +65,10 @@ function hasItem(items: readonly TrajectoryItem[], id: string | null): boolean {
   return id !== null && items.some((item) => item.id === id)
 }
 
+function rangeIntersectsModel(range: TrajectoryRangeSelection, model: TrajectoryRenderModel): boolean {
+  return range.endTime >= model.time.start && range.startTime <= model.time.end
+}
+
 function createModel(
   items: readonly TrajectoryItem[],
   options: TrajectoryOptions,
@@ -157,16 +161,14 @@ export function createTrace(input: TrajectoryOptions): TrajectoryInstance {
     },
     onRangeSelect: (range) => {
       if (destroyed) return
-      const previousRange = selectedRange
       try {
-        selectedRange = range
-        render()
+        renderState(items, options, selectedId, range)
       } catch (error) {
-        selectedRange = previousRange
         const normalizedError = asError(error)
         emit({ type: 'error', error: normalizedError })
         return
       }
+      selectedRange = range
       emit({ type: 'rangeSelect', range })
     },
   })
@@ -191,12 +193,19 @@ export function createTrace(input: TrajectoryOptions): TrajectoryInstance {
       try {
         const candidateItems = [...nextItems]
         const candidateSelectedId = hasItem(candidateItems, selectedId) ? selectedId : null
-        renderState(candidateItems, options, candidateSelectedId, null)
+        const candidateModel = createModel(candidateItems, options, candidateSelectedId, selectedRange)
+        const candidateRange =
+          selectedRange !== null && candidateItems.length > 0 && rangeIntersectsModel(selectedRange, candidateModel)
+            ? selectedRange
+            : null
+        renderState(candidateItems, options, candidateSelectedId, candidateRange)
+        const rangeChanged = candidateRange !== selectedRange
         items = candidateItems
         options = { ...options, items: candidateItems }
         selectedId = candidateSelectedId
-        selectedRange = null
+        selectedRange = candidateRange
         emit({ type: 'update' })
+        if (rangeChanged) emit({ type: 'rangeSelect', range: null })
       } catch (error) {
         const normalizedError = asError(error)
         ui.renderError(normalizedError)
@@ -222,9 +231,14 @@ export function createTrace(input: TrajectoryOptions): TrajectoryInstance {
 
     clearRangeSelection(): void {
       if (destroyed || selectedRange === null) return
-      selectedRange = null
-      render()
-      emit({ type: 'rangeSelect', range: null })
+      try {
+        renderState(items, options, selectedId, null)
+        selectedRange = null
+        emit({ type: 'rangeSelect', range: null })
+      } catch (error) {
+        const normalizedError = asError(error)
+        emit({ type: 'error', error: normalizedError })
+      }
     },
 
     updateOptions(partial: TrajectoryUpdateOptions): void {
@@ -251,11 +265,16 @@ export function createTrace(input: TrajectoryOptions): TrajectoryInstance {
       const resolvedOptions: TrajectoryOptions = { ...nextOptions, selectedId: nextSelectedId }
       try {
         validateOptions(resolvedOptions)
-        renderState(items, resolvedOptions, nextSelectedId ?? null, null)
+        const candidateModel = createModel(items, resolvedOptions, nextSelectedId ?? null, selectedRange)
+        const candidateRange =
+          selectedRange !== null && rangeIntersectsModel(selectedRange, candidateModel) ? selectedRange : null
+        renderState(items, resolvedOptions, nextSelectedId ?? null, candidateRange)
+        const rangeChanged = candidateRange !== selectedRange
         options = resolvedOptions
         selectedId = nextSelectedId ?? null
-        selectedRange = null
+        selectedRange = candidateRange
         emit({ type: 'update' })
+        if (rangeChanged) emit({ type: 'rangeSelect', range: null })
       } catch (error) {
         const normalizedError = asError(error)
         ui.renderError(normalizedError)

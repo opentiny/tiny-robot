@@ -129,10 +129,20 @@ function createTimeScale(
       if (gaps[middle].displayAt < displayTime) low = middle + 1
       else high = middle
     }
-    if (low < gaps.length && Math.abs(gaps[low].displayAt - displayTime) < 1e-7) {
-      if (edge === 'start') return gaps[low].start
-      let last = low
-      while (last + 1 < gaps.length && gaps[last + 1].displayAt === gaps[low].displayAt) last++
+    const epsilon = 1e-7
+    const matchingGap =
+      low < gaps.length && Math.abs(gaps[low].displayAt - displayTime) < epsilon
+        ? low
+        : low > 0 && Math.abs(gaps[low - 1].displayAt - displayTime) < epsilon
+          ? low - 1
+          : -1
+    if (matchingGap >= 0) {
+      let first = matchingGap
+      while (first > 0 && Math.abs(gaps[first - 1].displayAt - gaps[matchingGap].displayAt) < epsilon) first--
+      if (edge === 'start') return gaps[first].start
+      let last = matchingGap
+      while (last + 1 < gaps.length && Math.abs(gaps[last + 1].displayAt - gaps[matchingGap].displayAt) < epsilon)
+        last++
       return gaps[last].end
     }
     return clamp(start + displayTime + (low ? gaps[low - 1].removedAfter : 0), start, end)

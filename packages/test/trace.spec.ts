@@ -132,6 +132,76 @@ test.describe('Trace vanilla component', () => {
     await expect(details).not.toContainText('来源请求 #')
   })
 
+  test('preserves detail collapse, scroll, and focus for an updated record', async ({ page }) => {
+    const longPreview = 'first preview '.repeat(500)
+    await page.evaluate((preview) => {
+      window.traceFixture.trace.setItems([
+        {
+          id: 'detail-state',
+          type: 'info',
+          message: 'detail state',
+          startTime: 0,
+          endTime: 100,
+          details: { preview, input: { value: preview }, output: { value: preview } },
+        },
+      ])
+      window.traceFixture.trace.select('detail-state')
+    }, longPreview)
+
+    const previewToggle = page.locator('.tr-trajectory__detail-section-toggle').first()
+    await previewToggle.click()
+    const scrollTop = await page.locator('.tr-trajectory__details-body').evaluate((element) => {
+      element.scrollTop = element.scrollHeight
+      return element.scrollTop
+    })
+    expect(scrollTop).toBeGreaterThan(0)
+    await expect(previewToggle).toBeFocused()
+
+    await page.evaluate((preview) => {
+      window.traceFixture.trace.setItems([
+        {
+          id: 'detail-state',
+          type: 'info',
+          message: 'detail state updated',
+          startTime: 0,
+          endTime: 100,
+          details: { preview, input: { value: preview }, output: { value: preview } },
+        },
+      ])
+    }, 'latest preview '.repeat(500))
+
+    await expect(page.locator('.tr-trajectory__details')).toContainText('latest preview')
+    await expect(page.locator('.tr-trajectory__detail-preview')).toBeHidden()
+    await expect(page.locator('.tr-trajectory__detail-section-toggle').first()).toBeFocused()
+    expect(await page.locator('.tr-trajectory__details-body').evaluate((element) => element.scrollTop)).toBeGreaterThan(
+      0,
+    )
+
+    await page.evaluate(() => {
+      window.traceFixture.trace.setItems([
+        {
+          id: 'detail-state',
+          type: 'info',
+          message: 'detail state updated again',
+          startTime: 0,
+          endTime: 100,
+          details: { preview: 'state preview', input: { value: 'state' }, output: { value: 'state' } },
+        },
+        {
+          id: 'detail-other',
+          type: 'success',
+          message: 'other detail state',
+          startTime: 100,
+          endTime: 200,
+          details: { preview: 'other preview' },
+        },
+      ])
+      window.traceFixture.trace.select('detail-other')
+    })
+    await expect(page.locator('.tr-trajectory__details')).toContainText('other preview')
+    await expect(page.locator('.tr-trajectory__detail-preview')).toBeVisible()
+  })
+
   test('shows actual timing in details when idle time is compacted', async ({ page }) => {
     await page.evaluate(() => window.traceFixture.trace.updateOptions({ axis: { compact: true } }))
     await page.evaluate(() =>
@@ -718,6 +788,68 @@ test.describe('Trace vanilla component', () => {
     )
   })
 
+  test('cycles through every overlapping timeline record in stable order', async ({ page }) => {
+    await page.evaluate(() => {
+      window.traceFixture.trace.setItems([
+        { id: 'overlap-a', type: 'info', message: 'a', startTime: 0, endTime: 100 },
+        { id: 'overlap-b', type: 'success', message: 'b', startTime: 0, endTime: 100 },
+        { id: 'overlap-c', type: 'warning', message: 'c', startTime: 0, endTime: 100 },
+      ])
+    })
+
+    const selected: string[] = []
+    for (let index = 0; index < 4; index += 1) {
+      const box = (await page.locator('.tr-trajectory__segment').first().boundingBox())!
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+      selected.push(await page.evaluate(() => window.traceFixture.trace.getSelectedId()))
+    }
+
+    expect(selected).toEqual(['overlap-a', 'overlap-b', 'overlap-c', 'overlap-a'])
+  })
+
+  test('cycles overlapping timeline records inside an open shadow root', async ({ page }) => {
+    await page.evaluate(() => {
+      const shadowHost = document.createElement('div')
+      shadowHost.id = 'trace-shadow-overlap-test'
+      const shadowRoot = shadowHost.attachShadow({ mode: 'open' })
+      const style = document.createElement('style')
+      style.textContent = Array.from(document.querySelectorAll('style'))
+        .map((element) => element.textContent ?? '')
+        .join('\n')
+      shadowRoot.append(style)
+      const container = document.createElement('div')
+      container.style.width = '500px'
+      container.style.height = '180px'
+      shadowRoot.append(container)
+      document.body.append(shadowHost)
+      window.traceFixture.createTrace({
+        container,
+        items: [
+          { id: 'shadow-overlap-a', type: 'info', message: 'a', startTime: 0, endTime: 100 },
+          { id: 'shadow-overlap-b', type: 'success', message: 'b', startTime: 0, endTime: 100 },
+        ],
+      })
+    })
+
+    const selected: string[] = []
+    for (let index = 0; index < 2; index += 1) {
+      const box = (await page.locator('#trace-shadow-overlap-test').evaluate((host) => {
+        const segment = host.shadowRoot!.querySelector<HTMLElement>('.tr-trajectory__segment')!
+        const rect = segment.getBoundingClientRect()
+        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+      }))!
+      await page.mouse.click(box.x, box.y)
+      selected.push(
+        await page.locator('#trace-shadow-overlap-test').evaluate((host) => {
+          const selected = host.shadowRoot!.querySelector<HTMLElement>('[aria-pressed="true"]')
+          return selected?.dataset.trTrajectoryId ?? ''
+        }),
+      )
+    }
+
+    expect(selected).toEqual(['shadow-overlap-a', 'shadow-overlap-b'])
+  })
+
   test('keeps the current UI when range rendering fails', async ({ page }) => {
     await page.evaluate(() => {
       Object.assign(window, { traceRangeFormatFailure: false })
@@ -745,6 +877,96 @@ test.describe('Trace vanilla component', () => {
     await expect(page.locator('.tr-trajectory__item')).toHaveCount(1)
     await expect(page.locator('.tr-trajectory__error')).toHaveCount(0)
     expect(await page.evaluate(() => window.traceFixture.events.map((event) => event.type))).toEqual(['error'])
+  })
+
+  test('preserves valid ranges across equivalent updates and clears invalid axes', async ({ page }) => {
+    await page.evaluate(() => {
+      window.traceFixture.trace.setItems([
+        { id: 'range-a', type: 'info', message: 'a', startTime: 0, endTime: 100 },
+        { id: 'range-b', type: 'success', message: 'b', startTime: 200, endTime: 300 },
+      ])
+    })
+    const track = (await page.locator('.tr-trajectory__track').boundingBox())!
+    await page.mouse.move(track.x + track.width * 0.1, track.y + track.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(track.x + track.width * 0.8, track.y + track.height / 2)
+    await page.mouse.up()
+    await expect(page.locator('.tr-trajectory__range-selection')).toBeVisible()
+
+    const originalRange = await page.evaluate(() => window.traceFixture.trace.getSelectedRange())
+    await page.evaluate(() => {
+      window.traceFixture.resetEvents()
+      window.traceFixture.trace.setItems([
+        { id: 'range-a', type: 'info', message: 'a updated', startTime: 0, endTime: 100 },
+        { id: 'range-b', type: 'success', message: 'b updated', startTime: 200, endTime: 300 },
+      ])
+    })
+    expect(await page.evaluate(() => window.traceFixture.trace.getSelectedRange())).toEqual(originalRange)
+    await expect(page.locator('.tr-trajectory__range-selection')).toBeVisible()
+    expect(await page.evaluate(() => window.traceFixture.events.map((event) => event.type))).toEqual(['update'])
+
+    await page.evaluate(() => {
+      window.traceFixture.resetEvents()
+      window.traceFixture.trace.updateOptions({ durationFormat: 'clock' })
+    })
+    expect(await page.evaluate(() => window.traceFixture.trace.getSelectedRange())).toEqual(originalRange)
+    await expect(page.locator('.tr-trajectory__range-selection')).toBeVisible()
+    expect(await page.evaluate(() => window.traceFixture.events.map((event) => event.type))).toEqual(['update'])
+
+    await page.evaluate(() => {
+      window.traceFixture.resetEvents()
+      window.traceFixture.trace.updateOptions({ axis: { startTime: 1000, endTime: 1100, compact: false } })
+    })
+    expect(await page.evaluate(() => window.traceFixture.trace.getSelectedRange())).toBeNull()
+    await expect(page.locator('.tr-trajectory__range-selection')).toHaveCount(0)
+    expect(await page.evaluate(() => window.traceFixture.events.map((event) => event.type))).toEqual([
+      'update',
+      'rangeSelect',
+    ])
+  })
+
+  test('keeps a range when clearing it fails and retries after recovery', async ({ page }) => {
+    await page.evaluate(() => {
+      Object.assign(window, { traceClearRangeFailure: false })
+      window.traceFixture.trace.setItems([
+        { id: 'clear-range', type: 'info', message: 'clear', startTime: 0, endTime: 100 },
+      ])
+      window.traceFixture.trace.updateOptions({
+        formatDuration: () => {
+          if ((window as typeof window & { traceClearRangeFailure?: boolean }).traceClearRangeFailure) {
+            throw new Error('clear range formatter failed')
+          }
+          return 'ok'
+        },
+      })
+    })
+    const track = (await page.locator('.tr-trajectory__track').boundingBox())!
+    await page.mouse.move(track.x + track.width * 0.2, track.y + track.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(track.x + track.width * 0.8, track.y + track.height / 2)
+    await page.mouse.up()
+    await expect(page.locator('.tr-trajectory__range-selection')).toBeVisible()
+    const originalRange = await page.evaluate(() => window.traceFixture.trace.getSelectedRange())
+
+    await page.evaluate(() => {
+      ;(window as typeof window & { traceClearRangeFailure?: boolean }).traceClearRangeFailure = true
+      window.traceFixture.resetEvents()
+      window.traceFixture.trace.clearRangeSelection()
+    })
+    expect(await page.evaluate(() => window.traceFixture.trace.getSelectedRange())).toEqual(originalRange)
+    await expect(page.locator('.tr-trajectory__range-selection')).toBeVisible()
+    await expect(page.locator('.tr-trajectory__error')).toHaveCount(0)
+    expect(await page.evaluate(() => window.traceFixture.events.map((event) => event.type))).toEqual(['error'])
+
+    const events = await page.evaluate(() => {
+      ;(window as typeof window & { traceClearRangeFailure?: boolean }).traceClearRangeFailure = false
+      window.traceFixture.resetEvents()
+      window.traceFixture.trace.clearRangeSelection()
+      return window.traceFixture.events.map((event) => event.type)
+    })
+    expect(events).toEqual(['rangeSelect'])
+    expect(await page.evaluate(() => window.traceFixture.trace.getSelectedRange())).toBeNull()
+    await expect(page.locator('.tr-trajectory__range-selection')).toHaveCount(0)
   })
 
   test('keeps parallel branches inside the single main timeline', async ({ page }) => {
@@ -788,8 +1010,61 @@ test.describe('Trace vanilla component', () => {
     await expect(page.locator('.tr-trajectory__item').last()).toHaveAttribute('data-tr-trajectory-id', 'item-0')
   })
 
+  test('scrolls a long list inside a fixed-height host before and after selection', async ({ page }) => {
+    const initial = await page.evaluate(() => {
+      const container = document.createElement('div')
+      container.id = 'trace-scroll-test'
+      container.style.width = '640px'
+      container.style.height = '180px'
+      document.body.append(container)
+      const instance = window.traceFixture.createTrace({
+        container,
+        items: Array.from({ length: 24 }, (_, index) => ({
+          id: `scroll-${index}`,
+          type: 'info',
+          message: `scroll item ${index}`,
+          startTime: index,
+          endTime: index + 1,
+        })),
+      })
+      const list = container.querySelector<HTMLElement>('.tr-trajectory__list')!
+      list.scrollTop = list.scrollHeight
+      return {
+        height: container.getBoundingClientRect().height,
+        clientHeight: list.clientHeight,
+        scrollHeight: list.scrollHeight,
+        scrollTop: list.scrollTop,
+        selectedId: instance.getSelectedId(),
+      }
+    })
+
+    expect(initial.height).toBe(180)
+    expect(initial.scrollHeight).toBeGreaterThan(initial.clientHeight)
+    expect(initial.scrollTop).toBeGreaterThan(0)
+    expect(initial.selectedId).toBeNull()
+
+    await page.locator('[data-tr-trajectory-id="scroll-23"][data-tr-trajectory-source="message"]').click()
+    await expect(page.locator('.tr-trajectory__details')).toBeVisible()
+    const afterSelection = await page.evaluate(() => {
+      const container = document.querySelector<HTMLElement>('#trace-scroll-test')!
+      const details = container.querySelector<HTMLElement>('.tr-trajectory__details')!
+      const list = document.querySelector<HTMLElement>('#trace-scroll-test .tr-trajectory__list')!
+      return {
+        clientHeight: list.clientHeight,
+        scrollHeight: list.scrollHeight,
+        scrollTop: list.scrollTop,
+        containerHeight: container.getBoundingClientRect().height,
+        detailsBottom: details.getBoundingClientRect().bottom - container.getBoundingClientRect().top,
+      }
+    })
+    expect(afterSelection.scrollHeight).toBeGreaterThan(afterSelection.clientHeight)
+    expect(afterSelection.scrollTop).toBeGreaterThan(0)
+    expect(afterSelection.detailsBottom).toBeLessThanOrEqual(afterSelection.containerHeight)
+  })
+
   test('keeps coincident zero-duration timeline items selectable from the list', async ({ page }) => {
     await page.evaluate(() => {
+      window.traceFixture.trace.updateOptions({ axis: { startTime: 5, endTime: 5, compact: false } })
       window.traceFixture.trace.setItems([
         { id: 'zero-a', type: 'info', message: 'zero-a', startTime: 5, endTime: 5 },
         { id: 'zero-b', type: 'success', message: 'zero-b', startTime: 5, endTime: 5 },
@@ -806,6 +1081,25 @@ test.describe('Trace vanilla component', () => {
     await expect(segments.nth(0)).toHaveAttribute('aria-pressed', 'true')
     await page.locator('.tr-trajectory__item').nth(1).click()
     await expect(segments.nth(1)).toHaveAttribute('aria-pressed', 'true')
+
+    const point = async () => (await page.locator('.tr-trajectory__segment').first().boundingBox())!
+    let currentPoint = await point()
+    await page.mouse.click(currentPoint.x + currentPoint.width / 2, currentPoint.y + currentPoint.height / 2)
+    await expect(segments.nth(0)).toHaveAttribute('aria-pressed', 'true')
+    currentPoint = await point()
+    await page.mouse.click(currentPoint.x + currentPoint.width / 2, currentPoint.y + currentPoint.height / 2)
+    await expect(segments.nth(1)).toHaveAttribute('aria-pressed', 'true')
+
+    const axis = await page.locator('.tr-trajectory__axis').boundingBox()
+    const track = await page.locator('.tr-trajectory__track').boundingBox()
+    expect(axis).not.toBeNull()
+    expect(track).not.toBeNull()
+    await page.mouse.move(axis!.x + axis!.width * 0.2, track!.y + track!.height + 8)
+    await page.mouse.down()
+    await page.mouse.move(axis!.x + axis!.width * 0.8, track!.y + track!.height + 8)
+    await page.mouse.up()
+    await expect(page.locator('.tr-trajectory__range-selection')).toHaveCount(0)
+    expect(await page.evaluate(() => window.traceFixture.trace.getSelectedRange())).toBeNull()
   })
 
   test('keeps a zero-duration item visible with a record starting at the same time', async ({ page }) => {

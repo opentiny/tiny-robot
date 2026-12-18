@@ -127,7 +127,7 @@
   min-height: 0;
   width: 100%;
   height: 100%;
-  overflow: hidden;
+  overflow: auto;
   overscroll-behavior: contain;
 }
 
@@ -142,7 +142,12 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  height: 100%;
   overflow: hidden;
+}
+
+.tr-trajectory__content > .tr-trajectory__main {
+  flex: 1 1 auto;
 }
 
 .tr-trajectory__content.has-details {
@@ -257,7 +262,7 @@
   flex-direction: column;
   min-height: 0;
   height: 460px;
-  max-height: 460px;
+  max-height: 100%;
   margin: 0;
   padding: 12px 14px 16px;
   overflow: hidden;
@@ -441,6 +446,7 @@
 
   .tr-trajectory__content.has-details > .tr-trajectory__main {
     flex: 0 0 auto;
+    height: auto;
   }
 
   .tr-trajectory__content.has-details > .tr-trajectory__main > .tr-trajectory__list {
