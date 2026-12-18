@@ -104,3 +104,15 @@ body {
   align-items: center;
   gap: 12px;
 }
+
+.visual-stage-placeholder-box {
+  position: relative;
+  height: 220px;
+  border: 1px dashed var(--tr-border-color-default);
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--tr-text-secondary);
+  background: var(--tr-container-bg-default);
+}

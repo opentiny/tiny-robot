@@ -94,6 +94,32 @@ test('DZ-01 reports one nested drag start and ends before rejecting and acceptin
   await expect(overlay).toBeHidden()
 })
 
+test('DO-02 inherits global overlay tokens through nested theme scopes', async ({ page }) => {
+  await openScenario(page, 'drag-overlay', { theme: 'light' })
+  await page.addStyleTag({
+    content: `:root {
+      --tr-drag-overlay-bg-color: rgb(120, 30, 60);
+      --tr-drag-overlay-content-padding: 56px;
+      --tr-drag-overlay-content-padding-fullscreen: 70px 90px;
+    }`,
+  })
+  const zone = page.getByTestId('dropzone')
+  const overlay = page.getByTestId('drop-overlay')
+  const scope = page.getByRole('region', { name: 'File drag and drop' })
+  await zone.dispatchEvent('dragenter', { dataTransfer: await transferFiles(page, [ok]) })
+  for (const mode of ['dark', 'light']) {
+    await scope.evaluate((element, value) => {
+      element.setAttribute('data-tr-theme', 'custom')
+      element.setAttribute('data-tr-color-mode', value)
+    }, mode)
+    await expect(overlay).toHaveCSS('background-color', 'rgb(120, 30, 60)')
+    await expect(overlay).toHaveCSS('padding', '56px')
+    await expect(overlay).toHaveCSS('--tr-drag-overlay-content-padding-fullscreen', '70px 90px')
+  }
+  await scope.evaluate((element) => element.style.setProperty('--tr-drag-overlay-bg-color', 'rgb(30, 60, 120)'))
+  await expect(overlay).toHaveCSS('background-color', 'rgb(30, 60, 120)')
+})
+
 test('DZ-02 rejects the entire over-limit batch', async ({ page }) => {
   await openScenario(page, 'drag-overlay', { theme: 'light' })
   const zone = page.getByTestId('dropzone')

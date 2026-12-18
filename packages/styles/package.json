@@ -10,6 +10,7 @@
     "./index.css": "./dist/index.css",
     "./tokens.css": "./dist/tokens.css",
     "./model-selector.css": "./dist/model-selector.css",
+    "./drag-overlay.css": "./dist/drag-overlay.css",
     "./src/*": "./src/*"
   },
   "files": [

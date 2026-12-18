@@ -1,73 +1,11 @@
-import type { DragZoneErrorCode } from './constants'
+export type { FileRejection, RejectionReason } from '@opentiny/tiny-robot-core/drag-overlay'
+export type { DropzoneBinding } from '@opentiny/tiny-robot-core/dom'
 
 export interface Handlers {
   handleDragEnter: (e: DragEvent) => void
   handleDragOver: (e: DragEvent) => void
   handleDragLeave: (e: DragEvent) => void
   handleDrop: (e: DragEvent) => void
-}
-
-/**
- * 文件拒绝原因
- */
-export interface RejectionReason {
-  code: DragZoneErrorCode
-  message: string
-}
-
-/**
- * 文件拒绝信息
- */
-export interface FileRejection extends RejectionReason {
-  files: File[]
-}
-
-/**
- * 拖拽上传组件的属性
- */
-export interface DropzoneBinding {
-  /**
-   * 允许上传的文件类型, 与原生 input 的 accept 属性一致
-   * @see https://developer.mozilla.org/en-US/docs/Web/HTML/Element/input/file#accept
-   * @example '.jpg,.png,image/*'
-   */
-  accept?: string
-  /**
-   * 是否允许多选
-   * @default true
-   */
-  multiple?: boolean
-  /**
-   * 是否禁用拖拽
-   * @default false
-   */
-  disabled?: boolean
-  /**
-   * 单个文件的最大大小（单位：字节）
-   * @default 10 * 1024 * 1024 (10MB)
-   */
-  maxSize?: number
-  /**
-   * 允许上传的最大文件数量
-   * @default 3
-   */
-  maxFiles?: number
-  /**
-   * 拖拽完成后的回调
-   * @param files 上传的文件
-   */
-  onDrop: (files: File[]) => void
-  /**
-   * 拖拽失败后的回调
-   * @param rejection 拒绝信息
-   */
-  onError: (rejection: FileRejection) => void
-  /**
-   * 拖拽开始时的回调
-   * @param dragging 是否正在拖拽
-   * @param element 拖拽目标元素
-   */
-  onDraggingChange: (dragging: boolean, element: HTMLElement | null) => void
 }
 
 /**

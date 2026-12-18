@@ -364,7 +364,8 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     scenario: 'active',
     themes: ['light', 'dark'],
     viewports: ['desktop', 'mobile'],
-    frameworks: ['vue'],
+    frameworks: ['vue', 'react', 'angular'],
+    assertVisibleText: ['释放文件以上传'],
   },
 
   // ===== Model & Extensions (MCP / Skill) =====
