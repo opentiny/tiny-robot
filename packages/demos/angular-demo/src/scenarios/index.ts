@@ -1,5 +1,7 @@
 import type { Type } from '@angular/core'
+import { IconButtonScenarioComponent } from './icon-button-scenario.component'
 import { InfrastructureScenarioComponent } from './infrastructure-scenario.component'
+import { ThemeProviderScenarioComponent } from './theme-provider-scenario.component'
 
 /**
  * Component harness scenario registry (`/?component=<name>`).
@@ -8,4 +10,6 @@ import { InfrastructureScenarioComponent } from './infrastructure-scenario.compo
  */
 export const ANGULAR_SCENARIOS: Record<string, Type<unknown>> = Object.assign(Object.create(null), {
   infrastructure: InfrastructureScenarioComponent,
+  'icon-button': IconButtonScenarioComponent,
+  'theme-provider': ThemeProviderScenarioComponent,
 })

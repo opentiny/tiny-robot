@@ -2,135 +2,110 @@
 outline: deep
 ---
 
-# Theme
+# ThemeProvider
 
-## 基础用法
+`ThemeProvider` 为整个应用或指定区域设置主题和亮暗配色。下方示例可以切换 Vue、React 和 Angular。React 与 Angular 示例使用 TinyRobot 工作区包。
 
-需要自定义主题或者配色时，使用 `ThemeProvider` 包裹应用，`ThemeProvider` 提供的 `target-element` prop，是应用主题的根元素（默认是 `html` 元素）。
+<MultiFrameworkSwitcher />
 
-主题和配色是通过 css 变量来实现的，`ThemeProvider` 会在 `target-element` 上添加 `data-tr-theme` 和 `data-tr-color-mode` 属性，所以需要使用属性选择器来覆盖 css 变量。
+## 设置区域主题
 
-- `[data-tr-theme]` 属性选择器，用于覆盖主题相关的 css 变量，可以为任意字符串，和你设置的主题对应
-- `[data-tr-color-mode]` 属性选择器，用于覆盖颜色模式相关的 css 变量，可以为 `light` 或 `dark`
+用 `ThemeProvider` 包裹需要读取或切换主题的组件，再通过 `targetElement` 指定应用主题的元素。默认目标为 `html`。Provider 将主题名称写入目标的 `data-tr-theme`，将实际配色写入 `data-tr-color-mode`。
 
-例如：
+示例将主题限定在卡片内。点击按钮切换主题，卡片背景随 CSS 变量变化。Vue 用 `theme` 设置初始主题。React 和 Angular 用 `defaultTheme` 设置可由子组件切换的初始值。
 
-```css
-/* 覆盖默认主题的 'light' 模式下的 css 变量 */
-[data-tr-color-mode='light'] {
-  /*  */
-}
+<DocsDemo
+  entry="theme-provider/Theme.vue"
+  files="theme-provider/ThemeComp.vue"
+  react="theme-provider/theme/Theme.tsx"
+  angular="theme-provider/theme/theme.component.ts"
+  shared-files="theme-provider/theme-demo.css"
+/>
 
-/* 'custom-theme' 主题的 css 变量 */
-[data-tr-theme='custom-theme'] {
-  /*  */
-}
+示例样式通过 `[data-tr-theme='custom-theme']` 覆盖自定义主题的变量，还可以与 `[data-tr-color-mode='dark']` 组合，为暗色模式设置单独的配色。Vue 从组件库样式读取默认变量。React 和 Angular 应用可引入 `@opentiny/tiny-robot-styles/tokens.css`，再加载自己的主题样式。
 
-/* 'custom-theme' 主题的 'light' 模式下的 css 变量 */
-[data-tr-theme='custom-theme'][data-tr-color-mode='light'] {
-  /*  */
-}
-```
+## 切换颜色模式
 
-另外，TinyRobot 提供了 `useTheme` 组合式函数，可以使用代码动态切换主题和颜色模式。
+`colorMode` 可以是 `light`、`dark` 或 `auto`。默认值 `auto` 跟随系统配色，`resolvedColorMode` 提供实际生效的 `light` 或 `dark`。点击「切换亮暗配色」可从当前实际配色切到另一种配色，点击「跟随系统」可恢复 `auto`。
 
-> [!IMPORTANT]
-> `useTheme` 只能在 `ThemeProvider` 包裹的组件中使用。
-
-```typescript
-import { useTheme } from '@opentiny/tiny-robot'
-
-const { toggleColorMode, setColorMode, setTheme } = useTheme()
-
-toggleColorMode() // 切换颜色模式
-setColorMode('dark') // 设置颜色模式
-setTheme('custom-theme') // 设置主题
-```
-
-## 主题设置
-
-使用 `ThemeProvider` 的 `theme` prop 设置主题，或者使用 `useTheme` 中的 `setTheme` 设置主题。`theme` prop 默认值为空字符串，表示使用默认主题。
-
-使用 `[data-tr-theme='custom-theme']` 属性选择器来自定义你的主题 css 变量。
-
-<DocsDemo entry="theme-provider/Theme.vue" files="theme-provider/ThemeComp.vue" />
-
-## 颜色模式切换
-
-使用 `ThemeProvider` 的 `colorMode` prop 设置颜色模式，或者使用 `useTheme` 中的 `setColorMode` 设置颜色模式。`colorMode` prop 默认值为 `'auto'`，表示自动模式，跟随系统设置。
-
-使用 `[data-tr-color-mode='light']` 和 `[data-tr-color-mode='dark']` 属性选择器来自定义你的颜色模式 css 变量。
-
-<DocsDemo entry="theme-provider/ColorMode.vue" files="theme-provider/ColorModeComp.vue" />
+<DocsDemo
+  entry="theme-provider/ColorMode.vue"
+  files="theme-provider/ColorModeComp.vue"
+  react="theme-provider/color-mode/ColorMode.tsx"
+  angular="theme-provider/color-mode/color-mode.component.ts"
+  shared-files="theme-provider/theme-demo.css"
+/>
 
 ## 嵌套主题
 
-`ThemeProvider` 可以嵌套使用。组件会往上查找最近的 `ThemeProvider` 提供的主题和颜色模式。
+子组件通过 `useTheme` 读取距离自己最近的 Provider。为内外 Provider 指定不同目标后，可以独立切换两个区域。示例的内层区域以默认主题开始。
 
-<DocsDemo entry="theme-provider/NestedTheme.vue" files="theme-provider/ThemeComp.vue" />
+CSS 变量沿实际 DOM 继承。使用浮层时，将它挂载到预期的主题目标内。
 
-## 主题数据持久化
+<DocsDemo
+  entry="theme-provider/NestedTheme.vue"
+  files="theme-provider/ThemeComp.vue"
+  react="theme-provider/nested/NestedTheme.tsx"
+  angular="theme-provider/nested/nested-theme.component.ts"
+  shared-files="theme-provider/theme-demo.css"
+/>
 
-`ThemeProvider` 提供了 `storage` 和 `storageKey` 两个属性，用于持久化主题数据。
+## 保存主题设置
 
-下面例子中，切换主题和颜色模式时，主题数据会持久化到 `localStorage` 中，刷新页面后，主题数据会从 `localStorage` 中恢复。
+传入 `storage` 和 `storageKey` 后，Provider 会把生效的主题和颜色模式保存到指定的存储项中。每个需要独立保存设置的区域使用不同的键。切换下方示例的主题或配色，再刷新页面即可查看恢复结果。
 
-<DocsDemo entry="theme-provider/Storage.vue" files="theme-provider/StorageComp.vue" />
+<DocsDemo
+  entry="theme-provider/Storage.vue"
+  files="theme-provider/StorageComp.vue"
+  react="theme-provider/storage/Storage.tsx"
+  angular="theme-provider/storage/storage.component.ts"
+  shared-files="theme-provider/theme-demo.css"
+/>
 
-## Props
+## API
 
-**ThemeProviderProps** - ThemeProvider 组件的属性配置
+### 组件入口
 
-| 属性            | 类型           | 必填 | 默认值                    | 说明                                                              |
-| --------------- | -------------- | ---- | ------------------------- | ----------------------------------------------------------------- |
-| `colorMode`     | `ColorMode`    | 否   | `'auto'`                  | 颜色模式，支持 v-model 双向绑定                                   |
-| `targetElement` | `string`       | 否   | `'html'`                  | 应用主题属性选择器的目标元素，主题只会影响 targetElement 下的元素 |
-| `theme`         | `string`       | 否   | `''`                      | 主题名称，支持 v-model 双向绑定                                   |
-| `storage`       | `ThemeStorage` | 否   | -                         | 主题数据存储实现，用于持久化主题设置                              |
-| `storageKey`    | `string`       | 否   | `'tiny-robot-theme-data'` | 存储键名，用于在 storage 中标识主题数据                           |
+| 环境        | 导入路径                                    | 组件                                                        |
+| ----------- | ------------------------------------------- | ----------------------------------------------------------- |
+| Vue 3       | `@opentiny/tiny-robot`                      | `TrThemeProvider` 或 `ThemeProvider`                        |
+| React 18+   | `@opentiny/tiny-robot-react/theme-provider` | `ThemeProvider` 或 `TrThemeProvider`                        |
+| Angular 20+ | `@opentiny/tiny-robot-angular`              | 导入 `TrThemeProviderComponent`，使用 `<tr-theme-provider>` |
 
-## Types
+通过 Vue 默认插槽、React `children` 或 Angular 内容投影放入子组件。
 
-**ColorMode** - 颜色模式类型
+### 属性与更新事件
 
-```typescript
-type ColorMode = 'light' | 'dark' | 'auto'
-```
+| 属性               | 类型                                    | 默认值                    | 用途                                |
+| ------------------ | --------------------------------------- | ------------------------- | ----------------------------------- |
+| `targetElement`    | `string`                                | `'html'`                  | 应用主题的 DOM 目标选择器           |
+| `theme`            | `string`                                | `''`                      | 主题名称，空字符串表示默认主题      |
+| `colorMode`        | `'light' \| 'dark' \| 'auto'`           | `'auto'`                  | 颜色模式                            |
+| `defaultTheme`     | `string`                                | `''`                      | React 和 Angular 的初始主题         |
+| `defaultColorMode` | `'light' \| 'dark' \| 'auto'`           | `'auto'`                  | React 和 Angular 的初始颜色模式     |
+| `storage`          | `Pick<Storage, 'getItem' \| 'setItem'>` | —                         | 可选存储，如浏览器的 `localStorage` |
+| `storageKey`       | `string`                                | `'tiny-robot-theme-data'` | 保存数据的键                        |
 
-- `'light'`: 亮色模式
-- `'dark'`: 暗色模式
-- `'auto'`: 自动模式，跟随系统设置
+- **Vue** 使用 `v-model:theme` 和 `v-model:colorMode` 同步状态。对应的事件为 `update:theme` 和 `update:colorMode`。
+- **React** 传入 `theme` 或 `colorMode` 后，由父组件持有对应字段。Provider 通过 `onThemeChange(theme)` 或 `onColorModeChange(colorMode)` 请求更新。
+- **Angular** 通过 `[theme]` 或 `[colorMode]` 绑定受控字段，通过 `(themeChange)` 或 `(colorModeChange)` 获取更新请求的 `$event`。也可以用 `[(theme)]` 或 `[(colorMode)]` 双向绑定。
+- React 和 Angular 由应用接纳请求并传回值后才更新受控字段。省略受控输入时，Provider 优先恢复存储值，再使用对应的 `defaultTheme` 或 `defaultColorMode`。
 
-**ThemeStorage** - 主题存储接口类型
+### useTheme
 
-```typescript
-type ThemeStorage = Pick<Storage, 'getItem' | 'setItem'>
-```
+在 Provider 的子组件中从对应框架的入口导入 `useTheme`。Vue 用组合式函数读取 Ref，React 用 Hook 读取值，Angular 在注入上下文中读取 Signal。
 
-| 属性      | 类型       | 说明             |
-| --------- | ---------- | ---------------- |
-| `getItem` | `function` | 获取存储项的方法 |
-| `setItem` | `function` | 设置存储项的方法 |
+| 状态         | Vue                       | React               | Angular               |
+| ------------ | ------------------------- | ------------------- | --------------------- |
+| 当前主题     | `theme.value`             | `theme`             | `currentTheme()`      |
+| 当前颜色模式 | `colorMode.value`         | `colorMode`         | `currentColorMode()`  |
+| 实际配色     | `resolvedColorMode.value` | `resolvedColorMode` | `resolvedColorMode()` |
+| 系统配色     | `systemColorMode.value`   | `systemColorMode`   | `systemColorMode()`   |
 
-## Composables
+| 方法                      | 用途                               |
+| ------------------------- | ---------------------------------- |
+| `setTheme(theme)`         | 设置主题名称                       |
+| `setColorMode(colorMode)` | 设置颜色模式                       |
+| `toggleColorMode()`       | 按当前实际配色切换到另一种亮暗模式 |
 
-**useTheme** - 主题相关的组合式函数，提供主题和颜色模式的操作 API
-
-> [!IMPORTANT]
-> `useTheme` 只能在 `ThemeProvider` 包裹的组件中使用。如果在没有 `ThemeProvider` 的组件中使用，相关方法会返回 `false` 并在控制台输出警告信息。
-
-**返回值**
-
-```typescript
-const { theme, colorMode, resolvedColorMode, systemColorMode, setTheme, toggleColorMode, setColorMode } = useTheme()
-```
-
-| 属性                | 类型                               | 说明                                                                                           |
-| ------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `theme`             | `Ref<string>`                      | 当前主题名称的响应式引用                                                                       |
-| `colorMode`         | `Ref<ColorMode>`                   | 当前颜色模式的响应式引用                                                                       |
-| `resolvedColorMode` | `Readonly<Ref<'light' \| 'dark'>>` | 解析后的颜色模式，auto 模式会被解析为实际的 light 或 dark                                      |
-| `systemColorMode`   | `Readonly<Ref<'light' \| 'dark'>>` | 系统颜色模式的响应式引用，只读。`window.matchMedia('(prefers-color-scheme: dark)')` 的匹配结果 |
-| `setTheme`          | `(newTheme: string) => boolean`    | 设置主题名称，返回是否设置成功                                                                 |
-| `toggleColorMode`   | `() => boolean`                    | 切换颜色模式，返回是否切换成功                                                                 |
-| `setColorMode`      | `(mode: ColorMode) => boolean`     | 设置颜色模式，返回是否设置成功                                                                 |
+在 Vue 中，方法返回 `boolean`。缺少 Provider 时，读取到的 Ref 为 `undefined`，调用方法会返回 `false` 并输出警告。React 和 Angular 中的方法返回 `void`。缺少 Provider 时，React 的 `useTheme` 返回 `undefined`，Angular 返回 `null`。

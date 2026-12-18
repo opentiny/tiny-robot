@@ -14,11 +14,13 @@ export async function createDemoSnapshot(
   autoRegister: boolean,
   cacheRoot = examplesDir,
   playgroundExamples: readonly string[] = [],
+  exampleGroups?: readonly string[],
 ) {
   const { files, angularFiles, registry, snippets, playground } = prepareExamples(
     examplesDir,
     autoRegister,
     playgroundExamples,
+    exampleGroups,
   )
   mkdirSync(cacheRoot, { recursive: true })
   const directory = mkdtempSync(join(cacheRoot, '.demo-snapshot-'))

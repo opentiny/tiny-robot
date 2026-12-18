@@ -132,7 +132,12 @@ export function collectPlaygroundExamples(examplesDir: string, examples: readonl
   return Object.fromEntries(prepareExamples(examplesDir, true, examples).playground)
 }
 
-export function prepareExamples(examplesDir: string, autoRegister = true, playgroundExamples: readonly string[] = []) {
+export function prepareExamples(
+  examplesDir: string,
+  autoRegister = true,
+  playgroundExamples: readonly string[] = [],
+  exampleGroups: readonly string[] = directories(examplesDir),
+) {
   const files = new Map<string, GeneratedContent>()
   const snippets = new Map<string, DemoSnippet>()
   const angularFiles: string[] = []
@@ -141,8 +146,9 @@ export function prepareExamples(examplesDir: string, autoRegister = true, playgr
   const entries: string[] = []
   const playground = new Map<string, Partial<Record<Framework, PlaygroundExample>>>()
 
-  for (const component of directories(examplesDir)) {
-    const componentPath = join(examplesDir, component)
+  for (const group of exampleGroups) {
+    const componentPath = join(examplesDir, group)
+    const component = posix.basename(group)
 
     for (const example of directories(componentPath)) {
       const examplePath = join(componentPath, example)

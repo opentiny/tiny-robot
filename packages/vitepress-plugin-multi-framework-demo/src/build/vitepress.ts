@@ -9,6 +9,7 @@ import { createDemoPreviewConfig, type PreviewViteOptions } from './vite.config.
 
 export type DemoOptions = {
   examplesDir: string
+  exampleGroups?: readonly string[]
   registry?: string
   previewPort?: number
   previewPath?: string
@@ -25,6 +26,13 @@ export function createDemoVitePlugin(
   onPrepared: (snippets: ReadonlyMap<string, DemoSnippet>) => void,
 ): DemoVitePlugin {
   const examplesDir = resolve(options.examplesDir)
+  const exampleGroups = options.exampleGroups
+  if (exampleGroups?.some((group) => !/^[\w-]+(?:\/[\w-]+)*$/.test(group))) {
+    throw new Error('exampleGroups 必须使用 examplesDir 内的相对目录')
+  }
+  if (exampleGroups && new Set(exampleGroups.map((group) => group.split('/').at(-1))).size !== exampleGroups.length) {
+    throw new Error('exampleGroups 的目录名称必须唯一')
+  }
   const customRegistry = options.registry && resolve(options.registry)
   const port = options.previewPort ?? 4318
   const previewDir = (options.previewPath ?? '_examples').replace(/^\/|\/$/g, '')
@@ -41,7 +49,8 @@ export function createDemoVitePlugin(
   let buildSnapshot: Promise<Awaited<ReturnType<typeof createDemoSnapshot>>> | undefined
   let closePreview: (() => Promise<void>) | undefined
 
-  const newSnapshot = () => createDemoSnapshot(examplesDir, !customRegistry, cacheRoot, playground?.examples)
+  const newSnapshot = () =>
+    createDemoSnapshot(examplesDir, !customRegistry, cacheRoot, playground?.examples, exampleGroups)
 
   function getDevBase(base = '/') {
     return base.replace(/\/$/, '') + previewPath + '/'
@@ -197,7 +206,10 @@ export function createDemoVitePlugin(
 
         const path = relative(examplesDir, file)
         if (isAbsolute(path) || path.split(sep).some((part) => part.startsWith('.') || part === 'node_modules')) return
-        if (path.split(sep).length < 3) return
+        if (exampleGroups) {
+          const normalized = normalizePath(path)
+          if (!exampleGroups.some((group) => normalized.startsWith(group + '/'))) return
+        } else if (path.split(sep).length < 3) return
 
         clearTimeout(timer)
         timer = setTimeout(() => {

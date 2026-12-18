@@ -48,7 +48,8 @@ const alias = [
 ]
 
 const demos = multiFrameworkDemo({
-  examplesDir: fileURLToPath(new URL('../demos/multi-framework', import.meta.url)),
+  examplesDir: fileURLToPath(new URL('../demos', import.meta.url)),
+  exampleGroups: ['multi-framework/counter', 'theme-provider'],
   registry: fileURLToPath(new URL('../demos/multi-framework/registry.ts', import.meta.url)),
   previewVite: {
     resolve: { alias },

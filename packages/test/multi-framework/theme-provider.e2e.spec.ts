@@ -1,7 +1,7 @@
 import { expect, expectUnmountedCleanly, openScenario, test } from './helpers/harness'
 
-const outerTheme = { theme: 'ocean', colorMode: 'light' }
-const innerTheme = { theme: 'forest', colorMode: 'dark' }
+const outerTheme = { theme: 'stored-ocean', colorMode: 'light' }
+const innerTheme = { theme: 'stored-forest', colorMode: 'dark' }
 const storageKeys = { outer: 'theme-provider-outer', inner: 'theme-provider-inner' }
 const lightText = 'rgb(25, 25, 25)'
 const darkText = 'rgb(230, 230, 230)'
@@ -29,10 +29,10 @@ test('TH-01 isolates nested theme targets and storage through inner unmount', as
       storageKeys,
     )
 
-  await expect(outer).toHaveAttribute('data-tr-theme', 'ocean')
+  await expect(outer).toHaveAttribute('data-tr-theme', outerTheme.theme)
   await expect(outer).toHaveAttribute('data-tr-color-mode', 'light')
   await expect(outerControl).toHaveCSS('color', lightText)
-  await expect(inner).toHaveAttribute('data-tr-theme', 'forest')
+  await expect(inner).toHaveAttribute('data-tr-theme', innerTheme.theme)
   await expect(inner).toHaveAttribute('data-tr-color-mode', 'dark')
   await expect(innerControl).toHaveCSS('color', darkText)
 
