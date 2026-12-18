@@ -1,0 +1,20 @@
+import { createDemoUrl } from '@opentiny/tiny-robot-multi-framework-playground/demo-project'
+
+export const playgroundPath = '/demo-playground/index.html'
+
+export async function createPlaygroundLinks(base, sources) {
+  const counter = sources.get('counter-basic')
+  const url = new URL(base.replace(/\/$/, '') + playgroundPath, 'https://docs.opentiny.design')
+  const links = await Promise.all(
+    Object.entries(counter).map(async ([framework, source]) => {
+      const link = await createDemoUrl(url, {
+        ...source,
+        framework,
+        title: '计数器',
+        componentExport: framework === 'angular' ? 'Counter' : 'default',
+      })
+      return [framework, new URL(link).hash]
+    }),
+  )
+  return { 'multi-framework-counter': Object.fromEntries(links) }
+}

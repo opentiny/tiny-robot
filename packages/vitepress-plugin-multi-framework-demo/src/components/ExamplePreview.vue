@@ -4,8 +4,8 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useId, use
 import { useSharedFramework } from '../framework-state'
 import { frameworks, type Framework } from '../frameworks'
 import { previewStatusMessage } from '../preview/status'
+import playground from 'virtual:multi-framework-demo-playground'
 
-declare const __MULTI_FRAMEWORK_DEMO_PLAYGROUND__: { path: string; examples: readonly string[] } | null
 declare const __MULTI_FRAMEWORK_DEMO_PREVIEW_PATH__: string
 
 const props = defineProps<{
@@ -63,8 +63,13 @@ const url = computed(() => {
 const previewLabel = computed(() => (props.src ? 'HTML' : frameworks[framework.value]))
 
 const playgroundUrl = computed(() => {
-  const playground = __MULTI_FRAMEWORK_DEMO_PLAYGROUND__
-  if (!playground?.examples.includes(props.example)) return
+  if (!playground || props.src) return
+  if (playground.projectLinks) {
+    const actualFramework = displayedFramework.value
+    const hash = actualFramework && playground.projectLinks[props.example]?.[actualFramework]
+    return hash?.startsWith('#code=v2.') ? withBase(playground.path) + hash : undefined
+  }
+  if (!playground.examples?.includes(props.example)) return
   const query = new URLSearchParams({ example: props.example, framework: sourceFramework.value })
   return withBase(`${playground.path}?${query}`)
 })
@@ -299,6 +304,7 @@ onUnmounted(() => {
     <div class="example-actions">
       <button
         type="button"
+        class="example-action"
         :aria-expanded="codeOpen"
         :aria-controls="codeId"
         :aria-label="codeActionLabel"
@@ -321,7 +327,15 @@ onUnmounted(() => {
         </svg>
       </button>
       <slot name="actions" />
-      <a v-if="playgroundUrl" :href="playgroundUrl" target="_self" aria-label="Playground" title="Playground">
+      <a
+        v-if="playgroundUrl"
+        class="example-action"
+        :href="playgroundUrl"
+        target="_blank"
+        rel="noopener"
+        aria-label="在新标签页打开 Playground"
+        title="在新标签页打开 Playground"
+      >
         <svg
           aria-hidden="true"
           focusable="false"
@@ -332,9 +346,8 @@ onUnmounted(() => {
           stroke-linecap="round"
           stroke-linejoin="round"
         >
-          <path d="M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6" />
-          <path d="m21 3-9 9" />
-          <path d="M15 3h6v6" />
+          <rect x="3" y="3" width="18" height="18" rx="2" />
+          <path d="m9 8 7 4-7 4Z" />
         </svg>
       </a>
     </div>
@@ -478,6 +491,7 @@ onUnmounted(() => {
   padding: 3px 8px;
   border-top: 1px solid var(--vp-c-divider);
 
+  > .example-action,
   > :deep(:is(button, a)) {
     cursor: pointer;
     display: inline-flex;
@@ -487,6 +501,7 @@ onUnmounted(() => {
     height: 36px;
     border-radius: 6px;
     color: var(--vp-c-text-2);
+    text-decoration: none;
 
     &:hover {
       background: var(--vp-c-default-soft);

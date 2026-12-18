@@ -35,8 +35,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version-timestamp: ${{ steps.prepare-version.outputs.version_timestamp }}
-      cdn-base: ${{ steps.prepare-version.outputs.cdn_base }}
-      cdn-base-latest: ${{ steps.prepare-version.outputs.cdn_base_latest }}
       obs-path: ${{ steps.prepare-version.outputs.obs_path }}
       obs-path-latest: ${{ steps.prepare-version.outputs.obs_path_latest }}
     steps:
@@ -82,7 +80,7 @@ jobs:
         name: Prepare version-timestamp
         run: |
           # Extract version from package.json
-          VERSION=$(node -p "require('./packages/playground/package.json').version")
+          VERSION=$(node -p "require('./packages/multi-framework-playground/package.json').version")
 
           # Generate timestamp in YYYYMMDD-HHMMSS format
           TIMESTAMP=$(TZ="Asia/Shanghai" date +%Y%m%d-%H%M%S)
@@ -91,41 +89,33 @@ jobs:
           VERSION_TIMESTAMP="${VERSION}-${TIMESTAMP}"
 
           # Set CDN base path
-          CDN_BASE="https://res-static.opentiny.design/tiny-robot-playground/${VERSION_TIMESTAMP}/"
-          CDN_BASE_LATEST="https://res-static.opentiny.design/tiny-robot-playground/latest/"
           OBS_PATH="tiny-robot-playground/${VERSION_TIMESTAMP}"
           OBS_PATH_LATEST="tiny-robot-playground/latest"
 
           # Export as environment variables for subsequent steps
           echo "VERSION_TIMESTAMP=$VERSION_TIMESTAMP" >> $GITHUB_ENV
-          echo "CDN_BASE=$CDN_BASE" >> $GITHUB_ENV
           echo "OBS_PATH=$OBS_PATH" >> $GITHUB_ENV
 
           # Set outputs for job-level export
           echo "version_timestamp=$VERSION_TIMESTAMP" >> $GITHUB_OUTPUT
-          echo "cdn_base=$CDN_BASE" >> $GITHUB_OUTPUT
-          echo "cdn_base_latest=$CDN_BASE_LATEST" >> $GITHUB_OUTPUT
           echo "obs_path=$OBS_PATH" >> $GITHUB_OUTPUT
           echo "obs_path_latest=$OBS_PATH_LATEST" >> $GITHUB_OUTPUT
 
           echo "Version-Timestamp: $VERSION_TIMESTAMP"
-          echo "CDN Base: $CDN_BASE"
           echo "OBS Path: $OBS_PATH"
 
       # 构建Playground
       - name: Build Playground
         run: pnpm build:playground
-        env:
-          PLAYGROUND_BASE: ${{ env.CDN_BASE }}
 
       - name: Verify build output
-        run: ls -la ./packages/playground/dist
+        run: ls -la ./packages/multi-framework-playground/dist
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v6
         with:
           name: playground-dist
-          path: ./packages/playground/dist/
+          path: ./packages/multi-framework-playground/dist/
           retention-days: 1
 
   deploy-cdn:
@@ -139,7 +129,7 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           name: playground-dist
-          path: ./packages/playground/dist/
+          path: ./packages/multi-framework-playground/dist/
       
       - name: Install obsutil
         run: |
@@ -154,16 +144,13 @@ jobs:
                          -k=${{ secrets.HUAWEI_CLOUD_SK }} \
                          -e=${{ secrets.HUAWEI_CLOUD_ENDPOINT }}
           # Upload to versioned path
-          obsutil cp ./packages/playground/dist \
+          obsutil cp ./packages/multi-framework-playground/dist \
                     obs://${{ secrets.HUAWEI_CLOUD_BUCKET }}/${{ needs.build.outputs.obs-path }} \
                     -r -f -flat
 
           # If is_latest_release is true, also upload to latest path
           if [ "${{ github.event.inputs.is_latest_release }}" = "true" ]; then
-            # use cdn-base-latest replace cdn-base in all ./packages/playground/dist files
-            find ./packages/playground/dist -type f \( -name "*.html" -o -name "*.js" -o -name "*.mjs" -o -name "*.css" \) \
-              -exec sed -i "s|${{ needs.build.outputs.cdn-base }}|${{ needs.build.outputs.cdn-base-latest }}|g" {} +
-            obsutil cp ./packages/playground/dist \
+            obsutil cp ./packages/multi-framework-playground/dist \
                       obs://${{ secrets.HUAWEI_CLOUD_BUCKET }}/${{ needs.build.outputs.obs-path-latest }} \
                       -r -f -flat
           fi

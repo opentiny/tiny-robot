@@ -1,6 +1,6 @@
 # TinyRobot 多框架 Playground
 
-Playground 在浏览器里编辑和运行一个 Vue、React 或 Angular 项目。直接打开应用会运行 Vue 气泡示例。示例使用 `@opentiny/tiny-robot@latest` 的独立气泡入口，并保留完整组件库的导入映射。项目链接包含源码和依赖映射，打开后可以直接编辑并预览。
+Playground 在浏览器里编辑和运行一个 Vue、React 或 Angular 项目。直接打开应用会运行 Vue 气泡示例。示例使用 `@opentiny/tiny-robot@latest` 的独立气泡入口，并保留完整组件库的导入映射。在 TinyRobot 文档的「三端示例」中，可以按当前框架从计数器的 Playground 图标进入。项目链接包含源码和依赖映射，打开后可以直接编辑并预览。
 
 ## 编辑、保存和分享
 
@@ -15,7 +15,7 @@ Playground 在浏览器里编辑和运行一个 Vue、React 或 Angular 项目�
 
 ## 入口与依赖
 
-Playground 从项目 URL 读取框架、入口文件和导入映射。内置项目直接以组件文件为 `entry`，编译时由 Playground 生成挂载代码。链接可附带项目标题 `title` 和初始打开的文件 `openFile`。省略 `openFile` 时，编辑器打开入口文件。
+Playground 从项目 URL 读取框架、入口文件和导入映射。内置项目和文档 Demo 直接以组件文件为 `entry`，编译时由 Playground 生成挂载代码。链接可附带项目标题 `title` 和初始打开的文件 `openFile`。省略 `openFile` 时，编辑器打开入口文件。
 
 | 框架    | 入口组件                                                                                             |
 | ------- | ---------------------------------------------------------------------------------------------------- |
@@ -23,7 +23,7 @@ Playground 从项目 URL 读取框架、入口文件和导入映射。内置项�
 | React   | JSX 或 TSX 组件，例如 `App.tsx`。默认挂载 `default` 导出，也可通过 `componentExport` 指定具名导出。  |
 | Angular | standalone 组件类，例如 `counter.component.ts` 中的 `Counter`。通过 `componentExport` 显式指定导出。 |
 
-组件可以直接导入样式。组件入口项目也可以通过 `stylesheet` 指定全局 CSS 文件，值是项目内的相对路径。例如，可以将项目中的 `style.css` 设为全局样式。
+组件可以直接导入样式。组件入口项目也可以通过 `stylesheet` 指定全局 CSS 文件，值是项目内的相对路径。Vue 文档示例生成的全局样式默认为 `style.css`，出现同名文件时添加数字后缀。
 
 右上角带「默认」标记的是 Playground 随附的框架版本，离线时也能选择。展开下拉列表会在线获取当前框架的可选版本，可在列表顶部按版本号搜索。选择版本会更新项目的 `import-map.json` 并重新启动预览，预览成功后自动将新版本保存到 URL。
 
@@ -58,15 +58,15 @@ Playground 从项目 URL 读取框架、入口文件和导入映射。内置项�
 
 Vue 的 `.jsx` 和 `.tsx` 文件使用 Vue JSX 转换，支持 `v-model` 等 Vue JSX 写法。Vue 的单文件组件支持组件内声明的 props 类型。需要在 `defineProps<Props>()` 中使用类型时，可将 `Props` 声明放在同一组件的 `<script setup lang="ts">` 中。 [Vue 编译入口](./src/vue-compiler.ts)
 
-## 本地运行与静态部署
+## 本地运行
 
-在仓库根目录安装依赖后，运行以下命令启动独立 Playground。开发服务默认位于 `http://127.0.0.1:4320/`。
+在仓库根目录安装依赖后，启动文档，再从示例的 Playground 图标进入。Vue、React 和 Angular 的新链接均使用 `/demo-playground/`。文档原有的 `/playground/` 入口会带着链接中的快照跳到新版。新版能读取原 Vue REPL 的分享快照，预览启动成功后会生成当前项目链接。
 
 ```sh
-pnpm -F @opentiny/tiny-robot-multi-framework-playground dev
+pnpm dev:docs
 ```
 
-部署前在仓库根目录运行 `pnpm -F @opentiny/tiny-robot-multi-framework-playground build`，发布本包的整个 `dist/`。站点可以部署在根路径或子目录。旧项目链接若指向部署产物已更换的随附框架文件，可在预览报错后用框架版本选择器重新选择当前默认版本。预览成功后，地址栏会保存更新后的映射。打开带有原 Vue REPL 分享快照的地址时，Playground 会在预览启动成功后生成当前格式的项目链接。
+也可从仓库根目录运行 `pnpm dev:playground`。开发服务默认位于 `http://127.0.0.1:4320/`。独立部署时运行 `pnpm build:playground`，发布本包的整个 `dist/`。站点可以部署在根路径或子目录。旧项目链接若指向部署产物已更换的随附框架文件，可在预览报错后用框架版本选择器重新选择当前默认版本。预览成功后，地址栏会保存更新后的映射。
 
 ## 生成项目链接
 
@@ -84,13 +84,13 @@ const url = await createPlaygroundUrl('https://example.com/playground/', {
 
 如果项目提供自己的 JavaScript 或 TypeScript 启动脚本，将脚本路径设为 `entry`，并传入 `componentExport: false`。启动脚本可以通过 `import "./style.css"` 加载项目 CSS。
 
-调用方已有完整的 `import-map.json` 时，也可直接使用 [项目链接编码器](./src/project-link.mjs)。
+调用方已有完整的 `import-map.json` 时，也可直接使用 [项目链接编码器](./src/project-link.mjs)。TinyRobot 文档在构建时从 [Demo 源码](../../docs/.vitepress/plugins/demo-playground.mjs) 生成项目链接。
 
 ## 架构
 
-项目链接包含源码和导入映射。浏览器解码后建立内存草稿，文件编辑、依赖映射变更和版本选择都更新这份草稿。 [项目链接协议](./src/project-link.mjs) · [运行资源清单](./scripts/runtime-assets.mjs)
+文档构建时将 Demo 源码和默认依赖映射编码进链接。浏览器解码后建立内存草稿，文件编辑、依赖映射变更和版本选择都更新这份草稿。 [项目链接协议](./src/project-link.mjs) · [运行资源清单](./scripts/runtime-assets.mjs)
 
-编译器读取草稿，将项目文件打包为 JS 和 CSS。预览在仅启用 `allow-scripts` 的 iframe 中运行。外部 JS 和 CSS 共用一个 Cache Storage。源站允许任意来源匿名读取，且浏览器能核验缓存期限和响应变体时，宿主页按资源 URL 复用响应。首次加载及缓存条件不足时，iframe 使用资源的原始 URL。宿主页在后台填充缓存和发现源码映射，预览启动无需等待。Vue 单文件组件由独立适配器选择对应版本的 SFC 编译器。iframe 回报启动结果后，预览协调模块才允许当前修订写入 URL。自动保存和分享共用这项检查。 [编译入口](./src/compile.ts) · [Vue 编译适配](./src/vue-compiler.ts) · [外部资源缓存](./src/preview-resource-cache.ts) · [预览与保存](./src/useProjectPreview.ts)
+编译器读取草稿，将项目文件打包为 JS 和 CSS。预览在仅启用 `allow-scripts` 的 iframe 中运行，可以和文档部署在同一个静态站点。外部 JS 和 CSS 共用一个 Cache Storage。源站允许任意来源匿名读取，且浏览器能核验缓存期限和响应变体时，宿主页按资源 URL 复用响应。首次加载及缓存条件不足时，iframe 使用资源的原始 URL。宿主页在后台填充缓存和发现源码映射，预览启动无需等待。Vue 单文件组件由独立适配器选择对应版本的 SFC 编译器。iframe 回报启动结果后，预览协调模块才允许当前修订写入 URL。自动保存和分享共用这项检查。 [编译入口](./src/compile.ts) · [Vue 编译适配](./src/vue-compiler.ts) · [外部资源缓存](./src/preview-resource-cache.ts) · [预览与保存](./src/useProjectPreview.ts)
 
 ## 验收
 
@@ -109,6 +109,12 @@ Playwright 使用独立 fixture 验证三端预览、编辑、导入映射、文
 
 ```sh
 PLAYGROUND_LIVE_CDN=1 PLAYGROUND_TEST_MODE=production pnpm test tinyrobot-live.spec.ts
+```
+
+在仓库根目录启动文档后，再从包目录运行以下命令。用例覆盖三端计数器、原有 Vue 示例按钮和旧 Vue 分享快照。要验证 Monaco 示例在新版中解释选区，可加 `QUICK_ASSIST_PLAYGROUND_CDN=1`。
+
+```sh
+PLAYGROUND_DOCS_URL=http://127.0.0.1:5173/ pnpm exec playwright test --config playwright-docs.config.ts
 ```
 
 Angular 标识来自 [Angular](https://angular.dev/press-kit)，以 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 授权。
