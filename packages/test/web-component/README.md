@@ -1,6 +1,6 @@
 # Web Component 宿主 E2E
 
-这组 Playwright 测试直接操作 [examples 中的三个独立项目](../../../examples/README.md)。在仓库根目录运行：
+这组 Playwright 测试操作 demo 分支中三个宿主项目的构建副本。按 [宿主示例启动说明](../../../examples/README.md#启动页面) 准备示例检出并设置 `TR_CHAT_DEMO_DIR`，再在 SDK 仓库根目录运行：
 
 ```sh
 pnpm test:wc

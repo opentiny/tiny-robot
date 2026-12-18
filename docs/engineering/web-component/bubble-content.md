@@ -118,8 +118,8 @@ chat.addEventListener('bubble-state-change', (event) => {
 
 三端页面地址为 `#/content/bubble-content`，产品正文、引用正文和未匹配正文分别配置：
 
-- [原生 JS](../../../examples/web-component-js/src/demos/bubble-content.js)：直接创建正文 DOM，并使用 `signal` 清理监听。
-- [Angular](../../../examples/web-component-angular/src/demos/bubble-content.html)：逐项声明正文模板，通过既有 `fromTemplate` 交付视图。
-- [React](../../../examples/web-component-react/src/demos/bubble-content.tsx)：逐项声明正文 JSX，通过既有 `fromReact` 管理 root 和清理。
+- [原生 JS](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/web-component-js/src/demos/bubble-content.js)：直接创建正文 DOM，并使用 `signal` 清理监听。
+- [Angular](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/web-component-angular/src/demos/bubble-content.html)：逐项声明正文模板，通过既有 `fromTemplate` 交付视图。
+- [React](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/web-component-react/src/demos/bubble-content.tsx)：逐项声明正文 JSX，通过既有 `fromReact` 管理 root 和清理。
 
 示例使用 TrChatUI 展示数据与状态回写。组件测试同时覆盖 TrChat、TrChatUI，三端页面使用同一候选包验收。气泡容器、头像和请求错误内容使用各自原有配置，本篇接口只接管消息正文。

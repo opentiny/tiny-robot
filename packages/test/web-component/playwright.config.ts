@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
-import { root, hosts } from '../../../scripts/web-component/projects.mjs'
+import { hostProjectsRoot, root, hosts } from '../../../scripts/web-component/projects.mjs'
 
 const development = process.env.WC_SERVE_MODE === 'dev'
 const artifact = development ? '.artifacts/web-component/development' : '.artifacts/web-component'
@@ -32,7 +32,7 @@ export default defineConfig({
   })),
   webServer: selected.map((host) => ({
     command: development ? 'pnpm dev' : `node scripts/web-component/serve.mjs ${host.id}`,
-    cwd: development ? path.join(root, host.directory) : root,
+    cwd: development ? path.join(hostProjectsRoot, host.directory) : root,
     env: { NG_BUILD_MAX_WORKERS: '2' },
     url: `http://127.0.0.1:${port(host)}/candidate.json`,
     reuseExistingServer: false,

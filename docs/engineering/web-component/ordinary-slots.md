@@ -137,7 +137,7 @@ chat.remove()
 </tr-chat>
 ```
 
-`runtime`、`text`、`showContent` 和 `onClick()` 属于宿主组件。三端示例中的 [Angular 普通 Slot 页](../../../examples/web-component-angular/src/demos/ordinary-slots.ts)使用模板属性、事件绑定和 `@if`，由 Angular 创建、更新与销毁内容。
+`runtime`、`text`、`showContent` 和 `onClick()` 属于宿主组件。三端示例中的 [Angular 普通 Slot 页](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/web-component-angular/src/demos/ordinary-slots.ts)使用模板属性、事件绑定和 `@if`，由 Angular 创建、更新与销毁内容。
 
 ### React：JSX 子内容与 DOM ref
 
@@ -154,7 +154,7 @@ React 示例使用 DOM ref，在 layout effect 中赋值 `runtime` 等元素属�
 </tr-chat>
 ```
 
-`chatRef`、`text`、`showContent` 和 `onClick` 属于宿主组件。已验证 React 19；运行方式及 StrictMode 验收见 [React 示例](../../../examples/web-component-react/README.md)。
+`chatRef`、`text`、`showContent` 和 `onClick` 属于宿主组件。已验证 React 19；运行方式及 StrictMode 验收见 [React 示例](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/web-component-react/README.md)。
 
 ### 更新与卸载边界
 

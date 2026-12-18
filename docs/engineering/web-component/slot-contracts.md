@@ -85,4 +85,4 @@ export interface ChatSenderContentRendererContext extends ChatSenderContentRende
 
 ## 验证入口
 
-[组件测试](../../../packages/test/component/chat/ElementScopedComposer.spec.ts)覆盖输入、清理与组合，[区域测试](../../../packages/test/component/chat/ElementScopedRegions.spec.ts)覆盖消息与布局，[三端 E2E](../../../packages/test/web-component/common/scoped-slots.spec.ts)操作实际候选包页面。宿主桥接分别由 Angular 和 React 管理自己的视图，接入见对应 [Angular Demo](../../../examples/web-component-angular/README.md)、[React Demo](../../../examples/web-component-react/README.md)。
+[组件测试](../../../packages/test/component/chat/ElementScopedComposer.spec.ts)覆盖输入、清理与组合，[区域测试](../../../packages/test/component/chat/ElementScopedRegions.spec.ts)覆盖消息与布局，[三端 E2E](../../../packages/test/web-component/common/scoped-slots.spec.ts)操作实际候选包页面。宿主桥接分别由 Angular 和 React 管理自己的视图，接入见对应 [Angular Demo](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/web-component-angular/README.md)、[React Demo](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/web-component-react/README.md)。

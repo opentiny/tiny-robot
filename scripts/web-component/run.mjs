@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { root, selectHosts } from './projects.mjs'
+import { hostProjectsRoot, root, selectHosts } from './projects.mjs'
 import { prepareExamples, run } from './prepare.mjs'
 import { startDevelopmentServers } from './dev.mjs'
 
@@ -13,7 +13,7 @@ const forwarded = args.filter((arg) => !['--skip-build', '--dev'].includes(arg))
 
 if (mode === 'test') {
   for (const host of selected) {
-    const project = path.join(root, host.directory)
+    const project = path.join(hostProjectsRoot, host.directory)
     run('pnpm', ['type-check'], project)
     if (!development) run('pnpm', ['build'], project, { NG_BUILD_MAX_WORKERS: '2' })
   }

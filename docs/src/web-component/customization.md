@@ -198,4 +198,4 @@ chatUI.addEventListener('bubble-state-change', (event) => {
 
 普通 Slot 可直接写 Angular 模板或 React JSX。Scoped Slot 和 Bubble 正文的回调返回 DOM 容器：Angular 在容器内创建嵌入视图，React 在容器内挂载 React root，并在 `signal` 中止时销毁。
 
-完整可运行的宿主视图示例分别位于仓库的 `examples/web-component-angular/src/demos/` 和 `examples/web-component-react/src/demos/`，其中 `ordinary-slots`、`scoped-slots`、`bubble-content` 展示各自用法。模型应用接入步骤见 [Angular](./angular) 和 [React](./react)。
+完整可运行的宿主视图示例见 [Angular](https://github.com/opentiny/tiny-robot/tree/demo/trchat-web-component-apps/examples/web-component-angular/src/demos) 和 [React](https://github.com/opentiny/tiny-robot/tree/demo/trchat-web-component-apps/examples/web-component-react/src/demos) 的能力页，其中 `ordinary-slots`、`scoped-slots`、`bubble-content` 展示各自用法。模型应用接入步骤见 [Angular](./angular) 和 [React](./react)。

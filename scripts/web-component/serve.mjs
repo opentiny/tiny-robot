@@ -1,14 +1,14 @@
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
-import { root, hosts } from './projects.mjs'
+import { hostProjectsRoot, hosts } from './projects.mjs'
 
 const host = hosts.find((item) => item.id === process.argv[2])
 if (!host) throw new Error('需要指定 js、angular 或 react')
 const portIndex = process.argv.indexOf('--port')
 const port = Number(portIndex < 0 ? host.testPort : process.argv[portIndex + 1])
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('端口无效')
-const directory = path.resolve(root, host.directory, host.dist)
+const directory = path.resolve(hostProjectsRoot, host.directory, host.dist)
 const mime = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',

@@ -154,11 +154,11 @@ chat.renderers = {
 
 ### Angular 模板
 
-[Angular Demo](../../../examples/web-component-angular/src/demos/scoped-slots.html)用 `<ng-template let-scope>` 读取上下文，`[renderers]` 将对应回调交给元素。[fromTemplate](../../../examples/web-component-angular/src/shared/template-renderer.ts)创建 Angular 视图、接入变更检测并在 `signal` 中止时销毁。输入视图通过订阅更新模板。具体步骤见 [Angular 模板桥接](../../../examples/web-component-angular/docs/scoped-slots.md)。
+[Angular Demo](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/web-component-angular/src/demos/scoped-slots.html)用 `<ng-template let-scope>` 读取上下文，`[renderers]` 将对应回调交给元素。[fromTemplate](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/web-component-angular/src/shared/template-renderer.ts)创建 Angular 视图、接入变更检测并在 `signal` 中止时销毁。输入视图通过订阅更新模板。具体步骤见 [Angular 模板桥接](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/web-component-angular/docs/scoped-slots.md)。
 
 ### React JSX
 
-[React Demo](../../../examples/web-component-react/src/demos/scoped-slots.tsx)在回调中直接写各位置的 JSX。[fromReact](../../../examples/web-component-react/src/shared/react-renderer.tsx)创建 React root、返回由 React 管理的 DOM 容器，并在中止时卸载。
+[React Demo](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/web-component-react/src/demos/scoped-slots.tsx)在回调中直接写各位置的 JSX。[fromReact](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/web-component-react/src/shared/react-renderer.tsx)创建 React root、返回由 React 管理的 DOM 容器，并在中止时卸载。
 
 欢迎区在回调内同步取得 `renderComposer()` 的容器，React 提交视图后将它放到对应位置；适配层观察容器插入并挂载原生输入区。宿主输入状态通知更新同一个 React root，保留输入节点。属性通过 DOM ref / layout effect 赋值，开发模式覆盖 StrictMode。
 
@@ -166,7 +166,7 @@ chat.renderers = {
 
 三个项目都提供 `#/content/scoped-slots`。页面分别展示页头标题与新建会话、消息角色与索引、Sender 追问按钮、宿主输入框，以及包含原生输入区的欢迎内容；可以切换 TrChat / TrChatUI、撤销自定义内容并卸载重挂。
 
-在仓库根目录运行：
+按 [宿主示例启动说明](../../../examples/README.md#启动页面) 准备 demo 检出，再在 SDK 仓库根目录运行：
 
 ```sh
 pnpm dev:wc-examples

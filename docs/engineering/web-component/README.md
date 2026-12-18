@@ -22,8 +22,8 @@
 
 | 宿主环境 | 项目与接入方式                                                                                              |
 | -------- | ----------------------------------------------------------------------------------------------------------- |
-| 原生 JS  | [web-component-js](../../../examples/web-component-js/README.md)：Vite，DOM 属性赋值与事件监听              |
-| Angular  | [web-component-angular](../../../examples/web-component-angular/README.md)：Angular CLI，模板属性与事件绑定 |
-| React    | [web-component-react](../../../examples/web-component-react/README.md)：Vite，DOM ref 与 effect             |
+| 原生 JS  | [web-component-js](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/web-component-js/README.md)：Vite，DOM 属性赋值与事件监听              |
+| Angular  | [web-component-angular](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/web-component-angular/README.md)：Angular CLI，模板属性与事件绑定 |
+| React    | [web-component-react](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/web-component-react/README.md)：Vite，DOM ref 与 effect             |
 
 当前页面验证基础接入、本地聊天、属性更新、Runtime 延后接入、浮窗、公开方法、普通 Slot、Scoped Slot、宿主输入视图与卸载重挂。

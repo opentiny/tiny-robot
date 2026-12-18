@@ -3,7 +3,8 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { digest, packCandidate } from './candidate.mjs'
-import { root, hosts, selectHosts } from './projects.mjs'
+import { hostProjectsRoot, root, hosts, selectHosts } from './projects.mjs'
+import { syncHostSources } from './demo-sources.mjs'
 
 export function run(command, args, cwd = root, env = {}) {
   const result = spawnSync(command, args, { cwd, stdio: 'inherit', env: { ...process.env, ...env } })
@@ -50,7 +51,10 @@ export function installCandidate(project, candidate) {
     '\nonlyBuiltDependencies:\n  - esbuild\n'
   writeIfChanged(packageFile, content)
   writeIfChanged(path.join(project, 'pnpm-workspace.yaml'), workspace)
-  const key = digest(content + workspace)
+  const lockfile = path.join(project, 'pnpm-lock.yaml')
+  const installKey = () =>
+    digest(content + workspace + (fs.existsSync(lockfile) ? fs.readFileSync(lockfile, 'utf8') : ''))
+  const key = installKey()
   const stamp = path.join(project, 'node_modules/.wc-candidate')
   let installed = false
   try {
@@ -62,7 +66,7 @@ export function installCandidate(project, candidate) {
   if (!installed) {
     run('pnpm', ['install', '--no-frozen-lockfile'], project)
     verifyInstalled(project, candidate)
-    fs.writeFileSync(stamp, key)
+    fs.writeFileSync(stamp, installKey())
   }
   const publicDirectory = path.join(project, 'public')
   fs.mkdirSync(publicDirectory, { recursive: true })
@@ -85,10 +89,11 @@ export function installCandidate(project, candidate) {
 }
 
 export function prepareExamples(selected = hosts, { build = true } = {}) {
+  syncHostSources(selected)
   if (build) run('pnpm', ['build:components'])
   const candidate = packCandidate(root)
   for (const host of selected) {
-    installCandidate(path.join(root, host.directory), candidate)
+    installCandidate(path.join(hostProjectsRoot, host.directory), candidate)
     console.log(`[${host.id}] 候选包 ${candidate.id} 已校验`)
   }
   return candidate

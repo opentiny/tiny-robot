@@ -2,7 +2,7 @@ import path from 'node:path'
 import { readFileSync, watchFile, unwatchFile } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
-import { root as workspaceRoot } from './projects.mjs'
+import { hostProjectsRoot } from './projects.mjs'
 
 function candidateId(marker) {
   try {
@@ -56,7 +56,7 @@ async function stopGroup(record) {
   await record.done
 }
 
-export function startDevelopmentServers(hosts, { root = workspaceRoot } = {}) {
+export function startDevelopmentServers(hosts, { root = hostProjectsRoot } = {}) {
   const states = hosts.map((host) => {
     const marker = path.join(root, host.directory, 'public/candidate.json')
     const id = candidateId(marker)

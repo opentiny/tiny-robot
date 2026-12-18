@@ -54,27 +54,27 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm -F tiny-robot-test test:ct
 
-      - name: Run Web Component Host Tests
-        if: ${{ !cancelled() }}
-        run: pnpm test:wc
-
-      - name: Run React StrictMode Development Tests
-        if: ${{ !cancelled() }}
-        run: pnpm test:wc --project=react --dev --skip-build
-
-      - name: Checkout Web Component AI Apps
-        id: checkout-ai-apps
+      - name: Checkout Web Component Demos
+        id: checkout-demos
         if: ${{ !cancelled() }}
         uses: actions/checkout@v5
         with:
           repository: opentiny/tiny-robot
           # demo/trchat-web-component-apps
-          ref: 393e2f144a03548fdfff8a9702bacc290a6328d7
+          ref: 404439b452b42855d48bd5da1c671a484fbb044a
           path: .artifacts/ai-apps/demo
           persist-credentials: false
 
+      - name: Run Web Component Host Tests
+        if: ${{ !cancelled() && steps.checkout-demos.outcome == 'success' }}
+        run: pnpm test:wc
+
+      - name: Run React StrictMode Development Tests
+        if: ${{ !cancelled() && steps.checkout-demos.outcome == 'success' }}
+        run: pnpm test:wc --project=react --dev --skip-build
+
       - name: Run Web Component AI App Tests
-        if: ${{ !cancelled() && steps.checkout-ai-apps.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.checkout-demos.outcome == 'success' }}
         run: pnpm test:wc-apps
 
       - name: Upload Web Component Host Report

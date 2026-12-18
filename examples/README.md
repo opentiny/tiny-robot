@@ -1,12 +1,12 @@
 # Web Component 示例
 
-三个独立项目使用同一组真实候选包，分别展示原生 JS、Angular、React 如何接入 `tr-chat`。每个页面都可以本地聊天、修改属性、延后接入 Runtime、切换浮窗和卸载重挂。回复由本地函数生成，无需 API 密钥。
+三个独立项目位于 [demo 分支](https://github.com/opentiny/tiny-robot/tree/demo/trchat-web-component-apps)，使用同一组真实候选包，分别展示原生 JS、Angular、React 如何接入 `tr-chat`。每个页面都可以本地聊天、修改属性、延后接入 Runtime、切换浮窗和卸载重挂。回复由本地函数生成，无需 API 密钥。
 
 | 宿主    | 项目                                                     | 工具链                   | 开发地址              |
 | ------- | -------------------------------------------------------- | ------------------------ | --------------------- |
-| 原生 JS | [web-component-js](web-component-js/README.md)           | JavaScript / Vite 8      | http://127.0.0.1:4327 |
-| Angular | [web-component-angular](web-component-angular/README.md) | Angular 20 / Angular CLI | http://127.0.0.1:4328 |
-| React   | [web-component-react](web-component-react/README.md)     | React 19 / Vite 8        | http://127.0.0.1:4329 |
+| 原生 JS | [web-component-js](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/web-component-js/README.md)           | JavaScript / Vite 8      | http://127.0.0.1:4327 |
+| Angular | [web-component-angular](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/web-component-angular/README.md) | Angular 20 / Angular CLI | http://127.0.0.1:4328 |
+| React   | [web-component-react](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/web-component-react/README.md)     | React 19 / Vite 8        | http://127.0.0.1:4329 |
 
 ## 能力导航
 
@@ -33,19 +33,26 @@
    pnpm install --no-frozen-lockfile
    ```
 
-2. 启动三个开发项目：
+2. 将示例分支检出到 SDK 仓库以外的目录，并设置检出路径：
+
+   ```sh
+   git clone --branch demo/trchat-web-component-apps --single-branch https://github.com/opentiny/tiny-robot.git ../tiny-robot-demos
+   export TR_CHAT_DEMO_DIR="$(cd ../tiny-robot-demos && pwd)"
+   ```
+
+3. 启动三个开发项目：
 
    ```sh
    pnpm dev:wc-examples
    ```
 
-   命令先构建并打包 `components`、`kit`、`svgs`、`chat`，为三个项目安装相同候选包，再启动开发服务。按 Ctrl+C 停止全部服务。安装依赖需要网络访问。
+   命令把宿主项目和共享目录同步到 `.artifacts/web-component/projects/examples/`，构建并打包 `components`、`kit`、`svgs`、`chat`，在副本中安装候选包并启动开发服务。按 Ctrl+C 停止全部服务。安装依赖需要网络访问。
 
 只查看一个项目时，可以运行 `pnpm dev:wc-examples --project=react`，`js` 和 `angular` 同样适用。
 
 ## 更新正在运行的示例
 
-通过 `pnpm dev:wc-examples` 启动后，可在另一个终端更新候选包：
+通过 `pnpm dev:wc-examples` 启动后，可在使用相同 `TR_CHAT_DEMO_DIR` 的另一个终端更新候选包：
 
 ```sh
 pnpm prepare:wc-examples
@@ -83,15 +90,15 @@ pnpm test:wc
 
 当前页面覆盖适配组件的基础接入：字符串、普通对象和布尔属性，连接后传入 Runtime，首次就绪事件，浮窗状态与拖动事件，以及卸载后重新创建。浮窗需要从创建起就处于受控模式，因此示例在切换布局模式时重建聊天组件，会清空当前对话。
 
-[web-component-shared](web-component-shared/README.md) 提供能力目录、布局、导航和地址处理。三个宿主各自实现 `src/demos/` 下的能力页，处理状态、DOM 属性、事件和视图生命周期。示例在卸载时中止本地 Runtime 请求并停止自己创建的 Vue effect scope；这不代表 SDK 已提供整体 Runtime dispose 契约。
+[web-component-shared](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/web-component-shared/README.md) 提供能力目录、布局、导航和地址处理。三个宿主各自实现 `src/demos/` 下的能力页，处理状态、DOM 属性、事件和视图生命周期。示例通过 `createChatRuntime()` 创建本地 Runtime，并在卸载时释放。
 
 基础兼容回归对照直接转换与适配组件，验证已可用的属性、原事件和公开方法；三个宿主的公开方法页覆盖真实包的输入、聚焦与发送。普通 Slot 页使用 `tr-chat`、`tr-chat-ui`，验证四个具名区域的内容、绑定、事件、条件子视图、空状态切换和卸载重挂。Scoped Slot 页验证三端宿主视图、会话与消息上下文、Sender 操作、输入订阅和卸载清理。流式回复、错误取消、会话切换和完整 Runtime 资源释放仍需各自验收。
 
 ## 增加能力演示
 
-1. 在 `web-component-shared/catalog.js` 登记能力 ID、分组、标题、路径和说明，导航随目录生成。
+1. 在 demo 检出的 `examples/web-component-shared/catalog.js` 登记能力 ID、分组、标题、路径和说明，导航随目录生成。
 2. 在三个项目各自的 `src/demos/` 下增加能力页，并在各自 `src/main.*` 中登记组件或挂载函数。原生 JS 返回清理函数；Angular、React 通过各自组件生命周期清理视图。
-3. 在 `packages/test/web-component/common/` 添加使用相同能力地址的共同验收；宿主特定行为放入对应目录。
+3. 在 SDK 检出的 `packages/test/web-component/common/` 添加使用相同能力地址的共同验收；宿主特定行为放入对应目录。
 
 展示框架保留稳定的内容容器，只通知当前能力变化；能力页的挂载、属性绑定、事件和清理由所属宿主管理。目录登记的是三个宿主都已提供的演示能力。
 
@@ -99,7 +106,7 @@ pnpm test:wc
 
 四个 tarball 及 `provenance.json` 位于 `.artifacts/web-component/candidates/<候选标识>/`。候选标识包含四包的清单、所有 dist 文件和 README；CSS 或声明文件变化也会产生新候选。安装后逐项核对实际包版本、模块路径以及 JS、CSS、声明等产物哈希，避免测试源码别名或旧候选包。
 
-三个项目各有自己的 `pnpm-workspace.yaml` 和锁文件，所有 TinyRobot 依赖通过 override 指向同一候选组，Vue 固定为 3.5.41。`package.json` 中的 file 路径由准备命令生成；新 checkout 应先运行根目录的准备或启动命令，再进入项目。
+三个项目各有自己的 `pnpm-workspace.yaml` 和锁文件，所有 TinyRobot 依赖通过 override 指向同一候选组，Vue 固定为 3.5.41。准备命令在项目副本中生成指向候选 tarball 的依赖路径。
 
 ## 完整应用回归
 
@@ -111,4 +118,4 @@ pnpm test:wc
 TR_CHAT_DEMO_DIR=/path/to/demo-checkout pnpm test:wc-apps
 ```
 
-验收入口把三个应用复制到 `.artifacts/ai-apps/projects/`，在副本中安装候选包并运行类型检查、生产构建和 Playwright。CI 将固定的示例提交检出到 `.artifacts/ai-apps/demo/`，这也是未设置 `TR_CHAT_DEMO_DIR` 时的默认位置。
+验收入口把三个应用复制到 `.artifacts/ai-apps/projects/`，在副本中安装候选包并运行类型检查、生产构建和 Playwright。CI 将固定的示例提交检出到 `.artifacts/ai-apps/demo/`，三端宿主、React StrictMode 与完整应用共用该检出。本地未设置 `TR_CHAT_DEMO_DIR` 时也从该目录读取源码。

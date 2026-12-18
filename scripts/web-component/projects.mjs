@@ -1,5 +1,10 @@
+import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 export const root = fileURLToPath(new URL('../../', import.meta.url))
+export const hostProjectsRoot = path.join(root, '.artifacts/web-component/projects')
+export const demoCheckout = () =>
+  path.resolve(process.env.TR_CHAT_DEMO_DIR || path.join(root, '.artifacts/ai-apps/demo'))
+
 export const hosts = [
   { id: 'js', label: '原生 JS', directory: 'examples/web-component-js', devPort: 4327, testPort: 4427, dist: 'dist' },
   {
