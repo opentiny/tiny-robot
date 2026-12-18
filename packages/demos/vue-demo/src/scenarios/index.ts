@@ -1,4 +1,8 @@
 import type { Component } from 'vue'
+import ActionGroupScenario from './ActionGroupScenario.vue'
+import BasePopperScenario from './BasePopperScenario.vue'
+import DropdownMenuScenario from './DropdownMenuScenario.vue'
+import FeedbackScenario from './FeedbackScenario.vue'
 import AttachmentsScenario from './AttachmentsScenario.vue'
 import DragOverlayScenario from './DragOverlayScenario.vue'
 import IconButtonScenario from './IconButtonScenario.vue'
@@ -13,6 +17,10 @@ import ThemeProviderScenario from './ThemeProviderScenario.vue'
  */
 export const VUE_SCENARIOS: Record<string, Component> = Object.assign(Object.create(null), {
   infrastructure: InfrastructureScenario,
+  'base-popper': BasePopperScenario,
+  'dropdown-menu': DropdownMenuScenario,
+  'action-group': ActionGroupScenario,
+  feedback: FeedbackScenario,
   attachments: AttachmentsScenario,
   'drag-overlay': DragOverlayScenario,
   'icon-button': IconButtonScenario,
