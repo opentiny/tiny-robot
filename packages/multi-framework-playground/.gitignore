@@ -1,0 +1,4 @@
+/public/*
+!/public/LICENSE.lucide
+/test-results/
+/playwright-report/
