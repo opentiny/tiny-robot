@@ -4,10 +4,11 @@
   "type": "module",
   "packageManager": "pnpm@10.34.5",
   "scripts": {
-    "dev": "pnpm build:components && concurrently --names \"playground,docs\" --prefix-colors \"cyan,green\" \"pnpm dev:playground\" \"pnpm -F docs dev\"",
+    "dev": "pnpm build:docs:deps && concurrently --names \"playground,docs\" --prefix-colors \"cyan,green\" \"pnpm dev:playground\" \"pnpm -F docs dev\"",
     "build": "pnpm build:components",
     "build:multi-framework": "pnpm build && pnpm -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular -F demo-vue -F demo-react -F demo-angular build",
-    "dev:docs": "pnpm build:components && pnpm -F docs dev",
+    "build:docs:deps": "pnpm build:components && pnpm -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular build",
+    "dev:docs": "pnpm build:docs:deps && pnpm -F docs dev",
     "build:docs": "node scripts/build-docs.js",
     "dev:playground": "pnpm -F @opentiny/tiny-robot-playground dev",
     "build:playground": "pnpm -F @opentiny/tiny-robot-playground build",

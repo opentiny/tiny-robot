@@ -53,6 +53,11 @@ export function normalizeModelOptions<TIcon = unknown>(
 
     const rawSnapshot: ModelSelectorOption<TIcon> = Object.freeze({
       ...model,
+      id: model.id,
+      label: model.label,
+      ...(model.description !== undefined ? { description: model.description } : {}),
+      ...(model.disabled !== undefined ? { disabled: model.disabled } : {}),
+      ...(model.group !== undefined ? { group: model.group } : {}),
       ...(icon !== undefined ? { icon } : {}),
       ...(model.features !== undefined ? { features: normalizeModelFields(model.features) } : {}),
     })

@@ -833,6 +833,49 @@ describe('model-selector helpers (featureFields, options, dom)', () => {
     warnSpy.mockRestore()
   })
 
+  it('preserves model id, label, and group defined via prototype getters', () => {
+    class GetterModel {
+      readonly #id: string
+      readonly #label: string
+      readonly #group: string
+
+      constructor(id: string, label: string, group: string) {
+        this.#id = id
+        this.#label = label
+        this.#group = group
+      }
+
+      get id() {
+        return this.#id
+      }
+
+      get label() {
+        return this.#label
+      }
+
+      get group() {
+        return this.#group
+      }
+    }
+
+    const models = [new GetterModel('alpha', 'Alpha', 'Core'), new GetterModel('beta', 'Beta', 'Reasoning')]
+    const store = createModelSelectorStore({
+      models,
+      defaultValue: 'alpha',
+      defaultOpen: true,
+    })
+
+    const initial = store.getSnapshot()
+    expect(initial.groups.map((g) => g.label)).toEqual(['Core', 'Reasoning'])
+    expect(initial.normalizedOptions[1].raw.id).toBe('beta')
+    expect(initial.normalizedOptions[1].raw.label).toBe('Beta')
+    expect(initial.normalizedOptions[1].raw.group).toBe('Reasoning')
+
+    const result = store.selectOption(initial.normalizedOptions[1].raw.id)
+    expect(result).toEqual({ changed: true, shouldClose: true })
+    expect(store.getSnapshot().selectedValue).toBe('beta')
+  })
+
   it('preserves structural sharing across highlight moves, avoids redundant filter/triggerText calls, converges closed query in deriveSnapshot, and clears pending events on error', () => {
     const filterMethod = vi.fn((query: string, option: ModelSelectorOption) =>
       option.label.toLowerCase().includes(query.toLowerCase()),

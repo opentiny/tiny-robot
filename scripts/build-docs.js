@@ -5,10 +5,9 @@ const args = process.argv.slice(2)
 const skipComponents = args.includes('--nocomponents')
 
 try {
-  // Build components unless --nocomponents flag is present
+  // Build components and multi-framework adapters unless --nocomponents flag is present
   if (!skipComponents) {
-    execSync('pnpm build:components', { stdio: 'inherit' })
-    execSync('pnpm -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular build', { stdio: 'inherit' })
+    execSync('pnpm build:docs:deps', { stdio: 'inherit' })
   } else {
     console.log('Skipping components build (--nocomponents flag detected)')
   }

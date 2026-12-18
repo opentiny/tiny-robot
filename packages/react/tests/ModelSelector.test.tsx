@@ -280,6 +280,27 @@ describe('TrModelSelector (React 18+)', () => {
     expect(screen.queryByRole('listbox')).toBeNull()
   })
 
+  it('commits the live store highlight when ArrowDown and Enter fire in the same act batch', () => {
+    const onValueChange = vi.fn()
+    const { unmount } = render(
+      <TrModelSelector models={MODELS} defaultValue="alpha" defaultOpen onValueChange={onValueChange} />,
+    )
+
+    const trigger = screen.getByRole('button', { name: 'Alpha model' })
+    const listbox = screen.getByRole('listbox')
+
+    act(() => {
+      listbox.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+      listbox.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    })
+
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenCalledWith('beta')
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.getByRole('button', { name: 'Beta model' })).toBeTruthy()
+    unmount()
+  })
+
   it('wraps Fragment icons, resolves newly mounted appendTo targets, recovers from throwing close callbacks, and warns on mode switches', () => {
     // 1. Fragment icon gets wrapped with className + aria-hidden
     const { unmount } = render(

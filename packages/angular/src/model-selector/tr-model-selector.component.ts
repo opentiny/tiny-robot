@@ -233,7 +233,7 @@ let nextAngularInstanceId = 0
                       "
                       (mouseenter)="onOptionHover(option.key, option.disabled)"
                       (mousedown)="$event.preventDefault()"
-                      (click)="onOptionClick(option.raw, option.disabled)"
+                      (click)="onOptionClick(option.id, option.disabled)"
                     >
                       @if (itemTemplate(); as tpl) {
                         <ng-container
@@ -916,11 +916,11 @@ export class TrModelSelectorComponent implements OnInit {
     }
   }
 
-  onOptionClick(option: AngularModelSelectorOption, disabled: boolean): void {
+  onOptionClick(optionId: string, disabled: boolean): void {
     if (disabled) {
       return
     }
-    const result = this.ensureStore().selectOption(option.id)
+    const result = this.ensureStore().selectOption(optionId)
     if (result.shouldClose) {
       this.requestClose(true)
     }
