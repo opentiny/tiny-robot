@@ -5,9 +5,15 @@ const maxStylesheets = 48
 const maxDepth = 6
 const maxStylesheetBytes = 2 * 1024 * 1024
 const maxEmbeddedLength = 4 * 1024 * 1024
-type CachedStylesheet = { css: string; imports: string[] }
+const defaultEncoding = 'utf-8'
+type CachedStylesheet = { css: string; imports: string[]; encoding: string; inheritedEncoding?: string }
 
-const readStylesheet = (url: string) => readCachedPreviewResource<CachedStylesheet>('stylesheet', url)
+async function readStylesheet(url: string, inheritedEncoding: string) {
+  const stylesheet = await readCachedPreviewResource<CachedStylesheet>('stylesheet', url)
+  if (stylesheet?.encoding && (!stylesheet.inheritedEncoding || stylesheet.inheritedEncoding === inheritedEncoding)) {
+    return stylesheet
+  }
+}
 
 function allowedStylesheet(url: string, origins: ReadonlySet<string>) {
   const parsed = new URL(url)
@@ -43,7 +49,7 @@ async function rewriteStylesheet(source: string, base?: string, resolveImport?: 
   }
 }
 
-async function readBody(response: Response) {
+async function readBody(response: Response, inheritedEncoding: string) {
   if (!response.body) return
   const reader = response.body.getReader()
   const chunks: Uint8Array<ArrayBuffer>[] = []
@@ -59,15 +65,28 @@ async function readBody(response: Response) {
     }
     const body = new Uint8Array(await new Blob(chunks).arrayBuffer())
     const header = response.headers.get('Content-Type') ?? ''
-    if (body[0] === 0xef && body[1] === 0xbb && body[2] === 0xbf) return new TextDecoder().decode(body)
-    if (body[0] === 0xfe && body[1] === 0xff) return new TextDecoder('utf-16be').decode(body)
-    if (body[0] === 0xff && body[1] === 0xfe) return new TextDecoder('utf-16le').decode(body)
     const charset = /;\s*charset\s*=\s*(?:"([^"]+)"|([^;\s]+))/i.exec(header)
-    const headerEncoding = charset?.[1] ?? charset?.[2]
-    if (headerEncoding) return new TextDecoder(headerEncoding).decode(body)
+    const bom =
+      body[0] === 0xef && body[1] === 0xbb && body[2] === 0xbf
+        ? defaultEncoding
+        : body[0] === 0xfe && body[1] === 0xff
+          ? 'utf-16be'
+          : body[0] === 0xff && body[1] === 0xfe
+            ? 'utf-16le'
+            : undefined
+    const explicitEncoding = bom ?? charset?.[1] ?? charset?.[2]
     const declaration = /^@charset "([\x00-\x21\x23-\x7f]+)";/.exec(new TextDecoder().decode(body.subarray(0, 1024)))
-    const decoder = new TextDecoder(declaration?.[1])
-    return (decoder.encoding.startsWith('utf-16') ? new TextDecoder() : decoder).decode(body)
+    const declaredEncoding = !explicitEncoding && declaration ? new TextDecoder(declaration[1]).encoding : undefined
+    const decoder = new TextDecoder(
+      explicitEncoding ??
+        (declaredEncoding?.startsWith('utf-16') ? defaultEncoding : declaredEncoding) ??
+        inheritedEncoding,
+    )
+    return {
+      source: decoder.decode(body),
+      encoding: decoder.encoding,
+      inheritedEncoding: explicitEncoding || declaredEncoding ? undefined : inheritedEncoding,
+    }
   } finally {
     reader.releaseLock()
   }
@@ -77,20 +96,21 @@ export async function discoverPreviewStyles(stylesheets: string[], signal: Abort
   const origins = new Set(stylesheets.map((url) => new URL(url).origin))
   const seen = new Set<string>()
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(12_000)])
-  async function visit(url: string, depth: number) {
+  async function visit(url: string, depth: number, inheritedEncoding: string) {
+    const key = JSON.stringify([url, inheritedEncoding])
     if (
       !URL.canParse(url) ||
       !allowedStylesheet(url, origins) ||
-      seen.has(url) ||
+      seen.has(key) ||
       seen.size >= maxStylesheets ||
       depth > maxDepth ||
       deadline.aborted
     )
       return
 
-    seen.add(url)
+    seen.add(key)
     try {
-      let stylesheet = await readStylesheet(url)
+      let stylesheet = await readStylesheet(url, inheritedEncoding)
       if (!stylesheet) {
         const response = await fetch(url, {
           credentials: 'omit',
@@ -107,17 +127,18 @@ export async function discoverPreviewStyles(stylesheets: string[], signal: Abort
           !expires
         )
           return
-        const source = await readBody(response)
-        if (source === undefined || deadline.aborted) return
-        stylesheet = await rewriteStylesheet(source, response.url || url)
+        const body = await readBody(response, inheritedEncoding)
+        if (!body || deadline.aborted) return
+        const { source, ...encoding } = body
+        stylesheet = { ...(await rewriteStylesheet(source, response.url || url)), ...encoding }
         await storePreviewResource('stylesheet', url, expires, stylesheet)
       }
-      await Promise.all(stylesheet.imports.map((child) => visit(child, depth + 1)))
+      await Promise.all(stylesheet.imports.map((child) => visit(child, depth + 1, stylesheet.encoding)))
     } catch {
       // The iframe can load the original stylesheet.
     }
   }
-  await Promise.all(stylesheets.map((url) => visit(url, 0)))
+  await Promise.all(stylesheets.map((url) => visit(url, 0, defaultEncoding)))
 }
 
 export async function restorePreviewStyles(css: string, stylesheets: string[]) {
@@ -125,14 +146,16 @@ export async function restorePreviewStyles(css: string, stylesheets: string[]) {
   if (!stylesheets.length) return original
 
   try {
-    const roots = new Map(await Promise.all(stylesheets.map(async (url) => [url, await readStylesheet(url)] as const)))
+    const roots = new Map(
+      await Promise.all(stylesheets.map(async (url) => [url, await readStylesheet(url, defaultEncoding)] as const)),
+    )
     if (![...roots.values()].some(Boolean)) return original
 
     const origins = new Set(stylesheets.map((url) => new URL(url).origin))
     let count = 0
     let length = 0
     let restored = false
-    async function restore(url: string, parents: string[]): Promise<string> {
+    async function restore(url: string, parents: string[], inheritedEncoding: string): Promise<string> {
       if (
         !URL.canParse(url) ||
         !allowedStylesheet(url, origins) ||
@@ -142,19 +165,33 @@ export async function restorePreviewStyles(css: string, stylesheets: string[]) {
       )
         return url
       count++
-      const stylesheet = roots.has(url) ? roots.get(url) : await readStylesheet(url)
+      const stylesheet = parents.length ? await readStylesheet(url, inheritedEncoding) : roots.get(url)
       if (!stylesheet) return url
-      const text = stylesheet.imports.length
-        ? (await rewriteStylesheet(stylesheet.css, undefined, (child) => restore(child, [...parents, url]))).css
-        : stylesheet.css
+
+      let encodedChildren = true
+      let text = stylesheet.css
+      if (stylesheet.imports.length) {
+        text = (
+          await rewriteStylesheet(text, undefined, async (child) => {
+            const restoredChild = await restore(child, [...parents, url], stylesheet.encoding)
+            if (restoredChild === child && stylesheet.encoding !== defaultEncoding) encodedChildren = false
+            return restoredChild
+          })
+        ).css
+      }
+      // A network child would inherit UTF-8 from the data URL instead of its original parent.
+      if (!encodedChildren) return url
       const data = 'data:text/css;charset=utf-8,' + encodeURIComponent(text)
       if (length + data.length > maxEmbeddedLength) return url
       length += data.length
-      restored = true
       return data
     }
 
-    const result = await rewriteStylesheet(css, undefined, (url) => restore(url, []))
+    const result = await rewriteStylesheet(css, undefined, async (url) => {
+      const data = await restore(url, [], defaultEncoding)
+      if (data !== url) restored = true
+      return data
+    })
     return restored ? { css: result.css, restored } : original
   } catch {
     return original
