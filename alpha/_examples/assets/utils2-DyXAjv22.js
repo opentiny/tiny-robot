@@ -1,0 +1,1 @@
+import{r as e}from"./index5-BTqSapEr.js";function u(r){if(typeof r=="number")return`${r}px`;const n=r?.trim();return n?/^-?\d+(\.\d+)?$/.test(n)?`${n}px`:n:"0px"}let t=null;function i(){return t||(t=e()),{x:t.x,y:t.y}}export{u as e,i as s};

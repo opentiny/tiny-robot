@@ -1,6 +1,6 @@
-import { useVueImportMap as g, useStore as $, File as f } from "@vue/repl";
-function V(o) {
-  const { tinyRobotVersion: t = "latest" } = o || {};
+import { useVueImportMap as $, useStore as k, File as f } from "@vue/repl";
+function I(s) {
+  const { tinyRobotVersion: t = "latest" } = s || {};
   return [
     {
       filename: "src/App.vue",
@@ -36,28 +36,38 @@ import { TrBubble } from '@opentiny/tiny-robot'
     }
   ];
 }
-function M(o) {
-  const { tinyRobotVersion: t, builtinImportMap: e, extraImports: d } = o, a = `https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot@${t}/dist/vanilla`, l = `const link = document.createElement('link');
+function j(s) {
+  const t = `const link = document.createElement('link');
 link.rel = 'stylesheet';
-link.href = ${JSON.stringify(`${a}/style.css`)};
-document.head.appendChild(link);`, i = "https://esm.sh/monaco-editor@0.57.0", c = `const link = document.createElement('link');
+link.href = ${JSON.stringify(s)};
+document.head.appendChild(link);`;
+  return `data:text/javascript,${encodeURIComponent(t)}`;
+}
+function M(s) {
+  const { tinyRobotVersion: t, builtinImportMap: e, extraImports: d } = s, l = `https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot@${t}/dist/vanilla`, p = `@opentiny/tiny-robot-chat@${t}`, a = ["vue", "@opentiny/tiny-robot", "@opentiny/tiny-robot-kit", "@opentiny/tiny-robot-svgs"].join(
+    ","
+  ), r = "https://esm.sh/monaco-editor@0.57.0", i = `const link = document.createElement('link');
 link.rel = 'stylesheet';
-link.href = ${JSON.stringify(`${i}/es2022/editor/editor.api.css`)};
+link.href = ${JSON.stringify(`${r}/es2022/editor/editor.api.css`)};
 await new Promise((resolve, reject) => {
   link.onload = resolve;
   link.onerror = () => reject(new Error('Failed to load Monaco editor styles'));
   document.head.appendChild(link);
 });
-export * from ${JSON.stringify(`${i}/editor/editor.api?target=es2022`)};`, r = Object.entries(d || {}).map(([n, p]) => ({
-    [n]: `https://cdn.jsdelivr.net/npm/${n}@${p}`
-  })).reduce((n, p) => ({ ...n, ...p }), {});
+export * from ${JSON.stringify(`${r}/editor/editor.api?target=es2022`)};`, m = Object.entries(d || {}).map(([o, u]) => ({
+    [o]: `https://cdn.jsdelivr.net/npm/${o}@${u}`
+  })).reduce((o, u) => ({ ...o, ...u }), {});
   return {
     imports: {
       ...e == null ? void 0 : e.imports,
       // TinyRobot 相关包 - 使用统一版本号
       "@opentiny/tiny-robot": `https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot@${t}/dist/index.min.js`,
-      "@opentiny/tiny-robot/vanilla": `${a}/index.js`,
-      "@opentiny/tiny-robot/vanilla/style.css": `data:text/javascript,${encodeURIComponent(l)}`,
+      "@opentiny/tiny-robot/vanilla": `${l}/index.js`,
+      "@opentiny/tiny-robot/vanilla/style.css": j(`${l}/style.css`),
+      "@opentiny/tiny-robot-chat": `https://esm.sh/${p}?bundle&external=${a}`,
+      "@opentiny/tiny-robot-chat/dist/style.css": j(
+        `https://cdn.jsdelivr.net/npm/${p}/dist/style.css`
+      ),
       "@opentiny/tiny-robot-svgs": `https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot-svgs@${t}/dist/tiny-robot-svgs.min.js`,
       "@opentiny/tiny-robot-kit": `https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot-kit@${t}/dist/index.mjs`,
       // TinyVue 相关包
@@ -66,17 +76,18 @@ export * from ${JSON.stringify(`${i}/editor/editor.api?target=es2022`)};`, r = O
       "@opentiny/vue-locale": "https://cdn.jsdelivr.net/npm/@opentiny/vue-runtime@3/dist3/tiny-vue-locale.mjs",
       "@opentiny/vue-common": "https://cdn.jsdelivr.net/npm/@opentiny/vue-runtime@3/dist3/tiny-vue-common.mjs",
       // 其他常用库
+      "@opentiny/next-sdk": "https://esm.sh/@opentiny/next-sdk@0.4.11?bundle",
       "@vueuse/core": "https://cdn.jsdelivr.net/npm/@vueuse/core@13/index.iife.min.js",
       dompurify: "https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js",
       "markdown-it": "https://cdn.jsdelivr.net/npm/markdown-it@14/dist/markdown-it.min.js",
       echarts: "https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js",
       idb: "https://cdn.jsdelivr.net/npm/idb@8/+esm",
       yaml: "https://cdn.jsdelivr.net/npm/yaml@2/browser/index.min.js",
-      "monaco-editor/editor/editor.api": `data:text/javascript,${encodeURIComponent(c)}`,
-      "monaco-editor/languages/definitions/typescript/register": `${i}/languages/definitions/typescript/register?bundle=false&target=es2022`,
+      "monaco-editor/editor/editor.api": `data:text/javascript,${encodeURIComponent(i)}`,
+      "monaco-editor/languages/definitions/typescript/register": `${r}/languages/definitions/typescript/register?bundle=false&target=es2022`,
       // Route the language module's relative editor import to the same bundled
       // API, avoiding duplicate registries and raw CSS imports in the browser.
-      [`${i}/es2022/esm/vs/editor/editor.api.nobundle.mjs`]: `data:text/javascript,${encodeURIComponent(c)}`,
+      [`${r}/es2022/esm/vs/editor/editor.api.nobundle.mjs`]: `data:text/javascript,${encodeURIComponent(i)}`,
       // Tiptap 编辑器相关包 (用于 Sender 组件)
       // 使用 esm.sh CDN，自动处理子路径导入和依赖解析
       // 添加 ?external=vue 参数，避免 Vue 版本冲突
@@ -91,61 +102,61 @@ export * from ${JSON.stringify(`${i}/editor/editor.api?target=es2022`)};`, r = O
       "@tiptap/extension-history": "https://esm.sh/@tiptap/extension-history@3.17.1",
       "@tiptap/extension-placeholder": "https://esm.sh/@tiptap/extension-placeholder@3.17.1",
       "@tiptap/extension-character-count": "https://esm.sh/@tiptap/extension-character-count@3.17.1",
-      ...r
+      ...m
     }
   };
 }
-const I = (o) => {
-  const { files: t, tinyRobotVersion: e = "latest", vueVersion: d = "latest", extraImports: a } = o, { importMap: l, vueVersion: i, productionMode: c } = g();
-  i.value = d, c.value = !0;
-  const r = $({
+const A = (s) => {
+  const { files: t, tinyRobotVersion: e = "latest", vueVersion: d = "latest", extraImports: l } = s, { importMap: p, vueVersion: a, productionMode: r } = $();
+  a.value = d, r.value = !0;
+  const i = k({
     // pre-set import map
-    builtinImportMap: l,
-    vueVersion: i
+    builtinImportMap: p,
+    vueVersion: a
   });
   if (t && t.length > 0) {
-    for (const n of t)
-      r.addFile(n instanceof f ? n : new f(n.filename, n.code));
-    r.setActive(t[0].filename);
+    for (const c of t)
+      i.addFile(c instanceof f ? c : new f(c.filename, c.code));
+    i.setActive(t[0].filename);
   }
   const m = M({
     tinyRobotVersion: e,
-    builtinImportMap: l.value,
-    extraImports: a
+    builtinImportMap: p.value,
+    extraImports: l
   });
-  return r.setImportMap(m), {
-    store: r,
-    builtinImportMap: l,
-    vueVersion: i
+  return i.setImportMap(m), {
+    store: i,
+    builtinImportMap: p,
+    vueVersion: a
   };
-}, b = /* @__PURE__ */ new Map();
-async function A(o, t = {}) {
-  var r, m;
-  const { includePrerelease: e = !1, limit: d = 20, includeLatest: a = !0 } = t, l = Array.isArray(e) ? e.join(",") : e, i = `${o}-${l}-${d}-${a}`, c = b.get(i);
-  if (c)
-    return c;
+}, x = /* @__PURE__ */ new Map();
+async function T(s, t = {}) {
+  var i, m;
+  const { includePrerelease: e = !1, limit: d = 20, includeLatest: l = !0 } = t, p = Array.isArray(e) ? e.join(",") : e, a = `${s}-${p}-${d}-${l}`, r = x.get(a);
+  if (r)
+    return r;
   try {
-    const p = await (await fetch(`https://registry.npmmirror.com/${o}`)).json(), j = (p == null ? void 0 : p.time) || {}, x = (r = p["dist-tags"]) == null ? void 0 : r.latest;
-    let u = Object.entries(j).filter(([s]) => s !== "created" && s !== "modified").slice().sort((s, v) => new Date(v[1]).getTime() - new Date(s[1]).getTime()).map(([s]) => s).filter((s) => {
+    const o = await (await fetch(`https://registry.npmmirror.com/${s}`)).json(), u = (o == null ? void 0 : o.time) || {}, g = (i = o["dist-tags"]) == null ? void 0 : i.latest;
+    let y = Object.entries(u).filter(([n]) => n !== "created" && n !== "modified").slice().sort((n, b) => new Date(b[1]).getTime() - new Date(n[1]).getTime()).map(([n]) => n).filter((n) => {
       if (typeof e == "boolean") {
-        if (!e && /[a-zA-Z]/.test(s))
+        if (!e && /[a-zA-Z]/.test(n))
           return !1;
-      } else if (Array.isArray(e) && /[a-zA-Z]/.test(s) && !e.some(
-        (h) => s.includes(`-${h}.`) || s.includes(`-${h}-`) || s.endsWith(`-${h}`)
+      } else if (Array.isArray(e) && /[a-zA-Z]/.test(n) && !e.some(
+        (h) => n.includes(`-${h}.`) || n.includes(`-${h}-`) || n.endsWith(`-${h}`)
       ))
         return !1;
       return !0;
     });
-    u = u.slice(0, d), a && ((m = p["dist-tags"]) != null && m.latest) && (u.includes("latest") || u.unshift("latest"));
-    const y = { versions: u, lastVersion: x };
-    return b.set(i, y), y;
-  } catch (n) {
-    return console.error(`Failed to fetch versions for ${o}:`, n), { versions: ["latest"], lastVersion: void 0 };
+    y = y.slice(0, d), l && ((m = o["dist-tags"]) != null && m.latest) && (y.includes("latest") || y.unshift("latest"));
+    const v = { versions: y, lastVersion: g };
+    return x.set(a, v), v;
+  } catch (c) {
+    return console.error(`Failed to fetch versions for ${s}:`, c), { versions: ["latest"], lastVersion: void 0 };
   }
 }
 export {
   M as generateImportMap,
-  I as generateStore,
-  V as getDefaultFiles,
-  A as getVersions
+  A as generateStore,
+  I as getDefaultFiles,
+  T as getVersions
 };
