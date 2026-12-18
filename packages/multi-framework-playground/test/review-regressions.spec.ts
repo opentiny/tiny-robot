@@ -115,6 +115,41 @@ for (const file of ['App.vue', 'style.css'] as const) {
   })
 }
 
+test('本地 SVG 背景显示片段所选的视图', async ({ page, baseURL }) => {
+  await page.goto(
+    await createDemoUrl(baseURL!, {
+      framework: 'vue',
+      entry: 'App.vue',
+      files: {
+        'App.vue': '<script setup>import "./style.css"</script><template><p>蓝色视图</p></template>',
+        'style.css':
+          'p { background-image: url("./icon.svg#blue"); background-repeat: no-repeat; width: 40px; height: 20px; margin: 0; font-size: 0; }',
+        'icon.svg': [
+          '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" viewBox="0 0 4 2">',
+          '<view id="blue" viewBox="2 0 2 2"/>',
+          '<path fill="red" d="M0 0h2v2H0z"/><path fill="blue" d="M2 0h2v2H2z"/>',
+          '</svg>',
+        ].join(''),
+      },
+    }),
+  )
+  const label = preview(page).getByText('蓝色视图')
+  await expect(label).toBeVisible()
+  const screenshot = await label.screenshot({ scale: 'css' })
+  const pixel = await page.evaluate(async (base64) => {
+    const image = new Image()
+    image.src = 'data:image/png;base64,' + base64
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = image.width
+    canvas.height = image.height
+    const ctx = canvas.getContext('2d')!
+    ctx.drawImage(image, 0, 0)
+    return [...ctx.getImageData(12, 10, 1, 1).data]
+  }, screenshot.toString('base64'))
+  expect(pixel).toEqual([0, 0, 255, 255])
+})
+
 test('Vue 可以在 TSX 和 JSX 辅助组件中使用 Vue 的 v-model', async ({ page, baseURL }) => {
   await page.goto(
     await createDemoUrl(baseURL!, {

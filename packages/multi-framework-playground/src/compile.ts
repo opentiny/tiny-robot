@@ -100,9 +100,13 @@ export async function compileExample(
           target.pathname + '/index.ts',
           target.pathname + '/index.js',
         ].find((name) => target.origin === virtualOrigin && sources.has(name))
-        return resolved
-          ? { path: resolved, namespace: 'example' }
-          : { errors: [{ text: `找不到 ${path}（${importer}）` }] }
+        if (!resolved) return { errors: [{ text: `找不到 ${path}（${importer}）` }] }
+        if (kind === 'url-token' && target.hash && fileExtension(resolved) === 'svg') {
+          // esbuild's dataurl loader drops the fragment when embedding the SVG.
+          const svg = encodeURIComponent(sources.get(resolved)!)
+          return { path: 'data:image/svg+xml,' + svg + target.hash, external: true }
+        }
+        return { path: resolved, namespace: 'example' }
       })
 
       onLoad({ filter: /.*/, namespace: 'example' }, async ({ path }) => {
