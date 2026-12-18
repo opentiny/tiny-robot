@@ -20,7 +20,10 @@ export function compilationProblems(error: unknown, files: Record<string, string
   if (!messages?.length) {
     return [{ kind: '编译错误', text: error instanceof Error ? error.message : String(error) }]
   }
-  return messages.map(({ text, location }) => {
+  return messages.map(({ text, location, detail }) => {
+    if (detail instanceof ImportMapError) {
+      return { kind: '编译错误', text: detail.message, file: importMapFile, line: 1, column: 0 }
+    }
     const file = location?.file.replace(/^example:/, '').replace(/^\//, '')
     // esbuild provides UTF-8 byte offsets when it attaches source text. Adapter diagnostics already use UTF-16.
     const column = location?.lineText

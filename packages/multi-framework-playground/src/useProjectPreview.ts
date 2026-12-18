@@ -41,7 +41,7 @@ export function useProjectPreview(onOpenProject: () => void) {
   const saved = shallowRef<PlaygroundProject>()
   const draft = shallowRef<Draft>()
   const dirty = computed(() => !!draft.value && (!saved.value || !sameProjectContent(draft.value, saved.value)))
-  const frame = shallowRef<{ document: string; revision: number; output: PreviewOutput }>()
+  const frame = shallowRef<{ document: string; revision: number; output: PreviewOutput; statusKey: string }>()
   const previewFrame = shallowRef<HTMLIFrameElement>()
   const buildProblems = shallowRef<Problem[]>([])
   const runtimeProblem = shallowRef<Problem>()
@@ -60,6 +60,7 @@ export function useProjectPreview(onOpenProject: () => void) {
   const validation = shallowRef<'pending' | 'ready' | 'failed'>('pending')
 
   let activeHash: string | undefined
+  let checkpoint: { statusKey: string; project?: PlaygroundProject; url: string } | undefined
   let previewModuleLookup: PreviewModuleLookup | undefined
 
   function lookupPreviewModules({ dependencies, imports }: PreviewOutput) {
@@ -110,12 +111,15 @@ export function useProjectPreview(onOpenProject: () => void) {
       if (current !== revision) return
       compiledRevision = current
       frameReady = false
+      const statusKey = crypto.getRandomValues(new Uint32Array(4)).join('-')
       frame.value = {
+        statusKey,
         document: previewDocument(
           project.framework,
           imports,
           { ...result, css: styles.css },
           location.origin,
+          statusKey,
           lookup.graph.paths,
           styles.restored,
         ),
@@ -151,7 +155,9 @@ export function useProjectPreview(onOpenProject: () => void) {
   function receivePreviewStatus(event: MessageEvent) {
     if (event.origin !== 'null' || event.source !== previewFrame.value?.contentWindow) return
     const data = event.data
-    if (data?.type === previewReadyType) {
+    const active = frame.value
+    if (!active || data?.key !== active.statusKey) return
+    if (data.type === previewReadyType) {
       frameReady = true
       updatePreviewValidation()
       discoverPreviewModules()
@@ -169,6 +175,13 @@ export function useProjectPreview(onOpenProject: () => void) {
     if (previous && previous.text === text && previous.file === file) return
 
     runtimeProblem.value = file ? { kind: '运行错误', text, file, line: 1, column: 0 } : { kind: '运行错误', text }
+    if (checkpoint?.statusKey === active.statusKey && location.hash === activeHash) {
+      history.replaceState(history.state, '', checkpoint.url)
+      activeHash = location.hash
+      saved.value = checkpoint.project
+      checkpoint = undefined
+      notifyPlaygroundHost(location.href)
+    }
     updatePreviewValidation()
   }
 
@@ -176,6 +189,7 @@ export function useProjectPreview(onOpenProject: () => void) {
     const hash = location.hash
     if (hash === activeHash) return
     activeHash = hash
+    checkpoint = undefined
     previewModuleLookup?.abort.abort()
     previewModuleLookup = undefined
     abort.abort()
@@ -258,7 +272,11 @@ export function useProjectPreview(onOpenProject: () => void) {
     url.search = ''
     try {
       const link = await makeProjectLink(url, project)
-      if (!canPersist(edited, current)) return
+      const active = frame.value
+      if (!active || !canPersist(edited, current)) return
+      if (checkpoint?.statusKey !== active.statusKey) {
+        checkpoint = { statusKey: active.statusKey, url: location.href, project: saved.value }
+      }
       history.replaceState(history.state, '', link)
       activeHash = location.hash
       saved.value = project

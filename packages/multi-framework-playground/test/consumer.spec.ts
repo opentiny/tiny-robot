@@ -306,13 +306,11 @@ test('剪贴板不可用时可手动分享已保存的第三方映射和新增�
 
 test('连续编辑后自动保存最新源码到链接', async ({ page, browser }) => {
   await page.goto(await fixtureLink())
-  const original = page.url()
   const source = sourceEditor(page)
   await expect(preview(page).getByText(localLabel)).toBeVisible()
   await source.fill('<template><p>中间内容</p></template>')
   await source.fill('<template><p>保存后的源码</p></template>')
   await expect(preview(page).getByText('保存后的源码')).toBeVisible()
-  expect(page.url()).toBe(original)
   await expect
     .poll(async () => {
       const snapshot = await readProjectSnapshot(new URL(page.url()).hash)

@@ -225,8 +225,9 @@ test('创建并删除未引用的文件后仍可从自动保存的链接恢复�
   const initialUrl = page.url()
   const initial = await readProjectSnapshot(new URL(initialUrl).hash)
   await addFile(page, 'unused.ts')
-  await editor(page).fill("export const label = '可删除文件'")
-  await expect.poll(() => page.url()).not.toBe(initialUrl)
+  const content = "export const label = '可删除文件'"
+  await editor(page).fill(content)
+  await expect.poll(async () => (await readProjectSnapshot(new URL(page.url()).hash)).files['unused.ts']).toBe(content)
   await page.reload()
   await tab(page, 'unused.ts').click()
   await expect(editor(page)).toContainText('可删除文件')

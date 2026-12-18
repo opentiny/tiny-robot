@@ -65,7 +65,12 @@ export function changeRuntime(framework: Framework, imports: Record<string, unkn
   const version = bundled ? preset.version : id
   // Extra Angular packages need to share the CDN copy of @angular/core at the default version too.
   const useLocal = bundled && !(framework === 'angular' && hasOptionalAngularModules(imports))
-  const selected = useLocal ? preset.imports : onlineImports(framework, version, imports)
+  const selected = useLocal ? { ...preset.imports } : onlineImports(framework, version, imports)
+  if (framework === 'angular' && useLocal) {
+    for (const name of ['@angular/common', '@angular/common/http']) {
+      if (Object.hasOwn(imports, name)) selected[name] = preset.imports['@angular/core']
+    }
+  }
   const next = { ...imports }
   if (framework === 'angular') {
     if (useLocal) {

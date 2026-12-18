@@ -14,6 +14,7 @@ export function previewDocument(
   resolvedImports: Record<string, string>,
   { js, css, imports, dependencies, stylesheets }: Awaited<ReturnType<typeof compileExample>>,
   parentOrigin: string,
+  statusKey: string,
   sourceMaps: string[],
   restoredStyles = false,
 ) {
@@ -45,7 +46,10 @@ export function previewDocument(
 </style>
 <script type="importmap">${inline({ imports: resolvedImports })}</script>
 <div id="app"></div>
-<script type="module">
+<script type="module" id="playground-bootstrap">
+  document.getElementById('playground-bootstrap').remove()
+  const post = parent.postMessage.bind(parent)
+  const sendStatus = (status) => post({ ...status, key: ${inline(statusKey)} }, ${inline(parentOrigin)})
   const dependencies = ${inline(dependencies)}
   const reportError = (error, failedDependency) => {
     const message = error instanceof Error ? error.message : String(error)
@@ -53,7 +57,7 @@ export function previewDocument(
     const text = dependency
       ? '无法加载第三方模块「' + dependency.name + '」\\n' + dependency.url + '\\n' + message
       : message
-    parent.postMessage({ type: ${inline(previewErrorType)}, text, dependency: !!dependency }, ${inline(parentOrigin)})
+    sendStatus({ type: ${inline(previewErrorType)}, text, dependency: !!dependency })
   }
   addEventListener('error', event => reportError(event.error ?? event.message))
   addEventListener('unhandledrejection', event => reportError(event.reason))
@@ -73,7 +77,7 @@ export function previewDocument(
     const startup = import(url)
     await (stylesheetReady ? Promise.all([startup, stylesheetReady]) : startup)
     setTimeout(() => {
-      parent.postMessage({ type: ${inline(previewReadyType)} }, ${inline(parentOrigin)})
+      sendStatus({ type: ${inline(previewReadyType)} })
     }, 0)
   } catch (error) {
     // A failed static dependency can surface only as a failure to import the app's blob URL.

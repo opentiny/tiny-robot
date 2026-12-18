@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { createDemoUrl } from '../scripts/demo-project.mjs'
+import { makeProjectLink, readProjectSnapshot } from '../src/project-link.mjs'
+import { fixtureImports } from './fixture-project'
 
 const preview = (page: Page) => page.getByTitle('Playground 预览').contentFrame()
 const source = (page: Page) => page.getByRole('textbox', { name: '源码' })
@@ -139,4 +141,128 @@ test('含中文的 esbuild 诊断定位到实际源码字符', async ({ page, ba
   await page.keyboard.insertText('1')
   await expect(source(page)).toHaveText('export const 文 = 1;')
   await expect(preview(page).getByText('1', { exact: true })).toBeVisible()
+})
+
+test('Vue 脚本可在空导入映射下运行，支持连续点号文件名和未引用的 SFC', async ({ page, baseURL }) => {
+  await page.goto(
+    await makeProjectLink(new URL(baseURL!), {
+      framework: 'vue',
+      entry: 'start.js',
+      files: {
+        'start.js': 'import { label } from "./a..ts"; document.querySelector("#app").textContent = label',
+        'a..ts': 'export const label: string = "脚本预览正常"',
+        'unused.vue': '<template><p>未使用的组件</p></template>',
+        'import-map.json': '{"imports":{}}',
+      },
+    }),
+  )
+  await expect(page.getByTitle('Playground 预览').contentFrame().getByText('脚本预览正常')).toBeVisible()
+})
+
+test('默认运行时提供 Angular 和 React 自定义入口常用的 API', async ({ page, baseURL }) => {
+  for (const [framework, code] of [
+    [
+      'angular',
+      'import { bootstrapApplication } from "@angular/platform-browser"; import { parseTemplate } from "@angular/compiler"; document.querySelector("#app").textContent = typeof bootstrapApplication + "/" + typeof parseTemplate',
+    ],
+    [
+      'react',
+      'import { createRoot, hydrateRoot } from "react-dom/client"; document.querySelector("#app").textContent = typeof createRoot + "/" + typeof hydrateRoot',
+    ],
+  ] as const) {
+    await page.goto(
+      await makeProjectLink(new URL(baseURL!), {
+        framework,
+        entry: 'start.js',
+        files: { 'start.js': code, 'import-map.json': fixtureImports(framework) },
+      }),
+    )
+    await expect(page.getByTitle('Playground 预览').contentFrame().getByText('function/function')).toBeVisible()
+  }
+})
+
+test('当前预览保存后发生运行错误时，地址回到上一个可运行的快照', async ({ page, baseURL }) => {
+  const previous = await makeProjectLink(new URL(baseURL!), {
+    framework: 'vue',
+    entry: 'start.js',
+    files: {
+      'start.js': 'document.querySelector("#app").textContent = "上次可运行"',
+      'import-map.json': '{"imports":{}}',
+    },
+  })
+  await page.goto(previous)
+  await expect(preview(page).getByText('上次可运行')).toBeVisible()
+  const changed = [
+    'const button = document.createElement("button")',
+    'button.textContent = "运行操作"',
+    'button.onclick = () => { throw new Error("交互中断") }',
+    'document.querySelector("#app").append(button)',
+  ].join('\n')
+  await source(page).fill(changed)
+  const button = preview(page).getByRole('button', { name: '运行操作' })
+  await expect(button).toBeVisible()
+  await expect.poll(async () => (await readProjectSnapshot(new URL(page.url()).hash)).files['start.js']).toBe(changed)
+  await button.click()
+  await expect(page.getByRole('alert')).toContainText('交互中断')
+  await expect(page).toHaveURL(previous)
+})
+
+test('HTTPS 导入和映射键使用同一个规范地址', async ({ page, baseURL }) => {
+  const specifier = 'https://modules.example/folder/../label.js'
+  await page.route('https://modules.example/replacement.js', (route) =>
+    route.fulfill({
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      contentType: 'text/javascript',
+      body: 'export const label = "地址已规范化"',
+    }),
+  )
+  await page.goto(
+    await makeProjectLink(new URL(baseURL!), {
+      framework: 'vue',
+      entry: 'start.js',
+      files: {
+        'start.js':
+          'import { label } from ' + JSON.stringify(specifier) + '; document.querySelector("#app").textContent = label',
+        'import-map.json': fixtureImports('vue', { [specifier]: 'https://modules.example/replacement.js' }),
+      },
+    }),
+  )
+  await expect(preview(page).getByText('地址已规范化')).toBeVisible()
+})
+
+test('Angular 切回默认版本后继续使用 CommonModule', async ({ page, baseURL }) => {
+  const oldCommon = 'https://cdn.jsdelivr.net/npm/@angular/common@21.2.27/fesm2022/common.mjs'
+  await page.route(oldCommon, (route) =>
+    route.fulfill({
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      contentType: 'text/javascript',
+      body: 'export class CommonModule {}',
+    }),
+  )
+  await page.goto(
+    await makeProjectLink(new URL(baseURL!), {
+      framework: 'angular',
+      entry: 'start.js',
+      files: {
+        'start.js':
+          'import { CommonModule } from "@angular/common"; if (typeof CommonModule === "function") document.querySelector("#app").textContent = "CommonModule 可用"',
+        'import-map.json': JSON.stringify({
+          imports: {
+            '@angular/core': 'https://cdn.jsdelivr.net/npm/@angular/core@21.2.27/fesm2022/core.mjs',
+            '@angular/common': oldCommon,
+          },
+        }),
+      },
+    }),
+  )
+  await expect(preview(page).getByText('CommonModule 可用')).toBeVisible()
+  await page.getByRole('button', { name: 'Angular 版本', exact: true }).click()
+  await page.getByRole('button', { name: /默认/ }).click()
+  await expect(preview(page).getByText('CommonModule 可用')).toBeVisible()
+  await expect
+    .poll(async () => {
+      const snapshot = await readProjectSnapshot(new URL(page.url()).hash)
+      return JSON.parse(snapshot.files['import-map.json']).imports['@angular/common']
+    })
+    .toMatch(/^\.\/vendor\/angular-/)
 })

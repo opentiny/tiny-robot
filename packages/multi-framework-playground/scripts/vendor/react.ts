@@ -36,5 +36,5 @@ export {
   useTransition,
   version,
 } from 'react'
-export { createRoot } from 'react-dom/client'
+export { createRoot, hydrateRoot } from 'react-dom/client'
 export { jsx, jsxs } from 'react/jsx-runtime'

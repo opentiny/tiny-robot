@@ -1,6 +1,11 @@
 import { parse, type ImportSpecifier } from 'es-module-lexer/js'
 import { createImportResolver } from './import-map'
-import { readCachedPreviewModule, storePreviewModule, type PreviewModule } from './preview-resource-cache'
+import {
+  previewResourceExpiry,
+  readCachedPreviewModule,
+  storePreviewModule,
+  type PreviewModule,
+} from './preview-resource-cache'
 import { normalizeModuleSpecifier, portableModuleSource } from './preview-module-source'
 import { bundledRuntimeAssets } from './runtime-presets'
 
@@ -73,6 +78,7 @@ async function readModule(
       signal,
     })
     if (!response.ok) return
+    const expires = previewResourceExpiry(response)
     const source = await readSource(response, (preamble) => {
       try {
         onSpecifiers(moduleSpecifiers(parse(preamble, url)[0]))
@@ -83,7 +89,9 @@ async function readModule(
     const sourceMap = response.headers.get('SourceMap') ?? response.headers.get('X-SourceMap') ?? mapAnnotation(source)
     const [imports] = parse(source, url)
     const info = { specifiers: moduleSpecifiers(imports), sourceMap }
-    storePreviewModule(url, info, response, () => portableModuleSource(source, url, imports, sourceMap))
+    if (expires) {
+      void storePreviewModule(url, info, response, expires, () => portableModuleSource(source, url, imports, sourceMap))
+    }
     moduleCache.delete(url)
     if (moduleCache.size >= maxModules) moduleCache.delete(moduleCache.keys().next().value!)
     moduleCache.set(url, { info, expires: Date.now() + cacheDuration })

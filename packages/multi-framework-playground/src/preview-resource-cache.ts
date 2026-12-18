@@ -1,4 +1,4 @@
-const cacheName = 'tinyrobot-playground-modules-v1'
+const cacheName = 'tinyrobot-playground-resources-v2'
 const maxResourceBytes = 8 * 1024 * 1024
 const maxCacheBytes = 32 * 1024 * 1024
 const maxEntries = 384
@@ -36,11 +36,12 @@ export function storePreviewModule(
   url: string,
   info: PreviewModule,
   response: Response,
-  portableSource: () => string | undefined,
+  expires: number,
+  portableSource: () => Promise<string | undefined>,
 ) {
   const type = response.headers.get('Content-Type') ?? ''
   if (!/^(?:text|application)\/(?:x-)?(?:javascript|ecmascript)(?:;|$)/i.test(type)) return
-  return storePreviewResource('module', url, response, () => ({ ...info, source: portableSource() }))
+  return portableSource().then((source) => storePreviewResource('module', url, expires, { ...info, source }))
 }
 
 export function previewResourceExpiry(response: Response) {
@@ -59,28 +60,24 @@ export function previewResourceExpiry(response: Response) {
 
   const now = Date.now()
   const maxAge = /(?:^|,)\s*max-age\s*=\s*"?(\d+)/i.exec(cacheControl)?.[1]
-  const age = Math.max(0, Number(response.headers.get('Age')) || 0)
+  const date = Date.parse(response.headers.get('Date') ?? '')
+  const age = Math.max((Number(response.headers.get('Age')) || 0) * 1000, now - (Number.isFinite(date) ? date : now))
   const expires =
-    maxAge === undefined ? Date.parse(response.headers.get('Expires') ?? '') : now + (Number(maxAge) - age) * 1000
+    maxAge === undefined ? Date.parse(response.headers.get('Expires') ?? '') : now + Number(maxAge) * 1000 - age
   if (expires > now) return Math.min(expires, now + maxLifetime)
 }
 
-export function storePreviewResource(
-  kind: 'module' | 'stylesheet',
-  url: string,
-  response: Response,
-  content: () => unknown,
-) {
-  const expires = previewResourceExpiry(response)
-  if (!expires) return
+export function storePreviewResource(kind: 'module' | 'stylesheet', url: string, expires: number, content: unknown) {
   const now = Date.now()
-  const body = JSON.stringify(content())
+  if (expires <= now) return
+  const body = JSON.stringify(content)
   if (body.length > maxResourceBytes) return
   const bytes = new Blob([body]).size
   if (bytes > maxResourceBytes) return
 
   writes = writes
     .then(async () => {
+      if (expires <= Date.now()) return
       const cache = await globalThis.caches?.open(cacheName)
       if (!cache) return
       const keys = await cache.keys()

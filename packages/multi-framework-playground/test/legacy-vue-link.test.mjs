@@ -41,3 +41,25 @@ test('restores root-relative imports saved by the former Vue Docs adapter', asyn
   const project = await readLegacyVueLink('#' + payload)
   assert.match(project.files['demos/Demo.vue'], /from "\.\.\/shared\/label"/)
 })
+
+test('preserves legacy source-root imports and standalone stylesheet order', async () => {
+  const project = await readLegacyVueLink(
+    '#' +
+      Buffer.from(
+        JSON.stringify({
+          'src/App.vue':
+            '<script setup>import Demo from"./demos/Demo.vue";import "./used.css"</script><template><Demo /></template>',
+          'src/demos/Demo.vue':
+            '<script setup>import { label } from"./shared/label";</script><template><p>import "./shared/label"</p></template>',
+          'src/demos/shared/label.ts': 'export const label = "local"',
+          'src/shared/label.ts': 'export const label = "root"',
+          'src/used.css': '.used {}',
+          'src/z.css': '.first {}',
+          'src/a.css': '.second {}',
+        }),
+      ).toString('base64'),
+  )
+  assert.match(project.files['src/demos/Demo.vue'], /from"\.\.\/shared\/label"/)
+  assert.match(project.files['src/demos/Demo.vue'], /<p>import "\.\/shared\/label"<\/p>/)
+  assert.match(project.files[project.stylesheet], /^@import "\.\/src\/z.css";\n@import "\.\/src\/a.css";\n$/)
+})

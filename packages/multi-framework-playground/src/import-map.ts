@@ -110,7 +110,8 @@ export function createImportResolver(imports: Record<string, string>) {
     .filter((name) => name.endsWith('/'))
     .sort((left, right) => right.length - left.length)
 
-  return (name: string) => {
+  return (specifier: string) => {
+    const name = specifier.startsWith('https://') && URL.canParse(specifier) ? new URL(specifier).href : specifier
     if (Object.hasOwn(imports, name)) return imports[name]
     const prefix = prefixes.find((candidate) => name.startsWith(candidate))
     if (!prefix) return
