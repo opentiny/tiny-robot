@@ -78,8 +78,8 @@ jobs:
         run: pnpm i --no-frozen-lockfile
 
       # 步骤7: 构建组件
-      - name: Run Build Components
-        run: pnpm build
+      - name: Build docs dependencies
+        run: pnpm build:docs:deps
 
       # 步骤8: 构建文档
       - name: Build VitePress

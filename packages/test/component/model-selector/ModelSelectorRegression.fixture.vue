@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { shallowRef } from 'vue'
-import { TrModelSelector, type ModelSelectorOption } from '@opentiny/tiny-robot'
+import {
+  TrModelSelector,
+  normalizeModelFields,
+  type ModelSelectorOption,
+  type ModelSelectorSnapshot,
+} from '@opentiny/tiny-robot'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs'
 
 const models: readonly ModelSelectorOption[] = [
@@ -37,7 +42,47 @@ const rejectedEvents = shallowRef<string[]>([])
 const defaultOpenEvents = shallowRef<boolean[]>([])
 const showDefaultOpen = shallowRef(false)
 const selectionEvents = shallowRef<string[]>([])
+const mutableBoundaryLog = shallowRef<string[]>([])
+const normalizedFieldLabels = (() => {
+  const fields = normalizeModelFields([
+    { key: 'search', label: 'Search', type: 'switch' },
+    { key: 'effort', label: 'Effort', type: 'select', options: [{ value: 'high', label: 'High' }] },
+  ])
+  fields[0].label = 'Localized Search'
+  if (fields[1].type === 'select') {
+    fields[1].options[0].label = 'Localized High'
+  }
+  return `${fields[0].label}|${fields[1].type === 'select' ? fields[1].options[0].label : ''}`
+})()
+
+function handleMutableChange(current: ModelSelectorSnapshot, previous: ModelSelectorSnapshot) {
+  mutableBoundaryLog.value = [...mutableBoundaryLog.value, `${previous.modelId}->${current.modelId}`]
+  // Mutate both emitted payloads in-place to verify Vue boundary writability does not corrupt internal state
+  current.modelId = 'mutated-current'
+  previous.modelId = 'mutated-previous'
+}
 const rapidOpen = shallowRef(false)
+const reactiveLocale = shallowRef<'en' | 'zh'>('en')
+const reactiveAllowedIds = shallowRef<readonly string[]>(['alpha'])
+const mountDynamicHost = shallowRef(false)
+const optionalModelValue = shallowRef<string | undefined>(undefined)
+const optionalOpen = shallowRef<boolean | undefined>(undefined)
+
+function reactiveTriggerText({ model }: { model: ModelSelectorOption }) {
+  return `${reactiveLocale.value}:${model.label}`
+}
+
+function reactiveCatalogFilter(query: string, option: ModelSelectorOption) {
+  return reactiveAllowedIds.value.includes(option.id) && option.label.toLowerCase().includes(query.trim().toLowerCase())
+}
+
+function toggleReactiveLocale() {
+  reactiveLocale.value = reactiveLocale.value === 'en' ? 'zh' : 'en'
+}
+
+function expandReactiveCatalog() {
+  reactiveAllowedIds.value = ['alpha', 'beta']
+}
 
 function loadModels() {
   asyncModels.value = models
@@ -165,5 +210,46 @@ function setRapidOpen() {
         <button data-testid="load-wide-models" type="button" @click="loadWideModels">Load wide models</button>
       </template>
     </TrModelSelector>
+
+    <button data-testid="toggle-reactive-locale" type="button" @click="toggleReactiveLocale">Toggle locale</button>
+    <button data-testid="expand-reactive-catalog" type="button" @click="expandReactiveCatalog">
+      Expand reactive catalog
+    </button>
+    <TrModelSelector
+      data-testid="reactive-callback-selector"
+      :models="models"
+      default-value="alpha"
+      searchable
+      search-placeholder="Reactive filter"
+      :render-trigger-text="reactiveTriggerText"
+      :filter-method="reactiveCatalogFilter"
+    />
+
+    <button data-testid="mount-dynamic-host" type="button" @click="mountDynamicHost = true">Mount dynamic host</button>
+    <TrModelSelector
+      data-testid="dynamic-append-selector"
+      :models="models"
+      default-value="alpha"
+      :append-to="mountDynamicHost ? '#vue-dynamic-append-host' : undefined"
+    />
+    <div v-if="mountDynamicHost" id="vue-dynamic-append-host" data-testid="vue-dynamic-append-host" />
+
+    <TrModelSelector
+      data-testid="undefined-bound-selector"
+      :models="models"
+      :model-value="optionalModelValue"
+      :open="optionalOpen"
+      default-value="alpha"
+    />
+
+    <output data-testid="mutable-fields-result">{{ normalizedFieldLabels }}</output>
+    <TrModelSelector
+      data-testid="mutable-change-selector"
+      :models="models"
+      default-value="alpha"
+      :close-on-select="false"
+      @change="handleMutableChange"
+    />
+    <output data-testid="mutable-change-log">{{ JSON.stringify(mutableBoundaryLog) }}</output>
   </main>
 </template>
