@@ -1,3 +1,5 @@
+import { expect, type Page } from '@playwright/test'
+
 export type VisualTheme = 'light' | 'dark'
 export type VisualViewport = 'desktop' | 'mobile'
 export type VisualFramework = 'vue' | 'react' | 'angular'
@@ -45,6 +47,8 @@ export interface VisualScenario {
    * Optional CSS selectors whose elements must be 100% inside the viewport (ratio: 1) across all viewports.
    */
   readonly assertFullViewportSelectors?: readonly string[]
+  readonly prepare?: (page: Page) => Promise<void>
+  readonly pendingBaseline?: true
 }
 
 export const VISUAL_VIEWPORTS: Record<VisualViewport, { width: number; height: number }> = {
@@ -242,6 +246,30 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     themes: ['light', 'dark'],
     viewports: ['desktop', 'mobile'],
     frameworks: ['vue'],
+  },
+  {
+    group: 'chat-core',
+    component: 'attachments',
+    scenario: 'no-wrap-end',
+    themes: ['light', 'dark'],
+    viewports: ['mobile'],
+    frameworks: ['vue'],
+    pendingBaseline: true,
+    assertInViewportText: ['quarterly-accounting-report-with-a-long-filename.pdf', '上传失败', '重试'],
+    async prepare(page) {
+      const host = page.getByTestId('attachment-host')
+      const list = host.locator('[data-file-type]').first().locator('..')
+      const width = (await host.boundingBox())?.width
+      expect(width).toBe(285)
+      expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0)
+      await list.evaluate((el) => {
+        el.scrollLeft = el.scrollWidth
+      })
+      await expect.poll(() => list.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft)).toBe(0)
+      await expect(list.locator('[data-file-type]').last()).toBeInViewport({ ratio: 1 })
+      expect((await host.boundingBox())?.width).toBe(width)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(VISUAL_VIEWPORTS.mobile.width)
+    },
   },
   {
     group: 'chat-core',

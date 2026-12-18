@@ -1,7 +1,12 @@
 import { defineConfig, devices } from '@playwright/test'
 
 // Remove each spec from this list when its React and Angular scenarios are registered.
-const vueBaselineSpecs = ['**/theme-provider.e2e.spec.ts', '**/icon-button.e2e.spec.ts']
+const vueBaselineSpecs = [
+  '**/theme-provider.e2e.spec.ts',
+  '**/icon-button.e2e.spec.ts',
+  '**/attachments.e2e.spec.ts',
+  '**/drag-overlay.e2e.spec.ts',
+]
 
 export default defineConfig({
   testDir: './multi-framework',

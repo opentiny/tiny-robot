@@ -3,7 +3,17 @@ import { computed, reactive, ref, shallowRef } from 'vue'
 import { TrDragOverlay, vDropzone, type DropzoneBinding } from '@opentiny/tiny-robot'
 
 const props = withDefaults(
-  defineProps<{ disabled?: boolean; revised?: boolean; bound?: boolean; reactiveOptions?: boolean }>(),
+  defineProps<{
+    disabled?: boolean
+    revised?: boolean
+    bound?: boolean
+    reactiveOptions?: boolean
+    maxSize?: number
+    maxFiles?: number
+    multiple?: boolean
+    accept?: string
+    verifyFiles?: boolean
+  }>(),
   { bound: true },
 )
 const zone = shallowRef<HTMLElement | null>(null)
@@ -20,19 +30,46 @@ const directBinding = reactive<DropzoneBinding>({
     dragTarget.value = target
   },
 })
+const replacementBinding = reactive<DropzoneBinding>({
+  accept: '.csv',
+  onDrop: (files) => calls.value.push(['replacement', 'drop', describeFiles(files)]),
+  onError: ({ files, code }) => calls.value.push(['replacement', 'error', describeFiles(files), code]),
+  onDraggingChange: (value, target) => {
+    calls.value.push(['replacement', 'dragging', value, target === null ? null : 'zone'])
+    dragging.value = value
+    dragTarget.value = target
+  },
+})
+const activeDirectBinding = shallowRef(directBinding)
 
-const describeFiles = (files: File[]) => files.map(({ name, size, type }) => ({ name, size, type }))
+const describeFiles = (files: File[], includeNativeFile = false) =>
+  files.map((file) => ({
+    name: file.name,
+    size: file.size,
+    type: file.type,
+    ...(includeNativeFile ? { nativeFile: file instanceof File } : {}),
+  }))
 
 const binding = computed<DropzoneBinding>(() => {
   const source = props.revised ? 'updated' : 'initial'
   return {
     disabled: props.disabled,
-    accept: props.revised ? '.csv' : '.txt',
-    maxSize: props.revised ? 2 : 8,
-    maxFiles: props.revised ? 2 : 3,
-    onDrop: (files) => calls.value.push([source, 'drop', describeFiles(files)]),
+    accept: props.revised ? '.csv' : (props.accept ?? '.txt'),
+    maxSize: props.revised ? 2 : (props.maxSize ?? 8),
+    maxFiles: props.revised ? 2 : (props.maxFiles ?? 3),
+    multiple: props.multiple,
+    onDrop: async (files) => {
+      if (props.verifyFiles) {
+        const details = await Promise.all(
+          files.map(async (file) => ({ ...describeFiles([file], true)[0], text: await file.text() })),
+        )
+        calls.value.push([source, 'drop', details])
+        return
+      }
+      calls.value.push([source, 'drop', describeFiles(files)])
+    },
     onError: ({ files, code, message }) =>
-      calls.value.push([source, 'error', { files: describeFiles(files), code, message }]),
+      calls.value.push([source, 'error', { files: describeFiles(files, props.verifyFiles), code, message }]),
     onDraggingChange: (value, target) => {
       calls.value.push([source, 'dragging', value, target === null ? null : target === zone.value ? 'zone' : 'other'])
       dragging.value = value
@@ -48,7 +85,7 @@ function toggleDirectBinding() {
 
 <template>
   <main>
-    <div v-if="bound && reactiveOptions" ref="zone" v-dropzone="directBinding" data-testid="zone">
+    <div v-if="bound && reactiveOptions" ref="zone" v-dropzone="activeDirectBinding" data-testid="zone">
       <span data-testid="child">Drop files here</span>
     </div>
     <div v-else-if="bound" ref="zone" v-dropzone="binding" data-testid="zone">
@@ -56,6 +93,12 @@ function toggleDirectBinding() {
     </div>
     <button v-if="reactiveOptions" data-testid="toggle-reactive-binding" @click="toggleDirectBinding">
       Toggle dropzone
+    </button>
+    <button v-if="reactiveOptions" type="button" @click="activeDirectBinding = replacementBinding">
+      Replace reactive binding
+    </button>
+    <button v-if="reactiveOptions" type="button" @click="replacementBinding.disabled = !replacementBinding.disabled">
+      Toggle replacement binding
     </button>
     <TrDragOverlay :is-dragging="dragging" :drag-target="dragTarget" data-testid="overlay" />
     <output data-testid="calls">{{ JSON.stringify(calls) }}</output>
