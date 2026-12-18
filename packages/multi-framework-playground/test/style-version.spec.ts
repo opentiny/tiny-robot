@@ -8,7 +8,7 @@ test('刷新复用外部样式及同源子样式，保留 CSS layer', async ({ p
   const child = origin + '/theme/parts/text.css'
   let online = true
   const offlineRequests: string[] = []
-  await page.route(origin + '/**', (route) => {
+  await page.context().route(origin + '/**', (route) => {
     const url = route.request().url()
     if (!online) {
       offlineRequests.push(url)
@@ -138,7 +138,7 @@ test('TinyRobot 显示 latest 的实际版本，切换版本时同步更新子�
 test('禁止存储的 HTTPS 样式刷新后读取新内容', async ({ page, baseURL }) => {
   const stylesheet = 'https://styles.example/live.css'
   let color = 'navy'
-  await page.route(stylesheet, (route) =>
+  await page.context().route(stylesheet, (route) =>
     route.fulfill({
       contentType: 'text/css',
       headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' },
@@ -160,4 +160,36 @@ test('禁止存储的 HTTPS 样式刷新后读取新内容', async ({ page, base
   color = 'teal'
   await page.reload()
   await expect(label).toHaveCSS('color', 'rgb(0, 128, 128)')
+})
+
+test('刷新复用非 UTF-8 样式时保留实际显示的字符', async ({ page, baseURL }) => {
+  const url = 'https://styles.example/latin.css'
+  let online = true
+  await page.context().route(url, (route) =>
+    online
+      ? route.fulfill({
+          contentType: 'text/css; charset=iso-8859-1',
+          headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=120' },
+          body: Buffer.from('p::before { content: "café"; }', 'latin1'),
+        })
+      : route.abort('internetdisconnected'),
+  )
+  await page.goto(
+    await createVueDemoUrl(baseURL!, {
+      entry: 'App.vue',
+      stylesheet: 'style.css',
+      files: {
+        'App.vue': '<template><p>样式编码</p></template>',
+        'style.css': '@import "' + url + '";',
+      },
+    }),
+  )
+  const text = page.getByTitle('Playground 预览').contentFrame().getByText('样式编码')
+  const beforeContent = () => text.evaluate((el) => getComputedStyle(el, '::before').content)
+  await expect.poll(beforeContent).toBe('"café"')
+  const cacheKey = 'https://playground.invalid/stylesheet-cache/' + encodeURIComponent(url)
+  await expect.poll(() => page.evaluate(async (key) => !!(await caches.match(key)), cacheKey)).toBe(true)
+  online = false
+  await page.reload()
+  await expect.poll(beforeContent).toBe('"café"')
 })

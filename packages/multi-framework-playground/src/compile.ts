@@ -37,12 +37,8 @@ export async function compileExample(
 
   const sources = new Map(Object.entries(files).map(([path, code]) => ['/' + path, code]))
   const generatedStyles = new Map<string, string>()
-  const vueFiles = framework === 'vue' ? Object.keys(files) : []
-  const compileVue = vueFiles.some((path) => vueSource.test(path))
-    ? await createVueCompiler(
-        vueFiles.some((path) => path.endsWith('.vue')) ? { runtime: imports.vue, base } : undefined,
-      )
-    : undefined
+  let sfcCompiler: ReturnType<typeof createVueCompiler> | undefined
+  let jsxCompiler: ReturnType<typeof createVueCompiler> | undefined
   const virtualFiles: Plugin = {
     name: 'playground-files',
     setup({ onResolve, onLoad }) {
@@ -74,12 +70,7 @@ export async function compileExample(
       }))
       onResolve({ filter: /.*/ }, ({ path, importer, kind }) => {
         const url = resolveImport(path)
-        if (
-          kind === 'import-statement' &&
-          url &&
-          Object.hasOwn(imports, path) &&
-          new URL(url).pathname.endsWith('.css')
-        ) {
+        if (kind === 'import-statement' && url && new URL(url).pathname.endsWith('.css')) {
           return { path: url, namespace: 'external-style' }
         }
         if ((kind === 'import-statement' || kind === 'dynamic-import') && url) {
@@ -114,10 +105,14 @@ export async function compileExample(
 
       onLoad({ filter: /.*/, namespace: 'example' }, async ({ path }) => {
         const source = sources.get(path)!
-        if (compileVue && vueSource.test(path)) {
+        if (framework === 'vue' && vueSource.test(path)) {
+          const sfc = path.endsWith('.vue')
+          const compileVue = await (sfc
+            ? (sfcCompiler ??= createVueCompiler({ runtime: imports.vue, base }))
+            : (jsxCompiler ??= createVueCompiler()))
           const result = await compileVue(path, source)
           if (result.errors) return { errors: result.errors }
-          if (!path.endsWith('.vue')) return { contents: result.js, loader: 'js' }
+          if (!sfc) return { contents: result.js, loader: 'js' }
           const stylePath = vueStylePrefix + path
           generatedStyles.set(stylePath, result.css)
           return {

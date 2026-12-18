@@ -57,7 +57,19 @@ async function readBody(response: Response) {
       }
       chunks.push(chunk.value)
     }
-    return await new Blob(chunks).text()
+    const body = new Uint8Array(await new Blob(chunks).arrayBuffer())
+    const header = response.headers.get('Content-Type') ?? ''
+    const declaration = /^@charset "([^"]+)";/.exec(new TextDecoder().decode(body.subarray(0, 1024)))
+    const charset = /;\s*charset\s*=\s*(?:"([^"]+)"|([^;\s]+))/i.exec(header)
+    const encoding =
+      body[0] === 0xef && body[1] === 0xbb && body[2] === 0xbf
+        ? 'utf-8'
+        : body[0] === 0xfe && body[1] === 0xff
+          ? 'utf-16be'
+          : body[0] === 0xff && body[1] === 0xfe
+            ? 'utf-16le'
+            : (charset?.[1] ?? charset?.[2] ?? declaration?.[1] ?? 'utf-8')
+    return new TextDecoder(encoding).decode(body)
   } finally {
     reader.releaseLock()
   }
@@ -84,21 +96,23 @@ export async function discoverPreviewStyles(stylesheets: string[], signal: Abort
       if (!stylesheet) {
         const response = await fetch(url, {
           credentials: 'omit',
+          redirect: 'error',
           referrerPolicy: 'no-referrer',
           priority: 'low',
           signal: deadline,
         })
+        const expires = previewResourceExpiry(response)
         if (
           !response.ok ||
           !allowedStylesheet(response.url || url, origins) ||
           !/^text\/css(?:;|$)/i.test(response.headers.get('Content-Type') ?? '') ||
-          !previewResourceExpiry(response)
+          !expires
         )
           return
         const source = await readBody(response)
         if (source === undefined || deadline.aborted) return
         stylesheet = await rewriteStylesheet(source, response.url || url)
-        await storePreviewResource('stylesheet', url, response, () => stylesheet)
+        await storePreviewResource('stylesheet', url, expires, stylesheet)
       }
       await Promise.all(stylesheet.imports.map((child) => visit(child, depth + 1)))
     } catch {

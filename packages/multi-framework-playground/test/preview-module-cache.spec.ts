@@ -100,7 +100,7 @@ test('已缓存的图表模块和主题样式在刷新时从同一个缓存恢�
     { url: module, contentType: 'text/javascript', body: 'export const label = "图表已加载"' },
     { url: stylesheet, contentType: 'text/css', body: '#app { color: teal }' },
   ]) {
-    await page.route(
+    await page.context().route(
       (candidate) => candidate.href === url,
       (route) =>
         online

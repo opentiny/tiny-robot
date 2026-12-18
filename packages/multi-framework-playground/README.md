@@ -23,7 +23,7 @@ Playground 从项目 URL 读取框架、入口文件和导入映射。内置项�
 | React   | JSX 或 TSX 组件，例如 `App.tsx`。默认挂载 `default` 导出，也可通过 `componentExport` 指定具名导出。  |
 | Angular | standalone 组件类，例如 `counter.component.ts` 中的 `Counter`。通过 `componentExport` 显式指定导出。 |
 
-组件可以直接导入样式。项目也可以通过 `stylesheet` 指定全局 CSS 文件，值是项目内的相对路径。例如，可以将项目中的 `style.css` 设为全局样式。
+组件可以直接导入样式。组件入口项目也可以通过 `stylesheet` 指定全局 CSS 文件，值是项目内的相对路径。例如，可以将项目中的 `style.css` 设为全局样式。
 
 右上角带「默认」标记的是 Playground 随附的框架版本，离线时也能选择。展开下拉列表会在线获取当前框架的可选版本，可在列表顶部按版本号搜索。选择版本会更新项目的 `import-map.json` 并重新启动预览，预览成功后自动将新版本保存到 URL。
 
@@ -66,7 +66,7 @@ Vue 的 `.jsx` 和 `.tsx` 文件使用 Vue JSX 转换，支持 `v-model` 等 Vue
 pnpm -F @opentiny/tiny-robot-multi-framework-playground dev
 ```
 
-部署前在仓库根目录运行 `pnpm -F @opentiny/tiny-robot-multi-framework-playground build`，发布本包的整个 `dist/`。站点可以部署在根路径或子目录。打开带有原 Vue REPL 分享快照的地址时，Playground 会在预览启动成功后生成当前格式的项目链接。
+部署前在仓库根目录运行 `pnpm -F @opentiny/tiny-robot-multi-framework-playground build`，发布本包的整个 `dist/`。站点可以部署在根路径或子目录。旧项目链接若指向部署产物已更换的随附框架文件，可在预览报错后用框架版本选择器重新选择当前默认版本。预览成功后，地址栏会保存更新后的映射。打开带有原 Vue REPL 分享快照的地址时，Playground 会在预览启动成功后生成当前格式的项目链接。
 
 ## 生成项目链接
 
@@ -82,7 +82,7 @@ const url = await createPlaygroundUrl('https://example.com/playground/', {
 })
 ```
 
-如果项目提供自己的 JavaScript 或 TypeScript 启动脚本，将脚本路径设为 `entry`，并传入 `componentExport: false`。
+如果项目提供自己的 JavaScript 或 TypeScript 启动脚本，将脚本路径设为 `entry`，并传入 `componentExport: false`。启动脚本可以通过 `import "./style.css"` 加载项目 CSS。
 
 调用方已有完整的 `import-map.json` 时，也可直接使用 [项目链接编码器](./src/project-link.mjs)。
 
@@ -90,7 +90,7 @@ const url = await createPlaygroundUrl('https://example.com/playground/', {
 
 项目链接包含源码和导入映射。浏览器解码后建立内存草稿，文件编辑、依赖映射变更和版本选择都更新这份草稿。 [项目链接协议](./src/project-link.mjs) · [运行资源清单](./scripts/runtime-assets.mjs)
 
-编译器读取草稿，将项目文件打包为 JS 和 CSS。预览在仅启用 `allow-scripts` 的 iframe 中运行。宿主页按资源 URL 和 HTTP 响应缓存策略复用外部 JS 和 CSS，两类资源使用同一个 Cache Storage。首次加载由 iframe 请求缺失的资源。宿主页在后台填充缓存和发现源码映射，预览启动无需等待。Vue 单文件组件由独立适配器选择对应版本的 SFC 编译器。iframe 回报启动结果后，预览协调模块才允许当前修订写入 URL。自动保存和分享共用这项检查。 [编译入口](./src/compile.ts) · [Vue 编译适配](./src/vue-compiler.ts) · [外部资源缓存](./src/preview-resource-cache.ts) · [预览与保存](./src/useProjectPreview.ts)
+编译器读取草稿，将项目文件打包为 JS 和 CSS。预览在仅启用 `allow-scripts` 的 iframe 中运行。宿主页按资源 URL 和浏览器可读取的 HTTP 缓存信息复用外部 JS 和 CSS，两类资源使用同一个 Cache Storage。首次加载由 iframe 请求缺失的资源。宿主页在后台填充缓存和发现源码映射，预览启动无需等待。Vue 单文件组件由独立适配器选择对应版本的 SFC 编译器。iframe 回报启动结果后，预览协调模块才允许当前修订写入 URL。自动保存和分享共用这项检查。 [编译入口](./src/compile.ts) · [Vue 编译适配](./src/vue-compiler.ts) · [外部资源缓存](./src/preview-resource-cache.ts) · [预览与保存](./src/useProjectPreview.ts)
 
 ## 验收
 

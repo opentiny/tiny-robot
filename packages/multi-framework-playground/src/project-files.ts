@@ -8,7 +8,7 @@ export function fileExtension(path: string) {
     path
       .split('/')
       .at(-1)
-      ?.match(/[^.]+\.(\w+)$/)?.[1] ?? ''
+      ?.match(/\.(\w+)$/)?.[1] ?? ''
   )
 }
 
