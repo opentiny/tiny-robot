@@ -1,12 +1,52 @@
 import { DOCUMENT, NgComponentOutlet } from '@angular/common'
 import { Component, type Type, effect, inject, signal } from '@angular/core'
-import { TrSvgIconDirective } from '@opentiny/tiny-robot-angular'
+import {
+  TrModelSelectorComponent,
+  TrSvgIconDirective,
+  type AngularModelSelectorOption,
+} from '@opentiny/tiny-robot-angular'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/raw'
 import { ANGULAR_SCENARIOS } from './scenarios'
 
+const VISUAL_MOCK_MODELS: readonly AngularModelSelectorOption[] = [
+  {
+    id: 'deepseek-r1',
+    label: 'DeepSeek-R1',
+    description: '深度推理与复杂架构分析',
+    group: '推理模型',
+    features: [
+      { key: 'thinking', label: '深度思考', type: 'switch', defaultValue: true },
+      {
+        key: 'effort',
+        label: '推理档位',
+        type: 'select',
+        defaultValue: 'high',
+        options: [
+          { value: 'low', label: '快速' },
+          { value: 'high', label: '深度' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'qwen-3-coder',
+    label: 'Qwen3-Coder',
+    description: '代码生成与多文件重构',
+    group: '编程模型',
+    features: [{ key: 'search', label: '联网检索', type: 'switch', defaultValue: false }],
+  },
+  {
+    id: 'legacy-model',
+    label: 'Legacy-Preview',
+    description: '维护中（暂不可用）',
+    group: '编程模型',
+    disabled: true,
+  },
+]
+
 @Component({
   selector: 'app-root',
-  imports: [NgComponentOutlet, TrSvgIconDirective],
+  imports: [NgComponentOutlet, TrModelSelectorComponent, TrSvgIconDirective],
   template: `
     @if (isVisualMode) {
       <div
@@ -26,6 +66,28 @@ import { ANGULAR_SCENARIOS } from './scenarios'
               <span style="color: var(--tr-text-primary); font-size: 14px;">TinyRobot Primary Text</span>
               <span style="color: var(--tr-text-secondary); font-size: 14px;">Secondary Text</span>
             </div>
+          </section>
+        } @else if (activeScenario === 'model-selector') {
+          <section class="visual-stage-box" [style.min-height]="scenarioVariant === 'open-panel' ? '440px' : null">
+            @if (scenarioVariant === 'trigger') {
+              <tr-model-selector
+                [modelValue]="'deepseek-r1'"
+                [models]="visualMockModels"
+                [open]="false"
+                variant="outline"
+              />
+            } @else {
+              <div>
+                <tr-model-selector
+                  [modelValue]="'deepseek-r1'"
+                  [models]="visualMockModels"
+                  [open]="true"
+                  [searchable]="true"
+                  appendTo="#visual-model-selector-host"
+                />
+                <div id="visual-model-selector-host" style="position: relative; margin-top: 8px;"></div>
+              </div>
+            }
           </section>
         } @else {
           <section class="visual-stage-box" data-testid="unknown-visual-scenario">
@@ -71,6 +133,7 @@ export class AppComponent {
   readonly isVisualMode: boolean
   readonly colorMode = signal<'light' | 'dark'>('light')
   readonly icon = IconDeepseek
+  readonly visualMockModels = VISUAL_MOCK_MODELS
 
   constructor() {
     const params = new URLSearchParams(this.document.defaultView?.location.search ?? '')

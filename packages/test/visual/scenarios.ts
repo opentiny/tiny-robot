@@ -346,7 +346,7 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     scenario: 'trigger',
     themes: ['light', 'dark'],
     viewports: ['desktop'],
-    frameworks: ['vue'],
+    frameworks: ['vue', 'react', 'angular'],
   },
   {
     group: 'extensions',
@@ -354,7 +354,7 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     scenario: 'open-panel',
     themes: ['light', 'dark'],
     viewports: ['desktop', 'mobile'],
-    frameworks: ['vue'],
+    frameworks: ['vue', 'react', 'angular'],
     captureTarget: 'page',
   },
   {

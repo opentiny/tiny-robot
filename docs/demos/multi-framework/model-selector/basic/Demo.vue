@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import '@opentiny/tiny-robot-styles'
 import { shallowRef } from 'vue'
 import { TrModelSelector, type ModelSelectorOption } from '@opentiny/tiny-robot'
 import { IconAi, IconAtom, IconThink } from '@opentiny/tiny-robot-svgs'
@@ -14,26 +15,11 @@ const models = [
 
 <template>
   <div class="model-selector-basic-demo">
-    <TrModelSelector v-model="model" :models="models" />
-    <span aria-live="polite">当前模型：{{ model }}</span>
+    <tr-model-selector v-model="model" :models="models" />
+    <span class="model-selector-basic-demo__status" aria-live="polite">当前模型：{{ model }}</span>
   </div>
 </template>
 
 <style scoped>
-.model-selector-basic-demo {
-  display: flex;
-  min-height: 96px;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  padding: 20px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 12px;
-  background: var(--vp-c-bg);
-}
-
-.model-selector-basic-demo span {
-  color: var(--vp-c-text-2);
-  font-size: 13px;
-}
+/* @example-styles */
 </style>
