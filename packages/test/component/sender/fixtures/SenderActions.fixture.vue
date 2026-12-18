@@ -1,13 +1,9 @@
 <script setup lang="ts">
 import { defineComponent, h, onBeforeUnmount, onMounted, ref } from 'vue'
+import { VoiceButton, type SpeechCallbacks, type SpeechConfig, type SpeechHandler } from '@opentiny/tiny-robot'
 import Sender from '../../../../components/src/sender/index.vue'
 import ActionButton from '../../../../components/src/sender-actions/action-button/index.vue'
 import UploadButton from '../../../../components/src/sender-actions/upload-button/index.vue'
-import VoiceButton from '../../../../components/src/sender-actions/voice-button/index.vue'
-import type {
-  SpeechCallbacks,
-  SpeechHandler,
-} from '../../../../components/src/sender-actions/voice-button/speech.types'
 import type { DefaultActions, SenderSubmitExtra, StructuredData } from '../../../../components/src/sender/index.type'
 
 interface Props {
@@ -18,6 +14,7 @@ interface Props {
   showWordLimit?: boolean
   defaultActions?: DefaultActions
   stopText?: string
+  nativeSpeechConfig?: SpeechConfig
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -171,7 +168,7 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick,
           <VoiceButton
             v-if="voiceMounted"
             data-testid="voice-button"
-            :speech-config="speechConfig"
+            :speech-config="props.nativeSpeechConfig ?? speechConfig"
             :auto-insert="autoInsert"
             :on-button-click="onVoiceButtonClick"
             @speech-start="recordVoice('start')"

@@ -18,6 +18,7 @@ const { editor, disabled: contextDisabled } = useSenderContext()
 const isDisabled = computed(() => props.disabled || contextDisabled.value)
 
 // 语音配置 - 使用普通对象而不是 computed，避免每次都创建新对象
+const customHandler = props.speechConfig?.customHandler
 const speechOptions = {
   ...props.speechConfig,
   onStart: () => {
@@ -30,7 +31,11 @@ const speechOptions = {
     // 自动插入到编辑器(可配置)
     if (props.autoInsert && editor.value) {
       // 插入内容
-      editor.value.commands.insertContent(transcript + ' ')
+      if (customHandler) {
+        editor.value.commands.insertContent(transcript + ' ')
+      } else {
+        editor.value.commands.insertContent({ type: 'text', text: transcript })
+      }
       // 确保光标在内容末尾
       editor.value.commands.focus('end')
     }
