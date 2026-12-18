@@ -26,7 +26,11 @@ test('TinyRobot 的 latest 从项目 CDN 加载，并可在 CDN 暂时不可用�
       online
         ? route.fulfill({
             contentType: 'text/javascript',
-            headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=120' },
+            headers: {
+              'Access-Control-Allow-Origin': '*',
+              'Access-Control-Expose-Headers': '*',
+              'Cache-Control': 'public, max-age=120',
+            },
             body: "import { h } from 'vue'; export const TrLayout = (_, { slots }) => h('main', { 'data-release': '2.0.0' }, slots.main());",
           })
         : route.abort('internetdisconnected'),

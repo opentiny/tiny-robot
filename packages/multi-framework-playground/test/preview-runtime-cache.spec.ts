@@ -9,7 +9,11 @@ test('刷新时复用已缓存的 TinyVue 运行时，CDN 暂时不可用也能�
     available
       ? route.fulfill({
           contentType: 'text/javascript',
-          headers: { 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=600' },
+          headers: {
+            'access-control-allow-origin': '*',
+            'access-control-expose-headers': '*',
+            'cache-control': 'public, max-age=600',
+          },
           body: "export const label = '来自缓存的组件运行时'",
         })
       : route.abort('internetdisconnected'),

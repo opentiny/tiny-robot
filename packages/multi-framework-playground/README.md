@@ -90,7 +90,7 @@ const url = await createPlaygroundUrl('https://example.com/playground/', {
 
 项目链接包含源码和导入映射。浏览器解码后建立内存草稿，文件编辑、依赖映射变更和版本选择都更新这份草稿。 [项目链接协议](./src/project-link.mjs) · [运行资源清单](./scripts/runtime-assets.mjs)
 
-编译器读取草稿，将项目文件打包为 JS 和 CSS。预览在仅启用 `allow-scripts` 的 iframe 中运行。宿主页按资源 URL 和浏览器可读取的 HTTP 缓存信息复用外部 JS 和 CSS，两类资源使用同一个 Cache Storage。首次加载由 iframe 请求缺失的资源。宿主页在后台填充缓存和发现源码映射，预览启动无需等待。Vue 单文件组件由独立适配器选择对应版本的 SFC 编译器。iframe 回报启动结果后，预览协调模块才允许当前修订写入 URL。自动保存和分享共用这项检查。 [编译入口](./src/compile.ts) · [Vue 编译适配](./src/vue-compiler.ts) · [外部资源缓存](./src/preview-resource-cache.ts) · [预览与保存](./src/useProjectPreview.ts)
+编译器读取草稿，将项目文件打包为 JS 和 CSS。预览在仅启用 `allow-scripts` 的 iframe 中运行。外部 JS 和 CSS 共用一个 Cache Storage。源站允许任意来源匿名读取，且浏览器能核验缓存期限和响应变体时，宿主页按资源 URL 复用响应。首次加载及缓存条件不足时，iframe 使用资源的原始 URL。宿主页在后台填充缓存和发现源码映射，预览启动无需等待。Vue 单文件组件由独立适配器选择对应版本的 SFC 编译器。iframe 回报启动结果后，预览协调模块才允许当前修订写入 URL。自动保存和分享共用这项检查。 [编译入口](./src/compile.ts) · [Vue 编译适配](./src/vue-compiler.ts) · [外部资源缓存](./src/preview-resource-cache.ts) · [预览与保存](./src/useProjectPreview.ts)
 
 ## 验收
 

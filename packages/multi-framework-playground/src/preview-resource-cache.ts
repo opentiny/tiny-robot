@@ -3,7 +3,8 @@ const maxResourceBytes = 8 * 1024 * 1024
 const maxCacheBytes = 32 * 1024 * 1024
 const maxEntries = 384
 const maxLifetime = 24 * 60 * 60 * 1000
-const expiryHeader = 'x-tinyrobot-module-expiry'
+// Entries from earlier policies do not carry this deadline header and will be pruned.
+const expiryHeader = 'x-tinyrobot-resource-expiry'
 let writes: Promise<void> = Promise.resolve()
 
 export type PreviewModule = {
@@ -45,25 +46,40 @@ export function storePreviewModule(
 }
 
 export function previewResourceExpiry(response: Response) {
-  const cacheControl = response.headers.get('Cache-Control') ?? ''
+  const { headers } = response
+  // The host and the opaque preview have different origins. Only reuse origin-independent responses.
+  if (headers.get('Access-Control-Allow-Origin') !== '*') return
+  if (response.type === 'cors') {
+    const exposed =
+      headers
+        .get('Access-Control-Expose-Headers')
+        ?.toLowerCase()
+        .split(',')
+        .map((name) => name.trim()) ?? []
+    if (!exposed.includes('*') && ['age', 'date', 'vary'].some((name) => !headers.has(name) && !exposed.includes(name)))
+      return
+  }
+  const cacheControl = headers.get('Cache-Control') ?? ''
   const vary =
-    response.headers
+    headers
       .get('Vary')
       ?.toLowerCase()
       .split(',')
       .map((name) => name.trim()) ?? []
   if (
     /\b(?:private|no-cache|no-store)\b/i.test(cacheControl) ||
-    vary.some((name) => name !== 'origin' && name !== 'accept-encoding')
+    vary.some((name) => name && name !== 'accept-encoding')
   )
     return
 
   const now = Date.now()
   const maxAge = /(?:^|,)\s*max-age\s*=\s*"?(\d+)/i.exec(cacheControl)?.[1]
-  const date = Date.parse(response.headers.get('Date') ?? '')
-  const age = Math.max((Number(response.headers.get('Age')) || 0) * 1000, now - (Number.isFinite(date) ? date : now))
-  const expires =
-    maxAge === undefined ? Date.parse(response.headers.get('Expires') ?? '') : now + Number(maxAge) * 1000 - age
+  const date = Date.parse(headers.get('Date') ?? '')
+  const responseDate = Number.isFinite(date) ? date : now
+  const age = Math.max(0, (Number(headers.get('Age')) || 0) * 1000, now - responseDate)
+  const lifetime =
+    maxAge === undefined ? Date.parse(headers.get('Expires') ?? '') - responseDate : Number(maxAge) * 1000
+  const expires = now + lifetime - age
   if (expires > now) return Math.min(expires, now + maxLifetime)
 }
 
