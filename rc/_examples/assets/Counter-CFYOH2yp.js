@@ -1,0 +1,1 @@
+import{j as t}from"./jsx-runtime-Cf8x2fCZ.js";import{r as n}from"./index-9JtENZtb.js";import"./index-yBjzXJbu.js";import"./_commonjsHelpers-Cpj98o6Y.js";function c(){const[r,o]=n.useState(0);return t.jsx(t.Fragment,{children:t.jsxs("button",{type:"button",className:"framework-counter",onClick:()=>o(e=>e+1),children:["点击次数：",r]})})}export{c as default};

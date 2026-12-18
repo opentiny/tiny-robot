@@ -1,0 +1,1 @@
+import{ba as s,X as a}from"./index-BomvpxgF.js";const o=new WeakMap;function u(){const t=s;if(t)return t();const n=a();if(!n)return"";const e=n.appContext,r=o.get(e)??0;return o.set(e,r+1),`tr-${r}`}export{u as a};

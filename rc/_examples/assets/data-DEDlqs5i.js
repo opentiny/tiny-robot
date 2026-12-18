@@ -1,0 +1,1 @@
+const l=[{id:"general-model",label:"通用模型"},{id:"reasoning-model",label:"推理模型"}],e=[{label:"small",value:"small"},{label:"normal",value:"normal"},{label:"large",value:"large"}],a=[{label:"outline",value:"outline"},{label:"ghost",value:"ghost"},{label:"muted",value:"muted"}];export{l as m,e as s,a as v};
