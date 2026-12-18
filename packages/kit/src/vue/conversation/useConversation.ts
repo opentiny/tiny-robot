@@ -1,4 +1,14 @@
-import { computed, effectScope, getCurrentScope, nextTick, onScopeDispose, ref, watch, type EffectScope } from 'vue'
+import {
+  computed,
+  effectScope,
+  getCurrentScope,
+  nextTick,
+  onScopeDispose,
+  ref,
+  toRaw,
+  watch,
+  type EffectScope,
+} from 'vue'
 import { localStorageStrategyFactory } from '../../storage/factories'
 import { ChatMessage } from '../../types'
 import { UseMessageOptions, UseMessagePlugin, UseMessageReturn } from '../message/types'
@@ -208,7 +218,9 @@ export const useConversation = (
           lifetime.signal,
         )
       })!
+      assertActive()
       releaseEngine(id)
+      assertActive()
       engineResources.set(id, { scope, lifetime })
       return {
         ...engine,
@@ -328,10 +340,18 @@ export const useConversation = (
     }
     conversations.value.unshift(info)
 
-    const engine = createConversationEngine(id, {
-      ...options.useMessageOptions,
-      ...useMessageOptions,
-    })
+    let engine: OwnedMessage
+    try {
+      assertActive()
+      engine = createConversationEngine(id, {
+        ...options.useMessageOptions,
+        ...useMessageOptions,
+      })
+    } catch (error) {
+      const index = conversations.value.findIndex((item) => toRaw(item) === info)
+      if (index !== -1) conversations.value.splice(index, 1)
+      throw error
+    }
     workingEngines.set(id, engine)
     setupAutoSave(id, engine)
 
@@ -340,6 +360,7 @@ export const useConversation = (
       console.error('[useConversation] save initial messages failed:', error)
     })
 
+    assertActive()
     activeConversationId.value = id
 
     return activeConversation.value!
@@ -498,8 +519,8 @@ export const useConversation = (
     closing = Promise.resolve().then(async () => {
       const failures: unknown[] = []
       try {
-        const stopped = await Promise.allSettled(engines.map(([, engine]) => engine.abortForDisposal()))
-        stopped.forEach((result) => {
+        const results = await stopped
+        results.forEach((result) => {
           if (result.status === 'rejected') failures.push(result.reason)
         })
         // Hooks can still be running after the engine changes request state.
@@ -528,6 +549,8 @@ export const useConversation = (
       }
       if (failures.length) throw Object.assign(new Error('Conversation disposal failed.'), { errors: failures })
     })
+    // Signal the turns before a synchronous observer or pending hook can resume them.
+    const stopped = Promise.allSettled(engines.map(([, engine]) => engine.abortForDisposal()))
     // Vue watchers created by plugin onInit belong to the conversation owner.
     engineResources.forEach(({ scope }) => scope.stop())
     return closing

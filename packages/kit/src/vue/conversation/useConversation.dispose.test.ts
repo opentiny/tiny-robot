@@ -354,6 +354,114 @@ describe('conversation ownership and persistence', () => {
     expect(observed).toEqual([1])
   })
 
+  it('abandons creation when a synchronous observer stops the owning Vue scope', async () => {
+    const { adapter, histories } = storage()
+    const scope = effectScope()
+    const signal = ref(0)
+    const observed: number[] = []
+    const conversation = scope.run(() =>
+      useConversation({
+        storage: adapter,
+        useMessageOptions: {
+          responseProvider: emptyReply,
+          plugins: [
+            {
+              onInit() {
+                watch(
+                  signal,
+                  (value) => {
+                    observed.push(value)
+                  },
+                  { flush: 'sync' },
+                )
+              },
+            },
+          ],
+        },
+      }),
+    )!
+    const stop = watch(
+      () => conversation.conversations.value.length,
+      () => scope.stop(),
+      { flush: 'sync' },
+    )
+    try {
+      expect(() => conversation.createConversation({ id: 'interrupted' })).toThrow(/disposed/i)
+      signal.value = 1
+      await conversation.dispose()
+      expect(observed).toEqual([])
+      expect(histories.has('interrupted')).toBe(false)
+      expect(conversation.activeConversation.value).toBeNull()
+      expect(conversation.conversations.value).toEqual([])
+    } finally {
+      stop()
+      scope.stop()
+    }
+  })
+
+  it('does not start the provider when an observer disposes during assistant placeholder creation', async () => {
+    const { adapter } = storage()
+    const responseProvider = vi.fn(emptyReply)
+    const conversation = useConversation({ storage: adapter, useMessageOptions: { responseProvider } })
+    const { engine } = conversation.createConversation()
+    let closing: Promise<void> | undefined
+    const stop = watch(
+      () => engine.messages.value.some((message) => message.role === 'assistant'),
+      (added) => {
+        if (added) closing = conversation.dispose()
+      },
+      { flush: 'sync' },
+    )
+    try {
+      await engine.sendMessage('问题')
+      await closing
+      expect(engine.requestState.value).toBe('aborted')
+      expect(responseProvider).not.toHaveBeenCalled()
+    } finally {
+      stop()
+      await conversation.dispose()
+    }
+  })
+
+  it('cancels a paused command while its automatic resume hook is pending', async () => {
+    const { adapter } = storage()
+    const responseProvider = vi.fn(emptyReply)
+    let resumeSignal: AbortSignal | undefined
+    let continueResume!: () => void
+    const conversation = useConversation({
+      storage: adapter,
+      useMessageOptions: {
+        responseProvider,
+        initialMessages: [{ role: 'user', content: '暂停的回合' }],
+        plugins: [
+          {
+            onInit({ initialMessages, setCurrentTurn, setTurnId, setRequestState }) {
+              setCurrentTurn(initialMessages)
+              setTurnId('paused')
+              setRequestState('paused')
+            },
+            commands: { proceed: (_payload, { requestNext }) => requestNext() },
+            onTurnResume: ({ abortSignal }) => {
+              resumeSignal = abortSignal
+              return new Promise<void>((resolve) => {
+                continueResume = resolve
+              })
+            },
+          },
+        ],
+      },
+    })
+    const { engine } = conversation.createConversation()
+    const command = engine.dispatchCommand('proceed')
+    await vi.waitFor(() => expect(resumeSignal).toBeDefined())
+    const closing = conversation.dispose()
+    continueResume()
+    await Promise.all([command, closing])
+    expect(resumeSignal?.aborted).toBe(true)
+    expect(engine.requestState.value).toBe('aborted')
+    expect(responseProvider).not.toHaveBeenCalled()
+  })
+
   it('cancels error hooks that await the turn signal', async () => {
     const { adapter, histories } = storage()
     let signal: AbortSignal | undefined
@@ -392,6 +500,57 @@ describe('conversation ownership and persistence', () => {
     }
     expect(histories.get('error')?.at(-1)).toMatchObject({ content: '错误说明' })
   })
+
+  it.each(['error', 'completed'] as const)(
+    'does not start terminal hooks after synchronous disposal on %s',
+    async (phase) => {
+      const { adapter } = storage()
+      let releaseHook: (() => void) | undefined
+      const waitForSignal = vi.fn(
+        ({ abortSignal }: { abortSignal: AbortSignal }) =>
+          new Promise<void>((resolve) => {
+            releaseHook = resolve
+            abortSignal.addEventListener('abort', () => resolve(), { once: true })
+          }),
+      )
+      const conversation = useConversation({
+        storage: adapter,
+        useMessageOptions: {
+          responseProvider:
+            phase === 'error'
+              ? async () => {
+                  throw new Error('模型失败')
+                }
+              : emptyReply,
+          plugins: [phase === 'error' ? { onError: waitForSignal } : { onTurnEnd: waitForSignal }],
+        },
+      })
+      const { engine } = conversation.createConversation()
+      let closing: Promise<void> | undefined
+      let settled = false
+      const stop = watch(
+        engine.requestState,
+        (state) => {
+          if (state !== phase) return
+          closing = conversation.dispose().then(() => {
+            settled = true
+          })
+        },
+        { flush: 'sync' },
+      )
+      const sending = engine.sendMessage('问题').catch(() => {})
+      try {
+        await vi.waitFor(() => expect(settled).toBe(true), { timeout: 300 })
+        expect(waitForSignal).not.toHaveBeenCalled()
+      } finally {
+        releaseHook?.()
+        await sending
+        await closing
+        stop()
+        await conversation.dispose()
+      }
+    },
+  )
 
   it('does not start the provider after disposal cancels a pending request hook', async () => {
     const { adapter, histories } = storage()

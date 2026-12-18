@@ -279,8 +279,8 @@ const createVueMessage = (
           ? (toRaw(resolveReactiveMessage(replacement as unknown as ChatMessage)) as unknown as CoreChatMessage)
           : undefined,
       ),
-    abortRequest: () => engine.abort(),
-    abortForDisposal: () => engine.abort({ finishErrorHooks: true }),
+    abortRequest: engine.abort,
+    abortForDisposal: engine.abortForDisposal,
     dispatchCommand: engine.dispatchCommand,
   } as UseMessageReturn & { abortForDisposal(): Promise<void> }
 }

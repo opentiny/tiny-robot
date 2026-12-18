@@ -92,7 +92,7 @@ export interface MessageEngine {
   sendMessage(content: string): Promise<void>
   send(...msgs: ChatMessage[]): Promise<void>
   rerun(target: ChatMessage, replacement?: ChatMessage): Promise<boolean>
-  abort(options?: { finishErrorHooks?: boolean }): Promise<void>
+  abort(): Promise<void>
   setResponseProvider(provider: ResponseProvider): void
   dispatchCommand<Result = unknown>(command: string, payload?: unknown): Promise<Result>
 }
