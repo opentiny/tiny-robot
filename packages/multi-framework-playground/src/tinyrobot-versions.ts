@@ -66,7 +66,7 @@ export function changeTinyRobotVersion(
   if (version !== 'latest' && !versionPattern.test(version)) return
   const rewrite = (source: string) => source.replaceAll(versionedPackage, (_, prefix: string) => prefix + version)
   const mappings = Object.fromEntries(
-    Object.entries(imports).map(([key, value]) => [rewrite(key), typeof value === 'string' ? rewrite(value) : value]),
+    Object.entries(imports).map(([key, value]) => [key, typeof value === 'string' ? rewrite(value) : value]),
   )
   for (const [name, url] of Object.entries(tinyRobotImports(version))) {
     const mapping = mappings[name]

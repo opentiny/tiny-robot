@@ -1,4 +1,3 @@
-import { parse as parseImports } from 'es-module-lexer/js'
 import { availablePath } from '../scripts/file-path.mjs'
 import { isProjectPath, maxLinkLength, maxSourceBytes, readCompressedJson } from './project-link.mjs'
 import { createVueDemoProject } from '../scripts/vue-demo.mjs'
@@ -59,7 +58,7 @@ export async function readLegacyVueLink(hash) {
 
 /** @param {string} entry @param {Record<string, string>} files */
 async function restoreLegacySources(entry, files) {
-  const { parse } = await import('vue/compiler-sfc')
+  const { babelParse, parse, walk } = await import('vue/compiler-sfc')
   /** @type {Map<string, Set<string>>} */
   const dependencies = new Map()
   const restored = Object.fromEntries(
@@ -68,21 +67,47 @@ async function restoreLegacySources(entry, files) {
       /** @type {Set<string>} */
       const imports = new Set()
       dependencies.set(name, imports)
-      const rewrite = (/** @type {string} */ script) => {
+      const rewrite = (/** @type {string} */ script, /** @type {string | undefined} */ lang) => {
         try {
-          for (const { d, e, n, s } of parseImports(script)[0].reverse()) {
-            if (!n?.startsWith('./') && !n?.startsWith('../')) continue
-            const relative = new URL(n, 'https://playground.invalid/' + name).pathname.slice(1)
-            const root = n.replace(/^\.\/+/, '')
-            const paths = n.startsWith('./') ? ['src/' + root, root, relative] : [relative]
+          /** @type {NonNullable<Parameters<typeof babelParse>[1]>['plugins']} */
+          const plugins = ['decorators-legacy']
+          if (lang === 'ts' || lang === 'tsx') plugins.push('typescript')
+          if (lang === 'js' || lang === 'jsx' || lang === 'tsx' || !lang) plugins.push('jsx')
+          const ast = babelParse(script, { sourceType: 'module', plugins, createImportExpressions: true })
+          /** @type {{ value: string; start: number; end: number }[]} */
+          const specifiers = []
+          walk(ast, {
+            enter(/** @type {Parameters<typeof import('vue/compiler-sfc').walkIdentifiers>[0]} */ node) {
+              if (
+                node.type !== 'ImportDeclaration' &&
+                node.type !== 'ExportNamedDeclaration' &&
+                node.type !== 'ExportAllDeclaration' &&
+                node.type !== 'ImportExpression'
+              )
+                return
+              const literal = node.source
+              if (!literal || literal.start == null || literal.end == null) return
+              const value =
+                literal.type === 'StringLiteral'
+                  ? literal.value
+                  : literal.type === 'TemplateLiteral' && !literal.expressions.length
+                    ? literal.quasis[0].value.cooked
+                    : undefined
+              if (value != null) specifiers.push({ value, start: literal.start, end: literal.end })
+            },
+          })
+          for (const { value: specifier, start, end } of specifiers.sort((a, b) => b.start - a.start)) {
+            if (!specifier.startsWith('./') && !specifier.startsWith('../')) continue
+            const relative = new URL(specifier, 'https://playground.invalid/' + name).pathname.slice(1)
+            const root = specifier.replace(/^\.\/+/, '')
+            const paths = specifier.startsWith('./') ? ['src/' + root, root, relative] : [relative]
             const suffixes = ['', '.ts', '.tsx', '.js', '.jsx', '.vue', '/index.ts', '/index.js']
             for (const path of paths) {
               const suffix = suffixes.find((suffix) => Object.hasOwn(files, path + suffix))
               if (suffix === undefined) continue
               imports.add(path + suffix)
               if (path !== relative) {
-                const target = relativeImport(name, path)
-                script = script.slice(0, s) + (d === -1 ? target : JSON.stringify(target)) + script.slice(e)
+                script = script.slice(0, start + 1) + relativeImport(name, path) + script.slice(end - 1)
               }
               break
             }
@@ -93,14 +118,14 @@ async function restoreLegacySources(entry, files) {
         return script
       }
 
-      if (!name.endsWith('.vue')) return [name, rewrite(source)]
+      if (!name.endsWith('.vue')) return [name, rewrite(source, name.split('.').at(-1))]
       const { descriptor } = parse(source, { filename: name, sourceMap: false })
       const scripts = [descriptor.script, descriptor.scriptSetup]
         .filter((script) => script !== null)
         .sort((a, b) => b.loc.start.offset - a.loc.start.offset)
       for (const script of scripts) {
         const { start, end } = script.loc
-        source = source.slice(0, start.offset) + rewrite(script.content) + source.slice(end.offset)
+        source = source.slice(0, start.offset) + rewrite(script.content, script.lang) + source.slice(end.offset)
       }
       return [name, source]
     }),

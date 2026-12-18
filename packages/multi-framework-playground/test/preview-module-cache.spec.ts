@@ -23,7 +23,11 @@ test('刷新复用任意 CDN 的模块及相对依赖', async ({ page, baseURL }
     }
     return route.fulfill({
       contentType: 'text/javascript',
-      headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=120' },
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Expose-Headers': '*',
+        'Cache-Control': 'public, max-age=120',
+      },
       body: documents[file],
     })
   })
@@ -66,6 +70,7 @@ test('刷新重新获取 no-store 模块，同时复用其缓存的映射依赖'
       contentType: 'text/javascript',
       headers: {
         'Access-Control-Allow-Origin': '*',
+        'Access-Control-Expose-Headers': '*',
         'Cache-Control': stable ? 'public, max-age=120' : 'no-store, max-age=120',
       },
       body: stable
@@ -106,7 +111,11 @@ test('已缓存的图表模块和主题样式在刷新时从同一个缓存恢�
         online
           ? route.fulfill({
               contentType,
-              headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=120' },
+              headers: {
+                'Access-Control-Allow-Origin': '*',
+                'Access-Control-Expose-Headers': '*',
+                'Cache-Control': 'public, max-age=120',
+              },
               body,
             })
           : route.abort('internetdisconnected'),

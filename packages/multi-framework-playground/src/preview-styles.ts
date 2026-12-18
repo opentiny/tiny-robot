@@ -59,17 +59,15 @@ async function readBody(response: Response) {
     }
     const body = new Uint8Array(await new Blob(chunks).arrayBuffer())
     const header = response.headers.get('Content-Type') ?? ''
-    const declaration = /^@charset "([^"]+)";/.exec(new TextDecoder().decode(body.subarray(0, 1024)))
+    if (body[0] === 0xef && body[1] === 0xbb && body[2] === 0xbf) return new TextDecoder().decode(body)
+    if (body[0] === 0xfe && body[1] === 0xff) return new TextDecoder('utf-16be').decode(body)
+    if (body[0] === 0xff && body[1] === 0xfe) return new TextDecoder('utf-16le').decode(body)
     const charset = /;\s*charset\s*=\s*(?:"([^"]+)"|([^;\s]+))/i.exec(header)
-    const encoding =
-      body[0] === 0xef && body[1] === 0xbb && body[2] === 0xbf
-        ? 'utf-8'
-        : body[0] === 0xfe && body[1] === 0xff
-          ? 'utf-16be'
-          : body[0] === 0xff && body[1] === 0xfe
-            ? 'utf-16le'
-            : (charset?.[1] ?? charset?.[2] ?? declaration?.[1] ?? 'utf-8')
-    return new TextDecoder(encoding).decode(body)
+    const headerEncoding = charset?.[1] ?? charset?.[2]
+    if (headerEncoding) return new TextDecoder(headerEncoding).decode(body)
+    const declaration = /^@charset "([\x00-\x21\x23-\x7f]+)";/.exec(new TextDecoder().decode(body.subarray(0, 1024)))
+    const decoder = new TextDecoder(declaration?.[1])
+    return (decoder.encoding.startsWith('utf-16') ? new TextDecoder() : decoder).decode(body)
   } finally {
     reader.releaseLock()
   }

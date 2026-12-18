@@ -16,7 +16,11 @@ test('刷新复用外部样式及同源子样式，保留 CSS layer', async ({ p
     }
     return route.fulfill({
       contentType: 'text/css',
-      headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=120' },
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Expose-Headers': '*',
+        'Cache-Control': 'public, max-age=120',
+      },
       body: url === root ? '@import "./parts/text.css";' : '.label { color: navy } .accent { color: teal }',
     })
   })
@@ -61,6 +65,8 @@ test('TinyRobot 显示 latest 的实际版本，切换版本时同步更新子�
   const version = '1.1.1-rc.3'
   const latest = '1.1.0'
   const latestLabel = 'latest (' + latest + ')'
+  const directImport = 'https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot@latest/dist/index.js'
+  const releaseUrl = directImport.replace('@latest/', '@' + version + '/')
   const packages = ['tiny-robot', 'tiny-robot-chat', 'tiny-robot-kit', 'tiny-robot-svgs']
   await page.route('https://data.jsdelivr.com/v1/package/npm/@opentiny/tiny-robot**', (route) =>
     route.fulfill({
@@ -78,21 +84,26 @@ test('TinyRobot 显示 latest 的实际版本，切换版本时同步更新子�
       body: `export const label = "${route.request().url().includes(version) ? version : '1.1.0'}"`,
     }),
   )
-  await page.route('https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot**', (route) =>
-    route.fulfill({ contentType: 'text/css', headers: { 'Access-Control-Allow-Origin': '*' }, body: '' }),
-  )
+  await page.context().route('https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot**', (route) => {
+    const url = route.request().url()
+    return route.fulfill({
+      contentType: url.endsWith('.css') ? 'text/css' : 'text/javascript',
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      body: url.endsWith('.css') ? '' : `export const label = "${url === releaseUrl ? version : latest}"`,
+    })
+  })
   await page.goto(
     await createVueDemoUrl(baseURL!, {
       entry: 'App.vue',
       tinyRobotVersion: 'latest',
       stylesheet: 'style.css',
       files: {
-        'App.vue':
-          "<script setup>import { label } from '@opentiny/tiny-robot'</script><template><p>{{ label }}</p></template>",
+        'App.vue': `<script setup>import { label } from '${directImport}'</script><template><p>{{ label }}</p></template>`,
         'style.css': '@import "https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot@latest/dist/style.css" layer(base);',
       },
       imports: {
         custom: 'https://custom.example/index.js',
+        [directImport]: directImport,
         '@opentiny/tiny-robot-kit': 'https://custom.example/kit.js',
       },
     }),
@@ -112,12 +123,14 @@ test('TinyRobot 显示 latest 的实际版本，切换版本时同步更新子�
       return {
         matching: packages.filter((name) => imports['@opentiny/' + name].includes('@' + version)),
         custom: imports.custom,
+        direct: imports[directImport],
         css: project.files['style.css'],
       }
     })
     .toMatchObject({
       matching: packages,
       custom: 'https://custom.example/index.js',
+      direct: releaseUrl,
       css: expect.stringContaining('tiny-robot@' + version),
     })
   await page.reload()
@@ -162,34 +175,51 @@ test('禁止存储的 HTTPS 样式刷新后读取新内容', async ({ page, base
   await expect(label).toHaveCSS('color', 'rgb(0, 128, 128)')
 })
 
-test('刷新复用非 UTF-8 样式时保留实际显示的字符', async ({ page, baseURL }) => {
-  const url = 'https://styles.example/latin.css'
-  let online = true
-  await page.context().route(url, (route) =>
-    online
-      ? route.fulfill({
-          contentType: 'text/css; charset=iso-8859-1',
-          headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=120' },
-          body: Buffer.from('p::before { content: "café"; }', 'latin1'),
-        })
-      : route.abort('internetdisconnected'),
-  )
-  await page.goto(
-    await createVueDemoUrl(baseURL!, {
-      entry: 'App.vue',
-      stylesheet: 'style.css',
-      files: {
-        'App.vue': '<template><p>样式编码</p></template>',
-        'style.css': '@import "' + url + '";',
-      },
-    }),
-  )
-  const text = page.getByTitle('Playground 预览').contentFrame().getByText('样式编码')
-  const beforeContent = () => text.evaluate((el) => getComputedStyle(el, '::before').content)
-  await expect.poll(beforeContent).toBe('"café"')
-  const cacheKey = 'https://playground.invalid/stylesheet-cache/' + encodeURIComponent(url)
-  await expect.poll(() => page.evaluate(async (key) => !!(await caches.match(key)), cacheKey)).toBe(true)
-  online = false
-  await page.reload()
-  await expect.poll(beforeContent).toBe('"café"')
-})
+for (const { name, type, body } of [
+  {
+    name: 'HTTP 指定的 Latin-1',
+    type: 'text/css; charset=iso-8859-1',
+    body: Buffer.from('p::before { content: "café"; }', 'latin1'),
+  },
+  {
+    name: '@charset 声明的 UTF-16',
+    type: 'text/css',
+    body: Buffer.from('@charset "UTF-16LE"; p::before { content: "café"; }'),
+  },
+]) {
+  test(`刷新复用 ${name} 样式时保留实际显示的字符`, async ({ page, baseURL }) => {
+    const url = 'https://styles.example/encoded.css'
+    let online = true
+    await page.context().route(url, (route) =>
+      online
+        ? route.fulfill({
+            contentType: type,
+            headers: {
+              'Access-Control-Allow-Origin': '*',
+              'Access-Control-Expose-Headers': '*',
+              'Cache-Control': 'public, max-age=120',
+            },
+            body,
+          })
+        : route.abort('internetdisconnected'),
+    )
+    await page.goto(
+      await createVueDemoUrl(baseURL!, {
+        entry: 'App.vue',
+        stylesheet: 'style.css',
+        files: {
+          'App.vue': '<template><p>样式编码</p></template>',
+          'style.css': '@import "' + url + '";',
+        },
+      }),
+    )
+    const text = page.getByTitle('Playground 预览').contentFrame().getByText('样式编码')
+    const beforeContent = () => text.evaluate((el) => getComputedStyle(el, '::before').content)
+    await expect.poll(beforeContent).toBe('"café"')
+    const cacheKey = 'https://playground.invalid/stylesheet-cache/' + encodeURIComponent(url)
+    await expect.poll(() => page.evaluate(async (key) => !!(await caches.match(key)), cacheKey)).toBe(true)
+    online = false
+    await page.reload()
+    await expect.poll(beforeContent).toBe('"café"')
+  })
+}

@@ -127,7 +127,11 @@ test('缓存中的未使用映射不会扩大当前预览的源码映射权限',
   const unused = origin + '/unused.js'
   await page.route(origin + '/**', (route) => {
     const path = new URL(route.request().url()).pathname
-    const headers = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=120' }
+    const headers = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Expose-Headers': '*',
+      'Cache-Control': 'public, max-age=120',
+    }
     if (path.endsWith('.map')) return route.fulfill({ headers, json: {} })
     const label = path.startsWith('/used') ? '当前依赖' : '之前的依赖'
     return route.fulfill({

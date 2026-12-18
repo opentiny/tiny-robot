@@ -63,3 +63,32 @@ test('preserves legacy source-root imports and standalone stylesheet order', asy
   assert.match(project.files['src/demos/Demo.vue'], /<p>import "\.\/shared\/label"<\/p>/)
   assert.match(project.files[project.stylesheet], /^@import "\.\/src\/z.css";\n@import "\.\/src\/a.css";\n$/)
 })
+
+test('restores root-first imports in Vue TSX scripts and TSX helper files', async () => {
+  const files = {
+    'demos/Demo.vue': [
+      '<script lang="tsx">',
+      'import { label } from "./shared/label";',
+      'const render = () => <p>{label}</p>;',
+      'export default { render };',
+      '</script>',
+      '<template><p>import "./shared/label"</p></template>',
+    ].join('\n'),
+    'demos/Render.tsx': [
+      'export { label } from "./shared/label";',
+      'export const render = async () => <p>{(await import("./shared/label")).label}</p>;',
+      'export const load = () => import(`./shared/label`);',
+    ].join('\n'),
+    'shared/label.ts': 'export const label: string = "root"',
+  }
+  const payload = '#' + Buffer.from(JSON.stringify(files)).toString('base64')
+  const project = await readLegacyVueLink(payload)
+  assert.equal(
+    project.files['demos/Demo.vue'],
+    files['demos/Demo.vue'].replace('from "./shared/label"', 'from "../shared/label"'),
+  )
+  assert.equal(
+    project.files['demos/Render.tsx'],
+    files['demos/Render.tsx'].replaceAll('./shared/label', '../shared/label'),
+  )
+})
