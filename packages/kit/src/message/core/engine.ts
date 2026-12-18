@@ -593,7 +593,9 @@ export const createMessageEngine = (
 
     let lastChoice: ChatCompletionChoice | undefined = undefined
 
+    // A manual stop can still deliver buffered output. Owner disposal ends processing.
     for await (const chunk of chunks) {
+      if (disposing) break
       setRequestState('processing', 'completing')
 
       mutate('messages', (_, skipNotify) => {
@@ -627,7 +629,7 @@ export const createMessageEngine = (
       if (choice) lastChoice = choice
 
       const runDefault = () => {
-        if (!choice) return
+        if (!choice || disposing) return
         mutate('messages', () => {
           // Ensure metadata exists
           if (!assistantMessage.metadata) {
@@ -658,11 +660,13 @@ export const createMessageEngine = (
       }
 
       const updateCurrentMessage = (recipe: (message: ChatMessage) => void) => {
+        if (disposing) return
         mutate('messages', () => {
           recipe(assistantMessage)
         })
       }
 
+      if (disposing) break
       if (choice && onCompletionChunk) {
         const currentContext = getBaseContext(abortSignal)
         onCompletionChunk(
@@ -681,6 +685,7 @@ export const createMessageEngine = (
 
       const currentContext = getBaseContext(abortSignal)
       for (const plugin of plugins.filter((plugin) => !isPluginDisabled(plugin, currentContext))) {
+        if (disposing) break
         plugin.onCompletionChunk?.({
           ...currentContext,
           abortSignal,
@@ -692,6 +697,7 @@ export const createMessageEngine = (
       }
     }
 
+    if (disposing) return
     options.setAssistantMessage?.(assistantMessage, Math.floor(Date.now() / 1000))
     await postRequest(assistantMessage, responseProvider, abortSignal, lastChoice, options)
   }
@@ -712,7 +718,7 @@ export const createMessageEngine = (
       const tasks = plugins
         .filter((plugin) => !isPluginDisabled(plugin, baseContext))
         .map(async (plugin) => {
-          if (!plugin.onAfterRequest) return
+          if (disposing || !plugin.onAfterRequest) return
           const appendMessage = (message: ChatMessage | ChatMessage[]) => {
             if (active && !abortSignal.aborted && runtime.abortController?.signal === abortSignal) {
               appendMessages(...(Array.isArray(message) ? message : [message]))

@@ -355,15 +355,13 @@ export const useConversation = (
     workingEngines.set(id, engine)
     setupAutoSave(id, engine)
 
-    // Persist new conversation and its initial messages.
+    // Commit the active conversation before calling storage, which can synchronously stop the owner.
+    activeConversationId.value = id
     void saveConversationMessages(id, engine.messages.value).catch((error) => {
       console.error('[useConversation] save initial messages failed:', error)
     })
-
-    assertActive()
-    activeConversationId.value = id
-
-    return activeConversation.value!
+    const active = activeConversation.value
+    return active?.engine === engine ? active : { ...info, engine }
   }
 
   const clearInactiveEngines = (cleanupOptions?: { excludeId?: string }) => {

@@ -399,6 +399,67 @@ describe('conversation ownership and persistence', () => {
     }
   })
 
+  it('returns a committed conversation when its storage callback stops the owning scope', async () => {
+    const { adapter, histories } = storage()
+    const scope = effectScope()
+    adapter.saveConversation = () => scope.stop()
+    const conversation = scope.run(() =>
+      useConversation({
+        storage: adapter,
+        useMessageOptions: { responseProvider: emptyReply },
+      }),
+    )!
+    const created = conversation.createConversation({
+      id: 'saved',
+      useMessageOptions: { initialMessages: [{ role: 'user', content: '已提交' }] },
+    })
+    await conversation.dispose()
+    expect(created.id).toBe('saved')
+    expect(conversation.activeConversation.value?.engine).toBe(created.engine)
+    expect(histories.get('saved')).toEqual([{ role: 'user', content: '已提交' }])
+  })
+
+  it.each(['onAfterRequest', 'onCompletionChunk'] as const)(
+    'does not start later %s hooks if an earlier hook disposes the owner',
+    async (hook) => {
+      const { adapter } = storage()
+      let closing: Promise<void> | undefined
+      let releaseHook: (() => void) | undefined
+      const laterHook = vi.fn(
+        ({ abortSignal }: { abortSignal: AbortSignal }) =>
+          new Promise<void>((resolve) => {
+            releaseHook = resolve
+            abortSignal.addEventListener('abort', () => resolve(), { once: true })
+          }),
+      )
+      const conversation = useConversation({
+        storage: adapter,
+        useMessageOptions: {
+          responseProvider: emptyReply,
+          plugins: [
+            {
+              name: 'dispose-owner',
+              [hook]() {
+                closing = conversation.dispose()
+              },
+            },
+            { name: 'later-hook', [hook]: laterHook },
+          ],
+        },
+      })
+      try {
+        const { engine } = conversation.createConversation()
+        await engine.sendMessage('问题')
+        await closing
+        expect(engine.requestState.value).toBe('aborted')
+        expect(laterHook).not.toHaveBeenCalled()
+      } finally {
+        releaseHook?.()
+        await conversation.dispose()
+      }
+    },
+  )
+
   it('does not start the provider when an observer disposes during assistant placeholder creation', async () => {
     const { adapter } = storage()
     const responseProvider = vi.fn(emptyReply)
