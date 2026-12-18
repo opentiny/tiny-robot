@@ -32,6 +32,8 @@ export interface KitRuntimeSendPayload extends ChatSendPayload {
 }
 
 export interface UseChatRuntimeFromConversationOptions {
+  /** Cancels pending pre-send work when the owning Runtime is released. */
+  signal?: AbortSignal
   conversation: UseConversationReturn
   titleGenerator?: TitleGenerator
   beforeSend?: ChatBeforeSend
@@ -205,7 +207,7 @@ export function useChatRuntimeFromConversation(options: UseChatRuntimeFromConver
   }
 
   function isSendingDisabled() {
-    return Boolean(sourceComposer.disabled?.value || sourceComposer.submitDisabled?.value)
+    return Boolean(options.signal?.aborted || sourceComposer.disabled?.value || sourceComposer.submitDisabled?.value)
   }
 
   function createBeforeSendContext(payload: ChatSendPayload, runConfig?: ChatRunConfig): ChatBeforeSendContext {
@@ -268,7 +270,7 @@ export function useChatRuntimeFromConversation(options: UseChatRuntimeFromConver
 
   function getMessageCapabilities(target: { conversationId: string; userMessageId: string }) {
     const active = activeConversation.value
-    if (!active || active.id !== target.conversationId)
+    if (options.signal?.aborted || !active || active.id !== target.conversationId)
       return { canEdit: false, canRegenerate: false, turnState: 'unknown' as const }
     const record = bubbleActionViews.value?.[target.userMessageId]
     return record ?? { canEdit: false, canRegenerate: false, turnState: 'unknown' as const }
@@ -406,6 +408,8 @@ export function useChatRuntimeFromConversation(options: UseChatRuntimeFromConver
       const beforeSendResult = beforeSend
         ? await beforeSend(createBeforeSendContext({ ...payload, text }, effectivePayload.runConfig))
         : undefined
+
+      if (options.signal?.aborted) return false
 
       if (beforeSendResult === 'reject') {
         return false

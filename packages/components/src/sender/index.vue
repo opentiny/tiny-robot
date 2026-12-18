@@ -5,6 +5,7 @@ import SenderAdaptiveLayout from './components/layouts/SenderAdaptiveLayout.vue'
 
 const props = withDefaults(defineProps<SenderProps>(), {
   placeholder: '请输入内容...',
+  valueFormat: 'text',
   mode: 'single',
   size: 'normal',
   submitType: 'enter',

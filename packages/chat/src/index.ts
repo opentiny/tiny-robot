@@ -1,9 +1,13 @@
+import './runtime/browserRuntimeFlags'
+
 export { default as TrChat } from './Chat.vue'
 export { default as TrChatUI } from './ChatUI.vue'
 export { useChatRenderContext } from './composables/useChatRenderContext'
 export type { ChatRenderContext } from './composables/useChatRenderContext'
 export { useChatRuntimeFromConversation } from './runtime/useChatRuntimeFromConversation'
 export { useChatRuntime } from './runtime/useChatRuntime'
+export { createChatRuntime } from './runtime/createChatRuntime'
+export type { ChatRuntimeHandle } from './runtime/createChatRuntime'
 export { createCompositeMcpAdapter } from './runtime/mcp/compositeMcpAdapter'
 export { createWebMcpAdapter } from './runtime/mcp/createWebMcpAdapter'
 export { createWebMcpToolSource } from './runtime/mcp/webmcpToolSource'

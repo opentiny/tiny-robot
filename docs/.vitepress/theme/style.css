@@ -417,6 +417,11 @@ div:has(h1[id='chat-运行时']) table {
   border: 1px solid #e9e9eb;
 }
 
+.version-badge--experimental {
+  background-color: var(--vp-c-warning-soft);
+  color: var(--vp-c-warning-1);
+}
+
 /* 暗黑模式适配 */
 .dark .version-badge--new {
   background-color: rgba(64, 158, 255, 0.15);

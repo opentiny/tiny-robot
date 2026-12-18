@@ -3,6 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client'
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { McpServerRegistrationConfig } from '@opentiny/tiny-robot'
+import { createDisposal } from '../createDisposal'
 import type { ChatMcpRuntime, ChatMcpServerInfo, ChatMcpToolInfo, ChatMcpToolState } from '../../types'
 import type { ChatMcpServerConfig, ChatMcpServers } from './types'
 import type { ChatMcpToolDefinition, ChatToolCallTool, ChatToolListTools } from '../plugins/mcpToolPlugin'
@@ -24,14 +25,19 @@ interface DiscoveryTask {
   task: Promise<readonly ToolSnapshot[]>
 }
 
-function withTimeout<T>(task: Promise<T>, timeout: number, operation: string) {
+function withTimeout<T>(task: Promise<T>, timeout: number, operation: string, signal: AbortSignal) {
   let timer: ReturnType<typeof setTimeout> | undefined
+  let onAbort = () => {}
   const timeoutTask = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`MCP ${operation} timed out after ${timeout}ms.`)), timeout)
+    onAbort = () => reject(new Error('MCP adapter has been disposed.'))
+    signal.addEventListener('abort', onAbort, { once: true })
+    if (signal.aborted) onAbort()
   })
 
   return Promise.race([task, timeoutTask]).finally(() => {
     if (timer !== undefined) clearTimeout(timer)
+    signal.removeEventListener('abort', onAbort)
   })
 }
 
@@ -153,6 +159,11 @@ function toServerConfig(id: string, value: McpServerRegistrationConfig): ChatMcp
 }
 
 export function createDefaultMcpAdapter(serverConfigs: ChatMcpServers) {
+  const lifetime = new AbortController()
+  const clients = new Map<Client, SSEClientTransport | StreamableHTTPClientTransport>()
+  const assertActive = () => {
+    if (lifetime.signal.aborted) throw new Error('MCP adapter has been disposed.')
+  }
   const configById = new Map<string, ChatMcpServerConfig>()
   const normalizedConfigs = serverConfigs.map(normalizeServerConfig)
   for (const config of normalizedConfigs) {
@@ -177,6 +188,7 @@ export function createDefaultMcpAdapter(serverConfigs: ChatMcpServers) {
   const generations = new Map<string, number>()
 
   function getServer(serverId: string) {
+    assertActive()
     const server = serverStates.value.find((item) => item.id === serverId)
     if (!server) throw new Error(`Unknown MCP server: ${serverId}`)
     return server
@@ -212,22 +224,27 @@ export function createDefaultMcpAdapter(serverConfigs: ChatMcpServers) {
   }
 
   async function withClient<T>(serverId: string, task: (client: Client) => Promise<T>) {
+    assertActive()
     const config = configById.get(serverId)
     if (!config) throw new Error(`Unknown MCP server: ${serverId}`)
     config.validate?.(serverId)
     const client = new Client({ name: `tiny-robot-chat-${serverId}`, version: '1.0.0' })
     const transport = createTransport(serverId, config)
     const timeout = config.timeout ?? DEFAULT_TIMEOUT
+    clients.set(client, transport)
 
     try {
-      await withTimeout(client.connect(transport), timeout, 'connect')
-      return await withTimeout(task(client), timeout, 'request')
+      await withTimeout(client.connect(transport), timeout, 'connect', lifetime.signal)
+      assertActive()
+      return await withTimeout(task(client), timeout, 'request', lifetime.signal)
     } finally {
       await client.close().catch(() => undefined)
+      clients.delete(client)
     }
   }
 
   async function discover(serverId: string, refresh = false) {
+    assertActive()
     const cached = definitions.get(serverId)
     if (!refresh && cached) return cached
     const generation = generations.get(serverId) ?? 0
@@ -301,6 +318,7 @@ export function createDefaultMcpAdapter(serverConfigs: ChatMcpServers) {
   }
 
   async function registerMcpServer(value: McpServerRegistrationConfig) {
+    assertActive()
     const id = createServerId(configById)
     const config = toServerConfig(id, value)
 
@@ -326,6 +344,7 @@ export function createDefaultMcpAdapter(serverConfigs: ChatMcpServers) {
     try {
       await loadTools(id, true)
     } catch {
+      assertActive()
       // Keep the registered server in the runtime so the user can retry it.
     }
 
@@ -349,6 +368,7 @@ export function createDefaultMcpAdapter(serverConfigs: ChatMcpServers) {
         return
       }
       await loadTools(serverId)
+      assertActive()
       setServerToolsEnabled(serverId, true)
     },
     removeServer(serverId) {
@@ -374,6 +394,7 @@ export function createDefaultMcpAdapter(serverConfigs: ChatMcpServers) {
           return
         }
         await loadTools(serverId)
+        assertActive()
         setServerToolsEnabled(serverId, true)
       } else {
         setServerToolsEnabled(serverId, false)
@@ -405,6 +426,7 @@ export function createDefaultMcpAdapter(serverConfigs: ChatMcpServers) {
   }
 
   const listTools: ChatToolListTools = async (serverIds, selectedToolIds) => {
+    assertActive()
     const result: ToolSnapshot[] = []
     for (const serverId of serverIds) {
       const server = getServer(serverId)
@@ -413,6 +435,7 @@ export function createDefaultMcpAdapter(serverConfigs: ChatMcpServers) {
       }
       if (!server.installed || !server.enabled) continue
       const serverDefinitions = definitions.get(serverId) ?? (await discover(serverId))
+      assertActive()
       const selectedIds = selectedToolIds[serverId]
       if (selectedIds.length === 0) continue
       const selected = serverDefinitions.filter((tool) => selectedIds.includes(tool.id))
@@ -429,10 +452,32 @@ export function createDefaultMcpAdapter(serverConfigs: ChatMcpServers) {
     return withClient(serverId, (client) => client.callTool({ name: originalName, arguments: args }))
   }
 
+  const dispose = createDisposal(async () => {
+    lifetime.abort()
+    for (const server of serverStates.value) {
+      generations.set(server.id, (generations.get(server.id) ?? 0) + 1)
+      server.loading = undefined
+      server.enabled = false
+    }
+    const pending = [...loadTasks.values(), ...[...discoveryTasks.values()].map((item) => item.task)]
+    await Promise.allSettled([
+      ...pending,
+      ...[...clients].map(async ([client, transport]) => {
+        await transport.close()
+        await client.close()
+      }),
+    ])
+    clients.clear()
+    definitions.clear()
+    discoveryTasks.clear()
+    loadTasks.clear()
+    tools.value = {}
+  })
   return {
     runtime,
     listTools,
     callTool,
+    dispose,
     registerMcpServer,
     async refreshServer(serverId: string) {
       await loadTools(serverId, true)
