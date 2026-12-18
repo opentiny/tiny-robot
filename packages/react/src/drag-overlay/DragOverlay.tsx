@@ -12,18 +12,51 @@ export type { DropzoneBinding } from '@opentiny/tiny-robot-core/dom'
 export type { FileRejection, DropzoneOptions } from '@opentiny/tiny-robot-core/drag-overlay'
 
 export function useDropzone<Target extends HTMLElement = HTMLElement>(binding: DropzoneBinding) {
-  const options = useRef(binding)
-  const controller = useRef<ReturnType<typeof bindDropzone>>()
+  const target = useRef<Target | null>(null)
+  const controller = useRef<{ target: Target; zone: ReturnType<typeof bindDropzone> }>()
 
-  useIsomorphicLayoutEffect(() => {
-    options.current = binding
-    controller.current?.update(binding)
-  })
+  const syncTarget = useCallback(
+    (element: Target | null) => {
+      // Ref cleanup precedes layout effects, so settle replaced targets with the committed callbacks here.
+      controller.current?.zone.update(binding)
+      if (controller.current?.target !== element) {
+        controller.current?.zone.destroy()
+        controller.current = element ? { target: element, zone: bindDropzone(element, binding) } : undefined
+      }
+    },
+    [binding],
+  )
 
-  return useCallback((target: Target | null) => {
-    controller.current?.destroy()
-    controller.current = target ? bindDropzone(target, options.current) : undefined
-  }, [])
+  useIsomorphicLayoutEffect(() => syncTarget(target.current))
+
+  useIsomorphicLayoutEffect(
+    () => () => {
+      controller.current?.zone.destroy()
+      controller.current = undefined
+    },
+    [],
+  )
+
+  return useCallback(
+    (element: Target | null) => {
+      target.current = element
+      if (element) {
+        syncTarget(element)
+      } else {
+        const detached = controller.current
+        // A child can remove the ref without rerendering the hook owner. Allow the current commit to replace it first.
+        if (detached) {
+          queueMicrotask(() => {
+            if (target.current === null && controller.current === detached) {
+              controller.current = undefined
+              detached.zone.destroy()
+            }
+          })
+        }
+      }
+    },
+    [syncTarget],
+  )
 }
 
 export interface DragOverlayProps extends HTMLAttributes<HTMLDivElement> {

@@ -1,5 +1,5 @@
-import { StrictMode } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { forwardRef, StrictMode, useCallback, useLayoutEffect, useRef, useState, type RefCallback } from 'react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { DragOverlay, useDropzone, type DropzoneBinding } from '../src'
 
@@ -23,7 +23,6 @@ it('uses the latest callback and settles replaced and removed targets once in St
   const [original, sibling] = screen.getAllByTestId('zone')
   fireEvent.dragEnter(original)
   fireEvent.dragEnter(sibling)
-  rerender(view(latest))
   rerender(view(latest, true))
   const replacement = screen.getAllByTestId('zone')[0]
   fireEvent.dragEnter(original)
@@ -40,6 +39,105 @@ it('uses the latest callback and settles replaced and removed targets once in St
     [true, sibling],
     [false, null],
   ])
+})
+
+it('preserves an active drag when only callbacks change', () => {
+  const first = vi.fn()
+  const latest = vi.fn()
+  const binding = { onDrop: vi.fn(), onError: vi.fn(), onDraggingChange: first }
+  const { rerender, unmount } = render(
+    <StrictMode>
+      <Zone binding={binding} />
+    </StrictMode>,
+  )
+  const target = screen.getByTestId('zone')
+  fireEvent.dragEnter(target)
+  rerender(
+    <StrictMode>
+      <Zone binding={{ ...binding, onDraggingChange: latest }} />
+    </StrictMode>,
+  )
+  expect(latest).not.toHaveBeenCalled()
+  fireEvent.dragLeave(target)
+  unmount()
+  expect(first.mock.calls).toEqual([[true, target]])
+  expect(latest.mock.calls).toEqual([[false, null]])
+})
+
+it('settles a target removed by a child without rerendering the hook owner', async () => {
+  const onDraggingChange = vi.fn()
+  function Child({ dropzone }: { dropzone: RefCallback<HTMLDivElement> }) {
+    const [visible, setVisible] = useState(true)
+    return (
+      <>
+        <button onClick={() => setVisible(false)}>Remove target</button>
+        {visible && <div ref={dropzone} data-testid="zone" />}
+      </>
+    )
+  }
+  function Host() {
+    const dropzone = useDropzone<HTMLDivElement>({ onDrop: vi.fn(), onError: vi.fn(), onDraggingChange })
+    return <Child dropzone={dropzone} />
+  }
+  const { unmount } = render(<Host />)
+  const target = screen.getByTestId('zone')
+  fireEvent.dragEnter(target)
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Remove target' }))
+  })
+  expect(onDraggingChange.mock.calls).toEqual([
+    [true, target],
+    [false, null],
+  ])
+  fireEvent.dragEnter(target)
+  unmount()
+  expect(onDraggingChange).toHaveBeenCalledTimes(2)
+})
+
+it.each([false, true])('uses disabled=%s on a replaced target before child layout effects', (disabled) => {
+  const onDrop = vi.fn()
+  const onError = vi.fn()
+  const onDraggingChange = vi.fn()
+  const Child = forwardRef<HTMLDivElement, { replace: boolean }>(({ replace }, ref) => {
+    const element = useRef<HTMLDivElement | null>(null)
+    const attach = useCallback(
+      (target: HTMLDivElement | null) => {
+        element.current = target
+        if (typeof ref === 'function') ref(target)
+        else if (ref) ref.current = target
+      },
+      [ref],
+    )
+    useLayoutEffect(() => {
+      if (replace && element.current) {
+        fireEvent.drop(element.current, { dataTransfer: { files: [new File(['text'], 'valid.txt')] } })
+      }
+    }, [replace])
+    return <div key={String(replace)} ref={attach} />
+  })
+  function Host({ replace }: { replace: boolean }) {
+    const ref = useDropzone<HTMLDivElement>({
+      disabled: replace ? disabled : !disabled,
+      accept: replace ? '.txt' : '.png',
+      onDrop,
+      onError,
+      onDraggingChange,
+    })
+    return <Child ref={ref} replace={replace} />
+  }
+  const { rerender, unmount } = render(
+    <StrictMode>
+      <Host replace={false} />
+    </StrictMode>,
+  )
+  rerender(
+    <StrictMode>
+      <Host replace />
+    </StrictMode>,
+  )
+  expect(onDrop).toHaveBeenCalledTimes(disabled ? 0 : 1)
+  expect(onError).not.toHaveBeenCalled()
+  unmount()
 })
 
 it('switches measurement targets and renders contextual content', () => {

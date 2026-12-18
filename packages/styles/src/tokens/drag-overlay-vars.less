@@ -30,9 +30,7 @@
     content-border-width: 1px;
   };
 
-  :root,
-  [data-tr-theme],
-  [data-tr-color-mode] {
+  :root {
     each(@vars, {
       --@{prefix}-@{key}: @{value};
     });
