@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
+import { effectScope, nextTick, ref, watch } from 'vue'
 import { useConversation } from './useConversation'
 import type { ConversationInfo } from './types'
 import type { ChatMessage } from '../../types'
@@ -51,9 +51,10 @@ describe('conversation disposal', () => {
       autoSaveMessages: true,
       useMessageOptions: { responseProvider: emptyReply },
     })
-    conversation.createConversation({ id: 'final' })
+    const active = conversation.createConversation({ id: 'final' })
     await conversation.saveMessages('final')
     fail = true
+    active.engine.messages.value = [{ role: 'user', content: '尚未保存' }]
     await expect(conversation.dispose()).rejects.toMatchObject({ errors: [failure] })
     expect(() => conversation.createConversation()).toThrow(/disposed/i)
   })
@@ -275,5 +276,154 @@ describe('conversation disposal', () => {
     await conversation.dispose()
     await sending
     expect(signal?.aborted).toBe(true)
+  })
+})
+
+describe('conversation ownership and persistence', () => {
+  it.each(['switch', 'dispose'] as const)('preserves newer stored messages on a read-only %s', async (action) => {
+    const { adapter, histories } = storage()
+    const entries = [info('older'), info('next')]
+    adapter.loadConversations = () => entries.map((entry) => ({ ...entry }))
+    adapter.loadMessages = (id) => histories.get(id) ?? []
+    histories.set('older', [{ role: 'user', content: '旧消息' }])
+    const conversation = useConversation({
+      storage: adapter,
+      autoSaveMessages: true,
+      useMessageOptions: { responseProvider: emptyReply },
+    })
+    await vi.waitFor(() => expect(conversation.conversations.value).toHaveLength(2))
+    await conversation.switchConversation('older')
+    histories.set('older', [{ role: 'user', content: '另一客户端保存的新消息' }])
+
+    if (action === 'switch') await conversation.switchConversation('next')
+    await conversation.dispose()
+
+    expect(histories.get('older')).toEqual([{ role: 'user', content: '另一客户端保存的新消息' }])
+  })
+
+  it('flushes a pending message change when navigating before the autosave timer', async () => {
+    const { adapter, histories } = storage()
+    const conversation = useConversation({
+      storage: adapter,
+      autoSaveMessages: true,
+      useMessageOptions: { responseProvider: emptyReply },
+    })
+    const first = conversation.createConversation({ id: 'first' })
+    conversation.createConversation({ id: 'next' })
+    await conversation.switchConversation('first')
+    first.engine.messages.value = [{ role: 'user', content: '已保存' }]
+    await conversation.saveMessages('first')
+    first.engine.messages.value[0].content = '待保存'
+    await conversation.switchConversation('next')
+    await conversation.dispose()
+    expect(histories.get('first')).toEqual([{ role: 'user', content: '待保存' }])
+  })
+
+  it('stops plugin watchers as soon as the owning Vue scope stops', async () => {
+    const scope = effectScope()
+    const value = ref(0)
+    const observed: number[] = []
+    const { adapter } = storage()
+    const conversation = scope.run(() => {
+      const owned = useConversation({
+        storage: adapter,
+        useMessageOptions: {
+          responseProvider: emptyReply,
+          plugins: [
+            {
+              onInit: () => {
+                watch(
+                  value,
+                  (current) => {
+                    observed.push(current)
+                  },
+                  { flush: 'sync' },
+                )
+              },
+            },
+          ],
+        },
+      })
+      owned.createConversation()
+      return owned
+    })!
+    value.value = 1
+    scope.stop()
+    value.value = 2
+    await conversation.dispose()
+    expect(observed).toEqual([1])
+  })
+
+  it('cancels error hooks that await the turn signal', async () => {
+    const { adapter, histories } = storage()
+    let signal: AbortSignal | undefined
+    let releaseHook!: () => void
+    const conversation = useConversation({
+      storage: adapter,
+      autoSaveMessages: true,
+      useMessageOptions: {
+        responseProvider: async () => {
+          throw new Error('模型失败')
+        },
+        plugins: [
+          {
+            onError: async ({ abortSignal, appendMessage }) => {
+              signal = abortSignal
+              appendMessage({ role: 'assistant', content: '错误说明' })
+              await new Promise<void>((resolve) => {
+                releaseHook = resolve
+                abortSignal.addEventListener('abort', () => resolve(), { once: true })
+              })
+            },
+          },
+        ],
+      },
+    })
+    const active = conversation.createConversation({ id: 'error' })
+    const sending = expect(active.engine.sendMessage('问题')).rejects.toThrow('模型失败')
+    await vi.waitFor(() => expect(signal).toBeDefined())
+    const closing = conversation.dispose()
+    try {
+      await vi.waitFor(() => expect(signal?.aborted).toBe(true), { timeout: 300 })
+    } finally {
+      releaseHook()
+      await closing
+      await sending
+    }
+    expect(histories.get('error')?.at(-1)).toMatchObject({ content: '错误说明' })
+  })
+
+  it('does not start the provider after disposal cancels a pending request hook', async () => {
+    const { adapter, histories } = storage()
+    const responseProvider = vi.fn(emptyReply)
+    let signal: AbortSignal | undefined
+    let continueRequest!: () => void
+    const conversation = useConversation({
+      storage: adapter,
+      autoSaveMessages: true,
+      useMessageOptions: {
+        responseProvider,
+        plugins: [
+          {
+            onBeforeRequest: ({ abortSignal }) => {
+              signal = abortSignal
+              return new Promise<void>((resolve) => {
+                continueRequest = resolve
+              })
+            },
+          },
+        ],
+      },
+    })
+    const active = conversation.createConversation({ id: 'pending' })
+    const sending = active.engine.sendMessage('问题')
+    await vi.waitFor(() => expect(signal).toBeDefined())
+    const closing = conversation.dispose()
+    await vi.waitFor(() => expect(signal?.aborted).toBe(true))
+    continueRequest()
+    await Promise.all([sending, closing])
+    expect(active.engine.requestState.value).toBe('aborted')
+    expect(responseProvider).not.toHaveBeenCalled()
+    expect(histories.get('pending')).toEqual([expect.objectContaining({ role: 'user', content: '问题' })])
   })
 })

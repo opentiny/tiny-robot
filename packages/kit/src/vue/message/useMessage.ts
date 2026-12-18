@@ -24,7 +24,10 @@ import {
   BasePluginContext as VueBasePluginContext,
 } from './types'
 
-const createVueMessage = (options: UseMessageOptions, lifetime?: AbortSignal): UseMessageReturn => {
+const createVueMessage = (
+  options: UseMessageOptions,
+  lifetime?: AbortSignal,
+): UseMessageReturn & { abortForDisposal(): Promise<void> } => {
   const {
     initialMessages = [],
     requestMessageFields = [],
@@ -276,13 +279,14 @@ const createVueMessage = (options: UseMessageOptions, lifetime?: AbortSignal): U
           ? (toRaw(resolveReactiveMessage(replacement as unknown as ChatMessage)) as unknown as CoreChatMessage)
           : undefined,
       ),
-    abortRequest: engine.abort,
+    abortRequest: () => engine.abort(),
+    abortForDisposal: () => engine.abort({ finishErrorHooks: true }),
     dispatchCommand: engine.dispatchCommand,
-  } as UseMessageReturn
+  } as UseMessageReturn & { abortForDisposal(): Promise<void> }
 }
 
 export const useMessage = (options: UseMessageOptions): UseMessageReturn => createVueMessage(options)
 
 /** Internal owner signal seals writes only after the conversation has completed disposal. */
-export const useOwnedMessage = (options: UseMessageOptions, lifetime: AbortSignal): UseMessageReturn =>
+export const useOwnedMessage = (options: UseMessageOptions, lifetime: AbortSignal) =>
   createVueMessage(options, lifetime)

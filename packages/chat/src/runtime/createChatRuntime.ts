@@ -1,5 +1,6 @@
 import { effectScope } from 'vue'
 import type { ChatRuntime } from '../types'
+import { createDisposal } from './createDisposal'
 import { createChatRuntimeResources, type UseChatRuntimeOptions } from './useChatRuntime'
 
 export interface ChatRuntimeHandle {
@@ -13,7 +14,6 @@ export function createChatRuntime(options: UseChatRuntimeOptions): ChatRuntimeHa
   try {
     const owned = scope.run(() => createChatRuntimeResources(options))!
     let disposed = false
-    let closing: Promise<void> | undefined
     const assertActive = () => {
       if (disposed) throw new Error('Chat Runtime has been disposed.')
     }
@@ -62,14 +62,16 @@ export function createChatRuntime(options: UseChatRuntimeOptions): ChatRuntimeHa
     }
     return {
       runtime,
-      dispose() {
-        if (closing) return closing
+      dispose: createDisposal(async () => {
         disposed = true
-        // Stop subscriptions immediately; asynchronous resource cleanup can finish afterwards.
-        closing = owned.dispose().finally(() => scope.stop())
-        scope.stop()
-        return closing
-      },
+        try {
+          const cleanup = owned.dispose()
+          scope.stop()
+          await cleanup
+        } finally {
+          scope.stop()
+        }
+      }),
     }
   } catch (error) {
     scope.stop()

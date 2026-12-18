@@ -307,6 +307,8 @@ export const createMessageEngine = (
     }
   }
 
+  const finishingErrorHooks = new WeakSet<AbortSignal>()
+
   async function runTurnLifecycle(options: { resume?: boolean } = {}) {
     const ac = new AbortController()
     runtime.abortController = ac
@@ -359,7 +361,7 @@ export const createMessageEngine = (
 
       const context = getBaseContext(ac.signal)
       const appendMessage = (message: ChatMessage | ChatMessage[]) => {
-        if (runtime.abortController === ac && !ac.signal.aborted) {
+        if (runtime.abortController === ac && (!ac.signal.aborted || finishingErrorHooks.has(ac.signal))) {
           appendMessages(...(Array.isArray(message) ? message : [message]))
         }
       }
@@ -533,6 +535,8 @@ export const createMessageEngine = (
     abortSignal: AbortSignal,
     options: { setAssistantMessage?: (message: ChatMessage, completedAt?: number) => void } = {},
   ) {
+    if (abortSignal.aborted) return
+
     // executeRequest 可能递归调用，需要再设置 requesting 状态
     setRequestState('processing', 'requesting')
 
@@ -549,6 +553,7 @@ export const createMessageEngine = (
         plugin[projectRequestWhenDisabled]?.(requestBody)
       } else {
         await plugin.onBeforeRequest?.({ ...baseContext, requestBody })
+        if (abortSignal.aborted) return
       }
     }
     runRequestBodyFinalizers(requestBody)
@@ -784,7 +789,7 @@ export const createMessageEngine = (
     return true
   }
 
-  async function abort() {
+  async function abort({ finishErrorHooks = false } = {}) {
     if (getState().requestState === 'paused') {
       // 暂停状态下插件命令可能仍在异步处理中。
       // 安装清理钩子使用的 controller 前，先取消该命令。
@@ -808,6 +813,10 @@ export const createMessageEngine = (
     }
 
     const activeAbortController = runtime.abortController
+    if (finishErrorHooks && activeAbortController && getState().requestState === 'error') {
+      // The owner waits for error hooks to settle before saving their final messages.
+      finishingErrorHooks.add(activeAbortController.signal)
+    }
     activeAbortController?.abort()
 
     if (getState().requestState === 'processing') {

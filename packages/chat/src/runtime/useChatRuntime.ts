@@ -19,6 +19,7 @@ import type { ChatMcpServers } from './mcp/types'
 import { createDefaultChatTitle } from './defaults'
 import { getCurrentScope, onScopeDispose } from 'vue'
 import { createChatActionStatePlugin } from './plugins/chatActionStatePlugin'
+import { createDisposal } from './createDisposal'
 
 export type UseChatRuntimeMcpAdapter = ChatMcpAdapter
 
@@ -189,17 +190,13 @@ export function createChatRuntimeResources(options: UseChatRuntimeOptions) {
       mcp: resolvedMcp?.runtime,
     },
   })
-  let closing: Promise<void> | undefined
   return {
     runtime,
-    dispose() {
-      if (closing) return closing
+    dispose: createDisposal(async () => {
       lifetime.abort()
-      closing = Promise.allSettled([conversation.dispose(), registryAdapter?.dispose()]).then((results) => {
-        const failures = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []))
-        if (failures.length) throw Object.assign(new Error('Runtime disposal failed.'), { errors: failures })
-      })
-      return closing
-    },
+      const results = await Promise.allSettled([conversation.dispose(), registryAdapter?.dispose()])
+      const failures = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []))
+      if (failures.length) throw Object.assign(new Error('Runtime disposal failed.'), { errors: failures })
+    }),
   }
 }

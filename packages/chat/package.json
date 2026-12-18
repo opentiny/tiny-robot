@@ -57,14 +57,15 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "default": "./dist/index.js"
     },
     "./experimental": {
       "types": "./dist/experimental.d.ts",
       "import": "./dist/experimental.js"
     },
     "./experimental/web-component.css": "./dist/web-component.css",
-    "./dist/*": "./dist/*"
+    "./dist/*": "./dist/*",
+    "./package.json": "./package.json"
   },
   "peerDependencies": {
     "vue": "^3.3.11"

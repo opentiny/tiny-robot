@@ -1,6 +1,6 @@
 import vue from '@vitejs/plugin-vue'
 import { rmSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { dirname, extname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import dts from 'vite-plugin-dts'
@@ -25,10 +25,13 @@ export default defineConfig({
         return {
           filePath: filePath.replace(/index\.d\.ts$/, 'experimental.d.ts'),
           content: content
-            .replace(/from ['"]\.\.\/types['"]/g, "from '..'")
+            .replace(/from ['"]\.\.\/types['"]/g, "from './index.js'")
             .replace(
               /from ['"]\.\.\/\.\.\/(?:types|runtime\/(?:useChatRuntime|mcp\/types|provider))['"]/g,
-              "from '../..'",
+              "from './index.js'",
+            )
+            .replace(/(\bfrom\s+|\bimport\(\s*)(['"])(\.\/[^'"]+)\2/g, (match, prefix, quote, specifier) =>
+              extname(specifier) ? match : `${prefix}${quote}${specifier}.js${quote}`,
             ),
         }
       },

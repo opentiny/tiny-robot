@@ -152,9 +152,10 @@ describe('createChatRuntime', () => {
       },
     })
     const sending = owned.runtime.actions.send({ text: 'waiting' })
-    await owned.dispose()
+    const closing = owned.dispose()
     continueSend()
     await expect(sending).resolves.toBe(false)
+    await closing
     expect(requests).toBe(0)
     expect(owned.runtime.conversations.value).toEqual([])
   })

@@ -3,6 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client'
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { McpServerRegistrationConfig } from '@opentiny/tiny-robot'
+import { createDisposal } from '../createDisposal'
 import type { ChatMcpRuntime, ChatMcpServerInfo, ChatMcpToolInfo, ChatMcpToolState } from '../../types'
 import type { ChatMcpServerConfig, ChatMcpServers } from './types'
 import type { ChatMcpToolDefinition, ChatToolCallTool, ChatToolListTools } from '../plugins/mcpToolPlugin'
@@ -159,7 +160,6 @@ function toServerConfig(id: string, value: McpServerRegistrationConfig): ChatMcp
 
 export function createDefaultMcpAdapter(serverConfigs: ChatMcpServers) {
   const lifetime = new AbortController()
-  let closing: Promise<void> | undefined
   const clients = new Map<Client, SSEClientTransport | StreamableHTTPClientTransport>()
   const assertActive = () => {
     if (lifetime.signal.aborted) throw new Error('MCP adapter has been disposed.')
@@ -452,8 +452,7 @@ export function createDefaultMcpAdapter(serverConfigs: ChatMcpServers) {
     return withClient(serverId, (client) => client.callTool({ name: originalName, arguments: args }))
   }
 
-  function dispose(): Promise<void> {
-    if (closing) return closing
+  const dispose = createDisposal(async () => {
     lifetime.abort()
     for (const server of serverStates.value) {
       generations.set(server.id, (generations.get(server.id) ?? 0) + 1)
@@ -461,21 +460,19 @@ export function createDefaultMcpAdapter(serverConfigs: ChatMcpServers) {
       server.enabled = false
     }
     const pending = [...loadTasks.values(), ...[...discoveryTasks.values()].map((item) => item.task)]
-    closing = Promise.allSettled([
+    await Promise.allSettled([
       ...pending,
       ...[...clients].map(async ([client, transport]) => {
         await transport.close()
         await client.close()
       }),
-    ]).then(() => {
-      clients.clear()
-      definitions.clear()
-      discoveryTasks.clear()
-      loadTasks.clear()
-      tools.value = {}
-    })
-    return closing
-  }
+    ])
+    clients.clear()
+    definitions.clear()
+    discoveryTasks.clear()
+    loadTasks.clear()
+    tools.value = {}
+  })
   return {
     runtime,
     listTools,
