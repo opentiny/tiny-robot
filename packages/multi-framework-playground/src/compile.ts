@@ -69,6 +69,8 @@ export async function compileExample(
         loader: 'text',
       }))
       onResolve({ filter: /.*/ }, ({ path, importer, kind }) => {
+        if (kind === 'url-token' && /^(?:#|data:)/i.test(path)) return { path, external: true }
+
         const url = resolveImport(path)
         if (kind === 'import-statement' && url && new URL(url).pathname.endsWith('.css')) {
           return { path: url, namespace: 'external-style' }

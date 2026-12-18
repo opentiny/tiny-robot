@@ -78,6 +78,43 @@ test('Vue 辅助组件的样式错误阻止保存，修复后恢复预览', asyn
   await expect(message).toHaveCSS('color', 'rgb(0, 128, 128)')
 })
 
+for (const file of ['App.vue', 'style.css'] as const) {
+  test(`${file} 样式支持 data URL 和 SVG 片段引用，刷新后仍生效`, async ({ page, baseURL }) => {
+    const template =
+      '<template><svg width="0" height="0"><filter id="blur"><feGaussianBlur stdDeviation="1" /></filter></svg><p>样式资源</p></template>'
+    const initialCSS = 'p { color: navy; }'
+    const editedCSS = [
+      'p {',
+      '  filter: url(#blur);',
+      '  background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E");',
+      '}',
+    ].join('\n')
+    const withStyle = (css: string) => template + '\n<style scoped>\n' + css + '\n</style>'
+    const edit = file === 'App.vue' ? withStyle(editedCSS) : editedCSS
+    await page.goto(
+      await createDemoUrl(baseURL!, {
+        framework: 'vue',
+        entry: 'App.vue',
+        files:
+          file === 'App.vue'
+            ? { 'App.vue': withStyle(initialCSS) }
+            : { 'App.vue': '<script setup>import "./style.css"</script>' + template, 'style.css': initialCSS },
+      }),
+    )
+    const label = preview(page).getByText('样式资源')
+    await expect(label).toHaveCSS('color', 'rgb(0, 0, 128)')
+    await page.getByRole('tab', { name: file, exact: true }).click()
+    await source(page).fill(edit)
+    await expect(label).toHaveCSS('filter', /url\(.*#blur.*\)/)
+    await expect(label).toHaveCSS('background-image', /url\("data:image\/svg\+xml,/)
+    await expect.poll(async () => (await readProjectSnapshot(new URL(page.url()).hash)).files[file]).toBe(edit)
+
+    await page.reload()
+    await expect(label).toHaveCSS('filter', /url\(.*#blur.*\)/)
+    await expect(label).toHaveCSS('background-image', /url\("data:image\/svg\+xml,/)
+  })
+}
+
 test('Vue 可以在 TSX 和 JSX 辅助组件中使用 Vue 的 v-model', async ({ page, baseURL }) => {
   await page.goto(
     await createDemoUrl(baseURL!, {
