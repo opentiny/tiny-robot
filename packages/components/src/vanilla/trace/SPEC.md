@@ -16,4 +16,6 @@ Trace 的公开类型见同目录下的 `types.ts`。默认时间轴收起没有
 
 压缩后的范围边界对应被收起的间隔时，选择范围包含整个间隔；只有零时长记录时，点标记居中排列，不能拖选时间范围。无效配置不得替换已生效的状态。
 
+`--tr-trajectory-track` 是公开的轨道背景变量，在亮色和暗色主题下都覆盖对应的默认轨道颜色；`--tr-trajectory-gap` 仅用于片段分隔线，不属于公开主题契约。
+
 契约由 `packages/test/trace-time.spec.ts` 和 `packages/test/trace.spec.ts` 验证。

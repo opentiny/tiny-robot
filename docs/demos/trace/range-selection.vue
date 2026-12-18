@@ -1,7 +1,7 @@
 <template>
   <div class="trace-range-demo">
     <p class="trace-range-demo__hint">
-      点击时间轴轨道下方的背景区域创建默认范围，或在时间轴区域按住并拖拽选择自定义范围。
+      先点击时间轴轨道下方的真正背景空白，查看范围高亮和范围值；相邻片段之间的白色分隔线属于片段边界，点击会选中记录。也可以在时间轴区域按住并拖拽选择自定义范围。
     </p>
     <div ref="container" class="trace-range-demo__content" />
     <div class="trace-range-demo__status" role="status" aria-live="polite">

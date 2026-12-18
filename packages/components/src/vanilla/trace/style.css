@@ -38,16 +38,13 @@
   position: relative;
   overflow: visible;
   border-radius: 6px;
-  background: var(--tr-trajectory-gap, #ffffff);
+  background: var(--tr-trajectory-track, #eef2f7);
   touch-action: none;
   user-select: none;
 }
 
 .tr-trajectory[data-tr-vanilla-color-mode='dark'] .tr-trajectory__track {
-  background: var(
-    --tr-trajectory-gap,
-    var(--tr-trajectory-track, var(--tr-vanilla-default-assist-border-color, rgba(255, 255, 255, 0.2)))
-  );
+  background: var(--tr-trajectory-track, var(--tr-vanilla-default-assist-border-color, rgba(255, 255, 255, 0.2)));
 }
 
 .tr-trajectory__segment {

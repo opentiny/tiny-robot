@@ -141,7 +141,7 @@ item.color / item.textColor
 
 ### 时间轴与时长
 
-范围选择支持点击和拖拽两种方式。点击时间轴片段之间的空白区域、轨道空白区域或轨道下方的背景区域，会以点击位置为中心创建一个默认时间范围；范围长度会根据当前可见记录数量计算，并限制在时间轴范围内。在时间轴区域按住并拖拽，可以选择自定义时间范围，拖拽方向不影响最终范围的开始和结束时间。
+范围选择支持点击和拖拽两种方式。先点击轨道下方真正的背景空白，可以看到范围高亮和范围值；相邻片段之间的白色分隔线属于片段按钮边界，点击它会选中记录，不会创建时间范围。点击轨道下方背景时，组件会以点击位置为中心创建一个默认时间范围，范围长度根据当前可见记录数量计算，并限制在时间轴范围内。也可以在时间轴区域按住并拖拽选择自定义时间范围，拖拽方向不影响最终范围的开始和结束时间。
 
 选区边界线会覆盖时间轴白色区域，选区内的消息和时间轴片段会同步高亮，选区外的消息会置灰。点击时间轴片段会清除范围并切换为单条记录选中，点击消息行不会自动清除范围。
 
@@ -214,6 +214,40 @@ Trace 不依赖 TinyRobot Kit，直接传入 `TrajectoryItem[]` 即可使用。�
 ```bash
 npm install @opentiny/tiny-robot-kit
 ```
+
+如果项目已经在 Vue 中使用 `useMessage`，最小接线只需要共用一个采集器：把采集器传给 `useMessage`，创建 Vanilla Trace 后订阅采集器快照，再在卸载时释放订阅、Trace 和消息引擎。
+
+```vue
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { createCompletionTraceCollector, useMessage } from '@opentiny/tiny-robot-kit'
+import { createTrace, type TrajectoryInstance } from '@opentiny/tiny-robot/vanilla'
+import '@opentiny/tiny-robot/vanilla/style.css'
+
+const container = ref<HTMLElement>()
+const trace = shallowRef<TrajectoryInstance>()
+const collector = createCompletionTraceCollector()
+const { dispose } = useMessage({ autoDispose: false, responseProvider, trace: collector })
+let unsubscribe: (() => void) | undefined
+
+onMounted(() => {
+  trace.value = createTrace({ container: container.value!, items: collector.getItems() })
+  unsubscribe = collector.subscribe((snapshot) => trace.value?.setItems(snapshot))
+})
+
+onBeforeUnmount(() => {
+  unsubscribe?.()
+  trace.value?.destroy()
+  dispose()
+})
+</script>
+
+<template>
+  <div ref="container" />
+</template>
+```
+
+上面的 `responseProvider` 替换为实际模型服务即可；如果需要工具调用，再在 `useMessage` 的 `plugins` 中注册 `toolPlugin`。下方性能诊断 Demo 是进阶示例：其中的 `trace-demo` 插件会在 `onBeforeRequest` 中写入 `trace-demo-model`，本地 `responseProvider` 也返回这个模型名；`query_observability` 的结果来自 Demo 内部 `callTool` 返回的模拟字符串。迁移到真实服务时，应将模型名改为业务模型，并把模拟 Provider 和模拟工具实现替换为真实请求与工具数据源。
 
 下面以“订单查询接口延迟升高”为场景：用户提供接口 P95、数据库耗时和连接池使用率，助手分析可能的瓶颈并给出排查建议。示例使用本地模拟 Provider 返回预设的推理、正文分片及 Token 用量，发送、合并消息和请求指标采集均由 Kit 执行。
 
@@ -356,6 +390,14 @@ trace.destroy()
 
 `updateOptions` 中未传入的 `labels`、`axis` 和 `messages` 分组会保留原配置；传入分组会整体替换，传入空对象即可恢复该分组的默认行为。
 
+已有时间范围时，如果新的记录或配置仍覆盖原范围，组件会保留选区；如果通过 `setItems` 或 `updateOptions({ axis })` 切换到完全不相交的时间窗口，组件会先触发 `update`，再触发 `rangeSelect`，其中 `range` 为 `null`。宿主可以在 `rangeSelect` 的空载荷中同步清除范围摘要或其他外部状态：
+
+```ts
+trace.updateOptions({ axis: { startTime: 10_000, endTime: 12_000 } })
+// onEvent: { type: 'update' }
+// onEvent: { type: 'rangeSelect', range: null }
+```
+
 ### Types
 
 以下类型从 `@opentiny/tiny-robot/vanilla` 导出。
@@ -493,17 +535,23 @@ interface TrajectoryInstance {
 
 ### CSS Variables
 
-| 变量名                            | 说明                 | 默认值    |
-| --------------------------------- | -------------------- | --------- |
-| `--tr-trajectory-bg`              | 组件背景颜色。       | `#ffffff` |
-| `--tr-trajectory-text`            | 主文字颜色。         | `#191919` |
-| `--tr-trajectory-muted`           | 次要文字和时长颜色。 | `#595959` |
-| `--tr-trajectory-track`           | 时间轴轨道背景。     | `#eef2f7` |
-| `--tr-trajectory-hover`           | hover 背景颜色。     | `#f8fafc` |
-| `--tr-trajectory-selected`        | 选中消息背景。       | `#eff6ff` |
-| `--tr-trajectory-selected-border` | 选中时间轴边框。     | `#93c5fd` |
+| 变量名                            | 说明                                   | 默认值                         |
+| --------------------------------- | -------------------------------------- | ------------------------------ |
+| `--tr-trajectory-bg`              | 组件背景颜色。                         | `#ffffff`                      |
+| `--tr-trajectory-text`            | 主文字颜色。                           | `#191919`                      |
+| `--tr-trajectory-muted`           | 次要文字和时长颜色。                   | `#595959`                      |
+| `--tr-trajectory-track`           | 时间轴轨道背景，亮色和暗色主题都生效。 | 亮色 `#eef2f7`；暗色主题边框色 |
+| `--tr-trajectory-hover`           | hover 背景颜色。                       | `#f8fafc`                      |
+| `--tr-trajectory-selected`        | 选中消息背景。                         | `#eff6ff`                      |
+| `--tr-trajectory-selected-border` | 选中时间轴边框。                       | `#93c5fd`                      |
 
-文字颜色默认复用项目已有的 Vanilla Theme；暗色主题下轨道、hover 和选中态也会跟随已有主题变量变化。
+文字颜色默认复用项目已有的 Vanilla Theme；暗色主题下轨道、hover 和选中态也会跟随已有主题变量变化。`--tr-trajectory-track` 会覆盖对应主题的默认轨道背景，例如在挂载容器上设置 `--tr-trajectory-track: magenta`，亮色和暗色轨道都会使用 `magenta`。`--tr-trajectory-gap` 只用于片段之间的分隔线，不属于公开主题变量表；需要调整轨道背景时请使用 `--tr-trajectory-track`。
+
+```css
+#trace {
+  --tr-trajectory-track: magenta;
+}
+```
 
 组件会自动接入 Vanilla Theme。`configureVanillaTheme({ colorMode: 'dark' })` 的配置作用域是传入的 `Document`（省略时使用当前文档），同一文档中已接入 Vanilla Theme 的 Trace、QuickAssist 等组件都会同步切换主题；它不会只修改某一个 Trace。若只需要调整单个 Trace，请在其挂载容器上覆盖上述 CSS 变量。
 

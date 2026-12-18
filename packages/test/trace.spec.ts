@@ -919,10 +919,9 @@ test.describe('Trace vanilla component', () => {
     })
     expect(await page.evaluate(() => window.traceFixture.trace.getSelectedRange())).toBeNull()
     await expect(page.locator('.tr-trajectory__range-selection')).toHaveCount(0)
-    expect(await page.evaluate(() => window.traceFixture.events.map((event) => event.type))).toEqual([
-      'update',
-      'rangeSelect',
-    ])
+    const invalidAxisEvents = await page.evaluate(() => window.traceFixture.events)
+    expect(invalidAxisEvents.map((event) => event.type)).toEqual(['update', 'rangeSelect'])
+    expect(invalidAxisEvents[1]).toMatchObject({ type: 'rangeSelect', range: null })
   })
 
   test('keeps a range when clearing it fails and retries after recovery', async ({ page }) => {
@@ -1397,9 +1396,12 @@ test.describe('Trace vanilla component', () => {
   })
 
   test('follows the configured vanilla theme and accepts host variable overrides', async ({ page }) => {
+    await page.locator('#trace').evaluate((element) => element.style.setProperty('--tr-trajectory-track', 'magenta'))
+    await expect(page.locator('.tr-trajectory__track')).toHaveCSS('background-color', 'rgb(255, 0, 255)')
+
     await page.evaluate(() => window.traceFixture.configureTheme('dark'))
     await expect(page.locator('.tr-trajectory')).toHaveCSS('background-color', 'rgb(38, 38, 38)')
-    await expect(page.locator('.tr-trajectory__track')).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.2)')
+    await expect(page.locator('.tr-trajectory__track')).toHaveCSS('background-color', 'rgb(255, 0, 255)')
 
     await page.locator('.tr-trajectory__item').first().click()
     await expect(page.locator('.tr-trajectory__item').first()).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.2)')
