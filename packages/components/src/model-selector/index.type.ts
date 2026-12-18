@@ -1,51 +1,39 @@
-import type { Placement } from '@floating-ui/dom'
+import type { Placement } from '@opentiny/tiny-robot-core/dom'
+import type {
+  ModelSelectorEmptyContext,
+  ModelSelectorFeatureValue,
+  ModelSelectorFeatureValues,
+  ModelSelectorField,
+  ModelSelectorFieldBase,
+  ModelSelectorFooterContext,
+  ModelSelectorItemContext,
+  ModelSelectorOption as CoreModelSelectorOption,
+  ModelSelectorPanelClass,
+  ModelSelectorPanelContext,
+  ModelSelectorSize,
+  ModelSelectorSnapshot,
+  ModelSelectorTriggerContext,
+  ModelSelectorTriggerTextContext as CoreModelSelectorTriggerTextContext,
+  ModelSelectorVariant,
+} from '@opentiny/tiny-robot-core/model-selector'
 import type { Component, VNode } from 'vue'
 
-export type ModelSelectorVariant = 'outline' | 'ghost' | 'muted'
-export type ModelSelectorSize = 'small' | 'normal' | 'large'
-export type ModelSelectorPanelClass = string | readonly string[] | Record<string, boolean>
-
-export type ModelSelectorFeatureValue = boolean | string
-export type ModelSelectorFeatureValues = Readonly<Partial<Record<string, ModelSelectorFeatureValue>>>
-
-export interface ModelSelectorFieldBase {
-  key: string
-  label: string
-  disabled?: boolean
+export type {
+  ModelSelectorVariant,
+  ModelSelectorSize,
+  ModelSelectorPanelClass,
+  ModelSelectorFeatureValue,
+  ModelSelectorFeatureValues,
+  ModelSelectorFieldBase,
+  ModelSelectorField,
+  ModelSelectorSnapshot,
 }
 
-export type ModelSelectorField =
-  | (ModelSelectorFieldBase & { type: 'switch'; defaultValue?: boolean })
-  | (ModelSelectorFieldBase & {
-      type: 'select'
-      defaultValue?: string
-      options: readonly {
-        value: string
-        label: string
-        disabled?: boolean
-      }[]
-    })
-
-export interface ModelSelectorSnapshot {
-  modelId: string | null
-  featureValues: ModelSelectorFeatureValues
-}
-
-export interface ModelSelectorOption {
-  id: string
-  label: string
-  description?: string
-  icon?: Component | string
-  disabled?: boolean
-  group?: string
-  features?: readonly ModelSelectorField[]
-}
-
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface ModelSelectorOption extends CoreModelSelectorOption<Component> {}
 export type ModelSelectorFilterMethod = (query: string, option: ModelSelectorOption) => boolean
-
-export interface ModelSelectorTriggerTextContext {
+export interface ModelSelectorTriggerTextContext extends CoreModelSelectorTriggerTextContext<Component> {
   model: ModelSelectorOption
-  featureValues: ModelSelectorFeatureValues
 }
 
 export interface ModelSelectorProps {
@@ -72,34 +60,19 @@ export interface ModelSelectorProps {
   panelClass?: ModelSelectorPanelClass
 }
 
-export interface ModelSelectorTriggerSlotProps {
+export interface ModelSelectorTriggerSlotProps extends ModelSelectorTriggerContext<Component> {
   option: ModelSelectorOption | null
-  label: string
-  open: boolean
-  featureValues: ModelSelectorFeatureValues
-  text: string
 }
-
-export interface ModelSelectorItemSlotProps {
+export interface ModelSelectorItemSlotProps extends ModelSelectorItemContext<Component> {
   option: ModelSelectorOption
-  selected: boolean
-  highlighted: boolean
 }
-
-export interface ModelSelectorEmptySlotProps {
-  query: string
-}
-
-export interface ModelSelectorSlotProps {
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface ModelSelectorEmptySlotProps extends ModelSelectorEmptyContext {}
+export interface ModelSelectorSlotProps extends ModelSelectorPanelContext<Component> {
   option: ModelSelectorOption | null
-  query: string
-  close: () => void
 }
-
-export interface ModelSelectorFooterSlotProps extends ModelSelectorSlotProps {
-  values: ModelSelectorFeatureValues
-  setFeatureValue: (key: string, value: ModelSelectorFeatureValue) => void
-  disabled: boolean
+export interface ModelSelectorFooterSlotProps extends ModelSelectorFooterContext<Component> {
+  option: ModelSelectorOption | null
 }
 
 export interface ModelSelectorSlots {

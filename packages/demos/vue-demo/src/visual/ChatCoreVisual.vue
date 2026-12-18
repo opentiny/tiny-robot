@@ -14,6 +14,7 @@ import {
   BubbleRenderers,
 } from '@opentiny/tiny-robot'
 import { IconSparkles } from '@opentiny/tiny-robot-svgs'
+import AttachmentsScenario from '../scenarios/AttachmentsScenario.vue'
 import {
   MOCK_ATTACHMENTS,
   MOCK_AVATAR_AI,
@@ -123,7 +124,8 @@ const bubbleRoles = {
   </section>
 
   <section v-else-if="component === 'attachments'" class="visual-stage-box">
-    <TrAttachments :items="MOCK_ATTACHMENTS" wrap />
+    <AttachmentsScenario v-if="scenario === 'no-wrap-end'" visual />
+    <TrAttachments v-else :items="MOCK_ATTACHMENTS" wrap />
   </section>
 
   <section v-else-if="component === 'suggestion-pills'" class="visual-stage-box">

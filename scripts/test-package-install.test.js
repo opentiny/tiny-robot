@@ -1,8 +1,29 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
 import semver from 'semver'
 
+import { packageManagerCommand } from './package-manager-command.js'
 import { collectPeerDependencies } from './test-package-install.js'
+
+for (const manager of ['npm', 'pnpm']) {
+  test(manager + ' packs into a path with spaces and shell metacharacters', (t) => {
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'tiny-robot-pack-'))
+    t.after(() => fs.rmSync(cwd, { recursive: true, force: true }))
+    const destination = path.join(cwd, 'pack & (%CD%) ! ^')
+    fs.mkdirSync(destination)
+    fs.writeFileSync(path.join(cwd, 'package.json'), JSON.stringify({ name: 'pack-probe', version: '1.0.0' }))
+
+    const args = ['pack', '--pack-destination', destination]
+    const result = spawnSync(...packageManagerCommand(manager, args, { cwd, encoding: 'utf8' }))
+    assert.ifError(result.error)
+    assert.equal(result.status, 0, result.stderr)
+    assert.ok(fs.existsSync(path.join(destination, 'pack-probe-1.0.0.tgz')))
+  })
+}
 
 test('collects required external peers and combines duplicate ranges', () => {
   const packages = [

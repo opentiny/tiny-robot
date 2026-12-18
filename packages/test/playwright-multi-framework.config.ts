@@ -8,6 +8,8 @@ const vueBaselineSpecs = [
   '**/feedback.e2e.spec.ts',
   '**/theme-provider.e2e.spec.ts',
   '**/icon-button.e2e.spec.ts',
+  '**/attachments.e2e.spec.ts',
+  '**/drag-overlay.e2e.spec.ts',
 ]
 
 export default defineConfig({
