@@ -348,8 +348,12 @@ onUnmounted(() => {
           :aria-hidden="!isLoading"
           role="status"
         >
-          <span class="preview-spinner" aria-hidden="true"></span>
-          {{ loadingLabel }}
+          <span class="preview-skeleton" aria-hidden="true">
+            <span></span>
+            <span></span>
+            <span></span>
+          </span>
+          <span class="preview-status">{{ loadingLabel }}</span>
         </div>
         <div v-if="failedPreview" class="preview-error">
           <p role="alert">{{ previewLabel }} 示例加载失败</p>
@@ -452,7 +456,6 @@ onUnmounted(() => {
   visibility: hidden;
 }
 
-.preview-overlay,
 .preview-error {
   display: flex;
   align-items: center;
@@ -465,7 +468,10 @@ onUnmounted(() => {
 .preview-overlay {
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--demo-preview-background, var(--vp-c-bg-soft)) 75%, transparent);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--demo-preview-background, var(--vp-c-bg-soft));
   opacity: 0;
   pointer-events: none;
   transition: opacity 180ms ease-out;
@@ -481,32 +487,37 @@ onUnmounted(() => {
   transition: none;
 }
 
-.preview-spinner {
-  width: 16px;
-  height: 16px;
-  border: 2px solid var(--vp-c-divider);
-  border-top-color: var(--vp-c-brand-1);
-  border-radius: 50%;
-  animation: preview-spin 700ms linear infinite paused;
+.preview-skeleton {
+  display: grid;
+  gap: 8px;
+  width: min(100%, 320px);
 }
 
-.preview-overlay--visible .preview-spinner {
-  animation-play-state: running;
+.preview-skeleton > span {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--vp-c-divider);
 }
 
-@keyframes preview-spin {
-  to {
-    transform: rotate(1turn);
-  }
+.preview-skeleton > span:nth-child(2) {
+  width: 78%;
+}
+
+.preview-skeleton > span:nth-child(3) {
+  width: 52%;
+}
+
+.preview-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .preview-overlay {
     transition: none;
-  }
-
-  .preview-spinner {
-    animation: none;
   }
 }
 
