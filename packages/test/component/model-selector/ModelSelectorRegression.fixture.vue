@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { shallowRef } from 'vue'
-import { TrModelSelector, type ModelSelectorOption } from '@opentiny/tiny-robot'
+import {
+  TrModelSelector,
+  normalizeModelFields,
+  type ModelSelectorOption,
+  type ModelSelectorSnapshot,
+} from '@opentiny/tiny-robot'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs'
 
 const models: readonly ModelSelectorOption[] = [
@@ -37,6 +42,25 @@ const rejectedEvents = shallowRef<string[]>([])
 const defaultOpenEvents = shallowRef<boolean[]>([])
 const showDefaultOpen = shallowRef(false)
 const selectionEvents = shallowRef<string[]>([])
+const mutableBoundaryLog = shallowRef<string[]>([])
+const normalizedFieldLabels = (() => {
+  const fields = normalizeModelFields([
+    { key: 'search', label: 'Search', type: 'switch' },
+    { key: 'effort', label: 'Effort', type: 'select', options: [{ value: 'high', label: 'High' }] },
+  ])
+  fields[0].label = 'Localized Search'
+  if (fields[1].type === 'select') {
+    fields[1].options[0].label = 'Localized High'
+  }
+  return `${fields[0].label}|${fields[1].type === 'select' ? fields[1].options[0].label : ''}`
+})()
+
+function handleMutableChange(current: ModelSelectorSnapshot, previous: ModelSelectorSnapshot) {
+  mutableBoundaryLog.value = [...mutableBoundaryLog.value, `${previous.modelId}->${current.modelId}`]
+  // Mutate both emitted payloads in-place to verify Vue boundary writability does not corrupt internal state
+  current.modelId = 'mutated-current'
+  previous.modelId = 'mutated-previous'
+}
 const rapidOpen = shallowRef(false)
 const reactiveLocale = shallowRef<'en' | 'zh'>('en')
 const reactiveAllowedIds = shallowRef<readonly string[]>(['alpha'])
@@ -217,5 +241,15 @@ function setRapidOpen() {
       :open="optionalOpen"
       default-value="alpha"
     />
+
+    <output data-testid="mutable-fields-result">{{ normalizedFieldLabels }}</output>
+    <TrModelSelector
+      data-testid="mutable-change-selector"
+      :models="models"
+      default-value="alpha"
+      :close-on-select="false"
+      @change="handleMutableChange"
+    />
+    <output data-testid="mutable-change-log">{{ JSON.stringify(mutableBoundaryLog) }}</output>
   </main>
 </template>

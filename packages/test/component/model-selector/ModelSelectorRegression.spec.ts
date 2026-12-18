@@ -265,3 +265,25 @@ test('resolves same-render dynamic appendTo targets and keeps undefined-bound mo
   await expect(undefTrigger).toContainText('Beta model')
   await expect(undefTrigger).toHaveAttribute('aria-expanded', 'false')
 })
+
+test('allows mutating Vue normalizeModelFields output and change payloads without corrupting component state', async ({
+  mount,
+  page,
+}) => {
+  const component = await mount(ModelSelectorRegression)
+
+  await expect(component.getByTestId('mutable-fields-result')).toHaveText('Localized Search|Localized High')
+
+  const trigger = component.getByTestId('mutable-change-selector').getByRole('button')
+  await trigger.click()
+  const panel = await getPanel(page, 'mutable-change-selector')
+
+  await panel.getByRole('option', { name: /Beta model/ }).click()
+  await expect(trigger).toContainText('Beta model')
+  await expect(component.getByTestId('mutable-change-log')).toHaveText('["alpha->beta"]')
+
+  // Second transition must still observe the true unmutated previous snapshot ('beta')
+  await panel.getByRole('option', { name: /Alpha model/ }).click()
+  await expect(trigger).toContainText('Alpha model')
+  await expect(component.getByTestId('mutable-change-log')).toHaveText('["alpha->beta","beta->alpha"]')
+})

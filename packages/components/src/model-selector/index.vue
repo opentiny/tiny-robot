@@ -82,7 +82,12 @@ function buildCoreConfig(): ModelSelectorCoreConfig<Component> {
     devWarnings: import.meta.env.DEV,
     onValueChange: (value) => emit('update:modelValue', value),
     onOpenChange: (open) => emit('update:open', open),
-    onChange: (current, previous) => emit('change', current, previous),
+    onChange: (current, previous) =>
+      emit(
+        'change',
+        { modelId: current.modelId, featureValues: { ...current.featureValues } },
+        { modelId: previous.modelId, featureValues: { ...previous.featureValues } },
+      ),
   }
 }
 
