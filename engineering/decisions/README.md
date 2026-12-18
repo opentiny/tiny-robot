@@ -10,6 +10,7 @@
 | DEC-0002 | [React/Angular 产物严格零 Vue 依赖，SVGs 通过多目标子路径与品牌描述符隔离](./0002-zero-vue-isolation-and-multi-target-svgs.md)               | Accepted | svgs, react, angular, core, styles             | 2026-12-05 | —        |
 | DEC-0003 | [React 适配层采用并发安全桥接，Angular 适配层采用 Signals + Zoneless + APF 路线](./0003-native-react-concurrent-and-angular-zoneless-apf.md) | Accepted | react, angular                                 | 2026-12-05 | —        |
 | DEC-0004 | [建立 L1–L5 跨框架测试分层，强制黑盒契约与公开包入口验证](./0004-layered-cross-framework-testing-and-public-entry-guards.md)                 | Accepted | core, styles, components, react, angular, test | 2026-12-07 | —        |
+| DEC-0005 | [通过同源独立页面提供文档示例预览](./0005-standalone-demo-preview-pages.md) | Proposed | docs, vitepress-plugin-multi-framework-demo | 2026-12-18 | — |
 
 > 新增决策或变更状态时，请同步更新上表。索引表中的“日期”列必须与对应 ADR 的 YAML `date` 一致（统一记录决策确立/拍板日期）；“替代关系”列在发生替代时双向填写（旧行填 `被 DEC-XXXX 替代`，新行填 `替代 DEC-YYYY`，链式替代同时保留两者如 `替代 DEC-0001 / 被 DEC-0003 替代`，无替代关系填 `—`）。默认优先阅读与当前改动范围相关且状态为 `Accepted` 的决策。
 

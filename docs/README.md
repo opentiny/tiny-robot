@@ -34,6 +34,12 @@ markdown文件中可以直接引用模板标签，无需引入组件库：
 <Bubble/>    <!-- 不使用，构建报错 -->
 ```
 
+## 示例预览地址
+
+文档使用同源 `/demos/` 下的独立预览页。例如，部署目录为 `/tiny-robot/alpha/` 时，Vue 气泡示例可以在 `/tiny-robot/alpha/demos/bubble/basic/` 直接打开。框架可通过 `?framework=react` 等参数选择。原来的 `_examples/index.html` 链接会跳转到新的查询入口。
+
+本地构建完整文档时使用 `pnpm build:docs`，以同时生成三端适配器和预览需要的依赖。预览配置和加载行为见[多框架 Demo 插件](../packages/vitepress-plugin-multi-framework-demo/README.md)。
+
 ## 文档发布回滚
 
-文档发布会保留发布分支上的已有文件。若将某个发布目录回滚到不含多框架示例预览的版本，先确认回滚产物不含 `_examples/`，再在发布分支中移除该发布目录下的 `_examples/`，例如 `alpha/_examples/`。部署完成后，确认该目录下的旧预览 URL 返回 404，回滚后的文档路由以及其他发布目录仍可访问。
+文档发布会保留发布分支上的已有文件。回滚后确认目标版本生成了哪些预览目录。若目标版本只发布 `_examples/`，从对应发布目录移除残留的 `demos/`；若目标版本没有多框架预览，移除对应目录下残留的 `demos/` 和 `_examples/`。部署完成后，验证目标版本的文档、预览和其他发布目录仍可访问，并确认已移除的预览地址返回 404。

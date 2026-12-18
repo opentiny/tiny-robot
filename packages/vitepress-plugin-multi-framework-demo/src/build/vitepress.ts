@@ -5,11 +5,15 @@ import type { SiteConfig, UserConfig } from 'vitepress'
 import type { DemoSnippet } from './dependencies.js'
 import { demoRegistryPath } from './prepare.js'
 import { createDemoSnapshot, publishDevSnapshot } from './snapshot.js'
+import { createPreviewPages, previewPageMiddleware, writePreviewPages } from './preview-pages.js'
+import { collectVueDemos, vueDemoRegistry } from './vue-demos.js'
 import { createDemoPreviewConfig, type PreviewViteOptions } from './vite.config.js'
 
 export type DemoOptions = {
   examplesDir: string
   registry?: string
+  vueExamplesDir?: string
+  previewSetup?: string
   previewPort?: number
   previewPath?: string
   previewVite?: PreviewViteOptions
@@ -26,6 +30,9 @@ export function createDemoVitePlugin(
 ): DemoVitePlugin {
   const examplesDir = resolve(options.examplesDir)
   const customRegistry = options.registry && resolve(options.registry)
+  const vueExamplesDir = options.vueExamplesDir && resolve(options.vueExamplesDir)
+  const setup = options.previewSetup && resolve(options.previewSetup)
+  const vueDemos = () => (vueExamplesDir ? collectVueDemos(vueExamplesDir) : new Map<string, string>())
   const port = options.previewPort ?? 4318
   const previewDir = (options.previewPath ?? '_examples').replace(/^\/|\/$/g, '')
   if (!/^[a-z0-9_-]+$/i.test(previewDir)) throw new Error('previewPath 必须是单个目录名')
@@ -108,6 +115,8 @@ export function createDemoVitePlugin(
       const define = {
         __MULTI_FRAMEWORK_DEMO_PLAYGROUND__: JSON.stringify(playground ?? null),
         __MULTI_FRAMEWORK_DEMO_PREVIEW_PATH__: JSON.stringify(previewPath),
+        __MULTI_FRAMEWORK_DEMO_CUSTOM_REGISTRY__: JSON.stringify(Boolean(customRegistry)),
+        __MULTI_FRAMEWORK_DEMO_VUE_EXAMPLES__: JSON.stringify(Boolean(vueExamplesDir)),
       }
       // The theme entry imports a Vue SFC, so both rendering and dependency
       // optimization must leave that import to Vite's Vue plugin.
@@ -154,10 +163,12 @@ export function createDemoVitePlugin(
       }
       process.once('exit', dispose)
 
+      let ids: readonly string[] = []
       const rebuild = async () => {
         const snapshot = await newSnapshot()
         try {
           publishDevSnapshot(directory, snapshot)
+          ids = snapshot.exampleIds
           useSnippets(directory, snapshot.snippets)
         } finally {
           snapshot.dispose()
@@ -170,10 +181,15 @@ export function createDemoVitePlugin(
           createDemoPreviewConfig('serve', {
             directory,
             registry: customRegistry || demoRegistryPath(directory),
+            setup,
             port,
             devBase: getDevBase(server.config.base),
             vite: options.previewVite,
-            plugins: registryPlugins(directory),
+            plugins: [
+              ...registryPlugins(directory),
+              vueDemoRegistry(vueDemos, vueExamplesDir),
+              previewPageMiddleware(() => createPreviewPages([...ids, ...vueDemos().keys()])),
+            ],
           }),
         )
         try {
@@ -242,16 +258,20 @@ export function createDemoVitePlugin(
         const outDir = resolve(dir, previewDir)
         const conflict = Object.keys(bundle).find(claimsPreviewPath)
         if (conflict || existsSync(outDir)) rejectConflict(conflict ?? outDir)
+        const entries = vueDemos()
+        const pages = createPreviewPages([...snapshot.exampleIds, ...entries.keys()])
         await build(
           createDemoPreviewConfig('build', {
             directory: snapshot.directory,
             registry: customRegistry || demoRegistryPath(snapshot.directory),
+            setup,
             port,
             outDir,
             vite: options.previewVite,
-            plugins: registryPlugins(snapshot.directory),
+            plugins: [...registryPlugins(snapshot.directory), vueDemoRegistry(() => entries)],
           }),
         )
+        writePreviewPages(outDir, pages)
       } catch (error) {
         await closeBuildSnapshot()
         throw error

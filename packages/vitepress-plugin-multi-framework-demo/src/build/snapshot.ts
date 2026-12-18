@@ -15,7 +15,7 @@ export async function createDemoSnapshot(
   cacheRoot = examplesDir,
   playgroundExamples: readonly string[] = [],
 ) {
-  const { files, angularFiles, registry, snippets, playground } = prepareExamples(
+  const { files, angularFiles, registry, snippets, playground, exampleIds } = prepareExamples(
     examplesDir,
     autoRegister,
     playgroundExamples,
@@ -64,7 +64,7 @@ export async function createDemoSnapshot(
     if (registry !== undefined) write(relative(directory, demoRegistryPath(directory)), registry)
 
     if (playground.size) write('public/playground.json', JSON.stringify(Object.fromEntries(playground)))
-    return { directory, output, snippets, dispose }
+    return { directory, output, snippets, exampleIds, dispose }
   } catch (error) {
     dispose()
     throw error
