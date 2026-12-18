@@ -2,11 +2,6 @@
 outline: [1, 3]
 ---
 
-<script setup>
-import { useData } from 'vitepress'
-const { theme } = useData()
-</script>
-
 # QuickAssist 与 TrChat 联合实践
 
 ::: warning 实验性依赖
@@ -16,7 +11,7 @@ const { theme } = useData()
 `QuickAssist`（`@opentiny/tiny-robot/vanilla`）负责页面级轻量 AI 触发、推荐问题、有限上下文采集与脱敏；`tr-chat` Web Component（`@opentiny/tiny-robot-chat/experimental`）负责完整的流式多轮对话、会话历史、模型切换、MCP 工具与悬浮/侧栏交互。两者均**不绑定前端技术栈**，可以组合接入原生 JS、React、Angular、Vue 等各类前端工作台。
 
 > [!TIP]
-> 本页先提供**免 API Key 的在线真机交互示例**（真实运行 `QuickAssist` 与 `<tr-chat>` Web Component），随后总结联合接入的 5 个关键工程要点，并给出 **原生 JS、React 19、Angular 20、Vue 3** 四端可运行代码对照。
+> 在线示例无需 API Key。完整的原生 JS、React、Angular 工作台可独立运行，Vue 示例嵌入在本页。
 
 ## 在线体验：云运维工作台联动
 
@@ -116,21 +111,11 @@ if (runtime?.activeConversation.value?.requestState === 'processing') {
 
 ## 通用桥接层参考实现
 
-下面这段纯 TypeScript 桥接代码不依赖任何前端框架，可直接复制到原生 JS、React、Angular 或 Vue 项目中复用：
+完整的 [`quick-assist-bridge.ts`](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/tr-chat-app-react/src/chat/quick-assist-bridge.ts) 使用 TypeScript 实现，可用于原生 JS、React、Angular 或 Vue 项目。
 
-::: details 查看完整 `quick-assist-bridge.ts`
-<<< ../../../examples/tr-chat-app-react/src/chat/quick-assist-bridge.ts [src/chat/quick-assist-bridge.ts]
-:::
+## 原生 HTML 接入
 
-## 多技术栈落地对照
-
-下面展示**原生 JS、React 19、Angular 20** 三个独立可运行工作台项目的核心接入代码，以及 **原生 HTML（CDN）** 最小接入片段。三个项目共用同一套双模式 Runtime：未配置 `.env` 时自动运行**本地流式演示模式**，配置 `VITE_DEEPSEEK_API_KEY` / `VITE_ALIYUN_DASHSCOPE_KEY` 或自定义代理地址后自动切换为真实大模型。
-
-::: code-group
-<<< ../../../examples/tr-chat-app-js/src/pages/workspace-page.ts [原生 JS（workspace-page.ts）]
-<<< ../../../examples/tr-chat-app-react/src/pages/workspace-page.tsx [React 19（workspace-page.tsx）]
-<<< ../../../examples/tr-chat-app-angular/src/pages/workspace-page.component.ts [Angular 20（workspace-page.component.ts）]
-```html [原生 HTML（CDN 触发 + tr-chat）]
+```html
 <!-- 适合已有传统页面：QuickAssist 通过全局脚本引入，提交后驱动页面里的 tr-chat 元素 -->
 <script src="https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot@0.5.2/dist/vanilla/vanilla.global.js"></script>
 <script type="module">
@@ -171,16 +156,17 @@ if (runtime?.activeConversation.value?.requestState === 'processing') {
   })
 </script>
 ```
-:::
 
 ## 可独立运行的示例工程
 
-| 技术栈 | 示例目录 | 开发访问地址 | 说明 |
+三个独立应用使用相同的 Runtime 配置方式。未设置模型服务时使用本地流式演示数据；配置密钥或代理地址后接入真实模型。工作台源码展示各宿主如何挂载 QuickAssist 并驱动聊天。
+
+| 技术栈 | 示例项目 | 工作台源码 | 开发访问地址 |
 | --- | --- | --- | --- |
-| 原生 JS + Vite | <a :href="`${theme.sourceLinks.treeBase}/examples/tr-chat-app-js`" target="_blank" rel="noreferrer">`examples/tr-chat-app-js`</a> | `http://127.0.0.1:4347/workspace` | 零框架依赖，原生 DOM 实现浮窗助手与 QuickAssist 联动 |
-| Angular 20 | <a :href="`${theme.sourceLinks.treeBase}/examples/tr-chat-app-angular`" target="_blank" rel="noreferrer">`examples/tr-chat-app-angular`</a> | `http://127.0.0.1:4348/workspace` | Standalone 组件 + `afterNextRender` + `DestroyRef` + Angular Template Renderer |
-| React 19 | <a :href="`${theme.sourceLinks.treeBase}/examples/tr-chat-app-react`" target="_blank" rel="noreferrer">`examples/tr-chat-app-react`</a> | `http://127.0.0.1:4349/workspace` | `useEffect` / `useImperativeHandle` + JSX `composer-before` Renderer 与浮窗联动 |
-| Vue 3 | `docs/demos/best-practices/quick-assist-tr-chat/` | 当前文档页顶部 | 文档站直接交互，支持 SSR 安全懒加载 `<tr-chat>` |
+| 原生 JS + Vite | [项目目录](https://github.com/opentiny/tiny-robot/tree/demo/trchat-web-component-apps/examples/tr-chat-app-js) | [页面源码](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/tr-chat-app-js/src/pages/workspace-page.ts) | `http://127.0.0.1:4347/workspace` |
+| Angular 20 | [项目目录](https://github.com/opentiny/tiny-robot/tree/demo/trchat-web-component-apps/examples/tr-chat-app-angular) | [页面源码](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/tr-chat-app-angular/src/pages/workspace-page.component.ts) | `http://127.0.0.1:4348/workspace` |
+| React 19 | [项目目录](https://github.com/opentiny/tiny-robot/tree/demo/trchat-web-component-apps/examples/tr-chat-app-react) | [页面源码](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/tr-chat-app-react/src/pages/workspace-page.tsx) | `http://127.0.0.1:4349/workspace` |
+| Vue 3 | 文档内嵌示例 | 页面顶部的示例代码 | 当前页面 |
 
 ### 快速切换到真实大模型
 

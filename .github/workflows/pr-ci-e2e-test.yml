@@ -62,8 +62,19 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm test:wc --project=react --dev --skip-build
 
-      - name: Run Web Component AI App Tests
+      - name: Checkout Web Component AI Apps
+        id: checkout-ai-apps
         if: ${{ !cancelled() }}
+        uses: actions/checkout@v5
+        with:
+          repository: opentiny/tiny-robot
+          # demo/trchat-web-component-apps
+          ref: 393e2f144a03548fdfff8a9702bacc290a6328d7
+          path: .artifacts/ai-apps/demo
+          persist-credentials: false
+
+      - name: Run Web Component AI App Tests
+        if: ${{ !cancelled() && steps.checkout-ai-apps.outcome == 'success' }}
         run: pnpm test:wc-apps
 
       - name: Upload Web Component Host Report

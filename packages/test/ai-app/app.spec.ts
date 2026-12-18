@@ -456,7 +456,8 @@ test('宿主 Markdown 渲染助手正文，底部复制原文并可从复制失�
       value: () => Promise.reject(new Error('denied')),
     })
   })
-  await chat.getByRole('button', { name: '已复制', exact: true }).click()
+  // 宿主重新渲染复制按钮时，按钮会恢复默认提示。
+  await copy.or(chat.getByRole('button', { name: '已复制', exact: true })).click()
   const retry = chat.getByRole('button', { name: '复制失败，点击重试', exact: true })
   await expect(retry).toBeVisible()
   await page.evaluate(() => {

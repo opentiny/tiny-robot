@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { copyAppForTest } from '../../packages/test/ai-app/projects.mjs'
+import { copyAppForTest, resolveDemoApps } from '../../packages/test/ai-app/projects.mjs'
 
 test('测试副本可以安装当前构建，保留对外示例的发布依赖', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-app-copy-'))
@@ -61,4 +61,22 @@ test('测试副本包含源码和环境模板，排除本地凭证及旧生成�
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }
+})
+
+test('独立示例检出提供三个宿主，并在缺少任何项目时报告对应路径', (context) => {
+  const checkout = fs.mkdtempSync(path.join(os.tmpdir(), 'trchat-demo-checkout-'))
+  context.after(() => fs.rmSync(checkout, { recursive: true, force: true }))
+  const examplePaths = ['js', 'angular', 'react'].map((host) => path.join(checkout, 'examples', 'tr-chat-app-' + host))
+  for (const project of examplePaths) {
+    fs.mkdirSync(project, { recursive: true })
+    fs.writeFileSync(path.join(project, 'package.json'), '{}')
+  }
+  assert.deepEqual(resolveDemoApps(checkout), {
+    js: examplePaths[0],
+    angular: examplePaths[1],
+    react: examplePaths[2],
+  })
+
+  fs.rmSync(path.join(examplePaths[1], 'package.json'))
+  assert.throws(() => resolveDemoApps(checkout), /tr-chat-app-angular.*package\.json/)
 })

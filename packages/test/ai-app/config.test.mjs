@@ -1,13 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createChatConfig as js } from '../../../examples/tr-chat-app-js/src/chat/config.ts'
-import { createChatConfig as angular } from '../../../examples/tr-chat-app-angular/src/chat/config.ts'
-import { createChatConfig as react } from '../../../examples/tr-chat-app-react/src/chat/config.ts'
-for (const [host, create] of [
-  ['js', js],
-  ['angular', angular],
-  ['react', react],
-]) {
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { appHosts, testProjectsRoot } from './projects.mjs'
+
+for (const host of appHosts) {
+  const configModule = pathToFileURL(path.join(testProjectsRoot, host, 'src/chat/config.ts'))
+  const { createChatConfig: create } = await import(configModule.href)
   test(`${host} 未配置服务时不创建不可用的模型选项`, () => {
     assert.equal(create({}, 'http://localhost:3000').modelProviders.length, 0)
   })

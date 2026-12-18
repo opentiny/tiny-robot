@@ -2,11 +2,6 @@
 titleBadge: experimental
 ---
 
-<script setup>
-import { useData } from 'vitepress'
-const { theme } = useData()
-</script>
-
 # React 接入
 
 <!--@include: ../../snippets/web-component-experimental-warning.md-->
@@ -120,11 +115,9 @@ return (
 
 Scoped Slot 通过 `renderers` 配置：回调接收当前区域的数据和操作，返回 DOM 内容。`bubble-after` 的上下文包含当前气泡的 `role`、`messages`，可据此在助手回复下方添加复制按钮。
 
-`fromReact()` 将 JSX 挂载到回调返回的 DOM 容器。将下面两个模块保存为 `src/chat/react-renderer.tsx`、`src/chat/reply-actions.tsx`：
+`fromReact()` 将 JSX 挂载到回调返回的 DOM 容器。从示例项目中取得 [`react-renderer.tsx`](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/tr-chat-app-react/src/chat/react-renderer.tsx)，连同下面的 `reply-actions.tsx` 一起保存到 `src/chat/`。
 
-::: details 辅助函数：React 视图挂载与回复复制
-
-<<< ../../../examples/tr-chat-app-react/src/chat/react-renderer.tsx [src/chat/react-renderer.tsx]
+::: details 回复复制组件
 
 ```tsx [src/chat/reply-actions.tsx]
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -267,10 +260,6 @@ chat.renderers = renderers
 
 在 `markdown` 实例上配置规则或插件，在应用样式中设置 `.assistant-markdown` 的排版。生成的 HTML 经过 DOMPurify 清理。未匹配的内容继续使用组件默认的渲染方式。更多配置项和回调参数见 [Bubble 消息正文](./customization#bubble-消息正文)。
 
-完整项目代码可以查看 <a :href="`${theme.sourceLinks.treeBase}/examples/tr-chat-app-react`" target="_blank" rel="noreferrer">React 示例项目</a>，安装和运行步骤见 <a :href="`${theme.sourceLinks.blobBase}/examples/tr-chat-app-react/README.md`" target="_blank" rel="noreferrer">项目 README</a>。
-
 ## 完整示例
 
-示例的 `/chat` 页面通过 Runtime 接入聊天服务，使用 Markdown-it 渲染助手消息，并在回复下方提供复制按钮。主要代码如下：
-
-<<< ../../../examples/tr-chat-app-react/src/pages/chat-page.tsx [chat-page.tsx]
+[React 示例项目](https://github.com/opentiny/tiny-robot/tree/demo/trchat-web-component-apps/examples/tr-chat-app-react)的 `/chat` 页面通过 Runtime 接入聊天服务，使用 Markdown-it 渲染助手消息，并在回复下方提供复制按钮。启动步骤见 [项目 README](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/tr-chat-app-react/README.md)，页面实现见 [`chat-page.tsx`](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/tr-chat-app-react/src/pages/chat-page.tsx)。

@@ -100,3 +100,15 @@ pnpm test:wc
 四个 tarball 及 `provenance.json` 位于 `.artifacts/web-component/candidates/<候选标识>/`。候选标识包含四包的清单、所有 dist 文件和 README；CSS 或声明文件变化也会产生新候选。安装后逐项核对实际包版本、模块路径以及 JS、CSS、声明等产物哈希，避免测试源码别名或旧候选包。
 
 三个项目各有自己的 `pnpm-workspace.yaml` 和锁文件，所有 TinyRobot 依赖通过 override 指向同一候选组，Vue 固定为 3.5.41。`package.json` 中的 file 路径由准备命令生成；新 checkout 应先运行根目录的准备或启动命令，再进入项目。
+
+## 完整应用回归
+
+完整的 JS、Angular 和 React 应用位于 [独立示例分支](https://github.com/opentiny/tiny-robot/tree/demo/trchat-web-component-apps)。各项目的 README 提供独立安装和启动步骤。
+
+在 SDK 检出根目录运行以下命令，可用本地示例检出验收当前 SDK 的实际打包产物：
+
+```sh
+TR_CHAT_DEMO_DIR=/path/to/demo-checkout pnpm test:wc-apps
+```
+
+验收入口把三个应用复制到 `.artifacts/ai-apps/projects/`，在副本中安装候选包并运行类型检查、生产构建和 Playwright。CI 将固定的示例提交检出到 `.artifacts/ai-apps/demo/`，这也是未设置 `TR_CHAT_DEMO_DIR` 时的默认位置。
