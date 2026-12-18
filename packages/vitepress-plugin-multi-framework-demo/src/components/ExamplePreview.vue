@@ -4,12 +4,8 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useId, use
 import { useSharedFramework } from '../framework-state'
 import { frameworks, type Framework } from '../frameworks'
 import { previewStatusMessage } from '../preview/status'
+import playground from 'virtual:multi-framework-demo-playground'
 
-declare const __MULTI_FRAMEWORK_DEMO_PLAYGROUND__: {
-  path: string
-  examples?: readonly string[]
-  projectLinks?: Readonly<Record<string, Partial<Record<Framework, string>>>>
-} | null
 declare const __MULTI_FRAMEWORK_DEMO_PREVIEW_PATH__: string
 
 const props = defineProps<{
@@ -67,7 +63,6 @@ const url = computed(() => {
 const previewLabel = computed(() => (props.src ? 'HTML' : frameworks[framework.value]))
 
 const playgroundUrl = computed(() => {
-  const playground = __MULTI_FRAMEWORK_DEMO_PLAYGROUND__
   if (!playground || props.src) return
   if (playground.projectLinks) {
     const actualFramework = displayedFramework.value

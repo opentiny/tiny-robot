@@ -26,7 +26,7 @@ pnpm install --no-frozen-lockfile
 pnpm dev
 ```
 
-- `pnpm dev` 构建 Vue/Chat 依赖链并启动文档。演练场通过文档的 `/demo-playground/` 提供，也可用 `pnpm dev:playground` 单独启动。
+- `pnpm dev` 构建 Vue/Chat 依赖链并启动文档。演练场通过文档的 `/demo-playground/index.html` 提供，也可用 `pnpm dev:playground` 单独启动。
 - `pnpm build` 构建 Vue/Chat 依赖链。React、Angular 和三套消费端示例有各自的构建脚本。
 - 工作区包的公开入口可能指向 `dist`。修改依赖包后，先重新构建，再在文档、示例或测试中验证。
 - `pnpm lint` 会自动修复，`pnpm format` 会批量改写文件。检查单个改动时，可用 `pnpm exec prettier --check <文件>`。

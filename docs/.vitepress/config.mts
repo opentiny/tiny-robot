@@ -72,7 +72,11 @@ const alias = [
 const demos = multiFrameworkDemo({
   examplesDir: fileURLToPath(new URL('../demos/multi-framework', import.meta.url)),
   registry: fileURLToPath(new URL('../demos/multi-framework/registry.ts', import.meta.url)),
-  playground: { path: playgroundPath, projectLinks: await createPlaygroundLinks(base) },
+  playground: {
+    path: playgroundPath,
+    examples: ['counter-basic'],
+    projectLinks: (sources) => createPlaygroundLinks(base, sources),
+  },
   previewVite: {
     resolve: { alias },
     plugins: [

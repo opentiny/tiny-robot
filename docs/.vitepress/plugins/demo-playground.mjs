@@ -1,12 +1,9 @@
-import { fileURLToPath } from 'node:url'
-import { collectPlaygroundExamples } from '@opentiny/vitepress-plugin-multi-framework-demo/playground-sources'
 import { createDemoUrl } from '@opentiny/tiny-robot-multi-framework-playground/demo-project'
 
 export const playgroundPath = '/demo-playground/index.html'
 
-export async function createPlaygroundLinks(base) {
-  const examplesDir = fileURLToPath(new URL('../../demos/multi-framework', import.meta.url))
-  const { 'counter-basic': counter } = collectPlaygroundExamples(examplesDir, ['counter-basic'])
+export async function createPlaygroundLinks(base, sources) {
+  const counter = sources.get('counter-basic')
   const url = new URL(base.replace(/\/$/, '') + playgroundPath, 'https://docs.opentiny.design')
   const links = await Promise.all(
     Object.entries(counter).map(async ([framework, source]) => {

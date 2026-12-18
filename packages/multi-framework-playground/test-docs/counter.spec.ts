@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { createDemoUrl } from '../scripts/demo-project.mjs'
 import { readProjectSnapshot } from '../src/project-link.mjs'
 
 for (const [framework, label, component] of [
@@ -61,3 +62,37 @@ for (const [framework, label, component] of [
     }
   })
 }
+
+test('文档 Playground 仅放行示例所需的 API 路径', async ({ page, baseURL }) => {
+  const docs = new URL(baseURL!)
+  await page.goto(
+    await createDemoUrl(new URL('demo-playground/index.html', docs), {
+      framework: 'vue',
+      entry: 'App.vue',
+      files: { 'App.vue': '<template><p>文档预览</p></template>' },
+    }),
+  )
+  const csp = page.getByTitle('Playground 预览').contentFrame().locator('meta[http-equiv="Content-Security-Policy"]')
+  const apiConnections = async () => {
+    const policy = await csp.getAttribute('content')
+    return policy
+      ?.split('; ')
+      .find((directive) => directive.startsWith('connect-src '))
+      ?.split(' ')
+      .slice(1)
+      .filter((source) => URL.canParse(source) && new URL(source).origin === docs.origin)
+      .sort()
+  }
+  await expect
+    .poll(apiConnections)
+    .toEqual(
+      [
+        ...new Set([
+          new URL('/api/chat/completions', docs).href,
+          new URL('api/chat/completions', docs).href,
+          new URL('api/mcp/project-knowledge', docs).href,
+          new URL('api/mcp/release-calendar', docs).href,
+        ]),
+      ].sort(),
+    )
+})
