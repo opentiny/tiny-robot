@@ -1,4 +1,4 @@
-import type { Component, ComputedRef, MaybeRefOrGetter } from 'vue'
+import type { Component, ComputedRef, InjectionKey, MaybeRefOrGetter } from 'vue'
 import { computed, inject, provide, toValue } from 'vue'
 import {
   BUBBLE_CONTENT_ATTRIBUTES_KEY,
@@ -11,9 +11,21 @@ import type {
   BubbleContentAttributesConfig,
   BubbleContentRendererMatch,
   BubbleMessage,
+  ChatMessageContentItem,
 } from '../index.type'
 import { defaultContentRendererMatches, defaultFallbackContentRenderer } from '../renderers/defaultRenderers'
 import { useContentResolver } from './useContentResolver'
+
+/** Carries the body row's tool visibility through composite renderers to Tools. */
+const HIDE_TOOL_CARDS_KEY: InjectionKey<() => boolean> = Symbol('hide-tool-cards')
+
+export function setupBubbleHideToolCards(hideToolCards: () => boolean) {
+  provide(HIDE_TOOL_CARDS_KEY, hideToolCards)
+}
+
+export function useBubbleHideToolCards() {
+  return inject(HIDE_TOOL_CARDS_KEY, () => false)
+}
 
 export function setupBubbleContentRenderer(renderers: {
   contentRendererMatches?: MaybeRefOrGetter<Array<BubbleContentRendererMatch>>
@@ -53,7 +65,7 @@ export function useBubbleContentRenderer(
   attributes?: BubbleAttributes
 }> {
   const contentRendererMatches = inject(BUBBLE_CONTENT_RENDERER_MATCHES_KEY, defaultContentRendererMatches)
-  const contentAttributes = inject(BUBBLE_CONTENT_ATTRIBUTES_KEY, undefined)
+  const resolveContentAttributes = useBubbleContentAttributes()
   const fallbackContentRenderer = inject(BUBBLE_CONTENT_FALLBACK_RENDERER_KEY, undefined)
   const propFallbackContentRenderer = inject(BUBBLE_CONTENT_PROP_FALLBACK_RENDERER_KEY, undefined)
   const contentResolver = useContentResolver()
@@ -64,13 +76,7 @@ export function useBubbleContentRenderer(
     const content = Array.isArray(resolvedContent)
       ? (resolvedContent.at(contentIndex ?? 0) ?? { type: 'text', text: '' })
       : { type: 'text', text: resolvedContent || '' }
-    const resolvedProviderAttributes = (() => {
-      const attrs = toValue(contentAttributes)
-      if (!attrs) {
-        return undefined
-      }
-      return typeof attrs === 'function' ? attrs(msg, content, contentIndex) : attrs
-    })()
+    const resolvedProviderAttributes = resolveContentAttributes(msg, content, contentIndex)
     const match = toValue(contentRendererMatches).find((match) =>
       match.find(msg, content, contentIndex, { resolvedMessageContent: resolvedContent }),
     )
@@ -91,4 +97,12 @@ export function useBubbleContentRenderer(
       attributes: resolvedProviderAttributes,
     }
   })
+}
+
+export function useBubbleContentAttributes() {
+  const contentAttributes = inject(BUBBLE_CONTENT_ATTRIBUTES_KEY, undefined)
+  return (message: BubbleMessage, content: ChatMessageContentItem, contentIndex: number) => {
+    const attrs = toValue(contentAttributes)
+    return typeof attrs === 'function' ? attrs(message, content, contentIndex) : attrs
+  }
 }

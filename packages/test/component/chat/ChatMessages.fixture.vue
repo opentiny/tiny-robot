@@ -3,8 +3,9 @@ import { defineComponent, h, markRaw, type PropType } from 'vue'
 import type { BubbleMessage } from '../../../components/src/bubble/index.type'
 import ChatMessages from '../../../chat/src/ui/messages/ChatMessages.vue'
 import { resolveChatUIOptions } from '../../../chat/src/ui/resolveOptions'
-import type { ChatMessageItem } from '../../../chat/src/types'
+import type { ChatMessageItem, ChatRequestView } from '../../../chat/src/types'
 
+const props = defineProps<{ messages?: ChatMessageItem[]; request?: ChatRequestView }>()
 const resolvedOptions = resolveChatUIOptions(undefined)
 const messages: ChatMessageItem[] = [
   {
@@ -53,7 +54,8 @@ const disabledRendererOptions = {
   <main>
     <section data-testid="default-chat-messages">
       <ChatMessages
-        :messages="messages"
+        :messages="props.messages ?? messages"
+        :request="request"
         :scroll-target="null"
         :options="resolvedOptions.bubble"
         :welcome="false"

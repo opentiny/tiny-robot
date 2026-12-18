@@ -6,6 +6,7 @@ import {
   BubbleContentRendererMatch,
   BubbleEvent,
   BubbleErrorRendererProps,
+  BubbleMessage,
   BubbleMessageGroup,
 } from './index.type'
 
@@ -56,10 +57,24 @@ export const BUBBLE_ERROR_RENDERER_KEY: InjectionKey<
 > = Symbol('bubble-error-renderer')
 
 /**
- * Bubble list 上下文的注入键
- * 用于标识 Bubble 组件是否在 BubbleList 下
+ * BubbleList 提供给子气泡的上下文。Bubble 通过它判断自己是否属于列表，
+ * 并读取当前消息组的请求状态和调用结果。
  */
-export const BUBBLE_LIST_CONTEXT_KEY: InjectionKey<boolean> = Symbol('bubble-list-context')
+export const BUBBLE_LIST_CONTEXT_KEY: InjectionKey<{
+  /** 没有可用的 Chat 请求状态时返回 undefined，由气泡根据消息判断。 */
+  isRequestProcessing: (group: BubbleMessageGroup | undefined) => boolean | undefined
+  /** 按消息顺序匹配实际渲染的调用与结果，支持它们分属不同气泡。 */
+  getSkillCallResult: (
+    group: BubbleMessageGroup,
+    messageIndex: number,
+    toolCallIndex: number,
+  ) => BubbleMessage | undefined
+}> = Symbol('bubble-list-context')
+
+/** Reads the current turn state provided by ChatMessages across package boundaries. */
+export const BUBBLE_CHAT_TURN_IN_PROGRESS_KEY: InjectionKey<() => boolean | undefined> = Symbol.for(
+  'tinyrobot:chat-turn-in-progress',
+)
 
 /**
  * 气泡渲染器匹配优先级常量

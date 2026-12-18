@@ -9,9 +9,9 @@ import {
   IconWarning,
 } from '@opentiny/tiny-robot-svgs'
 import { type Component, computed, nextTick, ref, useCssModule, watch, watchEffect } from 'vue'
-import { TinyButton } from '@opentiny/vue'
 import { type ToolCallState, useBubbleEventFn, useToolCall } from '../composables'
 import { BubbleContentRendererProps, ChatMessageContent } from '../index.type'
+import ToolApprovalActions from './ToolApprovalActions.vue'
 
 const props = defineProps<
   BubbleContentRendererProps<
@@ -159,41 +159,37 @@ const handleClick = () => {
 </script>
 
 <template>
-  <div class="tr-bubble__tool-call" data-type="tool-call">
-    <div class="header">
-      <div class="header-left">
-        <component :is="textAndIcon.icon" class="header-icon" :class="`icon-${state.status}`" />
-        <div class="tool-info">
-          <div class="title-row">
+  <div class="tr-bubble__tool-call" :class="{ open }" data-type="tool-call">
+    <button type="button" class="header" :aria-expanded="open" @click="handleClick">
+      <span class="header-left">
+        <component :is="textAndIcon.icon" class="header-icon" :class="`icon-${state.status}`" aria-hidden="true" />
+        <span class="tool-info">
+          <span class="title-row">
             <span>{{ textAndIcon.text }}&nbsp;</span>
             <span class="title" :title="toolName">{{ toolName }}</span>
-          </div>
-          <div v-if="description" class="description" :title="description">{{ description }}</div>
-        </div>
-      </div>
-      <div class="header-right">
-        <IconArrowDown class="expand-icon" :class="{ '-rotate-90': !open }" @click="handleClick" />
-      </div>
-      <div v-if="state.status === 'awaiting-approval'" class="tool-actions">
-        <tiny-button type="primary" size="mini" round :reset-time="0" @click.stop="emitToolAction('resume')">
-          允许
-        </tiny-button>
-        <tiny-button size="mini" round :reset-time="0" @click.stop="emitToolAction('reject')">拒绝</tiny-button>
-      </div>
-    </div>
-    <div v-show="open" class="divider"></div>
+          </span>
+          <span v-if="description" class="description" :title="description">{{ description }}</span>
+        </span>
+      </span>
+      <span class="header-right">
+        <IconArrowDown class="expand-icon" :class="{ '-rotate-90': !open }" aria-hidden="true" />
+      </span>
+    </button>
+    <ToolApprovalActions v-if="state.status === 'awaiting-approval'" class="tool-actions" @action="emitToolAction" />
+    <div v-show="open" class="tr-bubble__tool-divider" aria-hidden="true"></div>
     <div v-show="open" class="detail" v-html="detail" ref="detailRef"></div>
   </div>
 </template>
 
 <style lang="less" scoped>
+@card-padding: 12px;
+
 .tr-bubble__tool-call {
-  @card-padding: 12px;
   --tool-title-line-height: 24px;
 
+  display: flow-root;
   font-size: 14px;
   line-height: var(--tool-title-line-height);
-  padding: @card-padding;
   color: var(--tr-text-secondary);
   background-color: var(--tr-bubble-tool-call-bg);
   border-radius: 12px;
@@ -202,11 +198,15 @@ const handleClick = () => {
   width: 100%;
   max-width: var(--tr-bubble-tool-call-max-width, 100%);
 
+  &.open {
+    padding-block-end: @card-padding;
+  }
+
   // Give the shrink-to-fit bubble a preferred width that can still shrink on narrow screens.
   &::before {
     content: '';
     display: block;
-    width: calc(var(--tr-bubble-tool-call-min-width, 0px) - 2 * @card-padding);
+    width: var(--tr-bubble-tool-call-min-width, 0px);
     max-width: 100%;
   }
 
@@ -220,14 +220,28 @@ const handleClick = () => {
 }
 
 .header {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
-  column-gap: 8px;
-  row-gap: 8px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
   align-items: start;
+  width: 100%;
+  box-sizing: border-box;
+  padding: @card-padding;
+  border: 0;
+  border-radius: inherit;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-rendering: inherit;
+  text-align: start;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
 
   .header-left {
-    grid-column: 1 / 3;
     display: flex;
     align-items: flex-start;
     gap: 8px;
@@ -261,53 +275,9 @@ const handleClick = () => {
     word-break: break-word;
   }
 
-  .tool-actions {
-    grid-column: 2 / 4;
-    display: flex;
-    gap: var(--tr-spacing-sm);
-
-    :deep(.tiny-button.tiny-button--default) {
-      --tv-Button-bg-color-default: var(--tr-bubble-tool-approval-default-bg);
-      --tv-Button-border-color-default: var(--tr-border-color-default);
-      --tv-Button-text-color-default: var(--tr-bubble-tool-approval-default-color);
-      --tv-Button-icon-color-default: var(--tr-bubble-tool-approval-default-color);
-      --tv-Button-bg-color-active-default: var(--tr-bubble-tool-approval-default-hover-bg);
-      --tv-Button-border-color-active-default: var(--tr-border-color-default);
-      --tv-Button-text-color-active-default: var(--tr-bubble-tool-approval-default-color);
-    }
-
-    :deep(.tiny-button.tiny-button--primary) {
-      --tv-Button-bg-color-primary: var(--tr-bubble-tool-approval-primary-bg);
-      --tv-Button-border-color-primary: var(--tr-bubble-tool-approval-primary-bg);
-      --tv-Button-text-color-primary: var(--tr-bubble-tool-approval-primary-color);
-      --tv-Button-icon-color-primary: var(--tr-bubble-tool-approval-primary-color);
-      --tv-Button-bg-color-active-primary: var(--tr-bubble-tool-approval-primary-hover-bg);
-      --tv-Button-border-color-active-primary: var(--tr-bubble-tool-approval-primary-hover-bg);
-      --tv-Button-text-color-active-primary: var(--tr-bubble-tool-approval-primary-color);
-    }
-
-    :deep(button:focus-visible) {
-      outline: 2px solid var(--tr-text-primary);
-      outline-offset: 2px;
-    }
-
-    :deep(.tiny-button.tiny-button--default),
-    :deep(.tiny-button.tiny-button--primary) {
-      --tv-Button-text-color-disabled: var(--tr-text-disabled);
-      --tv-Button-bg-color-disabled: var(--tr-container-bg-disabled);
-      --tv-Button-border-color-disabled: var(--tr-border-color-disabled);
-      --tv-Button-icon-color-disabled: var(--tr-icon-color-disabled);
-    }
-
-    .tiny-button + .tiny-button {
-      margin-left: 0;
-    }
-  }
-
   .header-right {
-    grid-column: 3;
-    grid-row: 1;
     display: flex;
+    flex: none;
     align-items: center;
     block-size: var(--tool-title-line-height);
   }
@@ -339,7 +309,6 @@ const handleClick = () => {
 
   .expand-icon {
     font-size: 16px;
-    cursor: pointer;
 
     &.-rotate-90 {
       transform: rotate(-90deg);
@@ -347,12 +316,13 @@ const handleClick = () => {
   }
 }
 
-.divider {
-  margin: 12px 0;
-  border-top: 1px solid rgb(219, 219, 219);
+.tool-actions {
+  margin-block: -4px @card-padding;
+  margin-inline: (@card-padding + 28px) @card-padding;
 }
 
 .detail {
+  margin-inline: @card-padding;
   white-space: pre-wrap;
   word-break: break-word;
   font-family: monospace;

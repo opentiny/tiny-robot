@@ -106,6 +106,8 @@ test.describe('Tool approval renderer', () => {
       })
 
     await page.keyboard.press('Tab')
+    await expect(approvalBubble.getByRole('button', { name: /等待确认/ })).toBeFocused()
+    await page.keyboard.press('Tab')
     await expect(resumeButton).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(rejectButton).toBeFocused()
