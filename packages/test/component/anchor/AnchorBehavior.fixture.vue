@@ -16,6 +16,7 @@ const props = withDefaults(
     expandTrigger?: AnchorExpandTrigger
     expanded?: boolean
     hoverExpandDelay?: number
+    acceptSearch?: boolean
     controlledSearch?: boolean
     searchQuery?: string
     search?: boolean
@@ -99,7 +100,9 @@ function recordExpanded(value: boolean) {
   events.value.push(`expanded:${value}`)
 }
 
+const accepted = ref(props.searchQuery)
 function recordQuery(value: string) {
+  if (props.acceptSearch) accepted.value = value
   events.value.push(`query:${value}`)
 }
 </script>
@@ -167,7 +170,7 @@ function recordQuery(value: string) {
         :expand-trigger="expandTrigger"
         :expanded="expanded"
         :hover-expand-delay="hoverExpandDelay"
-        :search-query="controlledSearch ? searchQuery : undefined"
+        :search-query="acceptSearch ? accepted : controlledSearch ? searchQuery : undefined"
         :search-options="searchOptions"
         :placement="placement"
         :tooltip-delay="tooltipDelay"

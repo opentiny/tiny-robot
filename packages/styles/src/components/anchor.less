@@ -38,6 +38,15 @@
       box-shadow var(--tr-anchor-transition-duration) ease;
   }
 
+  &__overlay.is-scrollable {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+
+    .tr-anchor__surface {
+      flex-shrink: 0;
+    }
+  }
+
   &.is-right &__overlay {
     right: 0;
   }
@@ -131,7 +140,13 @@
 
   &__tooltip {
     position: absolute;
-    transform: translateY(-50%);
+    transform: translateY(
+      clamp(
+        calc(8px - var(--tr-anchor-tooltip-y, 50vh)),
+        var(--tr-anchor-tooltip-shift, -50%),
+        calc(100vh - var(--tr-anchor-tooltip-y, 50vh) - 100% - 8px)
+      )
+    );
     z-index: var(--tr-z-index-tooltip);
     box-sizing: border-box;
     width: min(280px, 55vw);
@@ -159,6 +174,13 @@
     &.is-left {
       left: calc(100% + var(--tr-anchor-tooltip-gap));
     }
+  }
+
+  &__overlay.is-tooltip-stacked &__tooltip {
+    left: 8px;
+    right: auto;
+    width: calc(100% - 16px);
+    max-width: calc(100vw - 16px);
   }
 
   &__item {

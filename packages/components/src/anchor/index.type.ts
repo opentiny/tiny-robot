@@ -6,10 +6,11 @@ export type {
   AnchorHighlightSegment,
   AnchorItem,
   AnchorPlacement,
-  AnchorProps,
   AnchorSearchMatcher,
   AnchorSearchOptions,
 } from '@opentiny/tiny-robot-core/anchor'
+
+export type { AnchorProps } from '@opentiny/tiny-robot-core/dom'
 
 export interface AnchorEmits {
   'update:activeId': [value: string | undefined]

@@ -70,7 +70,11 @@ const VISUAL_MOCK_MODELS: readonly AngularModelSelectorOption[] = [
             </div>
           </section>
         } @else if (activeScenario === 'anchor') {
-          <section class="visual-stage-box" style="min-height: 280px; display: flex; justify-content: flex-end">
+          <section
+            class="visual-stage-box"
+            style="min-height: 280px; display: flex; justify-content: flex-end"
+            [style.position]="scenarioVariant === 'positioned' ? 'relative' : null"
+          >
             <tr-anchor
               [items]="anchorVisualItems(scenarioVariant)"
               activeId="section-2"

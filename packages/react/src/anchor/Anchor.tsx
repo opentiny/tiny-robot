@@ -3,10 +3,9 @@ import {
   type AnchorItem,
   type AnchorItemContext,
   type AnchorMarkerContext,
-  type AnchorProps as AnchorOptions,
   type AnchorSearchContext,
 } from '@opentiny/tiny-robot-core/anchor'
-import { connectAnchor, type AnchorViewState } from '@opentiny/tiny-robot-core/dom'
+import { connectAnchor, type AnchorProps as AnchorOptions, type AnchorViewState } from '@opentiny/tiny-robot-core/dom'
 import { useMemo, useRef, useState, useSyncExternalStore, type HTMLAttributes, type ReactNode } from 'react'
 import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect'
 
@@ -106,6 +105,7 @@ export function Anchor({
         items,
         activeId,
         expandTrigger,
+        placement,
         scrollContainer,
         activeOffset,
         hoverExpandDelay,
@@ -115,7 +115,23 @@ export function Anchor({
       },
       snapshot,
     )
-  })
+  }, [
+    store,
+    config,
+    snapshot,
+    onSelect,
+    placement,
+    scrollContainer,
+    activeOffset,
+    hoverExpandDelay,
+    tooltipDelay,
+    targetFeedbackClass,
+    targetFeedbackDuration,
+    hasItems,
+    renderSearch,
+    renderItem,
+    empty,
+  ])
 
   if (!hasItems) return null
 

@@ -106,7 +106,11 @@ test.describe('touch navigation', () => {
     const content = page.getByTestId('anchor-content')
     const positions = await nestAnchorContainer(content, 'summary')
     expect(await positions()).toEqual([20, 90])
-    await page.getByRole('button', { name: 'Summary', exact: true }).tap()
+    const label = page.getByTestId('anchor-row-summary')
+    await label.evaluate((el) => {
+      el.dataset.itemId = 'overview'
+    })
+    await label.tap()
     const target = content.getByRole('heading', { name: 'Summary' }).locator('..')
     const top = await content.evaluate((el) => el.getBoundingClientRect().top)
     await expect.poll(() => target.evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(top, 0)
@@ -127,4 +131,14 @@ test('shows the full dark tooltip in a narrow viewport', async ({ page }, testIn
   await expect(tip).toBeInViewport({ ratio: 1 })
   expect(await tip.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true)
   await testInfo.attach('anchor-tooltip-dark-mobile', { body: await page.screenshot(), contentType: 'image/png' })
+})
+
+test('keeps the tooltip readable when neither side has room', async ({ page }) => {
+  await page.setViewportSize({ width: 260, height: 420 })
+  await page.goto('/?visual=1&component=anchor&scenario=tooltip&theme=dark')
+  await page.getByRole('button', { name: /2\. 固定容器/ }).hover()
+  const tip = page.getByRole('tooltip')
+  await expect(tip).toBeInViewport({ ratio: 1 })
+  expect((await tip.boundingBox())!.width).toBeGreaterThan(100)
+  expect(await tip.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true)
 })

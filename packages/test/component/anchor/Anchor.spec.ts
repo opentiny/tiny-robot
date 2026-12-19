@@ -421,3 +421,27 @@ test.describe('touch navigation', () => {
     expect(await positions()).toEqual([20, 90])
   })
 })
+
+test('runs one matcher pass per edit and ignores unread metadata', async ({ mount }) => {
+  const component = await mount(AnchorFixture, { props: { count: 4, manual: true, reactiveMatcher: true } })
+  await component.getByTestId('toggle').click()
+  const read = async () => {
+    await component.getByRole('button', { name: 'Read count' }).click()
+    return Number(await component.getByTestId('calls').textContent())
+  }
+  const before = await read()
+  await component.getByRole('searchbox').fill('question')
+  expect(await read()).toBe(before + 4)
+  await component.getByRole('button', { name: 'Change metadata' }).click()
+  expect(await read()).toBe(before + 4)
+})
+
+test('keeps the search control reachable inside a frame shorter than the input', async ({ mount }) => {
+  const component = await mount(AnchorFixture, { props: { height: 32, manual: true, search: true } })
+  await component.getByTestId('toggle').click()
+  const panel = component.getByTestId('anchor-overlay')
+  await expect(panel).toHaveCSS('overflow-y', 'auto')
+  expect(await panel.evaluate((el) => el.clientHeight <= 32 && el.scrollHeight > el.clientHeight)).toBe(true)
+  await component.getByRole('searchbox').focus()
+  await expect(component.getByRole('searchbox')).toBeFocused()
+})

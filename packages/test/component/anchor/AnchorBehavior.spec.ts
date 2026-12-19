@@ -145,7 +145,7 @@ test.describe('Anchor navigation and active synchronization', () => {
   }
 
   for (const { reducedMotion, behavior } of [
-    { reducedMotion: 'reduce' as const, behavior: 'auto' },
+    { reducedMotion: 'reduce' as const, behavior: 'instant' },
     { reducedMotion: 'no-preference' as const, behavior: 'smooth' },
   ]) {
     test(`uses ${behavior} scrolling when reduced motion is ${reducedMotion}`, async ({ mount, page }) => {
@@ -191,7 +191,6 @@ test.describe('Anchor navigation and active synchronization', () => {
     await expect(component.locator('[aria-current="location"]')).toHaveAttribute('data-item-id', 'gamma')
 
     await page.clock.runFor(2001)
-    await container.dispatchEvent('scroll')
     await page.clock.runFor(20)
     await expect(component.locator('[aria-current="location"]')).toHaveAttribute('data-item-id', 'alpha')
   })
@@ -314,6 +313,18 @@ test.describe('Anchor expansion and search contracts', () => {
     await expect(component.locator(buttonSelector)).toHaveCount(2)
     await component.getByRole('searchbox').fill('beta')
     await expect(component.getByTestId('events')).toContainText('query:beta')
+    const search = component.getByRole('searchbox')
+    await expect(search).toHaveValue('alpha')
+    await search.fill('beta')
+    await expect(search).toHaveValue('alpha')
+    await search.evaluate((input: HTMLInputElement) => {
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      input.value = '草稿'
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }))
+    })
+    await expect(search).toHaveValue('草稿')
+    await search.dispatchEvent('compositionend')
+    await expect(search).toHaveValue('alpha')
     await expect(component.locator(buttonSelector)).toHaveCount(2)
 
     await component.update({ props: { ...props, searchQuery: 'beta' } })
@@ -518,4 +529,16 @@ test.describe('Anchor keyboard, slots, and lifecycle', () => {
     await expect(component.locator('.tr-anchor')).toHaveCount(0)
     await expect(alpha).not.toHaveClass(/replacement/)
   })
+})
+
+test('preserves the caret for accepted edits in the default search field', async ({ mount }) => {
+  const component = await mount(AnchorBehaviorFixture, {
+    props: { ...manualProps, acceptSearch: true, searchQuery: 'alha' },
+  })
+  const search = component.getByRole('searchbox')
+  await search.focus()
+  await search.evaluate((input: HTMLInputElement) => input.setSelectionRange(2, 2))
+  await search.press('p')
+  await expect(search).toHaveValue('alpha')
+  expect(await search.evaluate((input: HTMLInputElement) => input.selectionStart)).toBe(3)
 })

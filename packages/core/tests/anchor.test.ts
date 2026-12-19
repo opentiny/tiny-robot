@@ -108,6 +108,9 @@ describe('Anchor store', () => {
     const onSearchQueryChange = vi.fn()
     store.syncConfig({ items, searchQuery: 'intro', searchOptions: { clearOnCollapse: true }, onSearchQueryChange })
     store.setExpanded(false)
+    expect(onSearchQueryChange).not.toHaveBeenCalled()
+    store.setExpanded(true)
+    store.setExpanded(false)
     expect(onSearchQueryChange).toHaveBeenCalledExactlyOnceWith('')
     expect(store.getSnapshot().searchQuery).toBe('intro')
   })
@@ -145,4 +148,51 @@ describe('Anchor store', () => {
     expect(entry.segments).toEqual([{ text: 'original', highlighted: true }])
     expect(Object.isFrozen(entry.segments[0])).toBe(true)
   })
+})
+
+it('clears the query only on a completed automatic collapse', () => {
+  const change = vi.fn()
+  const config = {
+    items,
+    searchQuery: 'a',
+    searchOptions: { clearOnCollapse: true },
+    onExpandedChange: change,
+    onSearchQueryChange: vi.fn(),
+  }
+  const store = createAnchorStore(config)
+  store.setExpanded(false)
+  expect(change).not.toHaveBeenCalled()
+  store.setExpanded(true)
+  change.mockImplementationOnce(() => store.setExpanded(true))
+  store.setExpanded(false)
+  store.syncConfig({ ...config, expandTrigger: 'manual', expanded: true })
+  store.setExpanded(false)
+  expect(config.onSearchQueryChange).not.toHaveBeenCalled()
+})
+
+it('discards stale hover and query state across unmount and control changes', () => {
+  const store = createAnchorStore(config)
+  store.setExpanded(true)
+  expect(store.deriveSnapshot({ items: [] }).expanded).toBe(false)
+  store.syncConfig({ items: [] })
+  store.syncConfig(config)
+  expect(store.getSnapshot().expanded).toBe(false)
+  store.setExpanded(true)
+  store.setSearchQuery('notes')
+  store.syncConfig({ ...config, expandTrigger: 'manual', expanded: true, searchQuery: 'intro' })
+  expect(store.deriveSnapshot(config)).toMatchObject({ expanded: false, searchQuery: '' })
+  store.syncConfig(config)
+  expect(store.getSnapshot()).toMatchObject({ expanded: false, searchQuery: '' })
+})
+
+it('highlights the original characters across length-changing lowercase mappings', () => {
+  for (const [query, text] of [
+    ['x', 'x'],
+    ['i', 'İ'],
+    ['İx', 'İx'],
+  ]) {
+    const segments = defaultAnchorSearchMatcher({ id: 'i', label: 'İxy' }, query)
+    expect(segments && segments.find((s) => s.highlighted)?.text).toBe(text)
+    expect(segments && segments.map((s) => s.text).join('')).toBe('İxy')
+  }
 })

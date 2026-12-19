@@ -1,9 +1,9 @@
-import type { AnchorProps, AnchorItem, AnchorSnapshot } from '../../anchor/types'
+import type { AnchorProps } from './types'
+import type { AnchorItem, AnchorSnapshot } from '../../anchor/types'
 import type { createAnchorStore } from '../../anchor/store'
-import { isComposingKeyboardEvent } from '../interaction'
+import { getDeepActiveElement, isComposingKeyboardEvent } from '../interaction'
 import { createAnchorFeedback } from './effects'
 import { createAnchorLayout } from './layout'
-import { revealAnchorItem } from './reveal'
 import { createAnchorScroll, isAnchorEditable } from './scroll'
 import { ANCHOR_ITEM_SELECTOR, queryAnchorItemById } from './target'
 
@@ -40,11 +40,12 @@ export function connectAnchor(
   let retained: { row: HTMLElement; x: number; y: number } | undefined
   let tooltip: AnchorViewState['tooltip']
   let published: AnchorViewState = {}
+  let selection = 0
   let destroyed = false
   let revealOnResize = false
 
   const layout = createAnchorLayout(host, overlay, nav, view, () => options.scrollContainer)
-  const scroll = createAnchorScroll(host, view, () => options, store.setActiveId)
+  const scroll = createAnchorScroll(host, view, () => options, store.setActiveId, scheduleMeasure)
   const feedback = createAnchorFeedback(view)
   const observer = typeof view.ResizeObserver === 'function' ? new view.ResizeObserver(scheduleResize) : undefined
   const canAutoExpand = () => options.expandTrigger !== 'manual'
@@ -77,8 +78,15 @@ export function connectAnchor(
     const text = item.tooltipText || item.label
     const panel = overlay.getBoundingClientRect()
     const space = host.classList.contains('is-left') ? view.innerWidth - panel.right : panel.left
+    // If the side cannot fit a short line, use the space above or below the row.
+    const stacked = space < 100
+    const above = stacked && rect.top > view.innerHeight - rect.bottom
+    const y = stacked ? (above ? rect.top - 6 : rect.bottom + 6) : rect.top + rect.height / 2
+    overlay.classList.toggle('is-tooltip-stacked', stacked)
     overlay.style.setProperty('--tr-anchor-tooltip-space', `${space}px`)
-    const top = rect.top + rect.height / 2 - panel.top
+    overlay.style.setProperty('--tr-anchor-tooltip-y', `${y}px`)
+    overlay.style.setProperty('--tr-anchor-tooltip-shift', stacked ? (above ? '-100%' : '0%') : '-50%')
+    const top = y - panel.top
     if (tooltip?.text === text && tooltip.top === top) return
     tooltip = { text, top }
     publishView()
@@ -101,7 +109,7 @@ export function connectAnchor(
     if (!event) return
     hoverEvent = undefined
     const row = layout.pinItem(event)
-    if (row?.contains(document.elementFromPoint(event.clientX, event.clientY))) {
+    if (row?.contains(document.elementFromPoint?.(event.clientX, event.clientY) ?? null)) {
       retained = { row, x: event.clientX, y: event.clientY }
       publishView()
     }
@@ -119,8 +127,8 @@ export function connectAnchor(
 
   function collapse() {
     browsing = false
-    if (!canAutoExpand()) return
-    if (store.getSnapshot().expanded) layout.pinItem()
+    if (!canAutoExpand() || !store.getSnapshot().expanded) return
+    layout.pinItem()
     store.setExpanded(false)
   }
 
@@ -129,7 +137,7 @@ export function connectAnchor(
     retained = undefined
     pointerRow = undefined
     clearTooltip()
-    const focused = document.activeElement
+    const focused = getDeepActiveElement(document)
     if (!overlay.contains(focused) || !isAnchorEditable(focused)) collapse()
   }
 
@@ -159,9 +167,10 @@ export function connectAnchor(
   function select(id: string) {
     const item = options.items.find((entry) => entry.id === id)
     if (!item) return
+    const request = ++selection
     feedback.clear()
     const target = scroll.scrollTo(id)
-    if (destroyed) return
+    if (destroyed || selection !== request) return
     if (target) feedback.activate(target, options.targetFeedbackClass, options.targetFeedbackDuration)
     scheduleMeasure()
     callbacks.onSelect(item)
@@ -182,8 +191,9 @@ export function connectAnchor(
     event.preventDefault()
     if (event.type === 'click') {
       event.stopImmediatePropagation()
-      retained.row.focus({ preventScroll: true })
-      select(retained.row.dataset.itemId!)
+      const { row } = retained
+      row.focus({ preventScroll: true })
+      if (!destroyed && retained?.row === row && nav.contains(row)) select(row.dataset.itemId!)
     }
   }
 
@@ -195,8 +205,10 @@ export function connectAnchor(
   function focusIn(event: FocusEvent) {
     cancelHover()
     browsing = true
-    if (!store.getSnapshot().expanded) layout.pinItem(event)
-    if (canAutoExpand()) store.setExpanded(true)
+    if (canAutoExpand() && !store.getSnapshot().expanded) {
+      layout.pinItem(event)
+      store.setExpanded(true)
+    }
   }
 
   function focusOut(event: FocusEvent) {
@@ -205,7 +217,8 @@ export function connectAnchor(
   }
 
   function keydown(event: KeyboardEvent) {
-    if (isAnchorEditable(event.target)) return
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || isAnchorEditable(event.target))
+      return
     const focusedId = rowAt(event.target)?.dataset.itemId
     if (focusedId === undefined && event.key !== 'Escape') return
     if (isComposingKeyboardEvent(event)) {
@@ -227,7 +240,7 @@ export function connectAnchor(
         const item = id === undefined ? undefined : queryAnchorItemById(nav, id)
         if (item) {
           item.focus({ preventScroll: true })
-          revealAnchorItem(nav, item)
+          layout.reveal(item)
         }
         break
       }
@@ -242,6 +255,7 @@ export function connectAnchor(
       case 'Escape':
         if (canAutoExpand()) {
           cancelHover()
+          if (!store.getSnapshot().expanded) return
           event.preventDefault()
           layout.pinItem()
           store.setExpanded(false)
@@ -252,7 +266,7 @@ export function connectAnchor(
   function revealCurrent() {
     const id = store.getSnapshot().activeId
     const item = id === undefined ? undefined : queryAnchorItemById(nav, id)
-    if (item && !browsing) revealAnchorItem(nav, item)
+    if (item && !browsing) layout.reveal(item)
   }
 
   function scheduleMeasure() {
@@ -264,8 +278,8 @@ export function connectAnchor(
       if (layout.sync()) revealCurrent()
       if (revealOnResize) {
         layout.revealFocus()
-        if (tooltip) measureTooltip()
       }
+      if (tooltip) measureTooltip()
       revealOnResize = false
     })
   }
@@ -287,6 +301,7 @@ export function connectAnchor(
     scrollListeners = new view.AbortController()
     const target = container ?? view
     const listener = { passive: true, signal: scrollListeners.signal }
+    target.addEventListener('scrollend', scroll.finish, listener)
     target.addEventListener('wheel', scroll.release, listener)
     target.addEventListener('touchmove', scroll.release, listener)
   }
@@ -333,7 +348,7 @@ export function connectAnchor(
       searchCap = cap
       layout.sync()
     }
-    if (contentChanged && tooltip) measureTooltip()
+    if ((contentChanged || previous.placement !== next.placement) && tooltip) measureTooltip()
     if (contentChanged || activeChanged) {
       revealCurrent()
       scheduleMeasure()
@@ -362,6 +377,7 @@ export function connectAnchor(
     },
     signal,
   )
+  overlay.addEventListener('scroll', clearTooltip, passive)
   nav.addEventListener('wheel', browse, passive)
   nav.addEventListener('touchmove', browse, passive)
   nav.addEventListener(
@@ -373,7 +389,19 @@ export function connectAnchor(
     passive,
   )
   view.addEventListener('keydown', scroll.handleKeydown, signal)
-  view.addEventListener('scroll', scheduleMeasure, { ...passive, capture: true })
+  view.addEventListener(
+    'scroll',
+    ({ target }) => {
+      if (target === nav) return
+      if (
+        target === view ||
+        target === document ||
+        (target instanceof view.Node && (target.contains(host) || target.contains(options.scrollContainer ?? null)))
+      )
+        scheduleMeasure()
+    },
+    { ...passive, capture: true },
+  )
   view.addEventListener('resize', scheduleResize, passive)
   observer?.observe(host)
   observer?.observe(overlay)
