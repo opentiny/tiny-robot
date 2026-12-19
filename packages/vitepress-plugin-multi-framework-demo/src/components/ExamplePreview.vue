@@ -348,11 +348,7 @@ onUnmounted(() => {
           :aria-hidden="!isLoading"
           role="status"
         >
-          <span class="preview-skeleton" aria-hidden="true">
-            <span></span>
-            <span></span>
-            <span></span>
-          </span>
+          <span class="preview-pulse" aria-hidden="true"></span>
           <span class="preview-status">{{ loadingLabel }}</span>
         </div>
         <div v-if="failedPreview" class="preview-error">
@@ -468,9 +464,6 @@ onUnmounted(() => {
 .preview-overlay {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 16px;
   background: var(--demo-preview-background, var(--vp-c-bg-soft));
   opacity: 0;
   pointer-events: none;
@@ -487,24 +480,23 @@ onUnmounted(() => {
   transition: none;
 }
 
-.preview-skeleton {
-  display: grid;
-  gap: 8px;
-  width: min(100%, 320px);
+.preview-pulse {
+  position: absolute;
+  inset: 0;
+  background: var(--vp-c-default-soft);
+  opacity: 0.7;
 }
 
-.preview-skeleton > span {
-  height: 8px;
-  border-radius: 4px;
-  background: var(--vp-c-divider);
+@media (prefers-reduced-motion: no-preference) {
+  .preview-overlay--visible .preview-pulse {
+    animation: preview-pulse 1.6s ease-in-out infinite;
+  }
 }
 
-.preview-skeleton > span:nth-child(2) {
-  width: 78%;
-}
-
-.preview-skeleton > span:nth-child(3) {
-  width: 52%;
+@keyframes preview-pulse {
+  50% {
+    opacity: 0.25;
+  }
 }
 
 .preview-status {
