@@ -199,8 +199,14 @@ export function connectAnchor(
   }
 
   function click(event: MouseEvent) {
-    const row = rowAt(event.target)
-    if (row) select(row.dataset.itemId!)
+    // Custom content can move or remove itself before the click bubbles to the overlay.
+    const row = event
+      .composedPath()
+      .find(
+        (node): node is HTMLButtonElement =>
+          node instanceof view.HTMLButtonElement && node.matches(ANCHOR_ITEM_SELECTOR),
+      )
+    if (row && nav.contains(row)) select(row.dataset.itemId!)
   }
 
   function focusIn(event: FocusEvent) {

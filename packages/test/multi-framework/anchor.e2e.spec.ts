@@ -142,3 +142,15 @@ test('keeps the tooltip readable when neither side has room', async ({ page }) =
   expect((await tip.boundingBox())!.width).toBeGreaterThan(100)
   expect(await tip.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true)
 })
+
+test('selects the original row when custom content moves during click', async ({ page }) => {
+  await openScenario(page, 'anchor')
+  await page.getByTestId('anchor-row-summary').evaluate((content) => {
+    const other = document.querySelector('[data-testid="anchor-row-details"]')!
+    const child = document.createElement('span')
+    content.append(child)
+    child.addEventListener('click', () => other.append(child))
+    child.click()
+  })
+  await expect(page.getByTestId('anchor-selection')).toHaveText('summary')
+})
