@@ -227,14 +227,14 @@ onBeforeUnmount(unsubscribe)
           </ul>
         </nav>
       </div>
-      <div
-        v-if="tooltip"
-        role="tooltip"
-        :class="['tr-anchor__tooltip', `is-${placement}`]"
-        :style="{ top: `${tooltip.top}px` }"
-      >
-        {{ tooltip.text }}
-      </div>
+    </div>
+    <div
+      v-if="tooltip"
+      role="tooltip"
+      :class="['tr-anchor__tooltip', `is-${placement}`]"
+      :style="{ top: `${tooltip.top}px` }"
+    >
+      {{ tooltip.text }}
     </div>
   </div>
 </template>

@@ -183,39 +183,41 @@ type AnchorSearchMatcher = (
 
 ## CSS 变量
 
-| CSS 变量 | 说明 |
-| --- | --- |
-| `--tr-anchor-width-collapsed` | 折叠态宽度 |
-| `--tr-anchor-width-expanded` | 展开态宽度 |
-| `--tr-anchor-surface-radius` | 面板圆角 |
-| `--tr-anchor-item-height` | 目录项高度 |
-| `--tr-anchor-transition-duration` | 展开和收起的过渡时长 |
-| `--tr-anchor-item-label-font-size` | 目录项文字字号 |
-| `--tr-anchor-item-label-font-weight` | 目录项文字字重 |
-| `--tr-anchor-item-label-line-height` | 目录项文字行高 |
-| `--tr-anchor-item-label-letter-spacing` | 目录项文字间距 |
-| `--tr-anchor-item-radius` | 目录项圆角 |
-| `--tr-anchor-marker-width` | 目录点宽度 |
-| `--tr-anchor-marker-height` | 目录点高度 |
-| `--tr-anchor-marker-radius` | 目录点圆角 |
-| `--tr-anchor-marker-track-size` | 目录点轨道尺寸 |
-| `--tr-anchor-bg` | 面板背景色 |
-| `--tr-anchor-border` | 面板边框色 |
-| `--tr-anchor-shadow` | 面板阴影 |
-| `--tr-anchor-item-color` | 目录项文本色 |
-| `--tr-anchor-item-color-active` | 激活目录项文本色 |
-| `--tr-anchor-item-bg-hover` | 目录项 hover 背景色 |
-| `--tr-anchor-marker-color` | 默认目录点颜色 |
-| `--tr-anchor-marker-color-active` | 激活目录点颜色 |
-| `--tr-anchor-tooltip-bg` | tooltip 背景色 |
-| `--tr-anchor-tooltip-color` | tooltip 文本色 |
-| `--tr-anchor-tooltip-shadow` | tooltip 阴影 |
-| `--tr-anchor-search-bg` | 搜索框背景色 |
-| `--tr-anchor-search-color` | 搜索框文本色 |
-| `--tr-anchor-search-border` | 搜索框边框色 |
-| `--tr-anchor-search-border-focus` | 搜索框聚焦边框色 |
-| `--tr-anchor-search-focus-ring` | 搜索框聚焦外环 |
-| `--tr-anchor-search-radius` | 搜索框圆角 |
-| `--tr-anchor-empty-color` | 空结果文本色 |
-| `--tr-anchor-focus-ring` | 目录项聚焦外环 |
-| `--tr-anchor-highlight-color` | 搜索高亮色 |
+下列变量可在 Anchor 容器上覆盖。引用公共主题变量的默认值会随主题变化。
+
+| CSS 变量 | 说明 | 默认值 |
+| --- | --- | --- |
+| `--tr-anchor-width-collapsed` | 折叠态宽度 | `32px` |
+| `--tr-anchor-width-expanded` | 展开态宽度 | `240px` |
+| `--tr-anchor-surface-radius` | 面板圆角 | `12px` |
+| `--tr-anchor-item-height` | 目录项高度 | `32px` |
+| `--tr-anchor-transition-duration` | 展开和收起的过渡时长 | `200ms` |
+| `--tr-anchor-item-label-font-size` | 目录项文字字号 | `var(--tr-font-size-sm)` |
+| `--tr-anchor-item-label-font-weight` | 目录项文字字重 | `var(--tr-font-weight-regular)` |
+| `--tr-anchor-item-label-line-height` | 目录项文字行高 | `24px` |
+| `--tr-anchor-item-label-letter-spacing` | 目录项文字间距 | `0px` |
+| `--tr-anchor-item-radius` | 目录项圆角 | `6px` |
+| `--tr-anchor-marker-width` | 目录点宽度 | `10px` |
+| `--tr-anchor-marker-height` | 目录点高度 | `4px` |
+| `--tr-anchor-marker-radius` | 目录点圆角 | `64px` |
+| `--tr-anchor-marker-track-size` | 目录点轨道尺寸 | `8px` |
+| `--tr-anchor-bg` | 面板背景色 | 浅色 `#ffffff`，深色 `#333333` |
+| `--tr-anchor-border` | 面板边框色 | `transparent` |
+| `--tr-anchor-shadow` | 面板阴影 | `0 4px 16px rgba(0, 0, 0, 0.08)` |
+| `--tr-anchor-item-color` | 目录项文本色 | `var(--tr-text-primary)` |
+| `--tr-anchor-item-color-active` | 激活目录项文本色 | `var(--tr-color-primary)` |
+| `--tr-anchor-item-bg-hover` | 目录项 hover 背景色 | `var(--tr-container-bg-hover)` |
+| `--tr-anchor-marker-color` | 默认目录点颜色 | 浅色 `var(--tr-text-disabled)`，深色 `var(--tr-text-secondary)` |
+| `--tr-anchor-marker-color-active` | 激活目录点颜色 | `var(--tr-color-primary)` |
+| `--tr-anchor-tooltip-bg` | tooltip 背景色 | 浅色 `#ffffff`，深色 `#484848` |
+| `--tr-anchor-tooltip-color` | tooltip 文本色 | `var(--tr-text-primary)` |
+| `--tr-anchor-tooltip-shadow` | tooltip 阴影 | `0 4px 16px rgba(0, 0, 0, 0.08)` |
+| `--tr-anchor-search-bg` | 搜索框背景色 | `var(--tr-container-bg-default)` |
+| `--tr-anchor-search-color` | 搜索框文本色 | `var(--tr-text-primary)` |
+| `--tr-anchor-search-border` | 搜索框边框色 | `color-mix(in srgb, var(--tr-border-color-default) 42%, transparent)` |
+| `--tr-anchor-search-border-focus` | 搜索框聚焦边框色 | `color-mix(in srgb, var(--tr-color-primary) 52%, transparent)` |
+| `--tr-anchor-search-focus-ring` | 搜索框聚焦外环 | `color-mix(in srgb, var(--tr-color-primary) 16%, transparent)` |
+| `--tr-anchor-search-radius` | 搜索框圆角 | `var(--tr-radius-md)` |
+| `--tr-anchor-empty-color` | 空结果文本色 | `var(--tr-text-tertiary)` |
+| `--tr-anchor-focus-ring` | 目录项聚焦外环 | `color-mix(in srgb, var(--tr-color-primary) 58%, transparent)` |
+| `--tr-anchor-highlight-color` | 搜索高亮色 | `var(--tr-color-primary)` |

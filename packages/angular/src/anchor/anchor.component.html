@@ -101,9 +101,9 @@
           </ul>
         </nav>
       </div>
-      @if (view().tooltip; as tooltip) {
-        <div role="tooltip" [class]="'tr-anchor__tooltip ' + side" [style.top.px]="tooltip.top">{{ tooltip.text }}</div>
-      }
     </div>
+    @if (view().tooltip; as tooltip) {
+      <div role="tooltip" [class]="'tr-anchor__tooltip ' + side" [style.top.px]="tooltip.top">{{ tooltip.text }}</div>
+    }
   </div>
 }
