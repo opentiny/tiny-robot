@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { isFocusInsideElement, observeFocusInside } from '@opentiny/tiny-robot-core/dom'
+import { createCloseFocusIntent, isFocusInsideElement, observeFocusInside } from '@opentiny/tiny-robot-core/dom'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/react'
 import { useIsomorphicLayoutEffect } from '../src'
 import { isDevEnvironment } from '../src/utils/isDev'
@@ -85,6 +85,51 @@ describe('@opentiny/tiny-robot-react infrastructure', () => {
       stop()
       panel.remove()
       outside.remove()
+    }
+  })
+
+  it('clears stale controlled close intent when focus shifts within a real open ShadowRoot panel', () => {
+    const host = document.createElement('div')
+    const shadowRoot = host.attachShadow({ mode: 'open' })
+    const panel = document.createElement('div')
+    const btnA = document.createElement('button')
+    const btnB = document.createElement('button')
+    panel.append(btnA, btnB)
+    shadowRoot.appendChild(panel)
+    document.body.appendChild(host)
+
+    const intent = createCloseFocusIntent()
+    let focusInside = false
+    const transitions: boolean[] = []
+    const stop = observeFocusInside(panel, document, (inside) => {
+      focusInside = inside
+      transitions.push(inside)
+      if (inside) {
+        intent.clear()
+      }
+    })
+
+    try {
+      btnA.focus()
+      expect(focusInside).toBe(true)
+
+      // Controlled close requested with restoreFocus=true, but parent rejects so panel remains open.
+      expect(intent.requestClose(true, true, () => true)).toBe(true)
+      expect(intent.getPending()).toBe(true)
+
+      // User moves focus to another control inside the same ShadowRoot panel -> stale intent MUST be cleared.
+      btnB.focus()
+      expect(focusInside).toBe(true)
+      expect(intent.getPending()).toBeNull()
+
+      // User blurs to blank canvas -> external controlled close later must NOT steal focus back.
+      btnB.blur()
+      expect(focusInside).toBe(false)
+      expect(intent.consume(focusInside)).toBe(false)
+      expect(transitions).toEqual([false, true, true, false])
+    } finally {
+      stop()
+      host.remove()
     }
   })
 

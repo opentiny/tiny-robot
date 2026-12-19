@@ -130,6 +130,7 @@ export function observeFocusInside(
 
   const { roots: shadowRoots, hosts: ancestorShadowHosts } = collectAncestorShadowRoots(element)
   let lastNotified: boolean | undefined
+  let lastHandledFocusInEvent: Event | null = null
 
   const emit = (inside: boolean, forceEmitTrue = false) => {
     if (inside && forceEmitTrue) {
@@ -144,9 +145,20 @@ export function observeFocusInside(
     onChange(inside)
   }
 
-  const handleFocusIn = () => {
+  const syncFocusInside = () => {
     const inside = isFocusInsideElement(element, doc)
     emit(inside, inside)
+  }
+
+  const handleFocusIn = (event: Event) => {
+    // Deduplicate the exact same `focusin` event when it captures across both `doc` and an
+    // ancestor open ShadowRoot, while still handling distinct intra-ShadowRoot focus shifts
+    // that do not propagate to `doc`.
+    if (event && event === lastHandledFocusInEvent) {
+      return
+    }
+    lastHandledFocusInEvent = event ?? null
+    syncFocusInside()
   }
 
   const createFocusOutHandler = (isDocumentLevel: boolean) => (event: Event) => {
@@ -165,11 +177,12 @@ export function observeFocusInside(
   const handleShadowFocusOut = createFocusOutHandler(false)
 
   // Synchronize initial focus ownership immediately on attach.
-  handleFocusIn()
+  syncFocusInside()
 
   doc.addEventListener('focusin', handleFocusIn, true)
   doc.addEventListener('focusout', handleDocFocusOut, true)
   for (const root of shadowRoots) {
+    root.addEventListener('focusin', handleFocusIn, true)
     root.addEventListener('focusout', handleShadowFocusOut, true)
   }
 
@@ -179,9 +192,11 @@ export function observeFocusInside(
       return
     }
     disposed = true
+    lastHandledFocusInEvent = null
     doc.removeEventListener('focusin', handleFocusIn, true)
     doc.removeEventListener('focusout', handleDocFocusOut, true)
     for (const root of shadowRoots) {
+      root.removeEventListener('focusin', handleFocusIn, true)
       root.removeEventListener('focusout', handleShadowFocusOut, true)
     }
   }

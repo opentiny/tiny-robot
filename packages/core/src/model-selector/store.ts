@@ -231,7 +231,9 @@ function deriveSnapshotWithCache<TIcon = unknown>(
   const placeholder = config.placeholder ?? MODEL_SELECTOR_DEFAULTS.placeholder
 
   const selectedValue = flags.valueControlled ? (config.value ?? null) : internal.internalValue
-  const rawOpen = flags.openControlled ? Boolean(config.open) : internal.internalOpen
+  // Converge uncontrolled open immediately when disabled during render so deriveSnapshot
+  // matches post-commit getSnapshot after silentConfigOnly sync, while preserving controlled open.
+  const rawOpen = flags.openControlled ? Boolean(config.open) : !disabled && internal.internalOpen
   const isOpen = rawOpen && !disabled
 
   // Layer 1: normalize & deduplicate models only when models/unwrapIcon/forceEpoch changes.

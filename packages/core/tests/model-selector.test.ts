@@ -239,6 +239,54 @@ describe('createModelSelectorStore — shared Core store contract', () => {
     })
   })
 
+  it('satisfies silentSyncConsistency when an uncontrolled open store becomes disabled', () => {
+    const baseConfig: ModelSelectorCoreConfig = {
+      models: SAMPLE_MODELS,
+      defaultValue: 'alpha',
+      defaultOpen: false,
+      searchable: true,
+    }
+
+    assertCoreStoreInvariants<ModelSelectorDerivedState, ModelSelectorStore, ModelSelectorCoreConfig>({
+      createUncontrolled: () => createModelSelectorStore(baseConfig),
+      triggerNoop: (store) => {
+        store.requestClose()
+      },
+      triggerChange: (store) => {
+        store.requestOpen()
+      },
+      triggerSecondChange: (store) => {
+        store.requestClose()
+      },
+      readValue: (snapshot) => ({
+        rawOpen: snapshot.rawOpen,
+        isOpen: snapshot.isOpen,
+        query: snapshot.query,
+      }),
+      sameConfig: baseConfig,
+      silentSyncConsistency: {
+        createStore: () => {
+          const store = createModelSelectorStore({
+            models: SAMPLE_MODELS,
+            defaultValue: 'alpha',
+            defaultOpen: true,
+            searchable: true,
+          })
+          store.setQuery('alpha')
+          store.setHighlightedKey('id:alpha')
+          return store
+        },
+        nextConfig: {
+          models: SAMPLE_MODELS,
+          defaultValue: 'alpha',
+          defaultOpen: true,
+          disabled: true,
+          searchable: true,
+        },
+      },
+    })
+  })
+
   it('notifies snapshot subscribers before semantic callbacks and supports re-entrant commands', () => {
     const events: string[] = []
     const store: ModelSelectorStore = createModelSelectorStore({

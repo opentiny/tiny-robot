@@ -483,15 +483,27 @@ describe('core dom utilities', () => {
     shadowRootTarget.dispatch('focusout', { relatedTarget: childB })
     expect(shadowStates).toEqual([true])
 
+    // Intra-ShadowRoot focusin that does NOT reach document still emits `true` (clearing stale close intent).
+    const intraShadowFocusIn = {}
+    shadowRootTarget.dispatch('focusin', intraShadowFocusIn)
+    expect(shadowStates).toEqual([true, true])
+
+    // Cross-boundary focusin propagating to both document and shadowRoot with the SAME event instance emits once.
+    const sharedFocusIn = {}
+    shadowDocTarget.dispatch('focusin', sharedFocusIn)
+    shadowRootTarget.dispatch('focusin', sharedFocusIn)
+    expect(shadowStates).toEqual([true, true, true])
+
     // Focus moves childB -> shadowSiblingOutside (still in shadowRoot, outside shadowPanel):
     shadowActive = shadowSiblingOutside
     shadowDocTarget.dispatch('focusout', { relatedTarget: fakeShadowHost })
     shadowRootTarget.dispatch('focusout', { relatedTarget: shadowSiblingOutside })
-    expect(shadowStates).toEqual([true, false])
+    expect(shadowStates).toEqual([true, true, true, false])
 
     stopShadow()
     expect(shadowDocTarget.map.get('focusin')?.size).toBe(0)
     expect(shadowDocTarget.map.get('focusout')?.size).toBe(0)
+    expect(shadowRootTarget.map.get('focusin')?.size).toBe(0)
     expect(shadowRootTarget.map.get('focusout')?.size).toBe(0)
   })
 
