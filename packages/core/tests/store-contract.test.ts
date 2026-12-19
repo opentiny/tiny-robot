@@ -574,4 +574,34 @@ describe('assertCoreStoreInvariants helper', () => {
       })
     }).toThrow(/must not be mutated in place by syncConfig\(\)/)
   })
+
+  it('fails when deriveSnapshot mutates existing internal snapshot contents in place while preserving Object.is', () => {
+    expect(() => {
+      assertCoreStoreInvariants<ToggleSnapshot, ToggleStore, ToggleConfig>({
+        createUncontrolled: () => createReferenceToggleStore({ defaultOpen: false }),
+        triggerNoop: (store) => store.close(),
+        triggerChange: (store) => store.open(),
+        readValue: (snapshot) => snapshot.open,
+        silentSyncConsistency: {
+          createStore: () => {
+            const base = createReferenceToggleStore({ open: true })
+            base.setDraft('typed')
+            const mutableInternal = { draft: 'typed' }
+            return {
+              ...base,
+              getInternalSnapshot: () => mutableInternal,
+              deriveSnapshot: (cfg) => {
+                // Bug: mutates internal snapshot contents in place during render-phase derivation
+                if (cfg.open === false) {
+                  mutableInternal.draft = ''
+                }
+                return base.deriveSnapshot!(cfg)
+              },
+            }
+          },
+          nextConfig: { open: false },
+        },
+      })
+    }).toThrow(/must not mutate internal snapshot in place before syncConfig\(\)/)
+  })
 })

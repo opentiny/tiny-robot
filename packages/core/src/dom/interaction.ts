@@ -129,6 +129,7 @@ export function observeFocusInside(
   }
 
   const { roots: shadowRoots, hosts: ancestorShadowHosts } = collectAncestorShadowRoots(element)
+  const observedDescendantShadowRoots = new Set<EventTarget>()
   let lastNotified: boolean | undefined
   let lastHandledFocusInEvent: Event | null = null
 
@@ -145,15 +146,37 @@ export function observeFocusInside(
     onChange(inside)
   }
 
+  const observeActiveDescendantShadowRoots = () => {
+    let active: Element | null = doc.activeElement ?? null
+    let reachedInside = false
+    while (active) {
+      if (!reachedInside && element.contains(active)) {
+        reachedInside = true
+      }
+      const sr = active.shadowRoot
+      if (!sr) {
+        break
+      }
+      if (reachedInside && !observedDescendantShadowRoots.has(sr) && !shadowRoots.includes(sr)) {
+        observedDescendantShadowRoots.add(sr)
+        sr.addEventListener('focusin', handleFocusIn, true)
+      }
+      active = sr.activeElement ?? null
+    }
+  }
+
   const syncFocusInside = () => {
     const inside = isFocusInsideElement(element, doc)
+    if (inside) {
+      observeActiveDescendantShadowRoots()
+    }
     emit(inside, inside)
   }
 
   const handleFocusIn = (event: Event) => {
-    // Deduplicate the exact same `focusin` event when it captures across both `doc` and an
-    // ancestor open ShadowRoot, while still handling distinct intra-ShadowRoot focus shifts
-    // that do not propagate to `doc`.
+    // Deduplicate the exact same `focusin` event when it captures across `doc`, ancestor
+    // open ShadowRoots, and observed descendant open ShadowRoots, while still handling
+    // distinct intra-ShadowRoot focus shifts that do not cross shadow boundaries.
     if (event && event === lastHandledFocusInEvent) {
       return
     }
@@ -199,6 +222,10 @@ export function observeFocusInside(
       root.removeEventListener('focusin', handleFocusIn, true)
       root.removeEventListener('focusout', handleShadowFocusOut, true)
     }
+    for (const root of observedDescendantShadowRoots) {
+      root.removeEventListener('focusin', handleFocusIn, true)
+    }
+    observedDescendantShadowRoots.clear()
   }
 }
 

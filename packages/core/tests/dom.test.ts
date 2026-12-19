@@ -505,6 +505,54 @@ describe('core dom utilities', () => {
     expect(shadowDocTarget.map.get('focusout')?.size).toBe(0)
     expect(shadowRootTarget.map.get('focusin')?.size).toBe(0)
     expect(shadowRootTarget.map.get('focusout')?.size).toBe(0)
+
+    // Panel hosting a descendant open ShadowRoot: moving focus between children inside the descendant
+    // ShadowRoot emits `true` (clearing stale close intent) and cleans up its listener on dispose.
+    const descDocTarget = createListenerTarget()
+    const descShadowTarget = createListenerTarget()
+    const descBtnA = Object.assign(new FakeNode(), { getRootNode: () => descShadowRoot })
+    const descBtnB = Object.assign(new FakeNode(), { getRootNode: () => descShadowRoot })
+    let descActive: unknown = descBtnA
+    const descShadowHost = Object.assign(new FakeNode(), {
+      getRootNode: () => descDoc,
+      shadowRoot: null as unknown,
+    })
+    const descShadowRoot = {
+      host: descShadowHost,
+      get activeElement() {
+        return descActive
+      },
+      addEventListener: descShadowTarget.addEventListener,
+      removeEventListener: descShadowTarget.removeEventListener,
+    }
+    descShadowHost.shadowRoot = descShadowRoot
+    const descDoc = {
+      get activeElement() {
+        return descShadowHost
+      },
+      defaultView: { Node: FakeNode },
+      addEventListener: descDocTarget.addEventListener,
+      removeEventListener: descDocTarget.removeEventListener,
+    } as unknown as Document
+    const hostPanel = Object.assign(new FakeNode(), {
+      ownerDocument: descDoc,
+      getRootNode: () => descDoc,
+      contains: (node: unknown) => node === descShadowHost || node === hostPanel,
+    }) as unknown as HTMLElement
+
+    const descStates: boolean[] = []
+    const stopDesc = observeFocusInside(hostPanel, descDoc, (inside) => descStates.push(inside))
+    expect(descStates).toEqual([true])
+    expect(descShadowTarget.map.get('focusin')?.size).toBe(1)
+
+    descActive = descBtnB
+    descShadowTarget.dispatch('focusin', {})
+    expect(descStates).toEqual([true, true])
+
+    stopDesc()
+    expect(descDocTarget.map.get('focusin')?.size).toBe(0)
+    expect(descDocTarget.map.get('focusout')?.size).toBe(0)
+    expect(descShadowTarget.map.get('focusin')?.size).toBe(0)
   })
 
   it('createCloseFocusIntent enforces re-entrancy lock, rollback on noop, throw safety, async controlled close, and fallback consume', () => {
