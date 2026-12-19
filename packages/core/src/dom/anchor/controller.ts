@@ -5,7 +5,7 @@ import { getDeepActiveElement, isComposingKeyboardEvent } from '../interaction'
 import { createAnchorFeedback } from './effects'
 import { createAnchorLayout } from './layout'
 import { createAnchorScroll, isAnchorEditable } from './scroll'
-import { ANCHOR_ITEM_SELECTOR, queryAnchorItemById } from './target'
+import { ANCHOR_ITEM_SELECTOR, ANCHOR_TARGET_SELECTOR, queryAnchorItemById } from './target'
 
 export interface AnchorViewState {
   hoveredId?: string
@@ -82,11 +82,12 @@ export function connectAnchor(
     const stacked = space < 100
     const above = stacked && rect.top > view.innerHeight - rect.bottom
     const y = stacked ? (above ? rect.top - 6 : rect.bottom + 6) : rect.top + rect.height / 2
-    overlay.classList.toggle('is-tooltip-stacked', stacked)
-    overlay.style.setProperty('--tr-anchor-tooltip-space', `${space}px`)
-    overlay.style.setProperty('--tr-anchor-tooltip-y', `${y}px`)
-    overlay.style.setProperty('--tr-anchor-tooltip-shift', stacked ? (above ? '-100%' : '0%') : '-50%')
-    const top = y - panel.top
+    host.toggleAttribute('data-tooltip-stacked', stacked)
+    host.style.setProperty('--tr-anchor-tooltip-panel-width', `${panel.width}px`)
+    host.style.setProperty('--tr-anchor-tooltip-space', `${space}px`)
+    host.style.setProperty('--tr-anchor-tooltip-y', `${y}px`)
+    host.style.setProperty('--tr-anchor-tooltip-shift', stacked ? (above ? '-100%' : '0%') : '-50%')
+    const top = y - host.getBoundingClientRect().top
     if (tooltip?.text === text && tooltip.top === top) return
     tooltip = { text, top }
     publishView()
@@ -392,13 +393,17 @@ export function connectAnchor(
   view.addEventListener(
     'scroll',
     ({ target }) => {
-      if (target === nav) return
+      if (target === nav || target === overlay) return
+      if (target === view || target === document) return scheduleMeasure()
+      if (!(target instanceof view.Element)) return
+      const root = options.scrollContainer ?? document
       if (
-        target === view ||
-        target === document ||
-        (target instanceof view.Node && (target.contains(host) || target.contains(options.scrollContainer ?? null)))
-      )
+        target.contains(host) ||
+        target.contains(root) ||
+        (root.contains(target) && target.querySelector(ANCHOR_TARGET_SELECTOR))
+      ) {
         scheduleMeasure()
+      }
     },
     { ...passive, capture: true },
   )

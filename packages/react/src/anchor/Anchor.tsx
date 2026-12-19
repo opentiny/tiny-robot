@@ -226,12 +226,12 @@ export function Anchor({
             </ul>
           </nav>
         </div>
-        {view.tooltip && (
-          <div role="tooltip" className={`tr-anchor__tooltip is-${placement}`} style={{ top: view.tooltip.top }}>
-            {view.tooltip.text}
-          </div>
-        )}
       </div>
+      {view.tooltip && (
+        <div role="tooltip" className={`tr-anchor__tooltip is-${placement}`} style={{ top: view.tooltip.top }}>
+          {view.tooltip.text}
+        </div>
+      )}
     </div>
   )
 }

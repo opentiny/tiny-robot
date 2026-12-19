@@ -168,18 +168,24 @@
     word-break: break-word;
 
     &.is-right {
-      right: calc(100% + var(--tr-anchor-tooltip-gap));
+      right: calc(var(--tr-anchor-tooltip-panel-width, var(--tr-anchor-width-expanded)) + var(--tr-anchor-tooltip-gap));
     }
 
     &.is-left {
-      left: calc(100% + var(--tr-anchor-tooltip-gap));
+      left: calc(var(--tr-anchor-tooltip-panel-width, var(--tr-anchor-width-expanded)) + var(--tr-anchor-tooltip-gap));
     }
   }
 
-  &__overlay.is-tooltip-stacked &__tooltip {
-    left: 8px;
-    right: auto;
-    width: calc(100% - 16px);
+  &[data-tooltip-stacked] &__tooltip {
+    &.is-right {
+      right: 8px;
+    }
+
+    &.is-left {
+      left: 8px;
+    }
+
+    width: calc(var(--tr-anchor-tooltip-panel-width, var(--tr-anchor-width-expanded)) - 16px);
     max-width: calc(100vw - 16px);
   }
 

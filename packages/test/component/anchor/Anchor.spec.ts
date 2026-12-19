@@ -445,3 +445,19 @@ test('keeps the search control reachable inside a frame shorter than the input',
   await component.getByRole('searchbox').focus()
   await expect(component.getByRole('searchbox')).toBeFocused()
 })
+
+test('keeps truncated titles visible outside a scrolling search panel', async ({ mount, page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const component = await mount(AnchorFixture, { props: { height: 90, manual: true, search: true } })
+  await component.getByTestId('toggle').click()
+  const panel = component.getByTestId('anchor-overlay')
+  await expect(panel).toHaveCSS('overflow-y', 'auto')
+  await panel.evaluate(async (el) => {
+    el.scrollTop = 90
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
+  await component.getByRole('navigation').getByRole('button').nth(2).hover()
+  const tip = component.getByRole('tooltip')
+  await expect(tip).toHaveText(/Question 3/)
+  await expect(tip).toBeInViewport({ ratio: 1 })
+})
