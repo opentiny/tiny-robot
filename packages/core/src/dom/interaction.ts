@@ -66,3 +66,188 @@ export function observeMaxElementWidth(element: HTMLElement, onMaxWidthChange: (
 
   return () => observer.disconnect()
 }
+
+function getShadowRootHost(root: Node | null | undefined): Element | null {
+  if (!root || typeof root !== 'object' || !('host' in root)) {
+    return null
+  }
+  return (root as ShadowRoot).host ?? null
+}
+
+function isNodeInsideElement(target: EventTarget | null, element: HTMLElement, doc: Document): boolean {
+  const NodeCtor = doc.defaultView?.Node ?? (typeof Node !== 'undefined' ? Node : null)
+  if (!NodeCtor || !(target instanceof NodeCtor)) {
+    return false
+  }
+  let current: Node | null = target
+  while (current) {
+    if (element.contains(current)) {
+      return true
+    }
+    current = getShadowRootHost(current.getRootNode?.())
+  }
+  return false
+}
+
+function collectAncestorShadowRoots(element: HTMLElement): { roots: EventTarget[]; hosts: Set<EventTarget> } {
+  const roots: EventTarget[] = []
+  const hosts = new Set<EventTarget>()
+  let root: Node | null | undefined = element.getRootNode?.()
+  while (root) {
+    const host = getShadowRootHost(root)
+    if (!host) {
+      break
+    }
+    roots.push(root)
+    hosts.add(host)
+    root = host.getRootNode?.()
+  }
+  return { roots, hosts }
+}
+
+/**
+ * Observes whether focus resides inside `element` by pairing capture-phase `focusin` and `focusout`
+ * listeners so blurring to blank canvas (`relatedTarget === null`) immediately reports `false`.
+ *
+ * Supports Light DOM and nested **open** ShadowRoots (avoiding false `false` flashes caused by
+ * document-level `relatedTarget` retargeting when focus moves within an open ShadowRoot containing
+ * `element`). Closed ShadowRoots cannot be traversed due to Web platform encapsulation.
+ */
+export function observeFocusInside(
+  element: HTMLElement | null | undefined,
+  ownerDoc: Document | null | undefined,
+  onChange: (inside: boolean) => void,
+): () => void {
+  if (!element) {
+    onChange(false)
+    return () => undefined
+  }
+  const doc = ownerDoc ?? element.ownerDocument
+  if (!doc) {
+    onChange(false)
+    return () => undefined
+  }
+
+  const { roots: shadowRoots, hosts: ancestorShadowHosts } = collectAncestorShadowRoots(element)
+  let lastNotified: boolean | undefined
+
+  const emit = (inside: boolean, forceEmitTrue = false) => {
+    if (inside && forceEmitTrue) {
+      lastNotified = true
+      onChange(true)
+      return
+    }
+    if (lastNotified === inside) {
+      return
+    }
+    lastNotified = inside
+    onChange(inside)
+  }
+
+  const handleFocusIn = () => {
+    const inside = isFocusInsideElement(element, doc)
+    emit(inside, inside)
+  }
+
+  const createFocusOutHandler = (isDocumentLevel: boolean) => (event: Event) => {
+    const relatedTarget = (event as FocusEvent).relatedTarget
+    // When `element` lives inside an open ShadowRoot, a document-level `focusout` retargets
+    // `relatedTarget` to the enclosing shadow host even if focus stays inside `element`.
+    // Defer to the shadow-root capture listener firing next with the un-retargeted target.
+    if (isDocumentLevel && relatedTarget && ancestorShadowHosts.has(relatedTarget)) {
+      return
+    }
+    const inside = isNodeInsideElement(relatedTarget, element, doc)
+    emit(inside)
+  }
+
+  const handleDocFocusOut = createFocusOutHandler(true)
+  const handleShadowFocusOut = createFocusOutHandler(false)
+
+  // Synchronize initial focus ownership immediately on attach.
+  handleFocusIn()
+
+  doc.addEventListener('focusin', handleFocusIn, true)
+  doc.addEventListener('focusout', handleDocFocusOut, true)
+  for (const root of shadowRoots) {
+    root.addEventListener('focusout', handleShadowFocusOut, true)
+  }
+
+  let disposed = false
+  return () => {
+    if (disposed) {
+      return
+    }
+    disposed = true
+    doc.removeEventListener('focusin', handleFocusIn, true)
+    doc.removeEventListener('focusout', handleDocFocusOut, true)
+    for (const root of shadowRoots) {
+      root.removeEventListener('focusout', handleShadowFocusOut, true)
+    }
+  }
+}
+
+export interface CloseFocusIntentController {
+  /**
+   * Guards a close request against re-entrancy, records the explicit `restoreFocus` intent,
+   * and rolls back to the previous intent if `executeClose()` returns `false`.
+   * If `executeClose()` throws, the re-entrancy lock is still released in `finally` while
+   * preserving the recorded intent so error boundaries / controlled closures stay consistent.
+   */
+  requestClose: (isOpen: boolean, restoreFocus: boolean, executeClose: () => boolean) => boolean
+  /**
+   * Consumes and clears the recorded intent ONLY on a confirmed `open -> closed` transition,
+   * falling back to `fallbackFocusInside` when no explicit intent was recorded (e.g. external controlled close).
+   */
+  consume: (fallbackFocusInside: boolean) => boolean
+  /** Clears any stale pending intent (e.g. on confirmed `closed -> open` or `focusin` inside the panel). */
+  clear: () => void
+  /** Reads the current pending focus-restore intent (`true`, `false`, or `null` when unset). */
+  getPending: () => boolean | null
+  /** Returns whether a `requestClose` invocation is currently active on the call stack. */
+  isRequesting: () => boolean
+}
+
+/**
+ * Pure, timer-free state machine coordinating overlay close re-entrancy and focus restoration intent
+ * across Vue, React, and Angular adapters (handles async controlled closes, rejected closes,
+ * same-tick repeated requests, and thrown controlled callbacks without `setTimeout(0)`).
+ */
+export function createCloseFocusIntent(): CloseFocusIntentController {
+  let pendingFocusRestore: boolean | null = null
+  let isRequestingClose = false
+
+  return {
+    requestClose(isOpen, restoreFocus, executeClose) {
+      if (!isOpen || isRequestingClose) {
+        return false
+      }
+      const previousIntent = pendingFocusRestore
+      pendingFocusRestore = restoreFocus
+      isRequestingClose = true
+      try {
+        const didRequestClose = executeClose()
+        if (!didRequestClose) {
+          pendingFocusRestore = previousIntent
+        }
+        return didRequestClose
+      } finally {
+        isRequestingClose = false
+      }
+    },
+    consume(fallbackFocusInside) {
+      const shouldRestore = pendingFocusRestore ?? fallbackFocusInside
+      pendingFocusRestore = null
+      return shouldRestore
+    },
+    clear() {
+      pendingFocusRestore = null
+    },
+    getPending() {
+      return pendingFocusRestore
+    },
+    isRequesting() {
+      return isRequestingClose
+    },
+  }
+}

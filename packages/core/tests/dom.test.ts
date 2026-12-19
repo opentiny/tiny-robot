@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  createCloseFocusIntent,
   createFloatingController,
   eventTargetsElement,
   getDeepActiveElement,
   getFloatingOverlayHost,
   isComposingKeyboardEvent,
   isFocusInsideElement,
+  observeFocusInside,
   observeLayoutMode,
   observeMaxElementWidth,
   resolveOverlayTarget,
@@ -344,5 +346,211 @@ describe('core dom utilities', () => {
     const stopFallback = observeMaxElementWidth(fallbackPanel, (w) => fallbackWidths.push(w))
     expect(fallbackWidths).toEqual([150])
     expect(stopFallback()).toBeUndefined()
+  })
+
+  it('observeFocusInside pairs capture focusin/focusout, handles blank-area blur, open ShadowRoots, and idempotent cleanup', () => {
+    class FakeNode {}
+
+    function createListenerTarget() {
+      const map = new Map<string, Set<(event: Event) => void>>()
+      return {
+        map,
+        addEventListener(type: string, fn: (event: Event) => void, capture?: boolean) {
+          expect(capture).toBe(true)
+          if (!map.has(type)) map.set(type, new Set())
+          map.get(type)!.add(fn)
+        },
+        removeEventListener(type: string, fn: (event: Event) => void, capture?: boolean) {
+          expect(capture).toBe(true)
+          map.get(type)?.delete(fn)
+        },
+        dispatch(type: string, event: Record<string, unknown> = {}) {
+          for (const fn of Array.from(map.get(type) ?? [])) {
+            fn(event as unknown as Event)
+          }
+        },
+      }
+    }
+
+    // Null / missing document guard
+    const missingStates: boolean[] = []
+    const stopNull = observeFocusInside(null, null, (inside) => missingStates.push(inside))
+    expect(missingStates).toEqual([false])
+    expect(stopNull()).toBeUndefined()
+
+    const noDocStates: boolean[] = []
+    const stopNoDoc = observeFocusInside({ ownerDocument: null } as unknown as HTMLElement, null, (inside) =>
+      noDocStates.push(inside),
+    )
+    expect(noDocStates).toEqual([false])
+    expect(stopNoDoc()).toBeUndefined()
+
+    // Light DOM panel with capture focusin + focusout + blank-area blur (relatedTarget: null)
+    const docTarget = createListenerTarget()
+    const innerChild = new FakeNode()
+    const outsideNode = new FakeNode()
+    let activeElement: unknown = innerChild
+
+    const fakeDoc = {
+      get activeElement() {
+        return activeElement
+      },
+      defaultView: { Node: FakeNode },
+      addEventListener: docTarget.addEventListener,
+      removeEventListener: docTarget.removeEventListener,
+    } as unknown as Document
+
+    const panel = Object.assign(new FakeNode(), {
+      ownerDocument: fakeDoc,
+      getRootNode: () => fakeDoc,
+      contains: (node: unknown) => node === innerChild || node === panel,
+    }) as unknown as HTMLElement
+
+    const states: boolean[] = []
+    const stop = observeFocusInside(panel, fakeDoc, (inside) => states.push(inside))
+    // Initial sync sees focus inside
+    expect(states).toEqual([true])
+
+    // Focus moves to another element inside panel: focusout sees innerChild -> stays true, focusin emits true
+    docTarget.dispatch('focusout', { relatedTarget: innerChild })
+    expect(states).toEqual([true])
+    docTarget.dispatch('focusin')
+    expect(states).toEqual([true, true])
+
+    // Blur to blank canvas (relatedTarget: null) immediately reports false without waiting for focusin
+    activeElement = null
+    docTarget.dispatch('focusout', { relatedTarget: null })
+    expect(states).toEqual([true, true, false])
+    // Duplicate false focusout is deduplicated
+    docTarget.dispatch('focusout', { relatedTarget: outsideNode })
+    expect(states).toEqual([true, true, false])
+
+    // Focus returns inside panel
+    activeElement = innerChild
+    docTarget.dispatch('focusin')
+    expect(states).toEqual([true, true, false, true])
+
+    // Cleanup is idempotent and removes both listeners
+    stop()
+    stop()
+    expect(docTarget.map.get('focusin')?.size).toBe(0)
+    expect(docTarget.map.get('focusout')?.size).toBe(0)
+
+    // Panel inside an open ShadowRoot: moving focus between two children inside panel must NOT flash false
+    const shadowDocTarget = createListenerTarget()
+    const shadowRootTarget = createListenerTarget()
+    const childA = Object.assign(new FakeNode(), { getRootNode: () => fakeShadowRoot })
+    const childB = Object.assign(new FakeNode(), { getRootNode: () => fakeShadowRoot })
+    const shadowSiblingOutside = Object.assign(new FakeNode(), { getRootNode: () => fakeShadowRoot })
+    let shadowActive: unknown = childA
+
+    const fakeShadowHost = Object.assign(new FakeNode(), {
+      getRootNode: () => shadowDoc,
+      shadowRoot: null as unknown,
+    })
+    const fakeShadowRoot = {
+      host: fakeShadowHost,
+      get activeElement() {
+        return shadowActive
+      },
+      addEventListener: shadowRootTarget.addEventListener,
+      removeEventListener: shadowRootTarget.removeEventListener,
+    }
+    fakeShadowHost.shadowRoot = fakeShadowRoot
+    const shadowDoc = {
+      get activeElement() {
+        return fakeShadowHost
+      },
+      defaultView: { Node: FakeNode },
+      addEventListener: shadowDocTarget.addEventListener,
+      removeEventListener: shadowDocTarget.removeEventListener,
+    } as unknown as Document
+
+    const shadowPanel = Object.assign(new FakeNode(), {
+      ownerDocument: shadowDoc,
+      getRootNode: () => fakeShadowRoot,
+      contains: (node: unknown) => node === childA || node === childB || node === shadowPanel,
+    }) as unknown as HTMLElement
+
+    const shadowStates: boolean[] = []
+    const stopShadow = observeFocusInside(shadowPanel, shadowDoc, (inside) => shadowStates.push(inside))
+    expect(shadowStates).toEqual([true])
+
+    // Focus moves childA -> childB inside shadowPanel:
+    // Document capture sees retargeted `relatedTarget === fakeShadowHost` and defers to shadowRoot listener.
+    shadowActive = childB
+    shadowDocTarget.dispatch('focusout', { relatedTarget: fakeShadowHost })
+    shadowRootTarget.dispatch('focusout', { relatedTarget: childB })
+    expect(shadowStates).toEqual([true])
+
+    // Focus moves childB -> shadowSiblingOutside (still in shadowRoot, outside shadowPanel):
+    shadowActive = shadowSiblingOutside
+    shadowDocTarget.dispatch('focusout', { relatedTarget: fakeShadowHost })
+    shadowRootTarget.dispatch('focusout', { relatedTarget: shadowSiblingOutside })
+    expect(shadowStates).toEqual([true, false])
+
+    stopShadow()
+    expect(shadowDocTarget.map.get('focusin')?.size).toBe(0)
+    expect(shadowDocTarget.map.get('focusout')?.size).toBe(0)
+    expect(shadowRootTarget.map.get('focusout')?.size).toBe(0)
+  })
+
+  it('createCloseFocusIntent enforces re-entrancy lock, rollback on noop, throw safety, async controlled close, and fallback consume', () => {
+    const intent = createCloseFocusIntent()
+    expect(intent.getPending()).toBeNull()
+    expect(intent.isRequesting()).toBe(false)
+
+    // Closed overlay ignores close request
+    const closedExec = vi.fn(() => true)
+    expect(intent.requestClose(false, true, closedExec)).toBe(false)
+    expect(closedExec).not.toHaveBeenCalled()
+    expect(intent.getPending()).toBeNull()
+
+    // Rejected/no-op close rolls back previous intent
+    expect(intent.requestClose(true, true, () => false)).toBe(false)
+    expect(intent.getPending()).toBeNull()
+
+    // Successful close request records intent and blocks re-entrant calls on the same stack
+    let reentrantResult: boolean | undefined
+    let requestingDuringExec = false
+    const didClose = intent.requestClose(true, true, () => {
+      requestingDuringExec = intent.isRequesting()
+      reentrantResult = intent.requestClose(true, false, () => true)
+      return true
+    })
+    expect(didClose).toBe(true)
+    expect(requestingDuringExec).toBe(true)
+    expect(reentrantResult).toBe(false)
+    expect(intent.isRequesting()).toBe(false)
+    expect(intent.getPending()).toBe(true)
+
+    // Subsequent noop preserves previously recorded intent (async controlled close still pending)
+    expect(intent.requestClose(true, false, () => false)).toBe(false)
+    expect(intent.getPending()).toBe(true)
+
+    // Consuming on confirmed open -> closed returns explicit intent (even if fallback is false) and clears it
+    expect(intent.consume(false)).toBe(true)
+    expect(intent.getPending()).toBeNull()
+
+    // Consuming with no explicit intent falls back to focus-inside state
+    expect(intent.consume(true)).toBe(true)
+    expect(intent.consume(false)).toBe(false)
+
+    // Explicit false intent overrides fallbackFocusInside=true (e.g. outside click while panel had focus)
+    expect(intent.requestClose(true, false, () => true)).toBe(true)
+    expect(intent.consume(true)).toBe(false)
+
+    // Throwing callback unlocks isRequesting in finally while preserving recorded intent
+    expect(() =>
+      intent.requestClose(true, true, () => {
+        throw new Error('controlled close error')
+      }),
+    ).toThrow('controlled close error')
+    expect(intent.isRequesting()).toBe(false)
+    expect(intent.getPending()).toBe(true)
+
+    // clear() discards stale intent (e.g. panel reopened or focus returned inside)
+    intent.clear()
+    expect(intent.getPending()).toBeNull()
   })
 })

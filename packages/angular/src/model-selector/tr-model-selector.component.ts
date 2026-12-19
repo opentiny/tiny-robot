@@ -20,8 +20,9 @@ import {
   viewChild,
 } from '@angular/core'
 import {
+  createCloseFocusIntent,
   createFloatingController,
-  isFocusInsideElement,
+  observeFocusInside,
   observeLayoutMode,
   resolveOverlayTarget,
   type Placement,
@@ -423,8 +424,7 @@ export class TrModelSelectorComponent implements OnInit {
   private stopMinWidth: (() => void) | null = null
   private stopFocusInListener: (() => void) | null = null
   private stopLayoutModeObserver: (() => void) | null = null
-  private pendingFocusRestore: boolean | null = null
-  private isRequestingClose = false
+  private readonly closeFocusIntent = createCloseFocusIntent()
   private focusInsideFloating = false
   private prevOpen = false
   private prevSearchable: boolean | null = null
@@ -585,19 +585,18 @@ export class TrModelSelectorComponent implements OnInit {
         this.prevOpen = isOpen
 
         if (!isOpen) {
-          const shouldRestoreFocus = this.pendingFocusRestore ?? this.focusInsideFloating
-          this.pendingFocusRestore = null
+          const shouldRestoreFocus = wasOpen ? this.closeFocusIntent.consume(this.focusInsideFloating) : false
           this.focusInsideFloating = false
           this.unmountPortal()
 
-          if (wasOpen && shouldRestoreFocus) {
+          if (shouldRestoreFocus) {
             queueMicrotask(() => focusTriggerInRoot(this.referenceElRef()?.nativeElement))
           }
           return
         }
 
         if (!wasOpen) {
-          this.pendingFocusRestore = null
+          this.closeFocusIntent.clear()
         }
 
         if (!referenceEl || !dropdownTpl) {
@@ -727,31 +726,12 @@ export class TrModelSelectorComponent implements OnInit {
     this.portalMountTarget = target
 
     const ownerDoc = referenceEl.ownerDocument
-    const updateFocusInside = () => {
-      const inside = isFocusInsideElement(this.portalRootEl, ownerDoc)
+    this.stopFocusInListener = observeFocusInside(this.portalRootEl, ownerDoc, (inside) => {
       this.focusInsideFloating = inside
       if (inside) {
-        this.pendingFocusRestore = null
+        this.closeFocusIntent.clear()
       }
-    }
-    const handleFocusOut = (event: FocusEvent) => {
-      if (!this.portalRootEl) {
-        this.focusInsideFloating = false
-        return
-      }
-      const nextTarget = event.relatedTarget
-      const NodeCtor = ownerDoc.defaultView?.Node
-      this.focusInsideFloating = Boolean(
-        NodeCtor && nextTarget instanceof NodeCtor && this.portalRootEl.contains(nextTarget),
-      )
-    }
-    updateFocusInside()
-    ownerDoc.addEventListener('focusin', updateFocusInside, true)
-    ownerDoc.addEventListener('focusout', handleFocusOut, true)
-    this.stopFocusInListener = () => {
-      ownerDoc.removeEventListener('focusin', updateFocusInside, true)
-      ownerDoc.removeEventListener('focusout', handleFocusOut, true)
-    }
+    })
 
     const panelEl = rootEl.querySelector<HTMLElement>('.tr-model-selector__panel')
     if (panelEl) {
@@ -851,21 +831,7 @@ export class TrModelSelectorComponent implements OnInit {
 
   requestClose(restoreFocus: boolean): void {
     const store = this.ensureStore()
-    if (!this.snapshot().isOpen || this.isRequestingClose) {
-      return
-    }
-
-    const previousIntent = this.pendingFocusRestore
-    this.pendingFocusRestore = restoreFocus
-    this.isRequestingClose = true
-    try {
-      const didRequest = store.requestClose()
-      if (!didRequest) {
-        this.pendingFocusRestore = previousIntent
-      }
-    } finally {
-      this.isRequestingClose = false
-    }
+    this.closeFocusIntent.requestClose(this.snapshot().isOpen, restoreFocus, () => store.requestClose())
   }
 
   onTriggerClick(): void {

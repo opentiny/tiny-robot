@@ -1,6 +1,7 @@
 export * from './createTeleport'
 export * from './useAutoScroll'
 export * from './useControllableState'
+export * from './useResolvedOverlayTarget'
 export * from './useSenderContentRegistration'
 export * from './useSlotRefs'
 export * from './useStableId'
