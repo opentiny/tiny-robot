@@ -34,6 +34,7 @@ test.describe('Sender action children', () => {
       { name: 'three.txt', mimeType: 'text/plain', buffer: Buffer.from('3') },
     ])
     await expect(component.getByTestId('upload-error')).toContainText('最多只能选择 2 个文件')
+    await expect(component.getByTestId('upload-error-details')).toHaveText('{"isError":true,"files":null}')
   })
 
   test('CHILD-04 reports a maxSize error for a user-selected oversized file', async ({ mount, page }) => {
@@ -48,6 +49,9 @@ test.describe('Sender action children', () => {
       buffer: Buffer.alloc(1024 * 1024 + 1),
     })
     await expect(component.getByTestId('upload-error')).toContainText('large.bin')
+    await expect(component.getByTestId('upload-error-details')).toHaveText(
+      '{"isError":true,"files":[{"name":"large.bin","isFile":true}]}',
+    )
   })
 
   test('CHILD-05 disables UploadButton and prevents opening the chooser', async ({ mount }) => {
