@@ -1,0 +1,48 @@
+---
+component: Sender
+status: Active
+packages:
+  - '@opentiny/tiny-robot'
+decisions: [DEC-0004]
+---
+
+# Sender Specification
+
+## 1. Scope & Non-goals
+
+记录 Vue 新版 Sender 的迁移前契约。动作见 [Sender Actions](../sender-actions/SPEC.md)，附件见 [Attachments](../attachments/SPEC.md)。SenderCompat 的移除由 #592 独立评估。
+
+## 2. Data Model & Public Contract
+
+- 根入口导出同一组件 Sender、TrSender 及 useSenderContext。Sender 暴露静态 Mention、Suggestion、Template 和便捷函数 mention、suggestion、template。
+- modelValue 优先于 defaultValue，包括显式空字符串。defaultValue 仅参与初始化。编辑变更依次发出 update:modelValue、input，外部值同步不回发相同文本。组合态的外部回写等待组合结束。
+- 默认 single、normal、enter、enterkeyhint=send、占位文本「请输入内容...」、autoSize 为 1–5 行。默认无字数限制，clearable、showWordLimit、alwaysShowSubmit 和 hasExternalContent 默认关闭。stopText 省略时为图标停止态。
+- submit(text, structuredData?, extra?) 不清空正文。无外部载荷时实际发两个参数，有载荷时第三参数为 { externalPayloads: [{ source, payload }] }，payload 为 unknown。附件项的 source 为 attachments，payload 为附件数组。空白且无外部内容、超限、禁用、加载或禁用提交时不提交。
+- 旧用法 hasExternalContent 仅影响可提交状态。真实载荷由子组件通过 useSenderContentRegistration 注册，函数返回注销回调。见 SenderExternalContent。
+- 实例公开 submit、clear、cancel、focus、blur、setContent、getContent 和 editor。clear 先清空编辑器并恢复焦点，再发 clear。cancel 由宿主处理 loading 和草稿。
+
+## 3. DOM & ARIA Contract
+
+编辑入口为 contenteditable，并设置 enterkeyhint。默认提交与停止使用无原生按钮语义的点击容器。附件移除为原生按钮。自定义动作由宿主提供名称。
+
+## 4. Interaction, Keyboard & IME
+
+enter、ctrlEnter、shiftEnter 选择提交键。组合态 Enter 不提交。快捷键与换行矩阵见 SenderKeyboard。浮层打开时，选项交互优先于普通提交。
+
+## 5. Slots & Contextual Renderers
+
+Vue header、prefix 为静态插槽，input-prefix 仅用于多行。content 提供 editor 并可替换编辑视图。actions-inline 在单行和多行操作区可用，footer 与 footer-right 仅用于多行。动作作用域提供 editor、disabled、loading、hasContent 和 insert、append、replace、focus、blur。
+
+## 6. Invariants & Edge Cases
+
+编辑器、附件注册和浮层按实例隔离。卸载清理编辑器、待同步状态和打开的浮层。重挂读入最新宿主值。结构化提交按文档顺序返回节点，mention 返回标签与关联值，模板 select 返回选中 value。提交节点不附带内部 ID。
+
+## 7. Verification & References
+
+| ID    | 前提、操作与结果                                               | 证据                                                                                                          |
+| ----- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| SE-01 | 组合输入「你好」，组合态 Enter 保留正文，普通 Enter 仅提交一次 | sender.e2e、应用 ime-submit smoke、SenderKeyboard、SenderModelSync                                            |
+| SE-02 | 宿主加载后停止，解除加载后按原文提交                           | sender.e2e、SenderCore、SenderActions、basic-submit                                                           |
+| SE-03 | A 挂载附件后空正文提交，B 无附件载荷，移除后 A 不可空提交      | sender.e2e、SenderExternalContent、attachments-submit                                                         |
+| SE-04 | A 打开提及浮层后卸载，B 保留并提交原稿，重挂 A 使用最新宿主值  | sender.e2e、SenderIsolation、SenderTemplateSelect、FloatingSenderOverlay、smoke/navigation                    |
+| SE-05 | 单行与多行插槽状态、编辑命令、真实提及与模板选项产生有序回执   | sender.e2e、SenderSlots、SenderLayoutRegression、SenderMentionTemplate、SenderTemplateBlock、SenderSuggestion |

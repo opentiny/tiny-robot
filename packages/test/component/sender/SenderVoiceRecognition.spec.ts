@@ -830,6 +830,8 @@ test('hides the native voice button when Web Speech is unavailable', async ({ mo
   await installRecognition(page, { supported: false })
   const component = await mount(SenderActionsFixture, { props: { nativeSpeechConfig: {} } })
   await expect(voiceButton(component)).toHaveCount(0)
+  await component.getByTestId('start-voice').click()
+  await expect(component.getByTestId('voice-events')).toHaveText('["error:语音识别不受支持"]')
 })
 
 test('continuous recognition demo replaces final chunks, receives stop results and reports errors', async ({

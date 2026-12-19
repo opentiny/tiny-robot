@@ -269,6 +269,20 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
   },
   {
     group: 'chat-core',
+    component: 'sender',
+    scenario: 'action-states',
+    themes: ['light', 'dark'],
+    viewports: ['desktop'],
+    frameworks: ['vue'],
+    pendingBaseline: true,
+    assertVisibleText: ['附件和禁用操作', '录制中'],
+    async prepare(page) {
+      await expect(page.getByRole('button', { name: '禁用上传' })).toBeDisabled()
+      await page.getByRole('group', { name: '语音输入' }).getByRole('button').click()
+    },
+  },
+  {
+    group: 'chat-core',
     component: 'sender-compat',
     scenario: 'default',
     themes: ['light', 'dark'],

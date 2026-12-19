@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import Sender from '../../../../components/src/sender/index.vue'
-import type { AutoSize, InputMode } from '../../../../components/src/sender/index.type'
+import { Sender, type AutoSize, type InputMode } from '@opentiny/tiny-robot'
 
 interface Props {
   mode?: InputMode
