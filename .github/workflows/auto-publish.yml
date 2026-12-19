@@ -59,7 +59,7 @@ jobs:
 
       # 步骤7: 构建组件
       - name: Run Build Components
-        run: pnpm build
+        run: pnpm build:docs:deps
 
       - name: Parse Publish tag
         id: parse_tag
