@@ -118,6 +118,7 @@ export class TrAnchorComponent {
       this.controller?.update(
         {
           ...config,
+          placement: this.placement(),
           scrollContainer: this.scrollContainer(),
           activeOffset: this.activeOffset(),
           hoverExpandDelay: this.hoverExpandDelay(),

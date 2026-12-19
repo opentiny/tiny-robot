@@ -107,6 +107,10 @@ Vue 从 `@opentiny/tiny-robot` 导入 `TrAnchor`，React 从 `@opentiny/tiny-rob
 | 目录项、标记 | `#item`、`#marker` | `renderItem`、`renderMarker` | `trAnchorItem`、`trAnchorMarker` |
 | 搜索区、空结果 | `#search`、`#empty` | `renderSearch`、`empty` | `trAnchorSearch`、`trAnchorEmpty` |
 
+Angular 的 `activeIdChange` 输出类型为 `string | undefined`。开启 `strictTemplates` 时，使用 `[(activeId)]` 双向绑定的属性或信号也应允许 `undefined`。
+
+按需加载样式时，先引入 `@opentiny/tiny-robot-styles/tokens.css`，再引入 `@opentiny/tiny-robot-styles/anchor.css`。前者提供文字颜色、字号和层级等共享变量。已引入完整样式的应用无需重复引入。
+
 传入 `activeId` 或 `searchQuery` 后，父组件决定是否接受更新。选择事件返回原始目录项，即使目标缺失也会触发，此时不会滚动。自动展开模式下，方向键移动焦点，Enter 或空格选择，Escape 收起目录。手动模式由父组件控制展开状态。
 
 ## Props
@@ -184,6 +188,12 @@ type AnchorSearchMatcher = (
 | `--tr-anchor-width-collapsed` | 折叠态宽度 |
 | `--tr-anchor-width-expanded` | 展开态宽度 |
 | `--tr-anchor-surface-radius` | 面板圆角 |
+| `--tr-anchor-item-height` | 目录项高度 |
+| `--tr-anchor-transition-duration` | 展开和收起的过渡时长 |
+| `--tr-anchor-item-label-font-size` | 目录项文字字号 |
+| `--tr-anchor-item-label-font-weight` | 目录项文字字重 |
+| `--tr-anchor-item-label-line-height` | 目录项文字行高 |
+| `--tr-anchor-item-label-letter-spacing` | 目录项文字间距 |
 | `--tr-anchor-item-radius` | 目录项圆角 |
 | `--tr-anchor-marker-width` | 目录点宽度 |
 | `--tr-anchor-marker-height` | 目录点高度 |

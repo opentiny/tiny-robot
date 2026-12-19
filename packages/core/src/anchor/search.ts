@@ -12,10 +12,26 @@ export const defaultAnchorSearchMatcher: AnchorSearchMatcher = (item, rawQuery) 
   const labelIndex = normalizedLabel.indexOf(query)
 
   if (labelIndex !== -1) {
+    let start = labelIndex
+    let end = labelIndex + query.length
+    // Lowercase expansion (e.g. İ → i + combining dot) shifts UTF-16 offsets.
+    if (normalizedLabel.length !== item.label.length) {
+      let original = 0
+      let normalized = 0
+      for (const char of item.label) {
+        if (normalized <= labelIndex) start = original
+        original += char.length
+        normalized += char.toLowerCase().length
+        if (normalized >= end) {
+          end = original
+          break
+        }
+      }
+    }
     return [
-      { text: item.label.slice(0, labelIndex), highlighted: false },
-      { text: item.label.slice(labelIndex, labelIndex + query.length), highlighted: true },
-      { text: item.label.slice(labelIndex + query.length), highlighted: false },
+      { text: item.label.slice(0, start), highlighted: false },
+      { text: item.label.slice(start, end), highlighted: true },
+      { text: item.label.slice(end), highlighted: false },
     ].filter((segment) => segment.text.length > 0)
   }
 

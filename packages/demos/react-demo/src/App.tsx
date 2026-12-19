@@ -90,7 +90,15 @@ export function App() {
             </div>
           </section>
         ) : activeScenario === 'anchor' ? (
-          <section className="visual-stage-box" style={{ minHeight: 280, display: 'flex', justifyContent: 'flex-end' }}>
+          <section
+            className="visual-stage-box"
+            style={{
+              minHeight: 280,
+              display: 'flex',
+              justifyContent: 'flex-end',
+              position: scenarioVariant === 'positioned' ? 'relative' : undefined,
+            }}
+          >
             <Anchor
               items={anchorVisualItems(scenarioVariant)}
               activeId="section-2"

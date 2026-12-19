@@ -228,6 +228,32 @@ try {
   const reactNm = path.join(reactAppDir, 'node_modules')
   fs.mkdirSync(reactNm, { recursive: true })
   copyPackage(reactNm, '@opentiny/tiny-robot-core', unpacked.core)
+  // Headless consumers must be able to check the published declarations without lib.dom.
+  fs.writeFileSync(
+    path.join(reactAppDir, 'headless.ts'),
+    `
+    import { createModelSelectorStore } from '@opentiny/tiny-robot-core'
+    import { createAnchorStore } from '@opentiny/tiny-robot-core/anchor'
+    void [createModelSelectorStore, createAnchorStore]
+  `,
+  )
+  fs.writeFileSync(
+    path.join(reactAppDir, 'tsconfig.headless.json'),
+    JSON.stringify({
+      compilerOptions: {
+        target: 'ES2022',
+        module: 'ESNext',
+        moduleResolution: 'bundler',
+        types: [],
+        lib: ['ES2022'],
+        strict: true,
+        skipLibCheck: false,
+        noEmit: true,
+      },
+      files: ['headless.ts'],
+    }),
+  )
+  run(process.execPath, [tsc, '-p', 'tsconfig.headless.json'], reactAppDir)
   // Load the root entry in Node before making the DOM dependencies available.
   const assertNoDom =
     "if (typeof globalThis.window !== 'undefined' || typeof globalThis.document !== 'undefined') throw new Error('Expected no-DOM Node environment');"

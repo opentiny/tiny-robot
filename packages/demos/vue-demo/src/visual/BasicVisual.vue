@@ -108,6 +108,7 @@ const welcomeIcon = h(IconSparkles, { style: { width: '40px', height: '40px', co
     v-else-if="component === 'anchor'"
     class="visual-stage-box"
     style="min-height: 280px; display: flex; justify-content: flex-end"
+    :style="{ position: scenario === 'positioned' ? 'relative' : undefined }"
   >
     <TrAnchor
       :items="anchorVisualItems(scenario)"

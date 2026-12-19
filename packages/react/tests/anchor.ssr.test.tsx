@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { renderToString } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
-import { Anchor } from '@opentiny/tiny-robot-react/anchor'
+import { Anchor } from '../src/anchor'
 
 it('renders the directory in Node with no DOM and no layout-effect warnings', () => {
   expect(typeof window).toBe('undefined')

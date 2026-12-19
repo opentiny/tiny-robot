@@ -1,6 +1,6 @@
-import type { AnchorProps } from '../../anchor/types'
+import type { AnchorProps } from './types'
 import { isComposingKeyboardEvent } from '../interaction'
-import { queryAnchorTargetById } from './target'
+import { ANCHOR_TARGET_SELECTOR, queryAnchorTargetById } from './target'
 
 export function isAnchorEditable(target: EventTarget | null): boolean {
   const element = target as HTMLElement | null
@@ -37,8 +37,10 @@ export function createAnchorScroll(
   view: Window & typeof globalThis,
   getOptions: () => AnchorProps,
   setActiveId: (id: string) => void,
+  scheduleMeasure: () => void,
 ) {
-  let pending: { id: string; element: HTMLElement; top: number; startedAt: number } | undefined
+  let pending: { id: string; element: HTMLElement; top: number } | undefined
+  let timeout: number | undefined
   let selectionId: string | undefined
   const document = host.ownerDocument
 
@@ -50,7 +52,7 @@ export function createAnchorScroll(
     const container = getOptions().scrollContainer
     if (container) {
       return {
-        top: container.getBoundingClientRect().top,
+        top: container.getBoundingClientRect().top + container.clientTop,
         scrollTop: container.scrollTop,
         clientHeight: container.clientHeight,
         scrollHeight: container.scrollHeight,
@@ -69,69 +71,84 @@ export function createAnchorScroll(
     const bounds = viewport()
     if (pending) {
       // Smooth-scroll coordinates belong to the original node, even if its ID is reused.
-      const { id, element, top, startedAt } = pending
+      const { id, element, top } = pending
       if (!element.isConnected || !(scrollContainer ?? document).contains(element) || element.dataset.anchorId !== id) {
         release()
       } else {
-        if (Math.abs(bounds.scrollTop - top) > 2 && Date.now() - startedAt <= 2000) return
-        pending = undefined
+        if (Math.abs(bounds.scrollTop - top) > 2) return
+        clearPending()
       }
     }
 
-    if (selectionId !== undefined) {
-      const selected = target(selectionId)
-      if (selected?.isConnected) {
-        const rect = selected.getBoundingClientRect()
-        if (rect.bottom > bounds.top + Math.max(0, activeOffset) && rect.top < bounds.top + bounds.clientHeight) {
-          setActiveId(selectionId)
-          return
-        }
+    // querySelectorAll is in document order. Consume the first target for each ID.
+    const ids = new Set(items.map((item) => item.id))
+    const anchors: { id: string; top: number }[] = []
+    for (const element of (scrollContainer ?? document).querySelectorAll<HTMLElement>(ANCHOR_TARGET_SELECTOR)) {
+      const id = element.dataset.anchorId!
+      if (!ids.delete(id)) continue
+      const rect = element.getBoundingClientRect()
+      if (
+        id === selectionId &&
+        rect.bottom > bounds.top + Math.max(0, activeOffset) &&
+        rect.top < bounds.top + bounds.clientHeight
+      ) {
+        setActiveId(id)
+        return
       }
-      selectionId = undefined
+      anchors.push({ id, top: rect.top })
     }
-
-    const anchors = items.flatMap(({ id }) => {
-      const element = target(id)
-      return element ? [{ id, element, top: element.getBoundingClientRect().top }] : []
-    })
-    anchors.sort((left, right) => {
-      const position = left.element.compareDocumentPosition(right.element)
-      if (position & 4 /* DOCUMENT_POSITION_FOLLOWING */) return -1
-      if (position & 2 /* DOCUMENT_POSITION_PRECEDING */) return 1
-      return left.top - right.top
-    })
+    selectionId = undefined
     if (anchors.length === 0) return
     const id = resolveAnchorActiveId(bounds, anchors, activeOffset)
     if (id !== undefined) setActiveId(id)
   }
 
   function scrollTo(id: string) {
+    release()
     const element = target(id)
     if (!element) return
-    const bounds = viewport()
-    const margin = Number.parseFloat(view.getComputedStyle(element).scrollMarginTop) || 0
-    const top = bounds.scrollTop + element.getBoundingClientRect().top - bounds.top - margin
-    const nextTop = Math.max(0, Math.min(top, bounds.scrollHeight - bounds.clientHeight))
-    const request = { id, element, top: nextTop, startedAt: Date.now() }
+    const request = { id, element, top: 0 }
     pending = request
     selectionId = id
-    const scrollRoot = getOptions().scrollContainer ?? view
     setActiveId(id)
-    // A synchronous callback can destroy, rebind or start another navigation.
+    // A synchronous host can change the layout, replace the node or navigate again.
     if (pending !== request) return
     if (target(id) !== element) {
       release()
       return
     }
+    const bounds = viewport()
+    const margin = Number.parseFloat(view.getComputedStyle(element).scrollMarginTop) || 0
+    const top = bounds.scrollTop + element.getBoundingClientRect().top - bounds.top - margin
+    request.top = Math.max(0, Math.min(top, bounds.scrollHeight - bounds.clientHeight))
+    const scrollRoot = getOptions().scrollContainer ?? view
     scrollRoot.scrollTo({
-      top: nextTop,
-      behavior: view.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      top: request.top,
+      behavior: view.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     })
-    return pending === request ? element : undefined
+    if (pending !== request) return
+    if (Math.abs(viewport().scrollTop - request.top) <= 2) clearPending()
+    else
+      timeout = view.setTimeout(() => {
+        if (pending === request) finish()
+      }, 2000)
+    return element
+  }
+
+  function clearPending() {
+    view.clearTimeout(timeout)
+    timeout = undefined
+    pending = undefined
+  }
+
+  function finish() {
+    if (!pending) return
+    clearPending()
+    scheduleMeasure()
   }
 
   function release() {
-    pending = undefined
+    clearPending()
     selectionId = undefined
   }
 
@@ -154,6 +171,7 @@ export function createAnchorScroll(
     sync,
     scrollTo,
     release,
+    finish,
     handleKeydown,
     reconcileItems(items: AnchorProps['items']) {
       const id = pending?.id ?? selectionId

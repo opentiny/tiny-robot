@@ -1,7 +1,7 @@
 import { StrictMode, startTransition } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { Anchor, type AnchorProps } from '@opentiny/tiny-robot-react/anchor'
+import { Anchor, type AnchorProps } from '../src/anchor'
 
 const items = [
   { id: 'one', label: 'First section' },
@@ -72,4 +72,13 @@ it('handles a local query and passes the current query and command to the render
   expect(screen.getByRole('button', { name: 'Second section' })).toBeDefined()
   fireEvent.change(search, { target: { value: 'nothing' } })
   expect(screen.getByText('Filtered directory is empty')).toBeDefined()
+})
+
+it('opens on hover even when the environment has no elementFromPoint', () => {
+  render(strict({ items, hoverExpandDelay: 0, searchOptions: options }))
+  const overlay = screen.getByTestId('anchor-overlay')
+  const row = screen.getByRole('button', { name: 'First section' })
+  vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 32))
+  fireEvent.mouseEnter(overlay, { clientY: 10 })
+  expect(screen.getByRole('searchbox')).toBeDefined()
 })

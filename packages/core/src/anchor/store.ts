@@ -26,8 +26,11 @@ export function createAnchorStore(initialConfig: AnchorStoreConfig) {
 
   function snapshotFor(next: AnchorStoreConfig, previous?: AnchorSnapshot): AnchorSnapshot {
     const activeId = next.activeId ?? (next.activeId === config.activeId ? localActiveId : undefined)
-    const expanded = next.expandTrigger === 'manual' ? (next.expanded ?? false) : localExpanded
-    const searchQuery = next.searchQuery ?? localQuery
+    const expanded =
+      next.expandTrigger === 'manual'
+        ? (next.expanded ?? false)
+        : next.items.length > 0 && config.expandTrigger !== 'manual' && localExpanded
+    const searchQuery = next.searchQuery ?? (config.searchQuery === undefined ? localQuery : '')
     const matcher = next.searchOptions?.matcher ?? defaultAnchorSearchMatcher
     const sameFilter =
       previous &&
@@ -69,6 +72,8 @@ export function createAnchorStore(initialConfig: AnchorStoreConfig) {
 
   function syncConfig(next: AnchorStoreConfig, options?: { silentConfigOnly?: boolean }) {
     const derived = deriveSnapshot(next)
+    if (!next.items.length || next.expandTrigger === 'manual') localExpanded = false
+    if (next.searchQuery !== undefined) localQuery = ''
     if (next.activeId !== config.activeId) localActiveId = next.activeId
     if (
       (derived.activeId && derived.activeId !== snapshot.activeId) ||
@@ -102,12 +107,22 @@ export function createAnchorStore(initialConfig: AnchorStoreConfig) {
   }
 
   function setExpanded(expanded: boolean) {
-    if (config.expandTrigger !== 'manual') {
+    if (snapshot.expanded === expanded) return
+    const automatic = config.expandTrigger !== 'manual'
+    if (automatic) {
       localExpanded = expanded
       publish(deriveSnapshot(config))
     }
     config.onExpandedChange?.(expanded)
-    if (!expanded && config.searchOptions?.clearOnCollapse && snapshot.searchQuery) setSearchQuery('')
+    if (
+      automatic &&
+      !expanded &&
+      !snapshot.expanded &&
+      config.expandTrigger !== 'manual' &&
+      config.searchOptions?.clearOnCollapse &&
+      snapshot.searchQuery
+    )
+      setSearchQuery('')
   }
 
   function moveFocus(key: NavigationKey, focusedId?: string) {

@@ -61,6 +61,7 @@ export function createAnchorLayout(
     const surface = nav.parentElement
     const wasSearchBelow = searchCap?.classList.contains('is-below')
     let searchBelow = false
+    let scrollOverlay = false
     let maxHeight = availableHeight
     let offset = top - frame.top + (height - Math.min(floating.height, availableHeight)) / 2
 
@@ -76,6 +77,8 @@ export function createAnchorLayout(
       const inset = Math.max(0, (availableHeight - openingListHeight) / 2)
       const outerInset = Math.max(0, inset - searchHeight)
       maxHeight = availableHeight - inset - outerInset
+      const rowHeight = nav.querySelector(ANCHOR_ITEM_SELECTOR)?.getBoundingClientRect().height ?? 0
+      scrollOverlay = searchHeight + rowHeight + (listHeight - nav.scrollHeight) > maxHeight
       const expandedHeight = Math.min(listHeight + searchHeight, maxHeight)
       const expandedTop = searchBelow ? bottom - gap - outerInset - expandedHeight : top + gap + outerInset
       offset = expandedTop - frame.top
@@ -90,6 +93,8 @@ export function createAnchorLayout(
       nav.scrollTop += frame.top + offset + localCenter - pinnedCenter
     }
     searchCap?.classList.toggle('is-below', searchBelow)
+    // In very short frames the cap alone can exceed the viewport. Scroll the whole panel.
+    overlay.classList.toggle('is-scrollable', scrollOverlay)
     overlay.style.transform = `translate3d(0, ${offset}px, 0)`
     overlay.style.maxHeight = `${maxHeight}px`
     const resized = availableHeight !== previousHeight
@@ -104,9 +109,13 @@ export function createAnchorLayout(
     transitionUntil = 0
   }
 
+  function reveal(item: HTMLElement) {
+    revealAnchorItem(overlay.classList.contains('is-scrollable') ? overlay : nav, item)
+  }
+
   function revealFocus() {
     const focused = nav.querySelector<HTMLElement>(`${ANCHOR_ITEM_SELECTOR}:focus`)
-    if (focused) revealAnchorItem(nav, focused)
+    if (focused) reveal(focused)
   }
 
   function startTransition() {
@@ -129,5 +138,5 @@ export function createAnchorLayout(
     transitionFrame = view.requestAnimationFrame(tick)
   }
 
-  return { sync, pinItem, startTransition, finishTransition, revealFocus }
+  return { sync, reveal, pinItem, startTransition, finishTransition, revealFocus }
 }

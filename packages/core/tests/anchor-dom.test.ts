@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createAnchorStore, type AnchorProps } from '../src/anchor'
-import { connectAnchor } from '../src/dom'
+import { createAnchorStore } from '../src/anchor'
+import { connectAnchor, type AnchorProps } from '../src/dom'
 import { resolveAnchorActiveId } from '../src/dom/anchor/scroll'
 
 const items = [
@@ -19,9 +19,9 @@ function fixture(config: Partial<AnchorProps> = {}) {
         <div data-anchor-id="second [quoted]"></div>
       </div>
       <div id="host"><div id="overlay"><div id="surface"><nav id="nav">
-        <button type="button" data-item-id="first" aria-current="location">First</button>
-        <button type="button" data-item-id="second [quoted]"><span class="tr-anchor__item-label">Second</span></button>
-        <button type="button" data-item-id="missing">Missing</button>
+        <button class="tr-anchor__item" type="button" data-item-id="first" aria-current="location">First</button>
+        <button class="tr-anchor__item" type="button" data-item-id="second [quoted]"><span class="tr-anchor__item-label">Second</span></button>
+        <button class="tr-anchor__item" type="button" data-item-id="missing">Missing</button>
       </nav></div></div></div>
     </section>`
   const get = (id: string) => document.getElementById(id)!
@@ -216,6 +216,7 @@ describe('Anchor DOM controller', () => {
     f.rows[1].click()
     expect(f.scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, behavior: 'smooth' })
     expect(f.targets[0].className).toBe('flash')
+    expect(f.callbacks.onSelect).toHaveBeenCalledExactlyOnceWith(items[0])
     expect(f.targets[1].className).toBe('')
     f.controller.destroy()
   })
@@ -413,7 +414,7 @@ it('handles page scrolling, reduced motion and scroll interruptions across a con
   const { scrollContainer: _, ...props } = f.props
   f.update({ ...props, scrollContainer: null, activeOffset: 0 })
   f.rows[1].click()
-  expect(pageScroll).toHaveBeenCalledWith({ top: 0, behavior: 'auto' })
+  expect(pageScroll).toHaveBeenCalledWith({ top: 0, behavior: 'instant' })
   f.update({ ...props, scrollContainer: null, activeId: items[1].id })
   f.update({ ...props, scrollContainer: null, activeId: undefined })
   key(frame, 'ArrowDown', { ctrlKey: true })
@@ -474,5 +475,126 @@ it('defers scroll spy during a pending scroll and recovers when the selected ele
   originalFirstTarget.remove()
   f.resize()
   vi.advanceTimersByTime(20)
+  f.controller.destroy()
+})
+
+it('finishes instant navigation before a second scroll in the same frame', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  const f = fixture()
+  f.rows[1].click()
+  f.content.scrollTop = 0
+  vi.advanceTimersByTime(20)
+  expect(f.store.getSnapshot().activeId).toBe('first')
+  expect(f.scrollTo).toHaveBeenCalledWith({ top: 160, behavior: 'instant' })
+  f.controller.destroy()
+})
+
+it.each(['timeout', 'scrollend', 'keyboard', 'destroy'])('recovers an interrupted smooth scroll on %s', (reason) => {
+  const f = fixture()
+  f.scrollTo.mockImplementation(() => {})
+  f.rows[1].click()
+  key(document.body, 'PageDown', { ctrlKey: true })
+  vi.advanceTimersByTime(30)
+  expect(f.store.getSnapshot().activeId).toBe(items[1].id)
+  if (reason === 'destroy') {
+    f.controller.destroy()
+    expect(vi.getTimerCount()).toBe(0)
+    return
+  }
+  if (reason === 'keyboard') {
+    key(document.body, 'PageDown')
+    f.content.dispatchEvent(new Event('scroll'))
+  }
+  if (reason === 'scrollend') f.content.dispatchEvent(new Event('scrollend'))
+  vi.advanceTimersByTime(reason === 'timeout' ? 2020 : 30)
+  expect(f.store.getSnapshot().activeId).toBe('first')
+  f.controller.destroy()
+})
+
+it('uses the owning button and measures after the host callback', () => {
+  const f = fixture()
+  const child = document.createElement('span')
+  child.dataset.itemId = 'first'
+  f.rows[1].append(child)
+  Object.defineProperty(f.content, 'clientTop', { value: 3 })
+  f.store.syncConfig({
+    ...f.props,
+    onActiveIdChange: () => vi.mocked(f.targets[1].getBoundingClientRect).mockReturnValue(rect(130, 160)),
+  })
+  child.click()
+  expect(f.callbacks.onSelect).toHaveBeenCalledExactlyOnceWith(items[1])
+  expect(f.scrollTo).toHaveBeenCalledWith({ top: 127, behavior: 'smooth' })
+  f.controller.destroy()
+})
+
+it('scans once in document order and skips unrelated scrolling', () => {
+  const f = fixture({ items: [...items].reverse() })
+  f.content.append(f.targets[0].cloneNode())
+  const query = vi.spyOn(f.content, 'querySelectorAll')
+  vi.advanceTimersByTime(20)
+  expect(query).toHaveBeenCalledTimes(1)
+  expect(f.store.getSnapshot().activeId).toBe('first')
+  const sibling = document.createElement('div')
+  document.body.append(sibling)
+  sibling.dispatchEvent(new Event('scroll'))
+  f.nav.dispatchEvent(new Event('scroll'))
+  vi.advanceTimersByTime(20)
+  expect(query).toHaveBeenCalledTimes(1)
+  f.content.parentElement!.dispatchEvent(new Event('scroll'))
+  vi.advanceTimersByTime(20)
+  expect(query).toHaveBeenCalledTimes(2)
+  f.controller.destroy()
+})
+
+it('avoids duplicate expansion and preserves modified shortcuts', () => {
+  const f = fixture()
+  const change = vi.fn()
+  f.store.syncConfig({ ...f.props, onExpandedChange: change })
+  mouse(f.overlay, 'mouseenter')
+  mouse(f.overlay, 'mouseleave')
+  expect(change).not.toHaveBeenCalled()
+  f.rows[0].focus()
+  expect(key(f.rows[0], 'End', { metaKey: true })).toBe(true)
+  key(f.rows[0], 'ArrowDown')
+  expect(change).toHaveBeenCalledExactlyOnceWith(true)
+  f.controller.destroy()
+})
+
+it('can expand without a hit-test API and keeps an editable shadow-root focus', () => {
+  const f = fixture({ hoverExpandDelay: 0 })
+  const frame = f.overlay.parentElement!.parentElement!
+  const wrapper = document.createElement('div')
+  document.body.append(wrapper)
+  wrapper.attachShadow({ mode: 'open' }).append(frame)
+  const input = document.createElement('input')
+  f.overlay.prepend(input)
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: undefined })
+  mouse(f.overlay, 'mouseenter', { clientY: 36 })
+  expect(f.store.getSnapshot().expanded).toBe(true)
+  input.focus()
+  mouse(f.overlay, 'mouseleave')
+  expect(f.store.getSnapshot().expanded).toBe(true)
+  f.controller.destroy()
+})
+
+it('rechecks the retained row when focus switches to manual mode', () => {
+  const f = fixture({ hoverExpandDelay: 0 })
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => f.rows[0] })
+  mouse(f.overlay, 'mouseenter', { clientY: 36 })
+  f.rows[0].addEventListener('focus', () => f.update({ ...f.props, expandTrigger: 'manual' }))
+  mouse(f.rows[1], 'click', { detail: 1, clientY: 36 })
+  expect(f.callbacks.onSelect).not.toHaveBeenCalled()
+  f.controller.destroy()
+})
+
+it('measures the new side while a tooltip is open', () => {
+  const f = fixture({ expandTrigger: 'manual', expanded: true, placement: 'right', tooltipDelay: 0 })
+  mouse(f.rows[1], 'mouseover')
+  vi.advanceTimersByTime(20)
+  const space = () => f.overlay.style.getPropertyValue('--tr-anchor-tooltip-space')
+  expect(space()).toBe('0px')
+  f.overlay.parentElement!.classList.add('is-left')
+  f.update({ ...f.props, placement: 'left' })
+  expect(space()).toBe(`${window.innerWidth - 240}px`)
   f.controller.destroy()
 })
