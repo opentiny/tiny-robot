@@ -137,6 +137,44 @@ describe('createModelSelectorStore — shared Core store contract', () => {
           store.requestOpen()
         },
       },
+      // Pure highlight movement (without altering selection, query, or models) must preserve Layers 1-3 references.
+      prepareLocalChange: (store) => {
+        store.requestOpen()
+      },
+      triggerLocalChange: (store) => {
+        store.setHighlightedKey('id:beta')
+      },
+      readLocalState: (snapshot) => snapshot.highlightedKey,
+      readStableSlices: (snapshot) => ({
+        normalizedOptions: snapshot.normalizedOptions,
+        duplicateIds: snapshot.duplicateIds,
+        visibleOptions: snapshot.visibleOptions,
+        groups: snapshot.groups,
+        currentOption: snapshot.currentOption,
+        currentFields: snapshot.currentFields,
+        currentValues: snapshot.currentValues,
+      }),
+      // Render-phase deriveSnapshot must converge closed transient state (query/highlightedKey)
+      // identically to post-commit getSnapshot after silentConfigOnly sync.
+      silentSyncConsistency: {
+        createStore: () => {
+          const store = createModelSelectorStore({
+            models: SAMPLE_MODELS,
+            value: 'alpha',
+            open: true,
+            searchable: true,
+          })
+          store.setQuery('model')
+          store.setHighlightedKey('id:beta')
+          return store
+        },
+        nextConfig: {
+          models: SAMPLE_MODELS,
+          value: 'alpha',
+          open: false,
+          searchable: true,
+        },
+      },
     })
   })
 
@@ -177,6 +215,25 @@ describe('createModelSelectorStore — shared Core store contract', () => {
         },
         triggerAttemptedChange: (store) => {
           store.selectOption('beta')
+        },
+      },
+      silentSyncConsistency: {
+        createStore: () => {
+          const store = createModelSelectorStore({
+            models: SAMPLE_MODELS,
+            value: 'alpha',
+            open: true,
+            searchable: true,
+          })
+          store.setQuery('beta')
+          return store
+        },
+        nextConfig: {
+          models: SAMPLE_MODELS,
+          value: 'alpha',
+          open: true,
+          disabled: true,
+          searchable: true,
         },
       },
     })
