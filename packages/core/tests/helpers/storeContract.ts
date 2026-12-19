@@ -296,7 +296,9 @@ export function assertCoreStoreInvariants<
     }
     const readObservable = spec.silentSyncConsistency.readObservableState ?? ((snapshot: TSnapshot) => snapshot)
     const beforeDeriveSnap = silentStore.getSnapshot()
+    const beforeDeriveObservableCopy = cloneValue(readObservable(beforeDeriveSnap))
     const beforeDeriveInternal = silentStore.getInternalSnapshot?.()
+    const beforeDeriveInternalCopy = beforeDeriveInternal !== undefined ? cloneValue(beforeDeriveInternal) : undefined
     const preSyncDerived = silentStore.deriveSnapshot(spec.silentSyncConsistency.nextConfig)
     const preSyncObservableCopy = cloneValue(readObservable(preSyncDerived))
 
@@ -304,11 +306,19 @@ export function assertCoreStoreInvariants<
       Object.is(silentStore.getSnapshot(), beforeDeriveSnap),
       'deriveSnapshot() must not mutate getSnapshot() before syncConfig()',
     ).toBe(true)
+    expect(
+      readObservable(silentStore.getSnapshot()),
+      'deriveSnapshot() must not mutate getSnapshot() contents in place before syncConfig()',
+    ).toEqual(beforeDeriveObservableCopy)
     if (silentStore.getInternalSnapshot) {
       expect(
         Object.is(silentStore.getInternalSnapshot(), beforeDeriveInternal),
         'deriveSnapshot() must not mutate internal snapshot before syncConfig()',
       ).toBe(true)
+      expect(
+        silentStore.getInternalSnapshot(),
+        'deriveSnapshot() must not mutate internal snapshot in place before syncConfig()',
+      ).toEqual(beforeDeriveInternalCopy)
     }
 
     let silentNotifications = 0

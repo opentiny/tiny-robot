@@ -133,6 +133,51 @@ describe('@opentiny/tiny-robot-react infrastructure', () => {
     }
   })
 
+  it('clears stale controlled close intent when focus shifts within a descendant open ShadowRoot inside panel', () => {
+    const panel = document.createElement('div')
+    const widgetHost = document.createElement('div')
+    const widgetShadow = widgetHost.attachShadow({ mode: 'open' })
+    const btnA = document.createElement('button')
+    const btnB = document.createElement('button')
+    widgetShadow.append(btnA, btnB)
+    panel.appendChild(widgetHost)
+    document.body.appendChild(panel)
+
+    const intent = createCloseFocusIntent()
+    let focusInside = false
+    const transitions: boolean[] = []
+    const stop = observeFocusInside(panel, document, (inside) => {
+      focusInside = inside
+      transitions.push(inside)
+      if (inside) {
+        intent.clear()
+      }
+    })
+
+    try {
+      btnA.focus()
+      expect(focusInside).toBe(true)
+
+      // Controlled close requested with restoreFocus=true, but parent rejects so panel stays open.
+      expect(intent.requestClose(true, true, () => true)).toBe(true)
+      expect(intent.getPending()).toBe(true)
+
+      // Focus moves between two buttons inside the descendant open ShadowRoot -> stale intent MUST be cleared.
+      btnB.focus()
+      expect(focusInside).toBe(true)
+      expect(intent.getPending()).toBeNull()
+
+      // Blurring to blank canvas leaves focus outside, so later external close must NOT steal focus back.
+      btnB.blur()
+      expect(focusInside).toBe(false)
+      expect(intent.consume(focusInside)).toBe(false)
+      expect(transitions).toEqual([false, true, true, false])
+    } finally {
+      stop()
+      panel.remove()
+    }
+  })
+
   it('evaluates isDevEnvironment accurately across development, production, and process-free environments', () => {
     const globalWithProcess = globalThis as { process?: { env?: { NODE_ENV?: string } } }
     const originalNodeEnv = globalWithProcess.process?.env?.NODE_ENV
