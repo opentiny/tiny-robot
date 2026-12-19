@@ -13,13 +13,26 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tiny-robot-mf-tarballs-'))
 const tsc = path.join(rootDir, 'packages/react/node_modules/typescript/bin/tsc')
 const angularCompilerDir = path.join(rootDir, 'packages/angular/node_modules/@angular/compiler-cli')
 
-function run(cmd, args, cwd) {
+function run(cmd, args, cwd, envOverride) {
   const options = {
     cwd,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
+    ...(envOverride ? { env: { ...process.env, ...envOverride } } : {}),
   }
   return execFileSync(...packageManagerCommand(cmd, args, options)).trim()
+}
+
+function collectBundleFiles(dir, files = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name)
+    if (entry.isDirectory()) {
+      collectBundleFiles(fullPath, files)
+    } else if (entry.name.endsWith('.js') || entry.name.endsWith('.cjs')) {
+      files.push(fullPath)
+    }
+  }
+  return files
 }
 
 function pack(dir) {
@@ -187,6 +200,21 @@ try {
   const reactSpecifiers = verifyDualFormatExports('@opentiny/tiny-robot-react', reactPkg, unpacked.react, {
     forbidVue: true,
   })
+  const reactBundleFiles = collectBundleFiles(path.join(unpacked.react, 'dist'))
+  assert(reactBundleFiles.length > 0, 'react dist must contain JS/CJS bundle files')
+  let foundStandardNodeEnvGuard = false
+  for (const file of reactBundleFiles) {
+    const text = fs.readFileSync(file, 'utf8')
+    const rel = path.relative(unpacked.react, file)
+    assert(!/\bglobalThis\.process\b/.test(text), `react: ${rel} must not use globalThis.process`)
+    if (/process\.env\.NODE_ENV\s*!==\s*['"]production['"]/.test(text)) {
+      foundStandardNodeEnvGuard = true
+    }
+  }
+  assert(
+    foundStandardNodeEnvGuard,
+    'react dist must preserve bundler-replaceable process.env.NODE_ENV !== "production" guard',
+  )
 
   // 5. Angular APF checks
   const ngPkg = readPkg('angular')
@@ -337,7 +365,12 @@ export function App() {
   const node16Imports = allDualSpecifiers.map((spec, idx) => `import * as m${idx} from '${spec}'`).join('\n')
   const node16Probe = `${node16Imports}
 import { createModelSelectorStore as createRootModelSelectorStore } from '@opentiny/tiny-robot-core'
-import { createFloatingController, resolveOverlayTarget } from '@opentiny/tiny-robot-core/dom'
+import {
+  createCloseFocusIntent,
+  createFloatingController,
+  observeFocusInside,
+  resolveOverlayTarget,
+} from '@opentiny/tiny-robot-core/dom'
 import { createModelSelectorStore } from '@opentiny/tiny-robot-core/model-selector'
 import { TrModelSelector, useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
 import { ModelSelector } from '@opentiny/tiny-robot-react/model-selector'
@@ -349,6 +382,8 @@ export const check = [
   createRootModelSelectorStore,
   resolveOverlayTarget,
   createFloatingController,
+  observeFocusInside,
+  createCloseFocusIntent,
   createModelSelectorStore,
   TrModelSelector,
   ModelSelector,
@@ -389,6 +424,8 @@ export const check = [
         "const reactPkg = req('@opentiny/tiny-robot-react');",
         "const svgsRaw = req('@opentiny/tiny-robot-svgs/raw');",
         "if (typeof coreDom.resolveOverlayTarget !== 'function') throw new Error('CJS resolveOverlayTarget missing');",
+        "if (typeof coreDom.observeFocusInside !== 'function') throw new Error('CJS observeFocusInside missing');",
+        "if (typeof coreDom.createCloseFocusIntent !== 'function') throw new Error('CJS createCloseFocusIntent missing');",
         "if (typeof reactPkg.useIsomorphicLayoutEffect !== 'function') throw new Error('CJS useIsomorphicLayoutEffect missing');",
         "if (svgsRaw.IconDeepseek[Symbol.for('@opentiny/tiny-robot-svgs/raw-icon')] !== true) throw new Error('CJS raw SVG brand missing');",
       ].join(' '),
@@ -427,7 +464,93 @@ export const check = [
     ],
     reactAppDir,
   )
-  console.log('[verify-tarballs] Isolated React + Core + SVGs CJS/ESM + No-DOM SSR renderToString smoke PASSED!')
+
+  // 6a-dev-guard. Three-state React devWarnings proof on unpacked tarball:
+  // (1) development control proves duplicate-ID warning path executes;
+  // (2) NODE_ENV=production silences devWarnings;
+  // (3) process-free VM sandbox simulates pure browser without globalThis.process and emits zero devWarnings.
+  run(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      [
+        "const React = (await import('react')).default;",
+        "const { renderToString } = await import('react-dom/server');",
+        "const reactMs = await import('@opentiny/tiny-robot-react/model-selector');",
+        "const warns = []; const origWarn = console.warn; console.warn = (...a) => warns.push(a.join(' '));",
+        "renderToString(React.createElement(reactMs.TrModelSelector, { models: [{ id: 'dup', label: 'Dup A' }, { id: 'dup', label: 'Dup B' }], defaultValue: 'dup' }));",
+        'console.warn = origWarn;',
+        "if (!warns.some((w) => w.includes('model IDs must be unique'))) throw new Error('Expected development devWarnings for duplicate IDs, got: ' + warns.join(' | '));",
+      ].join(' '),
+    ],
+    reactAppDir,
+    { NODE_ENV: 'development' },
+  )
+  run(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      [
+        "const React = (await import('react')).default;",
+        "const { renderToString } = await import('react-dom/server');",
+        "const reactMs = await import('@opentiny/tiny-robot-react/model-selector');",
+        "const warns = []; const origWarn = console.warn; console.warn = (...a) => warns.push(a.join(' '));",
+        "const html = renderToString(React.createElement(reactMs.TrModelSelector, { models: [{ id: 'dup', label: 'Dup A' }, { id: 'dup', label: 'Dup B' }], defaultValue: 'dup' }));",
+        'console.warn = origWarn;',
+        "if (warns.length > 0) throw new Error('NODE_ENV=production must not emit devWarnings: ' + warns.join(' | '));",
+        "if (!html.includes('Dup A')) throw new Error('Production SSR render failed: ' + html);",
+      ].join(' '),
+    ],
+    reactAppDir,
+    { NODE_ENV: 'production' },
+  )
+  run(
+    process.execPath,
+    [
+      '-e',
+      [
+        "const fs = require('node:fs');",
+        "const path = require('node:path');",
+        "const vm = require('node:vm');",
+        "const { createRequire } = require('node:module');",
+        "const req = createRequire(process.cwd() + '/package.json');",
+        "const React = req('react');",
+        "const { renderToString } = req('react-dom/server');",
+        "const entryPath = req.resolve('@opentiny/tiny-robot-react/model-selector');",
+        "const bundleCode = fs.readFileSync(entryPath, 'utf8');",
+        'const moduleObj = { exports: {} };',
+        'const warnings = [];',
+        'const errors = [];',
+        'const origWarn = console.warn;',
+        'const origError = console.error;',
+        'const sandboxConsole = { ...console, warn: (...a) => warnings.push(a.join(" ")), error: (...a) => errors.push(a.join(" ")) };',
+        'const sandbox = { module: moduleObj, exports: moduleObj.exports, require: createRequire(entryPath), console: sandboxConsole, Object, Array, Set, Map, Symbol, WeakMap, WeakSet, Promise, Error, TypeError, RangeError, RegExp, Math, JSON, Number, String, Boolean };',
+        'sandbox.globalThis = sandbox;',
+        'if (vm.runInNewContext(\'typeof process !== "undefined" || "process" in globalThis\', sandbox)) throw new Error(\'VM sandbox leaked process\');',
+        'vm.runInNewContext(bundleCode, sandbox, { filename: entryPath });',
+        'const TrModelSelector = moduleObj.exports.TrModelSelector;',
+        "if (typeof TrModelSelector !== 'function') throw new Error('Process-free VM failed to export TrModelSelector');",
+        'console.warn = (...a) => warnings.push(a.join(" "));',
+        'console.error = (...a) => errors.push(a.join(" "));',
+        'let html = "";',
+        'try {',
+        "  html = renderToString(React.createElement(TrModelSelector, { models: [{ id: 'dup', label: 'Browser A' }, { id: 'dup', label: 'Browser B' }], defaultValue: 'dup' }));",
+        '} finally {',
+        '  console.warn = origWarn;',
+        '  console.error = origError;',
+        '}',
+        "if (errors.length > 0) throw new Error('Process-free browser simulation emitted console.error: ' + errors.join(' | '));",
+        "if (warnings.length > 0) throw new Error('Process-free browser simulation must not emit devWarnings: ' + warnings.join(' | '));",
+        "if (!html.includes('Browser A') || !html.includes('aria-haspopup=\"listbox\"')) throw new Error('Process-free browser render failed: ' + html);",
+      ].join(' '),
+    ],
+    reactAppDir,
+  )
+  console.log(
+    '[verify-tarballs] Isolated React + Core + SVGs CJS/ESM + No-DOM SSR + process-free devWarnings guard PASSED!',
+  )
 
   // 6b. Isolated Angular consumer (NO vue anywhere in its node_modules!)
   const ngAppDir = path.join(tmpDir, 'consumer-angular-no-vue')
