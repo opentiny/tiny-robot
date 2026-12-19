@@ -16,22 +16,32 @@ const emit = defineEmits<VoiceButtonEmits>()
 // 从 Context 获取最小依赖：只需要 editor 和 disabled
 const { editor, disabled: contextDisabled } = useSenderContext()
 const isDisabled = computed(() => props.disabled || contextDisabled.value)
+let confirmedTranscript = ''
+let autoReplace = false
 
 // 语音配置 - 使用普通对象而不是 computed，避免每次都创建新对象
 const customHandler = props.speechConfig?.customHandler
 const speechOptions = {
   ...props.speechConfig,
   onStart: () => {
+    confirmedTranscript = ''
+    autoReplace = props.speechConfig?.autoReplace ?? false
     emit('speech-start')
   },
   onInterim: (transcript: string) => {
     emit('speech-interim', transcript)
   },
   onFinal: (transcript: string) => {
+    confirmedTranscript += transcript
     // 自动插入到编辑器(可配置)
-    if (props.autoInsert && editor.value) {
+    if (props.autoInsert && editor.value && transcript) {
       // 插入内容
-      if (customHandler) {
+      if (autoReplace) {
+        editor.value.commands.setContent({
+          type: 'doc',
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: confirmedTranscript }] }],
+        })
+      } else if (customHandler) {
         editor.value.commands.insertContent(transcript + ' ')
       } else {
         editor.value.commands.insertContent({ type: 'text', text: transcript })
@@ -42,6 +52,7 @@ const speechOptions = {
     emit('speech-final', transcript)
   },
   onEnd: (transcript?: string) => {
+    confirmedTranscript = ''
     // 结束后聚焦编辑器，确保光标可见
     if (editor.value) {
       editor.value.commands.focus('end')
@@ -49,6 +60,7 @@ const speechOptions = {
     emit('speech-end', transcript)
   },
   onError: (error: Error) => {
+    confirmedTranscript = ''
     emit('speech-error', error)
   },
 }

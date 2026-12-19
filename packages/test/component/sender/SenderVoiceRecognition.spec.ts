@@ -254,6 +254,222 @@ const languages = [
   { label: 'blank explicit', lang: '  ', html: 'zh-CN', expected: 'zh-CN' },
 ]
 
+test.describe('autoReplace', () => {
+  for (const autoReplace of [undefined, false, true]) {
+    test(`writes final chunks with mode ${String(autoReplace)} and updates v-model`, async ({ mount, page }) => {
+      await installRecognition(page)
+      const component = await mount(SenderActionsFixture, {
+        props: { nativeSpeechConfig: config, autoReplace, initialValue: '已有内容' },
+      })
+      const editor = component.locator('[contenteditable=true]')
+      await editor.press('End')
+      await voiceButton(component).click()
+      await expect(editor).toHaveText('已有内容')
+      await page.evaluate(() => window.senderSpeechMock!.instances[0].result(0, ['临时', false]))
+      await expect(editor).toHaveText('已有内容')
+      await page.evaluate(() => window.senderSpeechMock!.instances[0].result(0, ['你好', true]))
+      const prefix = autoReplace ? '' : '已有内容'
+      await expect(editor).toHaveText(prefix + '你好')
+      await page.evaluate(() => window.senderSpeechMock!.instances[0].result(1, ['你好', true], ['，世界', true]))
+      await expect(editor).toHaveText(prefix + '你好，世界')
+      await expect(component.getByTestId('model-value')).toHaveText(prefix + '你好，世界')
+      await expect(component.getByTestId('voice-events')).toHaveText(
+        JSON.stringify(['start', 'interim:临时', 'final:你好', 'interim:你好', 'final:，世界']),
+      )
+    })
+  }
+
+  test('replaces template nodes and treats recognition text as plain text', async ({ mount, page }) => {
+    await installRecognition(page)
+    const component = await mount(SenderActionsFixture, {
+      props: { nativeSpeechConfig: config, autoReplace: true, templateContent: true },
+    })
+    const editor = component.locator('[contenteditable=true]').first()
+    await expect(editor).toContainText('模板内容')
+    await voiceButton(component).click()
+    await page.evaluate(() => window.senderSpeechMock!.instances[0].result(0, ['<b>语音</b> & 文本', true]))
+    await expect(editor).toHaveText('<b>语音</b> & 文本')
+    await expect(editor.locator('b')).toHaveCount(0)
+    await expect(component.getByTestId('model-value')).toHaveText('<b>语音</b> & 文本')
+    await expect(editor.locator('[contenteditable=false]')).toHaveCount(0)
+  })
+
+  test('retains identical final chunks and ignores revised or withdrawn interim text', async ({ mount, page }) => {
+    await installRecognition(page)
+    const component = await mount(SenderActionsFixture, {
+      props: { nativeSpeechConfig: config, autoReplace: true, initialValue: '旧内容' },
+    })
+    await voiceButton(component).click()
+    await page.evaluate(() => window.senderSpeechMock!.instances[0].result(0, ['好', true], ['世', false]))
+    await expect(component.getByTestId('model-value')).toHaveText('好')
+    await page.evaluate(() => {
+      const recognition = window.senderSpeechMock!.instances[0]
+      recognition.result(1, ['好', true], ['世界', false])
+      recognition.result(1, ['好', true])
+      recognition.result(1, ['好', true], ['好', true])
+      recognition.result(0, ['好', true], ['好', true])
+    })
+    await expect(component.getByTestId('model-value')).toHaveText('好好')
+    await expect(component.getByTestId('voice-events')).toHaveText(
+      JSON.stringify(['start', 'final:好', 'interim:好世', 'interim:好世界', 'interim:好', 'final:好']),
+    )
+  })
+
+  test('replaces existing mention nodes with the confirmed transcript', async ({ mount, page }) => {
+    await installRecognition(page)
+    const component = await mount(SenderActionsFixture, {
+      props: {
+        nativeSpeechConfig: config,
+        autoReplace: true,
+        mentionContent: true,
+        initialValue:
+          '<p>旧文字<span data-mention data-id="existing" data-label="原有提及" data-value="old">@原有提及</span></p>',
+      },
+    })
+    const editor = component.locator('[contenteditable=true]')
+    await expect(editor).toContainText('原有提及')
+    await voiceButton(component).click()
+    await page.evaluate(() => window.senderSpeechMock!.instances[0].result(0, ['新的语音', true]))
+    await expect(editor).toHaveText('新的语音')
+    await expect(editor.locator('[contenteditable=false]')).toHaveCount(0)
+    await expect(component.getByTestId('model-value')).toHaveText('新的语音')
+  })
+
+  test('unmount preserves confirmed input and discards late replacement results', async ({ mount, page }) => {
+    await installRecognition(page)
+    const component = await mount(SenderActionsFixture, {
+      props: { nativeSpeechConfig: config, autoReplace: true, initialValue: '旧内容' },
+    })
+    await voiceButton(component).click()
+    await page.evaluate(() => window.senderSpeechMock!.instances[0].result(0, ['已确认', true]))
+    await component.getByTestId('toggle-voice-mounted').click()
+    const stops = await page.evaluate(() => {
+      const recognition = window.senderSpeechMock!.instances[0]
+      recognition.result(1, ['已确认', true], ['过期', true])
+      recognition.onend?.()
+      return recognition.stops
+    })
+    expect(stops).toBe(1)
+    await expect(component.getByTestId('model-value')).toHaveText('已确认')
+    await expect(component.getByTestId('voice-events')).toHaveText('["start","final:已确认"]')
+  })
+
+  test('receives the last final after stop and resets accumulated text for a new session', async ({ mount, page }) => {
+    await installRecognition(page)
+    const component = await mount(SenderActionsFixture, {
+      props: { nativeSpeechConfig: config, autoReplace: true, initialValue: '旧内容' },
+    })
+    const button = voiceButton(component)
+    await button.click()
+    await page.evaluate(() => window.senderSpeechMock!.instances[0].result(0, ['第一句', true]))
+    await button.click()
+    await page.evaluate(() => {
+      const recognition = window.senderSpeechMock!.instances[0]
+      recognition.result(1, ['第一句', true], ['最后一句', true])
+      const end = recognition.onend
+      end?.()
+      end?.()
+    })
+    await expect(component.getByTestId('model-value')).toHaveText('第一句最后一句')
+    await expect(component.getByTestId('voice-events')).toHaveText('["start","final:第一句","final:最后一句","end"]')
+    await button.click()
+    await expect(component.getByTestId('model-value')).toHaveText('第一句最后一句')
+    await page.evaluate(() => window.senderSpeechMock!.instances[1].result(0, ['新一轮', true]))
+    await expect(component.getByTestId('model-value')).toHaveText('新一轮')
+  })
+
+  for (const hasFinal of [false, true]) {
+    test(`preserves confirmed input on error with hasFinal=${hasFinal} and resets on restart`, async ({
+      mount,
+      page,
+    }) => {
+      await installRecognition(page)
+      const component = await mount(SenderActionsFixture, {
+        props: { nativeSpeechConfig: config, autoReplace: true, initialValue: '旧内容' },
+      })
+      await voiceButton(component).click()
+      await page.evaluate((hasFinal) => {
+        const recognition = window.senderSpeechMock!.instances[0]
+        if (hasFinal) recognition.result(0, ['已确认', true])
+        else recognition.result(0, ['临时', false])
+        recognition.onerror?.({ error: 'network' })
+        recognition.result(0, ['过期', true])
+      }, hasFinal)
+      await expect(component.getByTestId('model-value')).toHaveText(hasFinal ? '已确认' : '旧内容')
+      await voiceButton(component).click()
+      await page.evaluate(() => window.senderSpeechMock!.instances[1].result(0, ['重新开始', true]))
+      await expect(component.getByTestId('model-value')).toHaveText('重新开始')
+    })
+  }
+
+  test('keeps existing input when a session ends with only empty finals and interim', async ({ mount, page }) => {
+    await installRecognition(page)
+    const component = await mount(SenderActionsFixture, {
+      props: { nativeSpeechConfig: config, autoReplace: true, initialValue: '旧内容' },
+    })
+    await voiceButton(component).click()
+    await page.evaluate(() => {
+      const recognition = window.senderSpeechMock!.instances[0]
+      recognition.result(0, ['', true], ['临时', false])
+      recognition.result(1, ['', true])
+      recognition.onend?.()
+    })
+    await expect(component.getByTestId('model-value')).toHaveText('旧内容')
+  })
+
+  for (const autoReplace of [false, true]) {
+    test(`autoInsert=false delivers events without changing input in mode ${autoReplace}`, async ({ mount, page }) => {
+      await installRecognition(page)
+      const component = await mount(SenderActionsFixture, {
+        props: { nativeSpeechConfig: config, autoReplace, initialValue: '旧内容' },
+      })
+      await component.getByTestId('toggle-auto-insert').click()
+      await voiceButton(component).click()
+      await page.evaluate(() => window.senderSpeechMock!.instances[0].result(0, ['语音', true]))
+      await expect(component.getByTestId('model-value')).toHaveText('旧内容')
+      await expect(component.getByTestId('voice-events')).toHaveText('["start","final:语音"]')
+    })
+  }
+
+  for (const initialMode of [false, true]) {
+    test(`mode ${initialMode} stays fixed until the next session`, async ({ mount, page }) => {
+      await installRecognition(page)
+      const component = await mount(SenderActionsFixture, {
+        props: { nativeSpeechConfig: config, autoReplace: initialMode, initialValue: '旧内容' },
+      })
+      await component.locator('[contenteditable=true]').press('End')
+      await voiceButton(component).click()
+      await component.getByTestId('toggle-auto-replace').click()
+      await page.evaluate(() => {
+        const recognition = window.senderSpeechMock!.instances[0]
+        recognition.result(0, ['第一', true])
+        recognition.result(1, ['第一', true], ['第二', true])
+        recognition.onend?.()
+      })
+      const first = initialMode ? '第一第二' : '旧内容第一第二'
+      await expect(component.getByTestId('model-value')).toHaveText(first)
+      await voiceButton(component).click()
+      await page.evaluate(() => window.senderSpeechMock!.instances[1].result(0, ['新一轮', true]))
+      await expect(component.getByTestId('model-value')).toHaveText(initialMode ? first + '新一轮' : '新一轮')
+    })
+  }
+
+  test('custom handlers deliver final chunks and empty finals keep existing content', async ({ mount }) => {
+    const component = await mount(SenderActionsFixture, { props: { autoReplace: true, initialValue: '旧内容' } })
+    await voiceButton(component).click()
+    await component.getByTestId('emit-voice-empty-final').click()
+    await expect(component.getByTestId('model-value')).toHaveText('旧内容')
+    await component.getByTestId('emit-voice-final').click()
+    await expect(component.getByTestId('model-value')).toHaveText('语音结果')
+    await component.getByTestId('emit-voice-final').click()
+    await expect(component.getByTestId('model-value')).toHaveText('语音结果语音结果')
+    await voiceButton(component).click()
+    await voiceButton(component).click()
+    await component.getByTestId('emit-voice-final').click()
+    await expect(component.getByTestId('model-value')).toHaveText('语音结果')
+  })
+})
+
 for (const { label, lang, html, expected } of languages) {
   test(`configures recognition language from ${label}`, async ({ mount, page }) => {
     await installRecognition(page, { html })
@@ -273,48 +489,67 @@ test('hides the native voice button when Web Speech is unavailable', async ({ mo
   await expect(voiceButton(component)).toHaveCount(0)
 })
 
-test('continuous recognition demo shows final chunks, withdrawn previews, language and stop ordering', async ({
+test('continuous recognition demo replaces final chunks, receives stop results and reports errors', async ({
   mount,
   page,
 }) => {
   await installRecognition(page)
   const component = await mount(VoiceContinuousDemo)
   const button = component.getByRole('button').first()
-  const details = component.locator('dd')
+  await expect(component.getByRole('status')).toHaveCount(0)
+  await expect(component.locator('dl, details')).toHaveCount(0)
+  await component.getByRole('checkbox', { name: '整框替换', exact: false }).check()
+  await expect(component.locator('[contenteditable=true]')).toHaveText('识别前已有的输入内容')
   await button.click()
-  await expect(details.nth(0)).toHaveText('zh-CN')
   await page.evaluate(() => {
     const recognition = window.senderSpeechMock!.instances[0]
     recognition.result(0, ['你好', true], ['今天', false])
     recognition.result(1, ['你好', true], ['，世界', true], ['正在', false])
   })
   await expect(component.locator('[contenteditable=true]')).toHaveText('你好，世界')
-  await expect(details.nth(1)).toHaveText('你好，世界')
-  await expect(details.nth(2)).toHaveText('你好，世界正在')
   await page.evaluate(() => {
     window.senderSpeechMock!.instances[0].result(2, ['你好', true], ['，世界', true])
   })
-  await expect(details.nth(2)).toHaveText('你好，世界')
+  await expect(component.locator('[contenteditable=true]')).toHaveText('你好，世界')
   await button.click()
-  await expect(component.getByRole('status')).toHaveText('识别中')
   await page.evaluate(() => {
     const recognition = window.senderSpeechMock!.instances[0]
     recognition.result(2, ['你好', true], ['，世界', true], ['。', true])
     recognition.onend?.()
   })
   await expect(component.locator('[contenteditable=true]')).toHaveText('你好，世界。')
-  await expect(component.getByRole('status')).toHaveText('已结束')
-  await expect(component.locator('li').last()).toHaveText('end')
   await button.click()
-  await expect(details.nth(1)).toHaveText('暂无')
-  await expect(component.locator('li')).toHaveText(['start'])
+  await expect(component.locator('[contenteditable=true]')).toHaveText('你好，世界。')
   await page.evaluate(() => window.senderSpeechMock!.instances[1].onerror?.({ error: 'network' }))
-  await expect(component.getByRole('status')).toHaveText('识别失败 network')
+  await expect(component.getByRole('alert')).toHaveText('识别失败 network')
+  await button.click()
+  await expect(component.getByRole('alert')).toHaveCount(0)
 })
 
 test('continuous recognition demo explains unavailable browser support', async ({ mount, page }) => {
   await installRecognition(page, { supported: false })
   const component = await mount(VoiceContinuousDemo)
   await expect(component.getByText('当前浏览器未提供 Web Speech 语音识别。')).toBeVisible()
-  await expect(component.getByText('点击麦克风连续说两句话', { exact: false })).toHaveCount(0)
+  await expect(component.getByText('点击麦克风开始，再次点击停止。')).toHaveCount(0)
+})
+
+test('continuous recognition demo appends by default and applies replacement on the next session', async ({
+  mount,
+  page,
+}) => {
+  await installRecognition(page)
+  const component = await mount(VoiceContinuousDemo)
+  const button = component.getByRole('button').first()
+  await component.locator('[contenteditable=true]').press('End')
+  await button.click()
+  await component.getByRole('checkbox', { name: '整框替换', exact: false }).check()
+  await page.evaluate(() => {
+    const recognition = window.senderSpeechMock!.instances[0]
+    recognition.result(0, ['第一轮', true])
+    recognition.onend?.()
+  })
+  await expect(component.locator('[contenteditable=true]')).toHaveText('识别前已有的输入内容第一轮')
+  await button.click()
+  await page.evaluate(() => window.senderSpeechMock!.instances[1].result(0, ['第二轮', true]))
+  await expect(component.locator('[contenteditable=true]')).toHaveText('第二轮')
 })
