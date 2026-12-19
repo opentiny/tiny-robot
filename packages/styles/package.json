@@ -10,6 +10,7 @@
     "./index.css": "./dist/index.css",
     "./tokens.css": "./dist/tokens.css",
     "./model-selector.css": "./dist/model-selector.css",
+    "./attachments.css": "./dist/attachments.css",
     "./src/*": "./src/*"
   },
   "files": [

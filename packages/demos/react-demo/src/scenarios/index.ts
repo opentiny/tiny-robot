@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react'
 import { InfrastructureScenario } from './InfrastructureScenario'
 import { ModelSelectorScenario } from './ModelSelectorScenario'
+import { AttachmentsScenario } from './AttachmentsScenario'
 
 /**
  * Component harness scenario registry (`/?component=<name>`).
@@ -10,4 +11,5 @@ import { ModelSelectorScenario } from './ModelSelectorScenario'
 export const REACT_SCENARIOS: Record<string, ComponentType> = Object.assign(Object.create(null), {
   infrastructure: InfrastructureScenario,
   'model-selector': ModelSelectorScenario,
+  attachments: AttachmentsScenario,
 })

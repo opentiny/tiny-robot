@@ -105,6 +105,7 @@ try {
   })
   const coreRootExport = corePkg.exports['.']
   assert(coreRootExport, 'core root export missing')
+  assert(corePkg.exports['./attachments'], 'core attachments export missing')
   for (const { default: rel } of [coreRootExport.import, coreRootExport.require]) {
     const bundleText = fs.readFileSync(path.join(unpacked.core, rel), 'utf8')
     assert(!/['"]@floating-ui\/dom(?:\/[^'"]+)?['"]/.test(bundleText), `core: ${rel} must not import @floating-ui/dom`)
@@ -117,6 +118,7 @@ try {
   assert(!stylesPkg.dependencies?.['@angular/core'], 'styles must not depend on @angular/core')
   assert(fs.existsSync(path.join(unpacked.styles, 'dist/index.css')), 'styles dist/index.css missing')
   assert(fs.existsSync(path.join(unpacked.styles, 'dist/tokens.css')), 'styles dist/tokens.css missing')
+  assert(stylesPkg.exports['./attachments.css'] === './dist/attachments.css', 'attachments CSS export missing')
   for (const [subpath, target] of Object.entries(stylesPkg.exports ?? {})) {
     if (typeof target === 'string' && !target.includes('*')) {
       assert(fs.existsSync(path.join(unpacked.styles, target)), `styles export "${subpath}" missing (${target})`)
@@ -187,6 +189,7 @@ try {
   const reactSpecifiers = verifyDualFormatExports('@opentiny/tiny-robot-react', reactPkg, unpacked.react, {
     forbidVue: true,
   })
+  assert(reactPkg.exports['./attachments'], 'React attachments export missing')
 
   // 5. Angular APF checks
   const ngPkg = readPkg('angular')
@@ -283,11 +286,13 @@ try {
 import { resolveOverlayTarget } from '@opentiny/tiny-robot-core/dom'
 import { createModelSelectorStore } from '@opentiny/tiny-robot-core/model-selector'
 import {
+  Attachments,
   TrModelSelector,
   useIsomorphicLayoutEffect,
   type ReactModelSelectorOption,
 } from '@opentiny/tiny-robot-react'
 import { ModelSelector } from '@opentiny/tiny-robot-react/model-selector'
+import type { Attachment } from '@opentiny/tiny-robot-core/attachments'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/react'
 
 const models: readonly ReactModelSelectorOption[] = [{ id: 'alpha', label: 'Alpha', icon: IconDeepseek }]
@@ -297,10 +302,12 @@ export function App() {
     void resolveOverlayTarget(null)
     void createModelSelectorStore({ models })
   }, [])
+  const items: Attachment[] = [{ url: '/report.pdf' }]
   return (
     <>
       <TrModelSelector models={models} defaultValue="alpha" />
       <ModelSelector models={models} defaultValue="alpha" />
+      <Attachments items={items} />
     </>
   )
 }
@@ -390,6 +397,7 @@ export const check = [
         "const svgsRaw = req('@opentiny/tiny-robot-svgs/raw');",
         "if (typeof coreDom.resolveOverlayTarget !== 'function') throw new Error('CJS resolveOverlayTarget missing');",
         "if (typeof reactPkg.useIsomorphicLayoutEffect !== 'function') throw new Error('CJS useIsomorphicLayoutEffect missing');",
+        "if (typeof reactPkg.Attachments !== 'function' || typeof req('@opentiny/tiny-robot-react/attachments').Attachments !== 'function') throw new Error('CJS Attachments missing');",
         "if (svgsRaw.IconDeepseek[Symbol.for('@opentiny/tiny-robot-svgs/raw-icon')] !== true) throw new Error('CJS raw SVG brand missing');",
       ].join(' '),
     ],
@@ -419,6 +427,10 @@ export const check = [
         "const ssrErrors = []; const origError = console.error; console.error = (...a) => ssrErrors.push(a.join(' '));",
         "const html = renderToString(React.createElement(svgsReact.IconDeepseek, { 'aria-label': 'Deepseek' }));",
         "const msHtml = renderToString(React.createElement(reactMs.TrModelSelector, { models: [{ id: 'alpha', label: 'Alpha SSR', icon: svgsReact.IconDeepseek }], defaultValue: 'alpha' }));",
+        "const { Attachments } = await import('@opentiny/tiny-robot-react/attachments');",
+        'globalThis.File = undefined;',
+        "const attachments = renderToString(React.createElement(Attachments, { items: [{ url: '/report.pdf' }] }));",
+        "if (!attachments.includes('report.pdf') || !attachments.includes('data-file-type=\"pdf\"')) throw new Error('Attachments SSR rendering failed');",
         'console.error = origError;',
         "if (ssrErrors.length > 0) throw new Error('React SSR emitted console.error warnings: ' + ssrErrors.join(' | '));",
         "if (!html.includes('<svg') || !html.includes('aria-label=\"Deepseek\"')) throw new Error('React SSR renderToString failed: ' + html);",
@@ -473,6 +485,7 @@ export const check = [
     path.join(ngAppDir, 'app.ts'),
     `import { Component } from '@angular/core'
 import {
+  TrAttachmentsComponent,
   TrModelSelectorComponent,
   TrModelSelectorEmptyDirective,
   TrModelSelectorFooterDirective,
@@ -482,13 +495,16 @@ import {
   TrSvgIconDirective,
   isRawSvgIconDescriptor,
   type AngularModelSelectorOption,
+  type AttachmentMouseEvent,
 } from '@opentiny/tiny-robot-angular'
+import type { Attachment } from '@opentiny/tiny-robot-core/attachments'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/raw'
 
 @Component({
   selector: 'app-smoke',
   imports: [
     TrSvgIconDirective,
+    TrAttachmentsComponent,
     TrModelSelectorComponent,
     TrModelSelectorTriggerDirective,
     TrModelSelectorHeaderDirective,
@@ -511,12 +527,15 @@ import { IconDeepseek } from '@opentiny/tiny-robot-svgs/raw'
         <button type="button" (click)="setFeatureValue('search', values['search'] !== true)">Toggle</button>
       </ng-template>
     </tr-model-selector>
+    <tr-attachments [(items)]="items" (download)="cancel($event)" />
   \`,
 })
 export class SmokeComponent {
   readonly icon = IconDeepseek
   readonly trusted = isRawSvgIconDescriptor(IconDeepseek)
   readonly models: readonly AngularModelSelectorOption[] = [{ id: 'alpha', label: 'Alpha', icon: IconDeepseek }]
+  items: readonly Attachment[] = [{ url: '/report.pdf' }]
+  cancel({ event }: AttachmentMouseEvent) { event.preventDefault() }
 }
 `,
   )
