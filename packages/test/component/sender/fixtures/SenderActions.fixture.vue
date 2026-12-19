@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { defineComponent, h, onBeforeUnmount, onMounted, ref } from 'vue'
-import Sender from '../../../../components/src/sender/index.vue'
-import ActionButton from '../../../../components/src/sender-actions/action-button/index.vue'
-import UploadButton from '../../../../components/src/sender-actions/upload-button/index.vue'
-import VoiceButton from '../../../../components/src/sender-actions/voice-button/index.vue'
-import type {
-  SpeechCallbacks,
-  SpeechHandler,
-} from '../../../../components/src/sender-actions/voice-button/speech.types'
-import type { DefaultActions, SenderSubmitExtra, StructuredData } from '../../../../components/src/sender/index.type'
+import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref } from 'vue'
+import {
+  ActionButton,
+  TrSender as Sender,
+  UploadButton,
+  VoiceButton,
+  type DefaultActions,
+  type SenderSubmitExtra,
+  type SpeechCallbacks,
+  type SpeechConfig,
+  type SpeechHandler,
+  type StructuredData,
+  type TemplateItem,
+} from '@opentiny/tiny-robot'
 
 interface Props {
   clearable?: boolean
@@ -18,6 +22,12 @@ interface Props {
   showWordLimit?: boolean
   defaultActions?: DefaultActions
   stopText?: string
+  nativeSpeechConfig?: SpeechConfig
+  autoReplace?: boolean
+  initialValue?: string
+  templateContent?: boolean
+  mentionContent?: boolean
+  rejectUpdate?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -27,15 +37,32 @@ const props = withDefaults(defineProps<Props>(), {
   showWordLimit: true,
 })
 
-const value = ref('')
+const value = ref(props.initialValue ?? '')
+const autoReplace = ref(props.autoReplace ?? props.nativeSpeechConfig?.autoReplace)
+const extensions = props.templateContent
+  ? [
+      Sender.Template.configure({
+        items: ref<TemplateItem[]>([
+          { type: 'text', content: '已有文字' },
+          { type: 'block', content: '模板内容' },
+        ]),
+      }),
+    ]
+  : props.mentionContent
+    ? [Sender.Mention.configure({ items: [] })]
+    : []
 const loading = ref(props.loading)
 const disabled = ref(props.disabled)
 const defaultActions = ref<DefaultActions | undefined>(props.defaultActions)
 const submitCount = ref(0)
 const clearCount = ref(0)
+const modelEvents = ref<(['update:modelValue', string] | ['clear'])[]>([])
 const cancelCount = ref(0)
 const selectedFiles = ref<string[]>([])
 const uploadError = ref('')
+const uploadErrorDetails = ref('')
+const voiceRef = ref<InstanceType<typeof VoiceButton>>()
+const lastUpdate = ref<string>()
 const fileInputClickCount = ref(0)
 const voiceEvents = ref<string[]>([])
 const voiceIntercepted = ref(false)
@@ -64,9 +91,10 @@ const fakeSpeechHandler: SpeechHandler = {
   stop: () => undefined,
 }
 
-const speechConfig = {
-  customHandler: fakeSpeechHandler,
-}
+const speechConfig = computed(() => ({
+  ...(props.nativeSpeechConfig ?? { customHandler: fakeSpeechHandler }),
+  autoReplace: autoReplace.value,
+}))
 
 const onVoiceButtonClick = (_isRecording: boolean, preventDefault: () => void) => {
   if (voiceIntercepted.value) preventDefault()
@@ -74,6 +102,25 @@ const onVoiceButtonClick = (_isRecording: boolean, preventDefault: () => void) =
 
 const handleSubmit = (..._args: [string, StructuredData?, SenderSubmitExtra?]) => {
   submitCount.value += 1
+}
+
+function updateModel(text: string) {
+  modelEvents.value.push(['update:modelValue', text])
+  lastUpdate.value = text
+  if (!props.rejectUpdate) value.value = text
+}
+
+function recordClear() {
+  modelEvents.value.push(['clear'])
+  clearCount.value++
+}
+
+function recordUploadError(error: Error, files?: File[]) {
+  uploadError.value = error.message
+  uploadErrorDetails.value = JSON.stringify({
+    isError: error instanceof Error,
+    files: files?.map((file) => ({ name: file.name, isFile: file instanceof File })) ?? null,
+  })
 }
 
 const recordVoice = (event: string) => {
@@ -112,25 +159,34 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick,
       <button data-testid="emit-voice-interim" type="button" @click="activeSpeechCallbacks?.onInterim('临时结果')">
         voice interim
       </button>
+      <button data-testid="emit-voice-empty-final" type="button" @click="activeSpeechCallbacks?.onFinal('')">
+        empty voice final
+      </button>
       <button data-testid="toggle-voice-intercept" type="button" @click="voiceIntercepted = !voiceIntercepted">
         voice intercept
       </button>
       <button data-testid="toggle-auto-insert" type="button" @click="autoInsert = !autoInsert">auto insert</button>
+      <button data-testid="toggle-auto-replace" type="button" @click="autoReplace = !autoReplace">auto replace</button>
       <button data-testid="toggle-voice-mounted" type="button" @click="voiceMounted = !voiceMounted">
         voice mounted
       </button>
+      <button data-testid="start-voice" type="button" @click="voiceRef?.start()">start voice</button>
     </div>
     <output data-testid="submit-count">{{ submitCount }}</output>
     <output data-testid="clear-count">{{ clearCount }}</output>
     <output data-testid="cancel-count">{{ cancelCount }}</output>
     <output data-testid="selected-files">{{ JSON.stringify(selectedFiles) }}</output>
     <output data-testid="upload-error">{{ uploadError }}</output>
+    <output data-testid="upload-error-details">{{ uploadErrorDetails }}</output>
     <output data-testid="file-input-click-count">{{ fileInputClickCount }}</output>
     <output data-testid="voice-events">{{ JSON.stringify(voiceEvents) }}</output>
+    <output data-testid="model-value">{{ value }}</output>
+    <output data-testid="last-update">{{ JSON.stringify(lastUpdate) }}</output>
+    <output data-testid="model-events">{{ JSON.stringify(modelEvents) }}</output>
 
     <Sender
       data-testid="sender-root"
-      v-model="value"
+      :model-value="value"
       mode="single"
       :clearable="props.clearable"
       :loading="loading"
@@ -139,8 +195,10 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick,
       :show-word-limit="props.showWordLimit"
       :default-actions="defaultActions"
       :stop-text="props.stopText"
+      :extensions="extensions"
+      @update:model-value="updateModel"
       @submit="handleSubmit"
-      @clear="clearCount++"
+      @clear="recordClear"
       @cancel="cancelCount++"
     >
       <template #actions-inline>
@@ -166,10 +224,11 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick,
             :max-count="2"
             :max-size="1"
             @select="selectedFiles = $event.map((file) => file.name)"
-            @error="uploadError = $event.message"
+            @error="recordUploadError"
           />
           <VoiceButton
             v-if="voiceMounted"
+            ref="voiceRef"
             data-testid="voice-button"
             :speech-config="speechConfig"
             :auto-insert="autoInsert"

@@ -2,6 +2,18 @@ import { expect, test } from '@playwright/experimental-ct-vue'
 import SenderActionsFixture from './fixtures/SenderActions.fixture.vue'
 
 test.describe('Sender action UI', () => {
+  test('SA-03 clears the editor even when the host rejects model writeback', async ({ mount }) => {
+    const component = await mount(SenderActionsFixture, { props: { initialValue: '保留稿', rejectUpdate: true } })
+    const editor = component.locator('[contenteditable="true"]')
+    await expect(editor).toHaveText('保留稿')
+    await component.locator('.tr-default-action-buttons button').last().click()
+    await expect(editor).toBeEmpty()
+    await expect(editor).toBeFocused()
+    await expect(component.getByTestId('model-value')).toHaveText('保留稿')
+    await expect(component.getByTestId('last-update')).toHaveText('""')
+    await expect(component.getByTestId('clear-count')).toHaveText('1')
+    await expect(component.getByTestId('model-events')).toHaveText('[["update:modelValue",""],["clear"]]')
+  })
   test('ACTION-02 hides Submit when editor is empty', async ({ mount }) => {
     const component = await mount(SenderActionsFixture)
 
