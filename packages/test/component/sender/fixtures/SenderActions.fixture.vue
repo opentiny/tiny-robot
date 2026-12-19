@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { defineComponent, h, onBeforeUnmount, onMounted, ref } from 'vue'
-import Sender from '../../../../components/src/sender/index.vue'
+import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref } from 'vue'
+import {
+  TrSender as Sender,
+  VoiceButton,
+  type SpeechCallbacks,
+  type SpeechConfig,
+  type SpeechHandler,
+  type TemplateItem,
+} from '@opentiny/tiny-robot'
 import ActionButton from '../../../../components/src/sender-actions/action-button/index.vue'
 import UploadButton from '../../../../components/src/sender-actions/upload-button/index.vue'
-import VoiceButton from '../../../../components/src/sender-actions/voice-button/index.vue'
-import type {
-  SpeechCallbacks,
-  SpeechHandler,
-} from '../../../../components/src/sender-actions/voice-button/speech.types'
 import type { DefaultActions, SenderSubmitExtra, StructuredData } from '../../../../components/src/sender/index.type'
 
 interface Props {
@@ -18,6 +20,11 @@ interface Props {
   showWordLimit?: boolean
   defaultActions?: DefaultActions
   stopText?: string
+  nativeSpeechConfig?: SpeechConfig
+  autoReplace?: boolean
+  initialValue?: string
+  templateContent?: boolean
+  mentionContent?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -27,7 +34,20 @@ const props = withDefaults(defineProps<Props>(), {
   showWordLimit: true,
 })
 
-const value = ref('')
+const value = ref(props.initialValue ?? '')
+const autoReplace = ref(props.autoReplace ?? props.nativeSpeechConfig?.autoReplace)
+const extensions = props.templateContent
+  ? [
+      Sender.Template.configure({
+        items: ref<TemplateItem[]>([
+          { type: 'text', content: '已有文字' },
+          { type: 'block', content: '模板内容' },
+        ]),
+      }),
+    ]
+  : props.mentionContent
+    ? [Sender.Mention.configure({ items: [] })]
+    : []
 const loading = ref(props.loading)
 const disabled = ref(props.disabled)
 const defaultActions = ref<DefaultActions | undefined>(props.defaultActions)
@@ -64,9 +84,10 @@ const fakeSpeechHandler: SpeechHandler = {
   stop: () => undefined,
 }
 
-const speechConfig = {
-  customHandler: fakeSpeechHandler,
-}
+const speechConfig = computed(() => ({
+  ...(props.nativeSpeechConfig ?? { customHandler: fakeSpeechHandler }),
+  autoReplace: autoReplace.value,
+}))
 
 const onVoiceButtonClick = (_isRecording: boolean, preventDefault: () => void) => {
   if (voiceIntercepted.value) preventDefault()
@@ -112,10 +133,14 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick,
       <button data-testid="emit-voice-interim" type="button" @click="activeSpeechCallbacks?.onInterim('临时结果')">
         voice interim
       </button>
+      <button data-testid="emit-voice-empty-final" type="button" @click="activeSpeechCallbacks?.onFinal('')">
+        empty voice final
+      </button>
       <button data-testid="toggle-voice-intercept" type="button" @click="voiceIntercepted = !voiceIntercepted">
         voice intercept
       </button>
       <button data-testid="toggle-auto-insert" type="button" @click="autoInsert = !autoInsert">auto insert</button>
+      <button data-testid="toggle-auto-replace" type="button" @click="autoReplace = !autoReplace">auto replace</button>
       <button data-testid="toggle-voice-mounted" type="button" @click="voiceMounted = !voiceMounted">
         voice mounted
       </button>
@@ -127,6 +152,7 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick,
     <output data-testid="upload-error">{{ uploadError }}</output>
     <output data-testid="file-input-click-count">{{ fileInputClickCount }}</output>
     <output data-testid="voice-events">{{ JSON.stringify(voiceEvents) }}</output>
+    <output data-testid="model-value">{{ value }}</output>
 
     <Sender
       data-testid="sender-root"
@@ -139,6 +165,7 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick,
       :show-word-limit="props.showWordLimit"
       :default-actions="defaultActions"
       :stop-text="props.stopText"
+      :extensions="extensions"
       @submit="handleSubmit"
       @clear="clearCount++"
       @cancel="cancelCount++"

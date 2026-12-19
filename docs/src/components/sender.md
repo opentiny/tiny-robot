@@ -158,6 +158,14 @@ TrSender.Suggestion.configure({ items: suggestions, filterFn: customFilter })
 
 浏览器内置处理器是 `VoiceButton` 在未传 `customHandler` 时的默认实现。它会请求麦克风权限，且可用性取决于浏览器；正式产品应处理不支持、拒绝授权和识别失败等情况。
 
+#### 浏览器原生连续识别
+
+<DocsDemo
+  entry="sender/voice-continuous.vue"
+  title="浏览器原生连续识别"
+  description="体验连续识别，对比默认插入与整框替换。"
+/>
+
 #### 第三方语音服务
 
 支持集成第三方语音识别服务（如阿里云、百度、Azure 等）。这是高级集成示例，需要应用提供服务端代理、鉴权信息和浏览器录音权限，不属于基础使用的运行前提。
@@ -761,13 +769,21 @@ function handleSubmit(text: string, data?: StructuredData) {
 | 字段                 | 说明                                                                             | 类型                                                                          | 默认值                   |
 | -------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------ |
 | `customHandler`      | 替换浏览器内置识别器；处理器负责支持性检查、启动、停止和资源清理                 | `SpeechHandler`                                                               | 浏览器 Web Speech 处理器 |
-| `lang`               | 浏览器内置识别器使用的语言                                                       | `string`                                                                      | `navigator.language`     |
+| `lang`               | 浏览器内置识别器使用的语言                                                       | `string`                                                                      | 页面语言，未设置时使用浏览器语言 |
 | `continuous`         | 浏览器内置识别器是否持续识别                                                     | `boolean`                                                                     | `false`                  |
 | `interimResults`     | 浏览器内置识别器是否返回中间结果                                                 | `boolean`                                                                     | `true`                   |
-| `autoReplace`        | 公开类型中的兼容字段；当前 `VoiceButton` 和内置处理器不会读取该值                | `boolean`                                                                     | —                        |
+| `autoReplace`        | 自动写入时，用本轮累计 final 整框替换输入内容，每轮开始时确定模式                | `boolean`                                                                     | `false`                  |
 | `onVoiceButtonClick` | 公开类型中的兼容字段；当前点击拦截应使用 `VoiceButton` 的 `on-button-click` Prop | `(isRecording: boolean, preventDefault: () => void) => void \| Promise<void>` | —                        |
 
-`SpeechHandler` 的完整接口如下。`start` 应通过回调报告识别过程；`stop` 必须停止录音、网络连接和计时器等外部资源。
+:::tip 识别语言
+内置识别器初始化时优先使用去除首尾空白后的 `speechConfig.lang`，其次使用页面根元素的 `lang`，最后使用 `navigator.language`。空白值视同未设置。常见值有 `en`（英语）、`zh`（中文）、`zh-CN`（简体中文）和 `en-US`（美式英语）。
+:::
+
+开启 `autoReplace` 且 `auto-insert=true` 时，首段非空 final 会覆盖整个输入框，包括识别前的文字、模板和提及内容。后续 final 使用本轮累计已确认文本更新输入框。默认 `autoReplace=false` 沿用逐段插入行为，`auto-insert=false` 时由应用通过事件处理结果。每轮 `speech-start` 确定替换模式，识别期间修改该配置在下一轮生效。
+
+interim 通过 `speech-interim` 提供预览。仅有 interim 或空 final 的会话保留原内容。手动停止时继续接收最后的 final，结束或错误后清空本轮累计状态，并保留已写入的文本。
+
+`SpeechHandler` 的完整接口如下。`start` 应通过回调报告识别过程，`onStart` 标记新一轮开始，`onFinal` 每次报告一个新增的已确认片段。VoiceButton 在替换模式下按回调顺序累计这些片段，重复短语会分别保留。内置处理器的 `onInterim` 报告本轮完整预览，撤回时可发送空串。自定义处理器应自行适配服务端的结果格式。`stop` 必须停止录音、网络连接和计时器等外部资源。
 
 ```ts
 interface SpeechHandler {
