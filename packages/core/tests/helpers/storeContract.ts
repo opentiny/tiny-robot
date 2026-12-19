@@ -298,6 +298,7 @@ export function assertCoreStoreInvariants<
     const beforeDeriveSnap = silentStore.getSnapshot()
     const beforeDeriveInternal = silentStore.getInternalSnapshot?.()
     const preSyncDerived = silentStore.deriveSnapshot(spec.silentSyncConsistency.nextConfig)
+    const preSyncObservableCopy = cloneValue(readObservable(preSyncDerived))
 
     expect(
       Object.is(silentStore.getSnapshot(), beforeDeriveSnap),
@@ -323,11 +324,15 @@ export function assertCoreStoreInvariants<
 
     expect(
       readObservable(preSyncDerived),
+      'Pre-sync deriveSnapshot(nextConfig) must not be mutated in place by syncConfig()',
+    ).toEqual(preSyncObservableCopy)
+    expect(
+      preSyncObservableCopy,
       'Pre-sync deriveSnapshot(nextConfig) must match post-sync getSnapshot() without relying on silent internal mutation',
     ).toEqual(readObservable(postSyncSnapshot))
     expect(
       readObservable(postSyncDerived),
       'Post-sync deriveSnapshot(nextConfig) must agree with pre-sync deriveSnapshot(nextConfig)',
-    ).toEqual(readObservable(preSyncDerived))
+    ).toEqual(preSyncObservableCopy)
   }
 }

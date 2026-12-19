@@ -537,4 +537,41 @@ describe('assertCoreStoreInvariants helper', () => {
       })
     }).toThrow(/Pre-sync deriveSnapshot\(nextConfig\) must match post-sync getSnapshot\(\)/)
   })
+
+  it('fails when a store reuses and mutates a derived snapshot object in place during silentConfigOnly sync', () => {
+    expect(() => {
+      assertCoreStoreInvariants<ToggleSnapshot, ToggleStore, ToggleConfig>({
+        createUncontrolled: () => createReferenceToggleStore({ defaultOpen: false }),
+        triggerNoop: (store) => store.close(),
+        triggerChange: (store) => store.open(),
+        readValue: (snapshot) => snapshot.open,
+        silentSyncConsistency: {
+          createStore: () => {
+            const base = createReferenceToggleStore({ open: true })
+            base.setDraft('stale-query')
+            // Bug: returns a shared mutable object from deriveSnapshot and mutates it in place inside syncConfig
+            const mutableDerived = {
+              open: false,
+              history: [true, false],
+              items: [...STATIC_ITEMS],
+              draft: 'stale-query',
+              highlightedIndex: 0,
+            }
+            return {
+              ...base,
+              deriveSnapshot: () => mutableDerived,
+              syncConfig: (cfg, opts) => {
+                if (cfg.open === false) {
+                  mutableDerived.draft = ''
+                  mutableDerived.highlightedIndex = -1
+                }
+                base.syncConfig!(cfg, opts)
+              },
+            }
+          },
+          nextConfig: { open: false },
+        },
+      })
+    }).toThrow(/must not be mutated in place by syncConfig\(\)/)
+  })
 })
