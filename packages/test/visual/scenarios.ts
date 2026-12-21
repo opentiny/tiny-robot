@@ -63,6 +63,27 @@ export function buildSnapshotFileName(scenario: string, theme: VisualTheme, view
   return `${parts.join('.')}.png`
 }
 
+async function assertAnchorInCapture(page: Page) {
+  const root = page.getByTestId('visual-root')
+  const panel = root.getByTestId('anchor-overlay')
+  await expect(panel.getByRole('button')).toHaveCount(4)
+  await expect
+    .poll(async () => {
+      const bounds = await root.boundingBox()
+      const box = await panel.boundingBox()
+      return (
+        !!bounds &&
+        !!box &&
+        box.x >= bounds.x &&
+        box.y >= bounds.y &&
+        box.x + box.width <= bounds.x + bounds.width &&
+        box.y + box.height <= bounds.y + bounds.height
+      )
+    })
+    .toBe(true)
+  return root
+}
+
 /**
  * Single source of truth for TinyRobot's cross-framework visual baseline matrix.
  * As components are migrated to React 18 and Angular 20, append `'react'` and `'angular'`
@@ -138,6 +159,9 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     group: 'basic',
     component: 'anchor',
     scenario: 'default',
+    prepare: async (page) => {
+      await assertAnchorInCapture(page)
+    },
     themes: ['light', 'dark'],
     viewports: ['desktop', 'mobile'],
     frameworks: ['vue', 'react', 'angular'],
@@ -150,23 +174,7 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     viewports: ['desktop'],
     frameworks: ['vue', 'react', 'angular'],
     prepare: async (page) => {
-      const root = page.getByTestId('visual-root')
-      const panel = root.getByTestId('anchor-overlay')
-      await expect(panel.getByRole('button')).toHaveCount(4)
-      await expect
-        .poll(async () => {
-          const bounds = await root.boundingBox()
-          const box = await panel.boundingBox()
-          return (
-            !!bounds &&
-            !!box &&
-            box.x >= bounds.x &&
-            box.y >= bounds.y &&
-            box.x + box.width <= bounds.x + bounds.width &&
-            box.y + box.height <= bounds.y + bounds.height
-          )
-        })
-        .toBe(true)
+      const root = await assertAnchorInCapture(page)
       await test.info().attach('anchor-positioned', { body: await root.screenshot(), contentType: 'image/png' })
     },
   },
