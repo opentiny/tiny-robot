@@ -1,4 +1,5 @@
 import { expect, test, type LayoutFloatingHandle } from '../helpers'
+import { boxOf, touchDrag } from '../../../multi-framework/helpers/layout'
 
 const placementCases = [
   { marker: 'placement-top-left', xCheck: 'left', yCheck: 'top', edgeOffset: { x: 16, y: 16 } },
@@ -414,4 +415,70 @@ test.describe('Layout 组件测试 - Floating', () => {
     expect(shrunk.width).toBeGreaterThanOrEqual(316)
     expect(shrunk.width).toBeLessThanOrEqual(324)
   })
+})
+
+test.describe('P1-F floating input baseline', () => {
+  test.use({ viewport: { width: 640, height: 600 }, hasTouch: true })
+
+  test('LF-02 real touch dragging clamps geometry and matches the final payload', async ({ layout, page }) => {
+    await layout.setMode('floating')
+    await touchDrag(page, layout.getFloatingDragBar(), { x: 638, y: 598 })
+    await expect.poll(async () => (await layout.readHarness()).metrics.floatingDragEnd).toBe(1)
+    const logs = (await layout.readHarness()).logs.floatingDrag
+    const { phase: endPhase, ...end } = logs.filter((entry) => entry.phase === 'end').at(-1)!
+    const { phase: progressPhase, ...progress } = logs.filter((entry) => entry.phase === 'progress').at(-1)!
+    expect(endPhase).toBe('end')
+    expect(progressPhase).toBe('progress')
+    expect(end).toEqual(progress)
+    const box = await boxOf(layout.surface)
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.y).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(641)
+    expect(box.y + box.height).toBeLessThanOrEqual(601)
+  })
+
+  test('LF-02 resize cancellation retains the last progress and allows another resize', async ({ layout, page }) => {
+    await layout.setMode('floating')
+    const handle = layout.getFloatingResizeTrigger('e')
+    const handleBox = await boxOf(handle)
+    const origin = { x: handleBox.x + handleBox.width / 2, y: handleBox.y + handleBox.height / 2 }
+    await touchDrag(page, handle, { x: origin.x - 60, y: origin.y }, 'touchCancel')
+    await expect.poll(async () => (await layout.readHarness()).metrics.floatingResizeEndByHandle.e).toBe(1)
+    const logs = (await layout.readHarness()).logs.floatingResize
+    const end = logs.filter((entry) => entry.phase === 'end').at(-1)!
+    const progress = logs.filter((entry) => entry.phase === 'progress').at(-1)!
+    expect({ width: end.width, height: end.height }).toEqual({ width: progress.width, height: progress.height })
+    const width = (await boxOf(layout.surface)).width
+    await page.mouse.move(origin.x - 100, origin.y)
+    expect((await boxOf(layout.surface)).width).toBe(width)
+    await expect(page.locator('body')).toHaveCSS('user-select', 'auto')
+    await layout.resizeSurface('e', 20)
+    await expect.poll(async () => (await layout.readHarness()).metrics.floatingResizeEndByHandle.e).toBe(2)
+  })
+})
+
+test('LF-03 nested reading position survives independent document scrolling and minimum resize', async ({
+  layout,
+  page,
+}) => {
+  await layout.setMode('floating')
+  await layout.collapseAside('left')
+  await layout.scrollTarget.hover()
+  await layout.scrollTarget.evaluate((node) => {
+    node.scrollTop = 120
+  })
+  await expect.poll(() => layout.scrollTarget.evaluate((node) => node.scrollTop)).toBe(120)
+  const documentTop = await page.evaluate(() => window.scrollY)
+  await page.mouse.wheel(0, 200)
+  await expect.poll(() => layout.scrollTarget.evaluate((node) => node.scrollTop)).toBeGreaterThan(120)
+  expect(await page.evaluate(() => window.scrollY)).toBe(documentTop)
+  const readingTop = await layout.scrollTarget.evaluate((node) => node.scrollTop)
+  await page.evaluate((top) => window.scrollTo(0, top > 0 ? 0 : 100), documentTop)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).not.toBe(documentTop)
+  expect(await layout.scrollTarget.evaluate((node) => node.scrollTop)).toBe(readingTop)
+  await layout.resizeSurface('se', -400, -500)
+  const box = await boxOf(layout.surface)
+  expect(box.width).toBe(360)
+  expect(box.height).toBe(240)
+  expect(await layout.scrollTarget.evaluate((node) => node.scrollTop)).toBe(readingTop)
 })
