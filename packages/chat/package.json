@@ -19,18 +19,23 @@
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "sideEffects": [
-    "**/*.css"
+    "**/*.css",
+    "**/browserRuntimeFlags.*",
+    "./dist/index.js",
+    "./dist/experimental.js"
   ],
   "files": [
     "dist",
     "README*"
   ],
   "scripts": {
-    "build": "pnpm type-check && vite build",
+    "build": "pnpm type-check && pnpm build:stable && pnpm build:experimental",
     "dev": "vite --host 0.0.0.0",
     "type-check": "vue-tsc --noEmit",
     "test": "vitest run --config vitest.config.ts",
-    "test:watch": "vitest --config vitest.config.ts"
+    "test:watch": "vitest --config vitest.config.ts",
+    "build:stable": "vite build",
+    "build:experimental": "vite build --config vite.experimental.config.ts"
   },
   "dependencies": {
     "@floating-ui/dom": "^1.6.0",
@@ -40,9 +45,6 @@
     "@opentiny/tiny-robot-svgs": "workspace:*",
     "@vueuse/core": "^13.9.0"
   },
-  "peerDependencies": {
-    "vue": "^3.3.11"
-  },
   "devDependencies": {
     "@vitejs/plugin-vue": "^4.5.2",
     "typescript": "^5.2.2",
@@ -51,5 +53,21 @@
     "vite-plugin-dts": "^4.5.4",
     "vue": "^3.3.11",
     "vue-tsc": "^2.2.8"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./experimental": {
+      "types": "./dist/experimental.d.ts",
+      "import": "./dist/experimental.js"
+    },
+    "./experimental/web-component.css": "./dist/web-component.css",
+    "./dist/*": "./dist/*",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "vue": "^3.3.11"
   }
 }

@@ -1,3 +1,5 @@
+import { withBadge } from './plugins/badge/utils'
+
 // 定义共享的侧边栏配置
 const sharedSidebarItems = [
   {
@@ -17,6 +19,17 @@ const sharedSidebarItems = [
       { text: '快速上手', link: 'quick-start' },
       { text: '界面与交互配置', link: 'chat' },
       { text: '数据与逻辑配置', link: 'chat-runtime' },
+    ],
+  },
+  {
+    text: withBadge('Web Component', 'experimental'),
+    base: '/web-component/',
+    items: [
+      { text: 'TrChat 使用指南', base: '/', link: 'web-component/' },
+      { text: 'Runtime 创建与释放', link: 'runtime' },
+      { text: '内容定制', link: 'customization' },
+      { text: 'Angular 接入', link: 'angular' },
+      { text: 'React 接入', link: 'react' },
     ],
   },
   {
@@ -62,6 +75,7 @@ const sharedSidebarItems = [
     base: '/best-practices/',
     items: [
       { text: 'MCP 与 Skill 扩展管理', link: 'extension-manager-integration' },
+      { text: 'QuickAssist 与 TrChat 联合实践', link: 'quick-assist-with-tr-chat' },
       { text: 'MCP Adapter 与 WebMCP', link: 'webmcp-chat-integration' },
       { text: 'TrChat 接入 GenUI SDK', link: 'genui-sdk-integration' },
       { text: 'TinyPro 接入 TrChat WebMCP', link: 'tinypro-trchat-webmcp' },
@@ -86,6 +100,7 @@ const sidebar = {
   '/best-practices/': sharedSidebarItems,
   '/icons/': sharedSidebarItems,
   '/suites/': sharedSidebarItems,
+  '/web-component/': sharedSidebarItems,
   '/examples/': [
     {
       text: '演示',

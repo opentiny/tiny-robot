@@ -32,6 +32,7 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
   const editorRef = ref<HTMLElement | null>(null)
   const isComposing = ref(false)
   const hasPendingModelValue = ref(false)
+  let formatChangedDuringComposition = false
   let pendingModelTimer: ReturnType<typeof setTimeout> | undefined
 
   // 将 placeholder 转换为响应式引用
@@ -99,8 +100,10 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
       })),
   })
 
+  const valueContent = (value: string) => (props.valueFormat === 'html' ? value : createDocumentFromText(value))
+
   const editor = useTiptapEditor({
-    content: createDocumentFromText(props.modelValue ?? props.defaultValue ?? ''),
+    content: valueContent(props.modelValue ?? props.defaultValue ?? ''),
     extensions: buildExtensions(),
     autofocus: props.autofocus ? 'end' : false,
     enableCoreExtensions: { clipboardTextSerializer: false },
@@ -128,9 +131,16 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
               if (isComposing.value || currentEditor.view.composing) return
 
               hasPendingModelValue.value = false
-              const externalValue = props.modelValue ?? ''
-              if (normalizeLineEndings(externalValue) !== getTextFromParagraphs(currentEditor)) {
-                currentEditor.commands.setContent(createDocumentFromText(externalValue), { emitUpdate: false })
+              const externalValue =
+                props.modelValue ?? (formatChangedDuringComposition ? getTextFromParagraphs(currentEditor) : '')
+              const comparableValue = props.valueFormat === 'html' ? externalValue : normalizeLineEndings(externalValue)
+              const formatChanged = formatChangedDuringComposition
+              formatChangedDuringComposition = false
+              if (
+                (formatChanged && props.modelValue !== undefined) ||
+                comparableValue !== getTextFromParagraphs(currentEditor)
+              ) {
+                currentEditor.commands.setContent(valueContent(externalValue), { emitUpdate: false })
               }
             }, 0)
           }
@@ -174,15 +184,21 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
 
   // 监听外部 modelValue 变化
   watch(
-    () => props.modelValue,
-    (newValue) => {
+    () => [props.modelValue, props.valueFormat] as const,
+    ([newValue, format], [, previousFormat]) => {
       if (isComposing.value || editor.value?.view.composing || pendingModelTimer !== undefined) {
         hasPendingModelValue.value = true
+        formatChangedDuringComposition ||= format !== previousFormat
         return
       }
 
-      if (editor.value && normalizeLineEndings(newValue ?? '') !== getTextFromParagraphs(editor.value)) {
-        editor.value.commands.setContent(createDocumentFromText(newValue ?? ''), { emitUpdate: false })
+      const currentEditor = editor.value
+      if (!currentEditor) return
+      const currentText = getTextFromParagraphs(currentEditor)
+      const value = newValue ?? (format !== previousFormat ? currentText : '')
+      const comparableValue = format === 'html' ? value : normalizeLineEndings(value)
+      if (comparableValue !== currentText || (format !== previousFormat && newValue !== undefined)) {
+        currentEditor.commands.setContent(valueContent(value), { emitUpdate: false })
       }
     },
   )
