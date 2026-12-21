@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
 import type { Locator, Page } from '@playwright/test'
+import ExportedSpeechHookFixture from './fixtures/ExportedSpeechHook.fixture.vue'
 import SenderActionsFixture from './fixtures/SenderActions.fixture.vue'
 import VoiceContinuousDemo from '../../../../docs/demos/sender/voice-continuous.vue'
 
@@ -35,7 +36,11 @@ function setupRecognition({
     }
 
     start() {
-      if (!deferStart) this.onstart?.()
+      if (!deferStart) this.begin()
+    }
+
+    begin() {
+      this.onstart?.()
     }
 
     stop() {
@@ -92,6 +97,12 @@ test.afterEach(async ({ page }) => {
 })
 
 const config = { continuous: true, interimResults: true }
+
+test('keeps the exported speech hook compatible with a single argument', async ({ mount, page }) => {
+  await mount(ExportedSpeechHookFixture)
+  await page.getByRole('button', { name: '启动次数 0', exact: true }).click()
+  await expect(page.getByRole('button', { name: '启动次数 1', exact: true })).toBeVisible()
+})
 
 function voiceButton(component: Locator) {
   return component.getByTestId('child-actions').getByRole('button').nth(4)
@@ -337,6 +348,45 @@ test('review: keeps replacement mode for a final delivered after stopping during
   })
   await expect(component.getByTestId('model-value')).toHaveText('尾段')
   await expect(component.getByTestId('voice-events')).toHaveText('["final:尾段","end"]')
+})
+
+for (const stopOnSpeechEnd of [false, true]) {
+  test(
+    'queues a native restart before the first onstart with cancellation on end=' + stopOnSpeechEnd,
+    async ({ mount, page }) => {
+      await installRecognition(page, { deferStart: true })
+      const component = await mount(SenderActionsFixture, { props: { nativeSpeechConfig: config, stopOnSpeechEnd } })
+      await component.getByTestId('start-voice').click()
+      await component.getByTestId('stop-voice').click()
+      await component.getByTestId('start-voice').click()
+      const oldSessionStops = await page.evaluate(() => {
+        const recognition = window.senderSpeechMock!.instances[0]
+        recognition.result(0, ['尾段', true])
+        recognition.onend?.()
+        return recognition.stops
+      })
+      expect(oldSessionStops).toBe(1)
+      const events = component.getByTestId('voice-events')
+      await expect(events).toHaveText('["final:尾段","end"]')
+      expect(await page.evaluate(() => window.senderSpeechMock!.instances.length)).toBe(stopOnSpeechEnd ? 1 : 2)
+      if (!stopOnSpeechEnd) {
+        await page.evaluate(() => window.senderSpeechMock!.instances[1].begin())
+        await expect(events).toHaveText('["final:尾段","end","start"]')
+      }
+    },
+  )
+}
+
+test('stop cancels a native restart queued before the first onstart', async ({ mount, page }) => {
+  await installRecognition(page, { deferStart: true })
+  const component = await mount(SenderActionsFixture, { props: { nativeSpeechConfig: config } })
+  await component.getByTestId('start-voice').click()
+  await component.getByTestId('stop-voice').click()
+  await component.getByTestId('start-voice').click()
+  await component.getByTestId('stop-voice').click()
+  await page.evaluate(() => window.senderSpeechMock!.instances[0].onend?.())
+  await expect(component.getByTestId('voice-events')).toHaveText('["end"]')
+  expect(await page.evaluate(() => window.senderSpeechMock!.instances.length)).toBe(1)
 })
 
 test('review: a custom error rejects old results before and after a new start', async ({ mount }) => {

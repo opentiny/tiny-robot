@@ -17,7 +17,7 @@ import { WebSpeechHandler } from './webSpeechHandler'
  * @param onSessionStart 初始化本轮状态，浏览器启动事件可能晚于停止请求
  * @returns 语音识别控制器
  */
-export function useSpeechHandler(options: SpeechHookOptions, onSessionStart: () => void): SpeechHandlerResult {
+export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: () => void): SpeechHandlerResult {
   // 使用 ref 存储 options，确保能获取最新值
   const optionsRef = ref(options)
   let disposed = false
@@ -76,7 +76,7 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart: () 
 
     // 如果正在录音，先停止再重新开始
     if (activeCallbacks) {
-      if (speechState.isRecording) {
+      if (speechState.isRecording || (nativeHandler && stopping)) {
         restartRequested = true
         stopSession()
         return
@@ -154,7 +154,7 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart: () 
       }
       notifyEnd()
     }
-    onSessionStart()
+    onSessionStart?.()
     try {
       void handler.start(callbacks)?.catch(onStartError)
     } catch (error) {
