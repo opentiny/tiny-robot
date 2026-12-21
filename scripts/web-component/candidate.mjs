@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { spawnSync } from 'node:child_process'
+import spawn from 'cross-spawn'
 import { resolvePublishedDependencyRange } from '../publish-version-utils.js'
 
 export const PACKAGE_DIRS = ['components', 'kit', 'svgs', 'chat']
@@ -80,10 +80,11 @@ export function packCandidate(root) {
     fs.cpSync(path.join(pkg.source, 'dist'), path.join(staging, 'dist'), { recursive: true })
     for (const name of fs.readdirSync(pkg.source).filter((name) => name.startsWith('README')))
       fs.copyFileSync(path.join(pkg.source, name), path.join(staging, name))
-    const result = spawnSync('npm', ['pack', staging, '--pack-destination', output, '--ignore-scripts', '--json'], {
+    const result = spawn.sync('npm', ['pack', staging, '--pack-destination', output, '--ignore-scripts', '--json'], {
       encoding: 'utf8',
       env: { ...process.env, npm_config_cache: path.join(root, '.artifacts/web-component/npm-cache') },
     })
+    if (result.error) throw result.error
     if (result.status !== 0) throw new Error(result.stderr)
     const tarball = JSON.parse(result.stdout)[0].filename
     records.push({

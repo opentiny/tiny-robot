@@ -18,10 +18,12 @@ titleBadge: experimental
 
 ## 安装与注册
 
-1. 在已有应用中安装 Chat 包：
+实验入口需要 Vue 3.5 或更高的 Vue 3 版本。已有 Vue 应用应让稳定入口、实验入口和创建 Runtime 的代码共用同一个满足要求的 Vue 实例。
+
+1. 在应用中安装 Chat 包和 Vue。
 
    ```sh
-   pnpm add -E @opentiny/tiny-robot-chat
+   pnpm add -E @opentiny/tiny-robot-chat "vue@^3.5.0"
    ```
 
 2. 在浏览器入口注册元素并引入样式：
@@ -47,8 +49,6 @@ titleBadge: experimental
      height: 100dvh;
    }
    ```
-
-应用代码直接使用 Chat 接口。pnpm 10、npm 7 及以上默认自动安装所需的 peer 依赖，应用无需直接声明 Vue。
 
 ## 接入聊天服务
 

@@ -3,9 +3,13 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { fingerprintPackages, rewriteManifest } from './candidate.mjs'
-import { verifyInstalled } from './prepare.mjs'
-import { digest } from './candidate.mjs'
+import { digest, fingerprintPackages, rewriteManifest } from './candidate.mjs'
+import { run, verifyInstalled } from './prepare.mjs'
+
+test('准备示例可以从 PATH 启动 npm 和 pnpm', () => {
+  run('npm', ['--version'])
+  run('pnpm', ['--version'])
+})
 
 test('候选标识包含 CSS 与类型文件的变化', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'wc-candidate-'))
@@ -56,7 +60,7 @@ test('安装检查拒绝错误声明文件和工作区源码链接', () => {
       JSON.stringify({ name: 'demo-sdk', version: '2.4.0', main: './index.js' }),
     )
     writeFileSync(path.join(source, 'index.js'), 'export {}')
-    symlinkSync(source, installed, 'dir')
+    symlinkSync(source, installed, process.platform === 'win32' ? 'junction' : 'dir')
     assert.throws(() => verifyInstalled(project, candidate), /依赖来源不正确/)
   } finally {
     rmSync(root, { recursive: true, force: true })

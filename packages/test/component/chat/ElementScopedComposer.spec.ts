@@ -49,13 +49,18 @@ for (const kind of ['chat', 'ui'] as const) {
   test(`${kind} 自定义输入视图订阅草稿并保持焦点`, async ({ mount, page }) => {
     await mount(Baseline, { props: { variant: 'adapted', kind } })
     const host = page.locator('[data-baseline]')
-    await expect(host.locator('[contenteditable=true]')).toBeVisible()
+    const editor = host.locator('[contenteditable=true]')
+    await expect(editor).toBeVisible()
+    await editor.fill('one')
+    await editor.press('End')
+    await editor.press('Shift+Enter')
+    await editor.pressSequentially('two')
     await host.evaluate((element) => {
-      Reflect.get(element, 'setInputValue')('预置草稿')
       Reflect.set(element, 'renderers', {
         'sender-content': (context: ChatSenderContentRendererContext, { signal }: { signal: AbortSignal }) => {
           const input = document.createElement('textarea')
           input.placeholder = '宿主自定义输入'
+          input.dataset.initialValue = context.value
           const unsubscribe = context.subscribe(({ value, disabled }) => {
             if (input.value !== value) input.value = value
             input.disabled = disabled
@@ -82,7 +87,8 @@ for (const kind of ['chat', 'ui'] as const) {
       })
     })
     const input = host.getByPlaceholder('宿主自定义输入', { exact: true })
-    await expect(input).toHaveValue('预置草稿')
+    await expect(input).toHaveAttribute('data-initial-value', 'one\ntwo')
+    await expect(input).toHaveValue('one\ntwo')
     await input.fill('<b>原样输入</b>\n第二行')
     await host.evaluate((element) => Reflect.get(element, 'setInputValue')('外部更新'))
     await expect(input).toHaveValue('外部更新')

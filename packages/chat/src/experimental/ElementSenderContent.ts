@@ -20,7 +20,7 @@ export default defineComponent({
     const listeners = new Set<(state: ChatSenderContentRendererState) => void>()
     let fail: ((error: unknown) => void) | undefined
     const state = (): ChatSenderContentRendererState => ({
-      value: sender.editor.value?.getText() ?? '',
+      value: sender.getContent(),
       disabled: sender.disabled.value,
       loading: sender.loading.value,
     })
@@ -98,7 +98,7 @@ export default defineComponent({
       { immediate: true, flush: 'post' },
     )
     watch(
-      () => [sender.editor.value?.getText(), sender.disabled.value, sender.loading.value],
+      () => [sender.getContent(), sender.disabled.value, sender.loading.value],
       () => {
         for (const listener of Array.from(listeners)) {
           try {

@@ -1,13 +1,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import spawn from 'cross-spawn'
 import { pathToFileURL } from 'node:url'
 import { digest, packCandidate } from './candidate.mjs'
 import { hostProjectsRoot, root, hosts, selectHosts } from './projects.mjs'
 import { syncHostSources } from './demo-sources.mjs'
 
 export function run(command, args, cwd = root, env = {}) {
-  const result = spawnSync(command, args, { cwd, stdio: 'inherit', env: { ...process.env, ...env } })
+  const result = spawn.sync(command, args, { cwd, stdio: 'inherit', env: { ...process.env, ...env } })
   if (result.error) throw result.error
   if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} 执行失败（${result.status}）`)
 }
