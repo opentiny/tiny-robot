@@ -2,6 +2,10 @@ import { defineConfig, devices } from '@playwright/test'
 
 // Remove each spec from this list when its React and Angular scenarios are registered.
 const vueBaselineSpecs = [
+  '**/base-popper.e2e.spec.ts',
+  '**/dropdown-menu.e2e.spec.ts',
+  '**/action-group.e2e.spec.ts',
+  '**/feedback.e2e.spec.ts',
   '**/theme-provider.e2e.spec.ts',
   '**/icon-button.e2e.spec.ts',
   '**/attachments.e2e.spec.ts',
