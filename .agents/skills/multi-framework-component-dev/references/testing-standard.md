@@ -200,6 +200,33 @@ L3 是多技术栈重构的核心安全网：用**一份框架无关的黑盒 Pl
    - 统一通过 `packages/test/visual/Dockerfile`（Linux AMD64 + 锁定 Playwright 版本 + Noto 字体栈）与 `packages/test/playwright-visual.config.ts` 执行 `toHaveScreenshot()` 视觉回归，覆盖全量组件核心态 × `light`/`dark` 主题 × 桌面（`1280×800`）/窄屏（`375×812`）视口。
    - 正式 PNG 基线存放在 `packages/test/visual/baselines/`，由 `.github/workflows/visual-update.yml` 受控生成候选产物、人工审核后提交，普通 PR 通过 `.github/workflows/pr-ci-visual.yml` 以 `--update-snapshots=none` 只读验收；禁止提交 macOS/Windows 本地直接生成的截图作为 CI 基线。
 
+#### 新增和更新视觉基线
+
+1. **判断是否需要新图。** 对照 `packages/test/visual/scenarios.ts`、三端 Demo 和正式 PNG。迁移已有外观时，把适配端加入场景的 `frameworks` 并复用 Vue 基线。意外差异先排查实现、共享样式和 Fixture，禁止放宽阈值或扩大 mask。旧 Vue 缺少关键场景时，按第 5 节先在旧实现上补图。
+2. **准备目标提交。** 新场景明确主题、视口和截图范围，截图前断言目标状态可见。将受信任的提交推送到个人 Fork 开发分支。默认在该 Fork 运行，即使有主仓写权限也沿用此流程。确认 Fork 已启用 Actions，默认分支已有该工作流，当前账号有写权限。特殊情况由维护者指定主仓执行，避免自动切换。
+3. **限定生成范围。** 以下以新增场景为例，替换 Fork 和场景名，保留匹配场景名后空格的 `[ ]`，避免误选同前缀场景。先核对远端分支与本地 HEAD 一致。`--ref` 选择工作流所在分支，`-f ref` 固定实际截图的代码提交。新增用 `all` 导出匹配的全部图片，有意更新已有外观用 `changed` 仅导出变化图片。
+
+   ```bash
+   fork=YOUR_LOGIN/tiny-robot
+   branch=$(git branch --show-current)
+   sha=$(git rev-parse HEAD)
+   filter='attachments/no-wrap-end[ ]'
+   gh workflow run visual-update.yml -R "$fork" --ref "$branch" \
+     -f ref="$sha" -f authoritative_project=vue -f mode=all -f grep="$filter"
+   gh run list -R "$fork" --workflow visual-update.yml --branch "$branch" --commit "$sha"
+   ```
+
+4. **下载并审核。** 从列表确认本次运行的 ID，成功后下载到独立目录。检查 `candidate-baselines/manifest.json` 的 `commitSha`、`authoritativeProject`、`grep`、`executedScenarioCount`、`packagedFiles` 与目标一致。核对每张图的主体、主题、裁切和预期差异，更新时提供新旧对照。把运行链接、SHA、图片清单和变更原因交给维护者视觉审核。
+
+   ```bash
+   run_id=YOUR_RUN_ID
+   out=$(mktemp -d)
+   gh run watch "$run_id" -R "$fork" --exit-status &&
+     gh run download "$run_id" -R "$fork" -n "visual-candidate-baselines-vue-$run_id" -D "$out"
+   ```
+
+5. **审核通过后入库。** 仅将获批的 `candidate-baselines/baselines/` 下的 PNG 按相对路径放入正式目录。场景图片齐全后移除对应的 `pendingBaseline`，执行 `pnpm test:visual:docker --grep "$filter"` 验证适用框架，再完成全量验证并提交到同一开发分支。只读模式下，带有 `pendingBaseline: true` 的缺图用例会跳过像素比对，须在 PR 中明确标出待验收项。
+
 ---
 
 ### 4.5 L5：产物打包、依赖隔离与消费兼容性规范
@@ -596,6 +623,7 @@ git diff --check
 ### L4 & L5：样式、产物与依赖隔离
 
 - [ ] 共享样式统一维护于 `@opentiny/tiny-robot-styles`，已核对 Angular 宿主元素兼容与 `light`/`dark` 主题表现。
+- [ ] 已核实受影响场景实际执行像素比对。新增或更新 PNG 时已附第 4.4 节的运行链接、提交 SHA、图片清单和维护者审核结果。
 - [ ] 新增包导出子路径已同步加入 `scripts/verify-multi-framework-tarballs.mjs` 并验证通过（ESM/CJS `.d.ts`/`.d.cts`、Node16 解析、Angular AOT 及零 `vue` 依赖隔离）。
 - [ ] 已运行第 8.1 节全部适用验证命令，无跳过失败用例或残留 `test.only`。
 
