@@ -3,9 +3,13 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { build, createServer, normalizePath, type Plugin } from 'vite'
 import type { SiteConfig, UserConfig } from 'vitepress'
 import type { DemoSnippet } from './dependencies.js'
-import { demoRegistryPath } from './prepare.js'
+import type { Framework } from '../frameworks.js'
+import { demoRegistryPath, type PlaygroundExample } from './prepare.js'
 import { createDemoSnapshot, publishDevSnapshot } from './snapshot.js'
 import { createDemoPreviewConfig, type PreviewViteOptions } from './vite.config.js'
+
+type ProjectLinks = Readonly<Record<string, Partial<Record<Framework, string>>>>
+type PlaygroundSources = ReadonlyMap<string, Partial<Record<Framework, PlaygroundExample>>>
 
 export type DemoOptions = {
   examplesDir: string
@@ -13,12 +17,18 @@ export type DemoOptions = {
   previewPort?: number
   previewPath?: string
   previewVite?: PreviewViteOptions
-  playground?: { path: string; examples: readonly string[] }
+  playground?: {
+    path: string
+    examples?: readonly string[]
+    projectLinks?: ProjectLinks | ((sources: PlaygroundSources) => ProjectLinks | Promise<ProjectLinks>)
+  }
 }
 
 export type DemoVitePlugin = NonNullable<NonNullable<UserConfig['vite']>['plugins']>[number]
 
 const packageName = '@opentiny/vitepress-plugin-multi-framework-demo'
+const playgroundModule = 'virtual:multi-framework-demo-playground'
+const resolvedPlaygroundModule = '\0' + playgroundModule
 
 export function createDemoVitePlugin(
   options: DemoOptions,
@@ -41,7 +51,20 @@ export function createDemoVitePlugin(
   let buildSnapshot: Promise<Awaited<ReturnType<typeof createDemoSnapshot>>> | undefined
   let closePreview: (() => Promise<void>) | undefined
 
-  const newSnapshot = () => createDemoSnapshot(examplesDir, !customRegistry, cacheRoot, playground?.examples)
+  const usesLinkFactory = typeof playground?.projectLinks === 'function'
+  const newSnapshot = () =>
+    createDemoSnapshot(examplesDir, !customRegistry, cacheRoot, playground?.examples, !usesLinkFactory)
+  let playgroundConfig = 'null'
+
+  async function serializePlayground(sources: PlaygroundSources) {
+    if (!playground) return 'null'
+    const { path, examples, projectLinks } = playground
+    return JSON.stringify({
+      path,
+      examples,
+      projectLinks: typeof projectLinks === 'function' ? await projectLinks(sources) : projectLinks,
+    })
+  }
 
   function getDevBase(base = '/') {
     return base.replace(/\/$/, '') + previewPath + '/'
@@ -104,9 +127,14 @@ export function createDemoVitePlugin(
 
   return {
     name: 'multi-framework-demo',
+    resolveId(id) {
+      if (id === playgroundModule) return resolvedPlaygroundModule
+    },
+    load(id) {
+      if (id === resolvedPlaygroundModule) return 'export default ' + playgroundConfig
+    },
     config(viteConfig, { command }) {
       const define = {
-        __MULTI_FRAMEWORK_DEMO_PLAYGROUND__: JSON.stringify(playground ?? null),
         __MULTI_FRAMEWORK_DEMO_PREVIEW_PATH__: JSON.stringify(previewPath),
       }
       // The theme entry imports a Vue SFC, so both rendering and dependency
@@ -140,6 +168,7 @@ export function createDemoVitePlugin(
     async buildStart() {
       if (!isClientBuild && !isServerBuild) return
       const snapshot = await (buildSnapshot ??= newSnapshot())
+      playgroundConfig = await serializePlayground(snapshot.playground)
       useSnippets(snapshot.directory, snapshot.snippets)
     },
     async buildEnd(error) {
@@ -157,8 +186,15 @@ export function createDemoVitePlugin(
       const rebuild = async () => {
         const snapshot = await newSnapshot()
         try {
+          const nextPlaygroundConfig = await serializePlayground(snapshot.playground)
           publishDevSnapshot(directory, snapshot)
           useSnippets(directory, snapshot.snippets)
+          if (nextPlaygroundConfig === playgroundConfig) return false
+
+          playgroundConfig = nextPlaygroundConfig
+          const module = server.moduleGraph.getModuleById(resolvedPlaygroundModule)
+          if (module) server.moduleGraph.invalidateModule(module)
+          return true
         } finally {
           snapshot.dispose()
         }
@@ -203,8 +239,8 @@ export function createDemoVitePlugin(
         timer = setTimeout(() => {
           revision = revision
             .then(async () => {
-              await rebuild()
-              if (failed) server.ws.send({ type: 'full-reload', path: '*' })
+              const playgroundChanged = await rebuild()
+              if (failed || playgroundChanged) server.ws.send({ type: 'full-reload', path: '*' })
               failed = false
             })
             .catch((error: Error) => {

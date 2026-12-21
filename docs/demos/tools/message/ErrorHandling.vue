@@ -41,7 +41,9 @@ const inputMessage = ref('')
 
 function handleSubmit(content: string) {
   if (!content?.trim() || isProcessing.value) return
-  sendMessage(content.trim())
+  void sendMessage(content.trim()).catch(() => {
+    // The onError plugin displays the failure in the conversation.
+  })
   inputMessage.value = ''
 }
 

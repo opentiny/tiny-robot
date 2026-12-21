@@ -11,5 +11,12 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["src/index.ts", "src/client.ts", "src/registry.ts", "src/build/*.ts", "src/vue.d.ts"]
+  "include": [
+    "src/index.ts",
+    "src/client.ts",
+    "src/registry.ts",
+    "src/build/*.ts",
+    "src/vue.d.ts",
+    "src/playground.d.ts"
+  ]
 }

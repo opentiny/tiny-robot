@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { shallowRef } from 'vue'
-import { TrChat, useChatRuntime, type ChatMcpServers } from '@opentiny/tiny-robot-chat'
+import { TrChat } from '@opentiny/tiny-robot-chat'
 import '@opentiny/tiny-robot-chat/dist/style.css'
 import BusinessRightAside from './business-right-aside.vue'
+import { createDemoConversationStorage } from './shared/mockConversationStorage'
+import { useDemoChatRuntime } from './shared/useDemoChatRuntime'
+import { demoMcpOptions, type DemoMcpServers } from './shared/demoMcp'
 import { modelProviders } from './shared/modelProviders'
 
-const mcpServers: ChatMcpServers = [
+const mcpServers: DemoMcpServers = [
   {
     id: 'project-knowledge',
     name: '项目知识库',
@@ -25,10 +28,11 @@ const mcpServers: ChatMcpServers = [
 const rightAsideOpen = shallowRef(true)
 const activeRightAsidePanelId = shallowRef<string | undefined>('preview')
 
-const runtime = useChatRuntime({
+const runtime = useDemoChatRuntime({
   modelProviders,
-  mcpServers,
+  mcp: demoMcpOptions(mcpServers),
   conversation: {
+    storage: createDemoConversationStorage(),
     useMessageOptions: {
       initialMessages: [
         {

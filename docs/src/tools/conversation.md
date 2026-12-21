@@ -36,12 +36,15 @@ outline: [1, 4]
 
 未传入 `storage` 时，`useConversation` 默认使用 LocalStorage。存储策略拥有会话元数据和消息的持久化责任；Composable 只协调加载、保存和删除时机。
 
+LocalStorage 和 IndexedDB 示例在文档内演示浏览器持久化。
+
 #### LocalStorage
 
 LocalStorage 适合数据量较小、只需保存在当前浏览器中的会话。默认存储键为 `tiny-robot-ai-conversations`。
 
 <DocsDemo
   entry="tools/conversation/LocalStorage.vue"
+  playground="false"
   files="tools/conversation/mockResponseProvider.ts"
   title="LocalStorage 持久化"
   description="在浏览器本地保存会话和消息，刷新页面后仍可恢复。"
@@ -53,6 +56,7 @@ IndexedDB 适合消息较多或单条内容较大的会话。默认数据库名�
 
 <DocsDemo
   entry="tools/conversation/IndexedDB.vue"
+  playground="false"
   files="tools/conversation/mockResponseProvider.ts"
   title="IndexedDB 持久化"
   description="使用 IndexedDB 保存容量较大的会话数据。"

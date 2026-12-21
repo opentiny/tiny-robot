@@ -5,6 +5,29 @@ import {
   type ConversationStorageStrategy,
 } from '@opentiny/tiny-robot-kit'
 
+export const isIsolatedPreview = typeof window !== 'undefined' && window.origin === 'null'
+
+export function createDemoConversationStorage(key?: string): ConversationStorageStrategy {
+  if (!isIsolatedPreview) return localStorageStrategyFactory({ key })
+
+  const conversations = new Map<string, ConversationInfo>()
+  const messages = new Map<string, ChatMessage[]>()
+  return {
+    loadConversations: () => [...conversations.values()],
+    loadMessages: (id) => messages.get(id) ?? [],
+    saveConversation: (conversation) => {
+      conversations.set(conversation.id, { ...conversation })
+    },
+    saveMessages: (id, items) => {
+      messages.set(id, [...items])
+    },
+    deleteConversation: (id) => {
+      conversations.delete(id)
+      messages.delete(id)
+    },
+  }
+}
+
 export interface MockConversationSeed {
   title: string
   metadata?: Record<string, unknown>
@@ -15,21 +38,26 @@ export function createMockConversationStorage(
   storageKey: string,
   seeds: readonly MockConversationSeed[],
 ): ConversationStorageStrategy {
-  const storage = localStorageStrategyFactory({ key: storageKey })
+  const storage = createDemoConversationStorage(storageKey)
   const initializedKey = `${storageKey}:initialized`
+  let initializedInMemory = false
 
   return {
     async loadConversations() {
       const conversations = await storage.loadConversations()
-      let initialized: string | null = null
+      let initialized = initializedInMemory
 
       try {
-        initialized = localStorage.getItem(initializedKey)
+        if (!isIsolatedPreview) initialized = localStorage.getItem(initializedKey) === 'true'
       } catch {
         return conversations
       }
 
       const markInitialized = () => {
+        if (isIsolatedPreview) {
+          initializedInMemory = true
+          return
+        }
         try {
           localStorage.setItem(initializedKey, 'true')
         } catch {

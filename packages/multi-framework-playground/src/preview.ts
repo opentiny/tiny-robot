@@ -26,8 +26,11 @@ export function previewDocument(
   const images = ['data:', 'blob:']
   if (__PLAYGROUND_DOCS_BASE__) {
     const docs = new URL(__PLAYGROUND_DOCS_BASE__, parentOrigin)
-    connections.add(new URL('api/', docs).href)
-    connections.add(new URL('/api/', docs).href)
+    // Assistant examples use the root chat endpoint, while the WebMCP and chat demos use the docs base.
+    connections.add(new URL('/api/chat/completions', docs).href)
+    connections.add(new URL('api/chat/completions', docs).href)
+    connections.add(new URL('api/mcp/project-knowledge', docs).href)
+    connections.add(new URL('api/mcp/release-calendar', docs).href)
     images.push(docs.origin)
   }
   const connectSources = [...connections].join(' ').replaceAll('&', '&amp;') || "'none'"

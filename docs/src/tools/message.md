@@ -38,11 +38,11 @@ outline: [1, 4]
 
 #### SSE 流式响应
 
-下面的集成示例请求文档站的 `/api/chat/completions`，并使用 `sseStreamToGenerator` 把 SSE `Response` 转成 AsyncGenerator。接入自己的服务时，应在服务端保存密钥，并把非 OpenAI 兼容数据映射为 `ChatCompletion`。
+下面的集成示例请求文档站的 `/api/chat/completions`，并使用 `sseStreamToGenerator` 把 SSE `Response` 转成 AsyncGenerator。在 Playground 中，响应由本地模拟生成。接入自己的服务时，应在服务端保存密钥，并把非 OpenAI 兼容数据映射为 `ChatCompletion`。
 
 <DocsDemo
   entry="tools/message/Basic.vue"
-  files="tools/message/Basic.ts"
+  files="tools/message/Basic.ts, tools/message/demoResponseProvider.ts, chat/shared/demoChatReply.ts"
   title="接入 SSE 服务"
   description="通过站点 API 获取流式响应；部署时需要提供对应的服务端接口。"
 />
@@ -53,7 +53,7 @@ outline: [1, 4]
 
 <DocsDemo
   entry="tools/message/NonStreaming.vue"
-  files="tools/message/NonStreaming.ts"
+  files="tools/message/NonStreaming.ts, tools/message/demoResponseProvider.ts, chat/shared/demoChatReply.ts"
   title="非流式响应"
   description="等待完整响应后一次性更新助手消息。"
 />
@@ -64,7 +64,7 @@ outline: [1, 4]
 
 <DocsDemo
   entry="tools/message/RequestState.vue"
-  files="tools/message/RequestState.ts"
+  files="tools/message/RequestState.ts, tools/message/demoResponseProvider.ts, chat/shared/demoChatReply.ts"
   title="请求状态"
   description="观察请求、响应合并、完成和取消阶段。"
 />
@@ -75,7 +75,7 @@ outline: [1, 4]
 
 <DocsDemo
   entry="tools/message/ErrorHandling.vue"
-  files="tools/message/ErrorHandling.ts"
+  files="tools/message/ErrorHandling.ts, tools/message/demoResponseProvider.ts, chat/shared/demoChatReply.ts"
   title="错误处理"
   description="通过 onError 把请求失败转成对话内可见反馈。"
 />
@@ -88,7 +88,7 @@ outline: [1, 4]
 
 <DocsDemo
   entry="tools/message/OnBeforeRequest.vue"
-  files="tools/message/OnBeforeRequest.ts"
+  files="tools/message/OnBeforeRequest.ts, tools/message/demoResponseProvider.ts, chat/shared/demoChatReply.ts"
   title="修改请求参数"
   description="在请求前注入额外消息与参数。"
 />
@@ -105,7 +105,7 @@ outline: [1, 4]
 
 <DocsDemo
   entry="tools/message/CustomChunk.vue"
-  files="tools/message/CustomChunk.ts"
+  files="tools/message/CustomChunk.ts, tools/message/demoResponseProvider.ts, chat/shared/demoChatReply.ts"
   title="自定义响应块处理"
   description="统计已处理的选定 choice 分片数，并继续执行默认消息合并。"
 />

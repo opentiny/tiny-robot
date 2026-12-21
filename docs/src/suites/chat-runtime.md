@@ -181,7 +181,7 @@ console.log(model.featureValues?.value)
 
 <DocsDemo
   entry="chat/runtime-actions.vue"
-  files="chat/shared/modelProviders.ts, chat/shared/runtime-demo.css"
+  files="chat/shared/modelProviders.ts, chat/shared/runtime-demo.css, chat/shared/useDemoChatRuntime.ts, chat/shared/demoChatReply.ts, chat/shared/mockConversationStorage.ts"
   title="通过外部按钮发送与取消"
   description="点击外部按钮发送预设问题，在回答生成过程中停止请求。"
 />
@@ -211,7 +211,7 @@ await runtime.actions.abort?.()
 
 <DocsDemo
   entry="chat/runtime-before-send.vue"
-  files="chat/shared/modelProviders.ts, chat/shared/runtime-demo.css"
+  files="chat/shared/modelProviders.ts, chat/shared/runtime-demo.css, chat/shared/useDemoChatRuntime.ts, chat/shared/demoChatReply.ts, chat/shared/mockConversationStorage.ts"
   title="发送前检查登录状态"
   description="切换“已登录”开关，比较阻止发送与正常发送；不执行真实登录。"
 />
@@ -243,7 +243,7 @@ const runtime = useChatRuntime({
 
 <DocsDemo
   entry="chat/runtime-composer.vue"
-  files="chat/shared/modelProviders.ts, chat/shared/runtime-demo.css"
+  files="chat/shared/modelProviders.ts, chat/shared/runtime-demo.css, chat/shared/useDemoChatRuntime.ts, chat/shared/demoChatReply.ts, chat/shared/mockConversationStorage.ts"
   title="禁用输入区与仅禁用提交"
   description="点击“填入预设问题”，切换禁用状态，比较输入编辑和发送按钮的变化。"
 />
@@ -285,7 +285,7 @@ const runtime = useChatRuntime({
 
 <DocsDemo
   entry="chat/runtime-conversations.vue"
-  files="chat/shared/modelProviders.ts, chat/shared/mockConversationStorage.ts, chat/shared/runtime-demo.css"
+  files="chat/shared/modelProviders.ts, chat/shared/mockConversationStorage.ts, chat/shared/runtime-demo.css, chat/shared/useDemoChatRuntime.ts, chat/shared/demoChatReply.ts"
   title="使用内置历史列表管理会话"
   description="在历史列表中切换、重命名和删除会话，对比两种新建方式。会话保存在浏览器中，刷新后保留。"
 />
@@ -476,6 +476,7 @@ const runtime = useChatRuntime({
 
 <DocsDemo
   entry="chat/runtime-send.vue"
+  files="chat/shared/mockConversationStorage.ts"
   title="默认发送与自定义发送"
   description="比较两种发送方式对空文本的处理。示例仅展示这一差异，不包含实际请求和消息保存。"
 />
