@@ -1,7 +1,9 @@
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { fileURLToPath } from 'url'
+import { normalizePath } from 'vite'
 import { defineConfig } from 'vitepress'
-import { vitepressDemoPlugin } from 'vitepress-demo-plugin'
+import { multiFrameworkDemo } from '@opentiny/vitepress-plugin-multi-framework-demo'
+import { docsDemoMarkdown } from './plugins/docs-demo'
 import { MarkdownBadgePlugin, SidebarBadgePlugin } from './plugins/badge'
 import { themeConfig } from './themeConfig'
 import { vanillaThemePlugin } from '../../packages/components/scripts/vanilla-theme.mjs'
@@ -24,57 +26,84 @@ const prodAlias = {
   '@opentiny/tiny-robot-style': '@opentiny/tiny-robot/dist/style.css',
 }
 
+const base = process.env.VITEPRESS_BASE || '/'
+const demoDirectory = normalizePath(fileURLToPath(new URL('../demos/', import.meta.url)))
+const alias = [
+  ...(process.env.VP_MODE === 'development'
+    ? [
+        {
+          find: /^@opentiny\/tiny-robot\/dist\/style\.css$/,
+          replacement: fileURLToPath(new URL('../../packages/components/src/styles/root.css', import.meta.url)),
+        },
+        {
+          find: /^@opentiny\/tiny-robot-chat$/,
+          replacement: fileURLToPath(new URL('../../packages/chat/src/index.ts', import.meta.url)),
+        },
+      ]
+    : []),
+  ...Object.entries(process.env.VP_MODE === 'development' ? devAlias : prodAlias).map(([find, replacement]) => ({
+    find,
+    replacement,
+  })),
+]
+
+const demos = multiFrameworkDemo({
+  examplesDir: fileURLToPath(new URL('../demos/multi-framework', import.meta.url)),
+  registry: fileURLToPath(new URL('../demos/multi-framework/registry.ts', import.meta.url)),
+  previewVite: {
+    resolve: { alias },
+    plugins: [
+      vueJsx({ exclude: /\/\.generated\// }),
+      {
+        name: 'tiny-robot-docs-demo-base',
+        enforce: 'pre',
+        config: {
+          order: 'post',
+          handler() {
+            return { esbuild: { include: /(?:\.[cm]?ts$|\/\.generated\/.*\.[jt]sx$)/ } }
+          },
+        },
+        transform(source, id) {
+          if (!id.startsWith(demoDirectory)) return
+          if (!source.includes('import.meta.env.BASE_URL')) return
+          // The iframe bundle has its own asset base. Demo API and public asset URLs use the docs base.
+          return source.replaceAll('import.meta.env.BASE_URL', JSON.stringify(base))
+        },
+      },
+    ],
+  },
+})
+
 // https://vitepress.dev/reference/site-config
 export default defineConfig({
   title: 'TinyRobot',
   description: 'TinyRobot',
   srcDir: 'src',
   outDir: 'dist',
-  base: process.env.VITEPRESS_BASE || '/',
+  base,
   head: [
     [
       'link',
       {
         rel: 'icon',
-        href: `${process.env.VITEPRESS_BASE ? process.env.VITEPRESS_BASE.replace(/\/$/, '') : ''}/logo-mini.svg`,
+        href: `${base.replace(/\/$/, '')}/logo-mini.svg`,
       },
     ],
   ],
   vite: {
-    plugins: [vueJsx(), SidebarBadgePlugin(), vanillaThemePlugin()],
+    plugins: [demos.vitePlugin, vueJsx(), SidebarBadgePlugin(), vanillaThemePlugin()],
     server: {
       open: true,
       proxy: process.env.VP_MODE === 'development' ? { '/playground': 'http://localhost:5184' } : undefined,
     },
     resolve: {
-      alias: [
-        ...(process.env.VP_MODE === 'development'
-          ? [
-              {
-                find: /^@opentiny\/tiny-robot\/dist\/style\.css$/,
-                replacement: fileURLToPath(new URL('../../packages/components/src/styles/root.css', import.meta.url)),
-              },
-              {
-                find: /^@opentiny\/tiny-robot-chat$/,
-                replacement: fileURLToPath(new URL('../../packages/chat/src/index.ts', import.meta.url)),
-              },
-            ]
-          : []),
-        ...Object.entries(process.env.VP_MODE === 'development' ? devAlias : prodAlias).map(([find, replacement]) => ({
-          find,
-          replacement,
-        })),
-      ],
+      alias,
     },
   },
   markdown: {
     config: (md) => {
-      md.use(vitepressDemoPlugin, {
-        playground: { show: true },
-        codeTransformer: (code) => {
-          return code.replace(/import\.meta\.env\.BASE_URL/g, `'${process.env.VITEPRESS_BASE || '/'}'`)
-        },
-      })
+      md.use(docsDemoMarkdown)
+      md.use(demos.markdownPlugin)
       // 添加 Markdown 内容中的版本标记支持
       md.use(MarkdownBadgePlugin)
     },

@@ -23,7 +23,7 @@ pageClass: demo-container-page-bg
 
 下面以 MCP 和 Skills 两类 Extension 为例，展示一个可直接运行的管理场景。MCP 已安装，支持启用开关，并可从更多操作中卸载；Skills 可以安装，安装后会移动到“已安装”分区。卸载 MCP 后，条目会回到“可安装”分区，并可重新安装。
 
-<demo vue="../../demos/extension-manager/basic.vue" title="管理 MCP 与 Skills" description="切换 MCP 开关、安装 Skills，或卸载并重新安装 MCP，观察条目在分区之间移动。" />
+<DocsDemo entry="extension-manager/basic.vue" title="管理 MCP 与 Skills" description="切换 MCP 开关、安装 Skills，或卸载并重新安装 MCP，观察条目在分区之间移动。" />
 
 ## 浏览与展示
 
@@ -35,19 +35,19 @@ pageClass: demo-container-page-bg
 
 `installed: true` 的条目归入“已安装”；`installed: false` 或省略 `installed` 的条目归入“可安装”。“已安装”始终显示；原始数据中没有可安装条目时隐藏“可安装”分区。筛选后没有匹配项时仍显示对应分区的空状态；原始数据的顺序会保留。
 
-<demo vue="../../demos/extension-manager/browse-and-filter.vue" title="浏览、筛选与自动分区" description="切换标签页、选择标签或输入关键词，观察筛选后的已安装和可安装分区。" />
+<DocsDemo entry="extension-manager/browse-and-filter.vue" title="浏览、筛选与自动分区" description="切换标签页、选择标签或输入关键词，观察筛选后的已安装和可安装分区。" />
 
 ### 进度反馈
 
 Card 的 `progress` 可以是 `0` 至 `100` 的数值，超出范围会被限制；使用 `'indeterminate'` 表示不确定进度。
 
-<demo vue="../../demos/extension-manager/progress.vue" title="卡片进度" description="分别展示确定进度、不确定进度和超出范围数值的限制结果。" />
+<DocsDemo entry="extension-manager/progress.vue" title="卡片进度" description="分别展示确定进度、不确定进度和超出范围数值的限制结果。" />
 
 ### 空状态
 
 当前标签页会显示“已安装”分区；原始数据中存在未安装条目时也显示“可安装”分区。筛选导致分区没有匹配项时，`ExtensionManager` 的 `empty` 插槽接收分区标题；没有可显示的标签页时显示 `empty-text`。
 
-<demo vue="../../demos/extension-manager/empty-states.vue" title="分区与管理器空状态" description="分别定制空分区内容，并为没有标签页的管理器提供提示文字。" />
+<DocsDemo entry="extension-manager/empty-states.vue" title="分区与管理器空状态" description="分别定制空分区内容，并为没有标签页的管理器提供提示文字。" />
 
 ## 状态管理与事件
 
@@ -78,11 +78,15 @@ Card 的 `progress` 可以是 `0` 至 `100` 的数值，超出范围会被限制
 
 非受控模式初始化时，即使 `default-active-tab` 无效并改用第一个标签页，也不会额外触发 `update:active-tab`。父组件直接修改受控的 `active-tab` 也不会触发 `tab-change`，因为 `tab-change` 只表示用户选择了标签页。
 
-<demo vue="../../demos/extension-manager/controlled-events.vue" title="由父组件控制当前标签页" description="使用 v-model:active-tab 保存当前标签页，并显示父组件收到的最新值。" />
+<DocsDemo
+  entry="extension-manager/controlled-events.vue"
+  title="由父组件控制当前标签页"
+  description="使用 v-model:active-tab 保存当前标签页，并显示父组件收到的最新值。"
+/>
 
 只有一个标签页且不需要展示切换入口时，可以设置 `hide-single-tab`。该属性只隐藏单标签导航，不会改变当前标签页的状态或内容；当 `tabs` 增加到多个标签页时，导航会自动恢复。
 
-<demo vue="../../demos/extension-manager/single-tab-navigation.vue" title="隐藏单标签导航" description="切换 hide-single-tab，观察标签导航隐藏后标题和内容保持不变。" />
+<DocsDemo entry="extension-manager/single-tab-navigation.vue" title="隐藏单标签导航" description="切换 hide-single-tab，观察标签导航隐藏后标题和内容保持不变。" />
 
 ### 处理操作事件
 
@@ -100,7 +104,7 @@ Card 的 `progress` 可以是 `0` 至 `100` 的数值，超出范围会被限制
 
 `item` 插槽会替换默认 Card。`ExtensionManager` 仍负责外层列表和条目顺序，并使用 `item.id` 标识条目，但不再提供默认 Card 的 `action`、`name-click`、键盘交互和 ARIA 语义。如果自定义条目需要这些功能，开发者需要在插槽内自行实现。插槽中的 `item` 是 `ExtensionCardGridItem`，不包含 `ExtensionManager` 使用的 `installed` 和 `tags`。
 
-<demo vue="../../demos/extension-manager/manager-slots.vue" title="替换管理器区域" description="在不依赖内部 DOM 的前提下定制头部、标签、条目和空分区。" />
+<DocsDemo entry="extension-manager/manager-slots.vue" title="替换管理器区域" description="在不依赖内部 DOM 的前提下定制头部、标签、条目和空分区。" />
 
 ### 独立组合 Card 与 CardGrid
 
@@ -110,7 +114,11 @@ Card 会先过滤 `hidden: true` 的 action，再按数组顺序和 `primary-act
 
 `primary-action` 插槽只会处理位于主操作区域的 custom action。调用 `trigger(payload)` 后，Card 会触发标准 `action` 事件，并将参数放入 `event.payload`。`action.data` 是 action 自身的数据，不会自动复制到 `event.payload`。没有提供插槽时，custom action 会显示为普通按钮；进入更多操作菜单的 custom action 也使用默认菜单项。
 
-<demo vue="../../demos/extension-manager/card-and-grid.vue" title="独立使用 Card 与 CardGrid" description="在独立 Card 中定制主操作并展示更多操作，同时使用 CardGrid 的 item 插槽替换条目内容。" />
+<DocsDemo
+  entry="extension-manager/card-and-grid.vue"
+  title="独立使用 Card 与 CardGrid"
+  description="在独立 Card 中定制主操作并展示更多操作，同时使用 CardGrid 的 item 插槽替换条目内容。"
+/>
 
 ## 可访问性与设计约束
 
@@ -126,7 +134,7 @@ Card 名称默认可以点击，并支持 `Enter` 和 `Space`。设置 `name-cli
 
 CardGrid 根据自身容器宽度自动调整列数。每列默认至少为 `320px`，可以通过 `--tr-extension-card-grid-card-min-width` 调整。Card 名称和描述过长时会在单行内省略，完整内容保留在 `title` 中。
 
-<demo vue="../../demos/extension-manager/responsive-layout.vue" title="容器响应式布局" description="切换宽窄容器，观察筛选控件和 CardGrid 如何根据组件容器宽度调整布局。" />
+<DocsDemo entry="extension-manager/responsive-layout.vue" title="容器响应式布局" description="切换宽窄容器，观察筛选控件和 CardGrid 如何根据组件容器宽度调整布局。" />
 
 ## API
 

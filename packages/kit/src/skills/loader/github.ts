@@ -26,7 +26,8 @@ export async function loadGithubSkillFiles(
   const skillRoot = normalizeRepoPath(options.path)
 
   const walk = async (sourcePath: string) => {
-    const url = new URL(`https://api.github.com/repos/${options.repo}/contents/${sourcePath}`)
+    const url = new URL(`https://api.github.com/repos/${options.repo}/contents/`)
+    url.pathname += sourcePath.split('/').map(encodeURIComponent).join('/')
     url.searchParams.set('ref', ref)
 
     const entries = await fetchGithubJson<GithubContentEntry[]>(url, context)

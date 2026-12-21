@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { expect, test as base, type Page } from '@playwright/test'
 import {
   buildSnapshotFileName,
@@ -133,6 +134,7 @@ export async function runVisualScenario(
   await page.goto(`/?${search.toString()}`, { waitUntil: 'networkidle' })
   await expect(page.locator('html')).toHaveAttribute('data-tr-color-mode', theme)
   await waitForVisualStability(page)
+  await entry.prepare?.(page)
 
   for (const input of entry.fillInputs ?? []) {
     const field = page.getByTestId(input.testId)
@@ -173,6 +175,15 @@ export async function runVisualScenario(
   }
 
   const snapshotName = buildSnapshotFileName(entry.scenario, theme, viewport)
+  const info = test.info()
+  if (
+    entry.pendingBaseline &&
+    info.config.updateSnapshots === 'none' &&
+    !existsSync(info.snapshotPath(entry.component, snapshotName))
+  ) {
+    info.annotations.push({ type: 'pending-baseline', description: snapshotName })
+    return
+  }
   if (entry.captureTarget === 'page') {
     await expect(page).toHaveScreenshot([entry.component, snapshotName])
   } else {

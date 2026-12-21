@@ -17,7 +17,7 @@ outline: [1, 3]
 
 `Layout` 提供 `left-aside`、`header`、`main`、`footer` 和 `right-aside` 五个区域插槽，用于编排页面结构。
 
-<demo vue="../../demos/layout/basic.vue" title="基础布局" description="最小布局示例。" />
+<DocsDemo entry="layout/basic.vue" title="基础布局" description="最小布局示例。" />
 
 ## 布局模式
 
@@ -26,7 +26,7 @@ outline: [1, 3]
 - `normal`：普通页面骨架，参与文档流布局
 - `floating`：悬浮布局，脱离文档流，可用于构建悬浮工作区或拖拽窗口
 
-<demo vue="../../demos/layout/mode.vue" title="布局模式" description="切换 normal 和 floating 查看布局形态差异。" />
+<DocsDemo entry="layout/mode.vue" title="布局模式" description="切换 normal 和 floating 查看布局形态差异。" />
 
 ## 侧栏
 
@@ -43,7 +43,7 @@ outline: [1, 3]
 
 `drawer` 的宽度优先通过 `--tr-layout-drawer-width` 控制，未设置时回退到侧栏展开宽度。
 
-<demo vue="../../demos/layout/aside-modes.vue" title="显示模式" description="左侧占据页面空间，右侧覆盖在内容上方。" />
+<DocsDemo entry="layout/aside-modes.vue" title="显示模式" description="左侧占据页面空间，右侧覆盖在内容上方。" />
 
 ### 收起行为
 
@@ -54,8 +54,8 @@ outline: [1, 3]
 - `overlay`：侧栏外框保留，内容层不跟随宽度滑动
 - `slide`：侧栏内容随宽度一起滑出
 
-<demo
-  vue="../../demos/layout/aside-collapse-effect.vue"
+<DocsDemo
+  entry="layout/aside-collapse-effect.vue"
   title="收起行为"
   description="对比 overlay 和 slide 两种收起动画。"
 />
@@ -64,7 +64,7 @@ outline: [1, 3]
 
 `resizable` 可以开启 `dock` 侧栏的拖拽改宽，宽度范围由 `minExpandedWidth` 和 `maxExpandedWidth` 控制。
 
-<demo vue="../../demos/layout/aside-resizable.vue" title="宽度调整" description="拖动分隔线查看当前宽度和边界。" />
+<DocsDemo entry="layout/aside-resizable.vue" title="宽度调整" description="拖动分隔线查看当前宽度和边界。" />
 
 ### 侧栏受控
 
@@ -72,8 +72,8 @@ outline: [1, 3]
 
 `defaultOpen` 和 `defaultExpandedWidth` 只提供初始值，适合不需要外部持续控制的场景。
 
-<demo
-  vue="../../demos/layout/aside-controlled.vue"
+<DocsDemo
+  entry="layout/aside-controlled.vue"
   title="侧栏受控"
   description="外部控制侧栏开关和宽度。"
 />
@@ -92,8 +92,9 @@ outline: [1, 3]
 
 非受控浮层通过 `defaultFloatingState` 设置初始位置和尺寸。
 
-<demo
-  vue="../../demos/layout/floating.vue"
+<DocsDemo
+  entry="layout/floating.vue"
+  min-height="520"
   title="非受控浮层"
   description="只设置初始位置和大小，后续由组件内部维护。"
 />
@@ -104,8 +105,9 @@ outline: [1, 3]
 
 后续通过 `update:floatingState` 通知外部同步。
 
-<demo
-  vue="../../demos/layout/floating-controlled.vue"
+<DocsDemo
+  entry="layout/floating-controlled.vue"
+  min-height="520"
   title="受控浮层"
   description="由外部维护位置和尺寸状态。"
 />
@@ -114,8 +116,9 @@ outline: [1, 3]
 
 浮层里同样可以放入侧栏、头部和主区。
 
-<demo
-  vue="../../demos/layout/floating-panels.vue"
+<DocsDemo
+  entry="layout/floating-panels.vue"
+  min-height="580"
   title="浮层模式下的侧栏"
   description="在浮层里组合常驻侧栏和按需抽屉。"
 />
@@ -164,13 +167,9 @@ const messageListRef = ref<HTMLElement | null>(null)
 
 ### 使用示例
 
-<demo
-  vue="../../demos/layout/main-scroll.vue"
-  :vueFiles="[
-    '../../demos/layout/main-scroll.vue',
-    '../../demos/layout/main-scroll-bubble.vue',
-    '../../demos/layout/main-scroll-div.vue'
-  ]"
+<DocsDemo
+  entry="layout/main-scroll.vue"
+  files="layout/main-scroll-bubble.vue, layout/main-scroll-div.vue"
   title="代理滚动条"
   description="内容区居中后，滚动条仍固定在主区右侧。"
 />
@@ -198,7 +197,7 @@ const messageListRef = ref<HTMLElement | null>(null)
 
 它给侧栏内容提供控制展开和收起的能力，默认插槽提供 `{ isOpen }`。
 
-<demo vue="../../demos/layout/aside-toggle.vue" title="侧栏开关" description="在侧栏内容中使用 AsideToggle 触发当前侧栏开关。" />
+<DocsDemo entry="layout/aside-toggle.vue" title="侧栏开关" description="在侧栏内容中使用 AsideToggle 触发当前侧栏开关。" />
 
 ## Props
 

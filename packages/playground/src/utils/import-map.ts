@@ -6,14 +6,22 @@ interface ImportMapOptions {
   extraImports?: Record<string, string>
 }
 
+// Browsers load CSS imports through a JavaScript module that adds a stylesheet.
+function stylesheetModule(url: string) {
+  const code = `const link = document.createElement('link');
+link.rel = 'stylesheet';
+link.href = ${JSON.stringify(url)};
+document.head.appendChild(link);`
+  return `data:text/javascript,${encodeURIComponent(code)}`
+}
+
 export function generateImportMap(options: ImportMapOptions) {
   const { tinyRobotVersion, builtinImportMap, extraImports } = options
   const vanillaBaseUrl = `https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot@${tinyRobotVersion}/dist/vanilla`
-  // 浏览器不能直接将 CSS 作为 JS 模块导入，通过模块加载样式表。
-  const vanillaStyleModule = `const link = document.createElement('link');
-link.rel = 'stylesheet';
-link.href = ${JSON.stringify(`${vanillaBaseUrl}/style.css`)};
-document.head.appendChild(link);`
+  const chatPackage = `@opentiny/tiny-robot-chat@${tinyRobotVersion}`
+  const chatExternal = ['vue', '@opentiny/tiny-robot', '@opentiny/tiny-robot-kit', '@opentiny/tiny-robot-svgs'].join(
+    ',',
+  )
 
   // Keep Monaco's shared registries in a single module graph. Independently
   // bundling the editor and language registration creates separate registries.
@@ -44,7 +52,11 @@ export * from ${JSON.stringify(`${monacoBaseUrl}/editor/editor.api?target=es2022
       // TinyRobot 相关包 - 使用统一版本号
       '@opentiny/tiny-robot': `https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot@${tinyRobotVersion}/dist/index.min.js`,
       '@opentiny/tiny-robot/vanilla': `${vanillaBaseUrl}/index.js`,
-      '@opentiny/tiny-robot/vanilla/style.css': `data:text/javascript,${encodeURIComponent(vanillaStyleModule)}`,
+      '@opentiny/tiny-robot/vanilla/style.css': stylesheetModule(`${vanillaBaseUrl}/style.css`),
+      '@opentiny/tiny-robot-chat': `https://esm.sh/${chatPackage}?bundle&external=${chatExternal}`,
+      '@opentiny/tiny-robot-chat/dist/style.css': stylesheetModule(
+        `https://cdn.jsdelivr.net/npm/${chatPackage}/dist/style.css`,
+      ),
       '@opentiny/tiny-robot-svgs': `https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot-svgs@${tinyRobotVersion}/dist/tiny-robot-svgs.min.js`,
       '@opentiny/tiny-robot-kit': `https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot-kit@${tinyRobotVersion}/dist/index.mjs`,
 
@@ -55,6 +67,7 @@ export * from ${JSON.stringify(`${monacoBaseUrl}/editor/editor.api?target=es2022
       '@opentiny/vue-common': 'https://cdn.jsdelivr.net/npm/@opentiny/vue-runtime@3/dist3/tiny-vue-common.mjs',
 
       // 其他常用库
+      '@opentiny/next-sdk': 'https://esm.sh/@opentiny/next-sdk@0.4.11?bundle',
       '@vueuse/core': 'https://cdn.jsdelivr.net/npm/@vueuse/core@13/index.iife.min.js',
       dompurify: 'https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js',
       'markdown-it': 'https://cdn.jsdelivr.net/npm/markdown-it@14/dist/markdown-it.min.js',

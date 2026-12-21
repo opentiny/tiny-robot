@@ -4,7 +4,7 @@
 
 - **E2E 集成测试**（`pnpm test:e2e`，配置：`playwright.config.ts`）：覆盖 Vue 测试应用、Vanilla QuickAssist 与 Vanilla Theme。
 - **Vue 组件测试（CT）**（`pnpm test:ct`，配置：`playwright-ct.config.ts`）：基于 `@playwright/experimental-ct-vue` 验证 `@opentiny/tiny-robot` 组件行为。
-- **跨框架共享行为契约测试**（`pnpm test:multi-framework`，配置：`playwright-multi-framework.config.ts`）：用 `multi-framework/**/*.spec.ts` 中**同一份**黑盒 Playwright 契约同时验证 `demo-vue`（`:4101`）、`demo-react`（`:4102`）与 `demo-angular`（`:4103`）的行为等价性。
+- **跨框架共享行为契约测试**（`pnpm test:multi-framework`，配置：`playwright-multi-framework.config.ts`）：用 `multi-framework/**/*.spec.ts` 中**同一份**黑盒 Playwright 契约验证 `demo-vue`（`:4101`）、`demo-react`（`:4102`）与 `demo-angular`（`:4103`）中已注册场景的行为。
 - **跨框架视觉回归基线测试**（`pnpm test:visual` / 根目录 `pnpm test:visual:docker`，配置：`playwright-visual.config.ts`）：在固定 Linux AMD64 Docker 容器中以 `toHaveScreenshot()` 校验全量组件核心态、`light`/`dark` 主题与桌面/窄屏视口像素基线。
 
 > 跨框架分层测试规范、薄宿主契约、模板与评审清单请参阅 [TinyRobot 跨框架组件测试规范](../../.agents/skills/multi-framework-component-dev/references/testing-standard.md)。
@@ -70,12 +70,20 @@ pnpm test:visual
 >
 > 正式 PNG 基线（`packages/test/visual/baselines/`）仅允许通过 GitHub Actions 受控工作流 `.github/workflows/visual-update.yml` 生成并经维护者审核后提交。
 
+VIS-03（`attachments/no-wrap-end`）在只读模式下先验收亮暗窄屏的横滚末端状态。候选图使用 `visual-update.yml`，指定受信任提交、项目 `vue`、模式 `all` 和过滤器 `attachments/no-wrap-end`。正式图纳入仓库后移除场景的 `pendingBaseline` 标记。
+
 > 运行 `pnpm test:multi-framework` 前，需先在仓库根目录构建主包、多框架适配包与三个消费 Demo：
 >
 > ```bash
 > pnpm build
 > pnpm -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular -F demo-vue -F demo-react -F demo-angular build
 > ```
+
+重构现有 Vue 组件时，分别在重构前后构建并运行 `pnpm test:ct`，用同一套组件断言验收 Vue 行为。在 `packages/test` 目录运行 `pnpm test:multi-framework --project=vue`，用同一份共享 E2E spec 对照重构前后的 Vue 构建产物。
+
+三个消费端的场景都接入后，先在 [Playwright 配置](./playwright-multi-framework.config.ts) 中解除对应 spec 仅在 Vue 项目运行的限制。运行 `pnpm test:multi-framework`，确认同一份 spec 分别在 `vue`、`react` 和 `angular` 项目通过。
+
+Attachments 与 DragOverlay 的共享用例当前只运行 `vue` 项目。PR3、PR4 接入对应 React 和 Angular 场景后，分别从 `vueBaselineSpecs` 移除对应 spec。
 
 ### 运行带界面的测试
 

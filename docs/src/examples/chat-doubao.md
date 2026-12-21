@@ -1,15 +1,9 @@
-<demo
-  vue="../../demos/chat/doubao/Demo.vue"
-  :vueFiles="[
-    '../../demos/chat/doubao/Demo.vue',
-    '../../demos/chat/ChatDemoShell.vue',
-    '../../demos/chat/doubao/DouBaoCase.vue',
-    '../../demos/chat/doubao/DouBaoIcon.vue',
-    '../../demos/chat/doubao/DouBaoHeader.vue',
-    '../../demos/chat/doubao/DouBaoSidebar.vue',
-    '../../demos/chat/doubao/config.ts',
-    '../../demos/chat/doubao/runtime.ts',
-    '../../demos/chat/shared/base.css'
-  ]"
+---
+pageClass: chat-example-page
+---
+
+<DocsDemo
+  entry="chat/doubao/Demo.vue"
+  files="chat/ChatDemoShell.vue, chat/doubao/DouBaoCase.vue, chat/doubao/DouBaoIcon.vue, chat/doubao/DouBaoHeader.vue, chat/doubao/DouBaoSidebar.vue, chat/doubao/config.ts, chat/doubao/runtime.ts, chat/shared/base.css"
   playground="false"
 />

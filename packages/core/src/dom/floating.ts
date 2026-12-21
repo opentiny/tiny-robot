@@ -1,5 +1,7 @@
 import { autoUpdate, computePosition, flip, offset, shift, size, type Placement } from '@floating-ui/dom'
 
+export type { Placement }
+
 export interface FloatingControllerOptions {
   reference: HTMLElement
   floating: HTMLElement

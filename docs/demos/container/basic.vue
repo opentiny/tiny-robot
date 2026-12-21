@@ -1,5 +1,5 @@
 <template>
-  <tr-container v-model:show="show" v-model:fullscreen="fullscreen">
+  <tr-container v-model:show="show" v-model:fullscreen="fullscreen" class="demo-container">
     <!-- 默认插槽 -->
     <div class="content">
       <p v-for="i in 20" :key="i">测试文本</p>
@@ -36,7 +36,14 @@ const fullscreen = ref(false)
 </script>
 
 <style scoped>
+.demo-container {
+  max-width: 100%;
+}
+
 .content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
   padding: 0 24px;
 }
 

@@ -23,9 +23,9 @@ outline: [1, 4]
 
 传入消息引擎配置和存储策略后，可以创建、切换和删除会话。示例使用确定性的内存存储与本地模拟响应；切换会话不会中止仍在运行的后台请求。
 
-<demo
-  vue="../../demos/tools/conversation/Basic.vue"
-  :vueFiles="['../../demos/tools/conversation/Basic.vue', '../../demos/tools/conversation/mockResponseProvider.ts', '../../demos/tools/conversation/mockStorageStrategy.ts']"
+<DocsDemo
+  entry="tools/conversation/Basic.vue"
+  files="tools/conversation/mockResponseProvider.ts, tools/conversation/mockStorageStrategy.ts"
   title="多会话管理"
   description="使用本地 mock 演示会话切换、创建、删除和独立消息引擎。"
 />
@@ -40,9 +40,9 @@ outline: [1, 4]
 
 LocalStorage 适合数据量较小、只需保存在当前浏览器中的会话。默认存储键为 `tiny-robot-ai-conversations`。
 
-<demo
-  vue="../../demos/tools/conversation/LocalStorage.vue"
-  :vueFiles="['../../demos/tools/conversation/LocalStorage.vue', '../../demos/tools/conversation/mockResponseProvider.ts']"
+<DocsDemo
+  entry="tools/conversation/LocalStorage.vue"
+  files="tools/conversation/mockResponseProvider.ts"
   title="LocalStorage 持久化"
   description="在浏览器本地保存会话和消息，刷新页面后仍可恢复。"
 />
@@ -51,9 +51,9 @@ LocalStorage 适合数据量较小、只需保存在当前浏览器中的会话�
 
 IndexedDB 适合消息较多或单条内容较大的会话。默认数据库名为 `tiny-robot-ai-db`，版本为 `1`。
 
-<demo
-  vue="../../demos/tools/conversation/IndexedDB.vue"
-  :vueFiles="['../../demos/tools/conversation/IndexedDB.vue', '../../demos/tools/conversation/mockResponseProvider.ts']"
+<DocsDemo
+  entry="tools/conversation/IndexedDB.vue"
+  files="tools/conversation/mockResponseProvider.ts"
   title="IndexedDB 持久化"
   description="使用 IndexedDB 保存容量较大的会话数据。"
 />
@@ -62,9 +62,9 @@ IndexedDB 适合消息较多或单条内容较大的会话。默认数据库名�
 
 实现 `ConversationStorageStrategy` 可以接入远程服务或应用自己的数据层。远程实现需要自行处理鉴权、冲突、离线状态和重试；存储方法抛出的错误会按对应动作的规则传播或记录。
 
-<demo
-  vue="../../demos/tools/storage/Custom.vue"
-  :vueFiles="['../../demos/tools/storage/Custom.vue', '../../demos/tools/storage/mockResponseProvider.ts']"
+<DocsDemo
+  entry="tools/storage/Custom.vue"
+  files="tools/storage/mockResponseProvider.ts"
   title="自定义存储策略"
   description="使用内存实现展示存储接口；刷新页面后数据会丢失。"
 />

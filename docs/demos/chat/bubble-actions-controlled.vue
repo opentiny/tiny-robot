@@ -80,7 +80,7 @@ function handleRegenerate(payload: ChatBubbleMessageActionPayload) {
 <style scoped>
 .bubble-actions-controlled-demo {
   --tr-layout-height: 100%;
-  height: min(560px, calc(100vh - 240px));
+  height: min(560px, calc(var(--docs-viewport-height, 100vh) - 240px));
   min-height: 360px;
 }
 

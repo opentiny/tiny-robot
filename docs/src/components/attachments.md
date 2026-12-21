@@ -10,7 +10,7 @@ Attachments 组件用于展示文件列表，并支持图片预览、文件下�
 
 最基本的用法是使用 `v-model:items` 绑定一个附件列表数组。
 
-<demo vue="../../demos/attachments/basic.vue" />
+<DocsDemo entry="attachments/basic.vue" />
 
 ## 基本特性
 
@@ -30,17 +30,17 @@ Attachments 组件用于展示文件列表，并支持图片预览、文件下�
 - `uploading`: 上传中，显示加载状态。
 - `error`: 上传失败，显示错误信息和“重试”按钮。
 
-<demo vue="../../demos/attachments/status.vue" />
+<DocsDemo entry="attachments/status.vue" />
 
 图片列表同样支持状态展示：
 
-<demo vue="../../demos/attachments/picture-list.vue" />
+<DocsDemo entry="attachments/picture-list.vue" />
 
 ### 列表换行
 
 通过设置 `wrap` 属性，可以控制文件列表是否在达到容器宽度时自动换行。
 
-<demo vue="../../demos/attachments/wrap.vue" />
+<DocsDemo entry="attachments/wrap.vue" />
 
 ### 预览和下载
 
@@ -52,7 +52,7 @@ Attachments 组件用于展示文件列表，并支持图片预览、文件下�
 你可以使用 `@download.prevent` 来阻止组件的默认下载行为，完全自定义下载逻辑。  
 你也可以使用 `@preview.prevent` 来阻止组件的默认预览行为，完全自定义预览逻辑。
 
-<demo vue="../../demos/attachments/download.vue" />
+<DocsDemo entry="attachments/download.vue" />
 
 ### 自定义操作按钮 (actions)
 
@@ -64,13 +64,13 @@ Attachments 组件用于展示文件列表，并支持图片预览、文件下�
 
 如果想替换默认的某个文件类型的图标，可以使用 `fileIcons` 属性进行覆盖。
 
-<demo vue="../../demos/attachments/custom-icon.vue" />
+<DocsDemo entry="attachments/custom-icon.vue" />
 
 ### 自定义文件类型 (fileMatchers)
 
 当内置的文件类型不满足需求时，可以通过 `fileMatchers` 属性定义新的文件类型、匹配逻辑和专属图标。这在需要支持特殊格式或业务特定文件时非常有用。
 
-<demo vue="../../demos/attachments/custom-file-type.vue" />
+<DocsDemo entry="attachments/custom-file-type.vue" />
 
 ## Props
 

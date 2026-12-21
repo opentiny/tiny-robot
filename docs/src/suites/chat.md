@@ -38,9 +38,8 @@ const ui: ChatUIOptions = {
 
 调整内容宽度、侧栏显示和空会话输入区的位置，适应不同页面布局。
 
-<demo
-  vue="../../demos/chat/layout-presets.vue"
-  :vueFiles="['../../demos/chat/layout-presets.vue']"
+<DocsDemo
+  entry="chat/layout-presets.vue"
   title="基础布局"
   description="切换布局，查看侧栏宽度、展开和隐藏，以及空会话输入区的位置变化。"
 />
@@ -112,14 +111,9 @@ const ui: ChatUIOptions = {
 
 设置欢迎内容和推荐问题，帮助用户开始对话。
 
-<demo
-  vue="../../demos/chat/welcome-prompts.vue"
-  :vueFiles="[
-    '../../demos/chat/welcome-prompts.vue',
-    '../../demos/chat/shared/createChatRuntime.ts',
-    '../../demos/chat/shared/mockConversationStorage.ts',
-    '../../demos/chat/shared/modelProviders.ts'
-  ]"
+<DocsDemo
+  entry="chat/welcome-prompts.vue"
+  files="chat/shared/createChatRuntime.ts, chat/shared/mockConversationStorage.ts, chat/shared/modelProviders.ts"
   title="欢迎区和推荐问题"
   description="切换欢迎区和推荐问题的显示，点击问题填入输入框，编辑后发送并查看模拟回答。"
 />
@@ -188,14 +182,9 @@ function handlePromptClick({ item }: ChatPromptClickPayload) {
 
 为输入框添加提及、可编辑模板和自定义按钮，满足不同输入需求。
 
-<demo
-  vue="../../demos/chat/sender-options.vue"
-  :vueFiles="[
-    '../../demos/chat/sender-options.vue',
-    '../../demos/chat/shared/createChatRuntime.ts',
-    '../../demos/chat/shared/mockConversationStorage.ts',
-    '../../demos/chat/shared/modelProviders.ts'
-  ]"
+<DocsDemo
+  entry="chat/sender-options.vue"
+  files="chat/shared/createChatRuntime.ts, chat/shared/mockConversationStorage.ts, chat/shared/modelProviders.ts"
   title="输入扩展与自定义按钮"
   description="输入 @ 选择对象，使用报告模板和常用问题按钮填入内容，编辑后发送；点击“使用说明”查看操作提示。"
 />
@@ -216,9 +205,8 @@ function handlePromptClick({ item }: ChatPromptClickPayload) {
 
 `TrChat` 和 `TrChatUI` 会将 Sender 上的文件拖拽与粘贴事件交给宿主。宿主需在 `sender-drag-over` 中对原生 `event` 调用 `preventDefault()`，浏览器才会触发放置事件并交付文件。
 
-<demo
-  vue="../../demos/chat/file-drop-paste.vue"
-  :vueFiles="['../../demos/chat/file-drop-paste.vue']"
+<DocsDemo
+  entry="chat/file-drop-paste.vue"
   title="接收拖入和粘贴的图片"
   description="拖动图片到输入框，或复制图片后粘贴；示例接收文件并显示文件名，不会上传。"
 />
@@ -237,9 +225,8 @@ function handlePromptClick({ item }: ChatPromptClickPayload) {
 
 可从外部填入提示词、清空文本或聚焦输入框。回填不会自动发送，清空文本不会移除附件或已选 Skill。
 
-<demo
-  vue="../../demos/chat/input-controls.vue"
-  :vueFiles="['../../demos/chat/input-controls.vue']"
+<DocsDemo
+  entry="chat/input-controls.vue"
   title="回填、清空与聚焦"
   description="点击按钮修改输入框中的文本或聚焦后继续编辑。本例仅演示编辑，不提供发送操作。"
 />
@@ -314,14 +301,9 @@ function fillReportTemplate() {
 
 `ui.sender.toolbar` 统一配置左侧高频操作按钮，支持数组或函数。`TrChat` 与 `TrChatUI` 使用相同配置。
 
-<demo
-  vue="../../demos/chat/sender-toolbar.vue"
-  :vueFiles="[
-    '../../demos/chat/sender-toolbar.vue',
-    '../../demos/chat/shared/createChatRuntime.ts',
-    '../../demos/chat/shared/mockConversationStorage.ts',
-    '../../demos/chat/shared/modelProviders.ts'
-  ]"
+<DocsDemo
+  entry="chat/sender-toolbar.vue"
+  files="chat/shared/createChatRuntime.ts, chat/shared/mockConversationStorage.ts, chat/shared/modelProviders.ts"
   title="配置左侧按钮与窄屏适配"
   description="切换复选框调整按钮顺序、显隐和禁用状态；勾选“窄输入区预览”限制预览宽度为 600px，带图标的按钮会自动隐藏文字、保留图标；点击“生成式 UI”可切换高亮状态。"
 />
@@ -346,14 +328,9 @@ function fillReportTemplate() {
 
 按消息角色设置头像、位置和气泡形状，区分用户消息与 AI 回答。
 
-<demo
-  vue="../../demos/chat/bubble-options.vue"
-  :vueFiles="[
-    '../../demos/chat/bubble-options.vue',
-    '../../demos/chat/shared/createChatRuntime.ts',
-    '../../demos/chat/shared/mockConversationStorage.ts',
-    '../../demos/chat/shared/modelProviders.ts'
-  ]"
+<DocsDemo
+  entry="chat/bubble-options.vue"
+  files="chat/shared/createChatRuntime.ts, chat/shared/mockConversationStorage.ts, chat/shared/modelProviders.ts"
   title="按角色定制消息外观"
   description="切换默认和自定义外观，比较用户与 AI 消息的头像和气泡形状；预设回答包含 Markdown 内容。"
 />
@@ -393,9 +370,8 @@ const ui: ChatUIOptions = {
 
 在气泡下方展示复制、编辑、重新生成、消息信息和回复完成时间，也支持添加自定义操作。消息操作默认关闭，通过 `ui.bubble.actions` 分别配置用户和助手的动作列表；数组决定展示内容和顺序，并替换该角色的默认列表，所有项统一遵循操作组的显隐规则。
 
-<demo
-  vue="../../demos/chat/bubble-actions.vue"
-  :vueFiles="['../../demos/chat/bubble-actions.vue']"
+<DocsDemo
+  entry="chat/bubble-actions.vue"
   title="消息操作"
   description="使用本地确定性回答，演示复制、编辑用户消息、重新生成助手回答和查看消息信息。"
 />
@@ -458,9 +434,8 @@ const runtime = useChatRuntimeFromConversation({ conversation, composer: { model
 - 添加业务按钮：配置 `type: 'custom'`、唯一 `id`、`label` 和 `onClick(context)`，可选 `icon`；复用内置按钮样式，异步回调执行期间自动禁用。
 - 自定义按钮内容和样式：配置 `{ type: 'slot', id: 'source' }`，再通过 `bubble-action` 插槽渲染。
 
-<demo
-  vue="../../demos/chat/bubble-actions-custom.vue"
-  :vueFiles="['../../demos/chat/bubble-actions-custom.vue']"
+<DocsDemo
+  entry="chat/bubble-actions-custom.vue"
   title="自定义气泡操作按钮"
   description="使用 custom 实现收藏，使用 bubble-action 插槽展示自定义的“查看来源”按钮。"
 />
@@ -573,9 +548,8 @@ const runtime = useChatRuntime({
 
 `TrChatUI` 只展示 `data` 并触发事件，不会自动调用 Runtime。应用需要提供每条消息的能力映射，并在事件处理完成后更新消息。
 
-<demo
-  vue="../../demos/chat/bubble-actions-controlled.vue"
-  :vueFiles="['../../demos/chat/bubble-actions-controlled.vue']"
+<DocsDemo
+  entry="chat/bubble-actions-controlled.vue"
   title="TrChatUI 消息操作"
   description="通过 data 提供消息与操作能力，并处理编辑和重新生成事件。"
 />
@@ -586,9 +560,8 @@ const runtime = useChatRuntime({
 
 请求失败时，在对应的 AI 消息下显示错误提示，帮助用户了解失败原因。
 
-<demo
-  vue="../../demos/chat/runtime-error.vue"
-  :vueFiles="['../../demos/chat/runtime-error.vue']"
+<DocsDemo
+  entry="chat/runtime-error.vue"
   title="请求失败提示"
   description="发送包含“失败”的内容查看默认错误提示，发送其他内容查看正常回复。"
 />
@@ -627,9 +600,8 @@ const disabledErrorUI: ChatUIOptions = {
 
 开启 `ui.anchor` 后，可通过目录快速跳转到用户消息。定位后气泡短暂闪动，滚动时同步当前目录项；点击回到底部可返回最新内容。
 
-<demo
-  vue="../../demos/chat/message-anchor.vue"
-  :vueFiles="['../../demos/chat/message-anchor.vue']"
+<DocsDemo
+  entry="chat/message-anchor.vue"
   title="用户消息目录"
   description="点击目录项定位用户消息，或滚动对话查看当前项变化。本例使用预置对话，不提供发送操作。"
 />
@@ -646,14 +618,9 @@ const ui: ChatUIOptions = {
 
 自定义历史会话的排序、筛选和分组，同时保留内置会话操作。
 
-<demo
-  vue="../../demos/chat/history-groups.vue"
-  :vueFiles="[
-    '../../demos/chat/history-groups.vue',
-    '../../demos/chat/shared/createChatRuntime.ts',
-    '../../demos/chat/shared/mockConversationStorage.ts',
-    '../../demos/chat/shared/modelProviders.ts'
-  ]"
+<DocsDemo
+  entry="chat/history-groups.vue"
+  files="chat/shared/createChatRuntime.ts, chat/shared/mockConversationStorage.ts, chat/shared/modelProviders.ts"
   title="自定义历史会话分组"
   description="查看预设分组和选中样式，切换、重命名或删除会话；新建会话并发送消息后，查看列表更新。"
 />
@@ -713,9 +680,9 @@ const ui: ChatUIOptions = {
 
 在页头、消息和输入区添加自定义内容。
 
-<demo
-  vue="../../demos/chat/slots-basic.vue"
-  :vueFiles="['../../demos/chat/slots-basic.vue', '../../demos/chat/shared/modelProviders.ts']"
+<DocsDemo
+  entry="chat/slots-basic.vue"
+  files="chat/shared/modelProviders.ts"
   title="插槽定制"
   description="通过自定义页头展开会话列表或返回新会话页面，点击 AI 回答下的“有帮助”按钮，并查看输入框外下方的提示文字。"
 />
@@ -734,14 +701,9 @@ const ui: ChatUIOptions = {
 
 在聊天界面旁展示引用资料或结果预览。
 
-<demo
-  vue="../../demos/chat/right-aside-panel.vue"
-  :vueFiles="[
-    '../../demos/chat/right-aside-panel.vue',
-    '../../demos/chat/business-right-aside.vue',
-    '../../demos/chat/release-preview.html',
-    '../../demos/chat/shared/modelProviders.ts'
-  ]"
+<DocsDemo
+  entry="chat/right-aside-panel.vue"
+  files="chat/business-right-aside.vue, chat/release-preview.html, chat/shared/modelProviders.ts"
   title="右侧资料与预览面板"
   description="点击消息操作，打开发布方案预览或引用资料。"
 />
@@ -785,9 +747,9 @@ const ui: ChatUIOptions = {
 
 通过 `ui.extensions.tabs` 可以向内置扩展管理器注册 Skills 等更多应用页签。已有的 `mcp` 配置无需修改；同时使用时，MCP 和应用页签会显示在同一右侧面板中。
 
-<demo
-  vue="../../demos/chat/extension-tabs.vue"
-  :vueFiles="['../../demos/chat/extension-tabs.vue', '../../demos/chat/useExtensionTabsDemo.ts']"
+<DocsDemo
+  entry="chat/extension-tabs.vue"
+  files="chat/useExtensionTabsDemo.ts"
   title="注册 Skills 扩展页签"
   description="通过 ui.extensions.tabs 注册 Skills 页签，并处理安装、开关、导入和详情操作。"
 />
@@ -806,9 +768,8 @@ const ui: ChatUIOptions = {
 
 将聊天界面显示为可拖动、缩放的浮动窗口。
 
-<demo
-  vue="../../demos/chat/floating-layout.vue"
-  :vueFiles="['../../demos/chat/floating-layout.vue']"
+<DocsDemo
+  entry="chat/floating-layout.vue"
   title="浮动聊天窗口"
   description="打开聊天窗口，拖动或缩放后查看位置和尺寸变化。"
 />
@@ -869,16 +830,15 @@ const floatingState = shallowRef<LayoutFloatingState>({
 
 ### 响应式布局与侧栏缩放
 
-切换桌面和移动端布局，并在桌面布局下调整侧栏宽度。
+切换侧栏布局。预览区域宽度达到 `960px` 时，可体验并排布局和侧栏缩放。
 
-<demo
-  vue="../../demos/chat/responsive-layout.vue"
-  :vueFiles="['../../demos/chat/responsive-layout.vue']"
+<DocsDemo
+  entry="chat/responsive-layout.vue"
   title="桌面与移动端布局"
-  description="切换布局，查看侧栏的显示和开闭效果，以及桌面布局下的宽度调整。"
+  description="切换并排和抽屉布局。预览区域宽度低于 960px 时自动使用抽屉。"
 />
 
-> 演示切换的是布局效果，不改变浏览器宽度；浏览器可视区域宽度低于 `960px` 时，即使选择桌面布局，也会自动使用抽屉。
+> 示例以 iframe 的视口宽度为准。文档的导航栏和目录会占用页面空间，可在更宽的浏览器窗口或 Playground 中查看并排布局。
 
 侧栏支持两种布局，通过 `ui.layout.leftAside.mode` 或 `ui.layout.rightAside.mode` 设置，默认是 `'dock'`：
 
@@ -912,9 +872,8 @@ const ui: ChatUIOptions = {
 
 > 复用已有会话或请求逻辑，也可以继续使用 `TrChat`，详见[高级用法](./chat-runtime#高级用法)。
 
-<demo
-  vue="../../demos/chat/controlled-ui.vue"
-  :vueFiles="['../../demos/chat/controlled-ui.vue']"
+<DocsDemo
+  entry="chat/controlled-ui.vue"
   title="处理发送与取消"
   description="使用本地模拟回答，展示消息更新、发送中状态和取消操作，不连接真实服务或保存会话。"
 />

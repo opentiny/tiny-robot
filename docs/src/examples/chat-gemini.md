@@ -1,17 +1,9 @@
-<demo
-  vue="../../demos/chat/gemini/Demo.vue"
-  :vueFiles="[
-    '../../demos/chat/gemini/Demo.vue',
-    '../../demos/chat/ChatDemoShell.vue',
-    '../../demos/chat/gemini/GeminiCase.vue',
-    '../../demos/chat/gemini/GeminiComposer.vue',
-    '../../demos/chat/gemini/GeminiHeader.vue',
-    '../../demos/chat/gemini/GeminiRail.vue',
-    '../../demos/chat/gemini/config.ts',
-    '../../demos/chat/shared/createChatRuntime.ts',
-    '../../demos/chat/shared/mockConversationStorage.ts',
-    '../../demos/chat/shared/modelProviders.ts',
-    '../../demos/chat/shared/base.css'
-  ]"
+---
+pageClass: chat-example-page
+---
+
+<DocsDemo
+  entry="chat/gemini/Demo.vue"
+  files="chat/ChatDemoShell.vue, chat/gemini/GeminiCase.vue, chat/gemini/GeminiComposer.vue, chat/gemini/GeminiHeader.vue, chat/gemini/GeminiRail.vue, chat/gemini/config.ts, chat/shared/createChatRuntime.ts, chat/shared/mockConversationStorage.ts, chat/shared/modelProviders.ts, chat/shared/base.css"
   playground="false"
 />

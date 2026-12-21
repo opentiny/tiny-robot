@@ -66,7 +66,7 @@ function handlePaste(event: ClipboardEvent) {
   --tr-layout-height: 100%;
   display: flex;
   flex-direction: column;
-  height: min(560px, calc(100vh - 240px));
+  height: min(560px, calc(var(--docs-viewport-height, 100vh) - 240px));
   min-height: 460px;
 }
 

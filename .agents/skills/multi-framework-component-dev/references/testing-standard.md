@@ -252,24 +252,44 @@ L3 是多技术栈重构的核心安全网：用**一份框架无关的黑盒 Pl
 
 ## 5. 单组件迁移测试闭环（5 步法）
 
-与 `.agents/skills/multi-framework-component-dev/SKILL.md` 中的 7 步开发流程一一对应，每迁移一个既有组件或新增一个跨框架组件，MUST 按以下 5 步测试闭环交付：
+本节与[多框架组件开发流程](../SKILL.md)配合使用。迁移既有组件时，步骤 1 的旧实现基线通过后再修改组件实现。新增组件从步骤 2 开始，按适用的测试层级验收。
 
-1. **步骤 1：冻结既有基线（Freeze Baseline）**
-   - 检查目标组件在既有 Vue 实现上的测试覆盖情况；
-   - 若属于零专测或浅覆盖组件，先补齐行为基线测试与公开类型回归测试（通过公开包入口导入），确保在旧实现上全绿后再开始拆分。
-2. **步骤 2：先写 SPEC 与 Core 单测（L1）**
-   - 编写 `packages/core/src/<component>/SPEC.md`；
-   - 下沉状态机、校验与 DOM 控制器到 `packages/core/src/<component>/`，编写 `packages/core/tests/<component>.test.ts` 验证全部 7 类不变量（行/分支覆盖率目标 ≥ 85%）。
-3. **步骤 3：回归 Vue 适配层（L2 - Vue）**
-   - 重构 `packages/components/src/<component>/` 消费 `@opentiny/tiny-robot-core` 与 `@opentiny/tiny-robot-styles`；
-   - 在不放宽既有契约断言的前提下，跑通原 Vue CT/E2E 与 `type-check`，确认 100% 向后兼容。
-4. **步骤 4：验证 React / Angular 适配层与跨框架等价性（L2 - React/Angular + L3）**
-   - 编写 React（`<React.StrictMode>`）与 Angular（Zoneless + `strictTemplates` + 多实例隔离）适配层单测；
-   - 在 `packages/demos/{vue,react,angular}-demo` 接入同一组件测试场景；
-   - 编写并跑通**同一份** `packages/test/multi-framework/<component>.e2e.spec.ts`，确保 `vue`、`react`、`angular` 三个 Playwright project 全部通过且零 `pageerror`。
-5. **步骤 5：验证打包产物与发布隔离（L5）**
-   - 更新 `scripts/verify-multi-framework-tarballs.mjs` 覆盖新增导出路径与消费者类型检查；
-   - 执行第 8 节完整本地验证命令，确认全部通过后提交 PR。
+### 步骤 1 建立重构前的 Vue 基线
+
+确定旧实现的对照提交、公开入口和受影响的调用方式。按第 2.1 节在组件 Spec 中写清需要保留的行为和已确认的变更，再核对现有测试并补齐缺口。
+
+1. **Vue 组件测试（CT）与公开类型。** 通过公开入口在旧 Vue 实现上跑通组件测试与类型回归测试，公开类型断言按第 4.2.1 节的 `index.type.test.ts` 约定维护。CT 覆盖 Vue 的公开用法及边界，例如 `v-model` 回写、插槽内容、事件参数和禁用状态。复用已有用例。零专测或覆盖不足时，补齐本次改动可能影响的组件行为和公开类型用例。
+2. **共享 E2E 的 Vue 基线。** 在独立 Vue 消费端加载旧实现的构建产物，先跑通关键用户流程的共享 spec。用 `pnpm -F tiny-robot-test test:multi-framework --project=vue` 选择 Vue 项目，按需传入相关 spec 路径。构建和消费端要求见第 4.3.1 节与第 8.1 节。三端场景尚未齐备时，通过 Playwright 项目配置先在 Vue 项目运行，保持 spec 与框架无关。受影响的实际应用流程复跑相关应用 E2E，并单独记录结果。
+3. **视觉比对。** 涉及样式、主题或跨框架移植时，先用 `VISUAL_PROJECTS=vue pnpm test:visual:docker` 在固定 Linux AMD64 Docker 环境复跑旧 Vue 的相关截图场景，对照现有正式 PNG。覆盖与改动有关的核心状态、主题和视口。需要保留的高风险外观缺少截图时，先在旧实现上接入截图场景，再由第 4.4 节的受控工作流从该提交生成候选基线，由维护者审核。
+
+#### 共享 E2E 的用例选择
+
+| 何时建立               | 选择依据                                                                                                                                                                                                             |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 重构前                 | 旧 Vue 已支持且本次承诺保留的关键流程，涉及构建产物接线、跨组件协作或宿主交互时，先在旧 Vue 构建产物上验收。例如主题容器内的真实浮层跟随宿主改色，或关闭浮层后焦点回到触发器。已有共享 spec 覆盖同一契约时直接复跑。 |
+| 重构后验收             | 新增的跨框架公开能力、仅在新消费入口发生的三端共同流程，以及已评审通过的契约变更，按新 Spec 补入同一份共享 spec。用例可以先写，首次通过以新实现为准。框架专属生命周期和平台适配细节由对应框架的测试覆盖。            |
+| 迁移中发现既有行为漏测 | 把同一条用例回跑到旧 Vue 构建产物，再验证迁移后的实现。旧版通过的结果可纳入兼容性对照。旧版失败时先核查测试前提与公开契约，根据确认的契约修正用例，或单列需要评审的行为变更。                                        |
+
+按第 4.3.2 节的适用维度选择能代表用户流程的用例。Vue 专属接口和细粒度参数组合由 CT 覆盖，纯逻辑在 Core 单测覆盖，布局、图标与主题外观由视觉比对验收。
+
+### 步骤 2 先写组件 Spec 与 Core 单测（L1）
+
+- 按第 2.1 节在 `packages/core/src/<component>/SPEC.md` 编写或完善组件 Spec，据此确定验收用例。
+- 将状态机、校验逻辑和 DOM 控制器下沉到 `packages/core/src/<component>/`，在 `packages/core/tests/<component>.test.ts` 编写 Core 单测。含状态机的模块须验证第 4.1 节列出的全部 7 类不变量。运行 Core 覆盖率检查，行、分支、函数和语句的覆盖率门槛均为 85%。
+
+### 步骤 3 回归重构后的 Vue（L2）
+
+重构 `packages/components/src/<component>/` 中的 Vue 适配层，使其消费 `@opentiny/tiny-robot-core` 和 `@opentiny/tiny-robot-styles`。复跑重构前的 CT、`type-check`、共享 E2E 的 `vue` 项目，以及受影响的应用 E2E，验证需要保留的 Vue 公开契约全部兼容。构建产物重新生成后再执行消费端测试。可小幅调整宿主接线、等价定位器和等待条件，但须保留测试前提、核心操作及可观察结果，不得放宽原有契约断言。有意变更的契约按评审结论单列。样式相关改动复跑 Styles 检查和受影响场景的 Vue 截图比对。新增组件按 Spec 跑适用的 Vue CT 与类型检查。
+
+### 步骤 4 验收三端行为与外观（L2–L4）
+
+按第 4.2 节编写或补齐 React 与 Angular 的适配层单测。React 在 `<React.StrictMode>` 下验证，Angular 验证 Zoneless、`strictTemplates` 和多实例隔离。将同名场景接入 `packages/demos/{vue,react,angular}-demo`。复用已有共享 spec，或为新增组件编写 `packages/test/multi-framework/<component>.e2e.spec.ts`。用同一份 spec 验收三个项目的构建产物。`vue`、`react`、`angular` 项目都须通过，并由 `pageErrorGuard` 断言没有未捕获的页面异常。
+
+按第 4.4 节在固定环境用三端构建产物比对同一套受影响的正式截图。需要新增视觉状态或有意改变外观时，记录场景与预期差异，并走受控候选基线流程。
+
+### 步骤 5 验证打包产物与发布隔离（L5）
+
+涉及第 4.5 节列出的产物变更时，更新 `scripts/verify-multi-framework-tarballs.mjs`，覆盖新增或受影响的导出路径及消费端类型检查。提交迁移 PR 前，须通过第 8 节的全部适用验证。在 PR 中记录对照提交、使用的包入口和构建产物、重构前后的运行结果、三端结果及受影响截图的基线或候选报告。按组件标明已评审的行为与视觉变更。
 
 ---
 

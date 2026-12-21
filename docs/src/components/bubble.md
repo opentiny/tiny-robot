@@ -22,7 +22,7 @@ Bubble 用于展示单条消息或消息列表，适合聊天、AI 流式回复�
 
 传入 `content` 即可展示一条使用默认外观的消息。
 
-<demo vue="../../demos/bubble/basic.vue" title="基础气泡" description="使用 content 展示一条默认气泡消息。" />
+<DocsDemo entry="bubble/basic.vue" title="基础气泡" description="使用 content 展示一条默认气泡消息。" />
 
 ### 外观与生成状态
 
@@ -30,7 +30,7 @@ Bubble 用于展示单条消息或消息列表，适合聊天、AI 流式回复�
 
 通过 `avatar` 设置自定义头像，通过 `placement` 设置位置，提供了 `start`、`end` 两个选项
 
-<demo vue="../../demos/bubble/avatar-and-placement.vue" title="头像和位置" description="为不同角色配置头像，并使用 placement 控制气泡对齐方向。" />
+<DocsDemo entry="bubble/avatar-and-placement.vue" title="头像和位置" description="为不同角色配置头像，并使用 placement 控制气泡对齐方向。" />
 
 #### 气泡形状
 
@@ -40,19 +40,19 @@ Bubble 用于展示单条消息或消息列表，适合聊天、AI 流式回复�
 - corner 形状气泡圆角 `--tr-bubble-box-shape-corner-radius`。这个 CSS 变量只会设置 corner 一个角的圆角，另外3个角则使用的 `--tr-bubble-box-shape-rounded-radius` 的值
 - none 形状气泡圆角 `--tr-bubble-box-border-radius`
 
-<demo vue="../../demos/bubble/shape.vue" title="气泡形状" description="对比 corner、rounded 和 none 三种气泡形状。" />
+<DocsDemo entry="bubble/shape.vue" title="气泡形状" description="对比 corner、rounded 和 none 三种气泡形状。" />
 
 #### 加载状态
 
 通过 `loading` 设置加载中状态
 
-<demo vue="../../demos/bubble/loading.vue" title="加载状态" description="使用 loading 展示消息生成前的等待状态。" />
+<DocsDemo entry="bubble/loading.vue" title="加载状态" description="使用 loading 展示消息生成前的等待状态。" />
 
 #### 流式文本
 
 `content` 属性是响应式的，动态设置 `content` 即可实现流式文本
 
-<demo vue="../../demos/bubble/streaming.vue" title="流式文本" description="持续更新响应式 content，模拟 AI 回复逐步生成的过程。" />
+<DocsDemo entry="bubble/streaming.vue" title="流式文本" description="持续更新响应式 content，模拟 AI 回复逐步生成的过程。" />
 
 ### 内容类型与解析
 
@@ -76,7 +76,7 @@ npm install markdown-it dompurify
 
 :::
 
-<demo vue="../../demos/bubble/markdown.vue" title="Markdown 内容" description="配置 Markdown 渲染器展示格式化文本。" />
+<DocsDemo entry="bubble/markdown.vue" title="Markdown 内容" description="配置 Markdown 渲染器展示格式化文本。" />
 
 #### 图片渲染
 
@@ -87,7 +87,7 @@ Bubble 组件支持渲染图片内容。当 `content` 为数组且包含 `type: 
 - `'single'` 模式：文本和图片在同一个 box 中渲染
 - `'split'` 模式：每个内容项（文本或图片）单独一个 box
 
-<demo vue="../../demos/bubble/image.vue" title="图片与图文混排" description="使用固定的公开图片展示多图，以及图片位于文本前后的混合内容。" />
+<DocsDemo entry="bubble/image.vue" title="图片与图文混排" description="使用固定的公开图片展示多图，以及图片位于文本前后的混合内容。" />
 
 #### 内容渲染模式
 
@@ -96,7 +96,7 @@ Bubble 组件支持渲染图片内容。当 `content` 为数组且包含 `type: 
 - `'single'`（默认）：所有内容在一个 box 中渲染
 - `'split'`：当 `content` 为数组时，每个内容项单独一个 box
 
-<demo vue="../../demos/bubble/content-render-mode.vue" title="内容渲染模式" description="对比 single 与 split 模式处理数组内容时的布局差异。" />
+<DocsDemo entry="bubble/content-render-mode.vue" title="内容渲染模式" description="对比 single 与 split 模式处理数组内容时的布局差异。" />
 
 > **注意**：`'single'` 模式会将所有内容在一个 box 中渲染（默认）。`'split'` 模式会在 `content` 为数组时，将每个内容项单独一个 box 渲染。
 
@@ -104,7 +104,7 @@ Bubble 组件支持渲染图片内容。当 `content` 为数组且包含 `type: 
 
 通过 `contentResolver` 可以自定义内容解析逻辑，用于从消息的其他字段提取内容。
 
-<demo vue="../../demos/bubble/content-resolver.vue" title="自定义内容解析" description="使用 contentResolver 从消息的自定义字段中提取展示内容。" />
+<DocsDemo entry="bubble/content-resolver.vue" title="自定义内容解析" description="使用 contentResolver 从消息的自定义字段中提取展示内容。" />
 
 > **注意**：默认情况下，组件使用 `message.content` 作为内容。如果需要自定义内容解析逻辑（例如从其他字段提取内容），可以通过 `contentResolver` 属性传入自定义函数。
 
@@ -112,17 +112,23 @@ Bubble 组件支持渲染图片内容。当 `content` 为数组且包含 `type: 
 
 气泡组件提供了多个插槽，分别是 `prefix` 插槽, `suffix` 插槽、`content-footer` 插槽 和 `after` 插槽
 
-<demo vue="../../demos/bubble/slots.vue" title="插槽扩展" description="通过 prefix、suffix、content-footer 和 after 插槽扩展气泡区域。" />
+<DocsDemo entry="bubble/slots.vue" title="插槽扩展" description="通过 prefix、suffix、content-footer 和 after 插槽扩展气泡区域。" />
 
 #### Schema 卡片渲染
 
-<demo vue="../../demos/bubble/schema-render.vue" :vueFiles="['../../demos/bubble/schema-render.vue', '../../demos/bubble/schema-card.ce.vue']" title="Schema 卡片渲染" description="将结构化消息匹配到自定义卡片渲染器。" playground="false" />
+<DocsDemo
+  entry="bubble/schema-render.vue"
+  files="bubble/schema-card.ce.vue"
+  title="Schema 卡片渲染"
+  description="将结构化消息匹配到自定义卡片渲染器。"
+  playground="false"
+/>
 
 ### BubbleList 列表与分组
 
 #### 基础列表
 
-<demo vue="../../demos/bubble/list.vue" title="基础消息列表" description="使用 BubbleList 按角色配置连续的聊天消息。" />
+<DocsDemo entry="bubble/list.vue" title="基础消息列表" description="使用 BubbleList 按角色配置连续的聊天消息。" />
 
 #### 分组策略
 
@@ -132,13 +138,13 @@ BubbleList 支持多种分组策略。分组时，连续的 `hidden` 消息会�
 
 连续相同角色的消息会被合并为一组。
 
-<demo vue="../../demos/bubble/list-consecutive.vue" title="连续角色分组" description="将相邻且角色相同的消息合并为一组。" />
+<DocsDemo entry="bubble/list-consecutive.vue" title="连续角色分组" description="将相邻且角色相同的消息合并为一组。" />
 
 **自定义分组函数**
 
 可以通过自定义函数实现更灵活的分组逻辑。
 
-<demo vue="../../demos/bubble/list-custom-group.vue" title="自定义分组" description="使用分组函数按应用规则组织消息。" />
+<DocsDemo entry="bubble/list-custom-group.vue" title="自定义分组" description="使用分组函数按应用规则组织消息。" />
 
 **数组内容的展示**
 
@@ -149,19 +155,19 @@ BubbleList 支持多种分组策略。分组时，连续的 `hidden` 消息会�
 
 下方示例中，第一个气泡为单条消息且 `content` 为数组、`contentRenderMode="split"`，因此出现多个 box；其余气泡为单条消息且 `content` 为字符串，或组内有多条消息，因此每个气泡一个 box。
 
-<demo vue="../../demos/bubble/list-array-content.vue" title="列表中的数组内容" description="观察分组数量与 contentRenderMode 共同决定数组内容的渲染方式。" />
+<DocsDemo entry="bubble/list-array-content.vue" title="列表中的数组内容" description="观察分组数量与 contentRenderMode 共同决定数组内容的渲染方式。" />
 
 #### 隐藏角色
 
 角色配置中使用 `hidden` 来隐藏这个角色的所有消息
 
-<demo vue="../../demos/bubble/list-hidden.vue" title="隐藏指定角色" description="通过角色配置隐藏不需要展示的消息。" />
+<DocsDemo entry="bubble/list-hidden.vue" title="隐藏指定角色" description="通过角色配置隐藏不需要展示的消息。" />
 
 #### 自动滚动
 
 通过 `autoScroll` 属性启用自动跟随。BubbleList 会观察实际渲染内容的尺寸；图片、Markdown、自定义渲染器等异步内容增高时，只要仍处于跟随状态，就会继续滚动到底部。
 
-<demo vue="../../demos/bubble/list-auto-scroll.vue" title="消息列表自动滚动" description="添加消息或异步加载固定的外部图片时，观察列表在接近底部时的自动跟随。" />
+<DocsDemo entry="bubble/list-auto-scroll.vue" title="消息列表自动滚动" description="添加消息或异步加载固定的外部图片时，观察列表在接近底部时的自动跟随。" />
 
 > **注意**：自动跟随遵循以下规则：
 >
@@ -256,7 +262,7 @@ Bubble 组件采用渲染器架构，支持灵活的内容渲染和自定义扩�
 
 `BubbleProvider` 组件提供了 `box-renderer-matches` 和 `content-renderer-matches` 属性，用于设置渲染器匹配规则。通过 BubbleProvider 配置的渲染器会在整个组件树中生效，适合全局配置。
 
-<demo vue="../../demos/bubble/provider-renderer.vue" title="Provider 渲染器配置" description="在 BubbleProvider 中配置匹配规则，让整个组件树复用自定义渲染器。" />
+<DocsDemo entry="bubble/provider-renderer.vue" title="Provider 渲染器配置" description="在 BubbleProvider 中配置匹配规则，让整个组件树复用自定义渲染器。" />
 
 #### 通过 BubbleProvider 统一注入 attributes
 
@@ -268,7 +274,11 @@ Bubble 组件采用渲染器架构，支持灵活的内容渲染和自定义扩�
 
 适合用于统一添加 `data-*` 标记、埋点字段、测试选择器等通用属性，而不需要依赖所有消息都匹配某个自定义渲染器。
 
-<demo vue="../../demos/bubble/provider-attributes.vue" title="Provider Attributes" description="统一为 Box 和 Content 注入 data 属性，并与匹配规则中的 attributes 合并。" />
+<DocsDemo
+  entry="bubble/provider-attributes.vue"
+  title="Provider Attributes"
+  description="统一为 Box 和 Content 注入 data 属性，并与匹配规则中的 attributes 合并。"
+/>
 
 > `BubbleProvider` 注入的 attributes 会在对应的 Box / Content 上统一生效；如果某个匹配规则本身也配置了 `attributes`，会在 Provider attributes 的基础上继续合并。
 
@@ -312,13 +322,13 @@ Bubble 组件采用渲染器架构，支持灵活的内容渲染和自定义扩�
 
 错误渲染器默认关闭。需要根据 `message.state.error` 渲染内置错误视图时，通过 `BubbleProvider` 显式启用：
 
-<demo vue="../../demos/bubble/error.vue" title="错误消息" description="显式启用内置 Error 渲染器，并重复切换消息级错误状态。" />
+<DocsDemo entry="bubble/error.vue" title="错误消息" description="显式启用内置 Error 渲染器，并重复切换消息级错误状态。" />
 
 自定义错误渲染器接收 `{ message }`，不接收 `contentIndex`。省略 `errorRenderer` 或传入 `null` 时，不渲染独立的消息级错误视图。
 
-<demo vue="../../demos/bubble/reasoning.vue" title="推理内容渲染器" description="使用内置 Reasoning 渲染器展示可展开的推理内容。" />
+<DocsDemo entry="bubble/reasoning.vue" title="推理内容渲染器" description="使用内置 Reasoning 渲染器展示可展开的推理内容。" />
 
-<demo vue="../../demos/bubble/tools.vue" title="工具调用渲染器" description="使用内置 Tool 与 Tools 渲染器展示工具调用状态和结果。" />
+<DocsDemo entry="bubble/tools.vue" title="工具调用渲染器" description="使用内置 Tool 与 Tools 渲染器展示工具调用状态和结果。" />
 
 工具描述超过一行时会自动截断，鼠标悬停在描述上可以通过原生提示查看完整内容。
 
@@ -352,7 +362,12 @@ defineProps<BubbleContentRendererProps>()
 
 下方示例中，`contentAttributes` 使用函数形式，并根据 `message.reasoning_content` 分发不同属性；match 的 `attributes` 会落到自定义推理块上，递归渲染普通 `content` 时会重新计算并传递新的 `contentAttributes`。
 
-<demo vue="../../demos/bubble/custom-composite-renderer.vue" :vueFiles="['../../demos/bubble/custom-composite-renderer.vue', '../../demos/bubble/RecursiveReasoningRenderer.vue']" title="复合内容渲染器" description="拆分推理字段并递归渲染剩余内容，同时保留 Provider 注入的 attributes。" />
+<DocsDemo
+  entry="bubble/custom-composite-renderer.vue"
+  files="bubble/RecursiveReasoningRenderer.vue"
+  title="复合内容渲染器"
+  description="拆分推理字段并递归渲染剩余内容，同时保留 Provider 注入的 attributes。"
+/>
 
 **Box 渲染器示例**
 
@@ -382,7 +397,7 @@ defineProps<BubbleBoxRendererProps>()
 
 **方式二：通过 fallback 属性配置**（用于单个组件）
 
-<demo vue="../../demos/bubble/custom-renderer.vue" title="Fallback 渲染器" description="为单个 Bubble 配置自定义 fallback Box 与 Content 渲染器。" />
+<DocsDemo entry="bubble/custom-renderer.vue" title="Fallback 渲染器" description="为单个 Bubble 配置自定义 fallback Box 与 Content 渲染器。" />
 
 **注意事项**
 
@@ -433,7 +448,7 @@ emitBubbleEvent({
 
 组件内置的部分渲染器也会使用同一事件机制触发状态更新，例如 Reasoning 渲染器的展开/收起、Tool 渲染器的详情展开/收起。
 
-<demo vue="../../demos/bubble/state-change.vue" title="状态更新与事件透传" description="从渲染器发出 bubble-event，并由外层同步 state:update 产生的新状态。" />
+<DocsDemo entry="bubble/state-change.vue" title="状态更新与事件透传" description="从渲染器发出 bubble-event，并由外层同步 state:update 产生的新状态。" />
 
 > **注意**：`state-change` 是针对 `bubble-event` 中 `state:update` 提供的便捷事件，只负责通知外部更新 UI 状态。若状态没有同步回传给消息的 `state` 属性，渲染器下一次渲染时不会保留该状态。
 
@@ -441,8 +456,8 @@ emitBubbleEvent({
 
 该示例只使用 Bubble 和 `@opentiny/tiny-robot-kit`。页面加载后会自动发起一次模拟工具调用；完成允许或拒绝后，还可以点击“再次发起审批”重复演示。消息列表会在限定高度的区域内滚动，顶部操作区始终保持可见。
 
-<demo
-  vue="../../demos/bubble/tool-approval.vue"
+<DocsDemo
+  entry="bubble/tool-approval.vue"
   title="确认工具调用"
   description="工具等待执行时，用户可以允许或拒绝本次调用。"
 />
@@ -516,8 +531,8 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 
 设置 `multiSelect: false` 时用户最多选择一个候选答案；`allowCustom: true` 会额外提供自定义输入，用户可以选择一个候选项，也可以填写候选项之外的答案。
 
-<demo
-  vue="../../demos/bubble/ask-user-choice.vue"
+<DocsDemo
+  entry="bubble/ask-user-choice.vue"
   title="单选或自定义回答"
   description="选择预发布或生产环境，也可以输入其他发布环境。"
 />
@@ -526,8 +541,8 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 
 设置 `multiSelect: true` 后，用户可以同时选择多个候选项。本例用于选择发布涉及的服务。
 
-<demo
-  vue="../../demos/bubble/ask-user-multiple.vue"
+<DocsDemo
+  entry="bubble/ask-user-multiple.vue"
   title="多选服务"
   description="一次选择本次发布涉及的多个服务。"
 />
@@ -536,8 +551,8 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 
 一组彼此独立的问题可以同时包含自由文本和确认题。确认题使用单选选项表达，答案会以选中的标签返回。可通过 `summary` 设置步骤条短标题，`question` 用于展示完整问题描述。
 
-<demo
-  vue="../../demos/bubble/ask-user-text-confirm.vue"
+<DocsDemo
+  entry="bubble/ask-user-text-confirm.vue"
   title="文本说明与巡检确认"
   description="填写变更说明，并选择发布后是否需要巡检摘要。"
 />
@@ -550,9 +565,9 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 
 本例中，填写发布环境和涉及服务后，可在“变更说明”步骤点击“跳过”提前提交。已填答案会保留，未答题标记为 `skipped`，随后可查看工具恢复后的模型回复。
 
-<demo
-  vue="../../demos/bubble/ask-user-kit.vue"
-  :vueFiles="['../../demos/bubble/ask-user-kit.vue', '../../demos/bubble/ask-user-kit.ts']"
+<DocsDemo
+  entry="bubble/ask-user-kit.vue"
+  files="bubble/ask-user-kit.ts"
   title="接入 Kit 与提前提交"
   description="真实模拟工具调用暂停、提前结束 AskUser、恢复工具和模型后续回复。"
 />

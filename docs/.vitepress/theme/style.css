@@ -19,20 +19,17 @@ body,
   scrollbar-width: thin;
 }
 
-/* ===== VitePress Demo 插件样式 ===== */
-.vitepress-demo-plugin__container {
-  background-color: #fafafa;
-  border-radius: 0.5rem;
-  border: 1px solid rgba(0, 0, 0, 0.1);
-  transition: all 0.2s ease;
+/* 示例区沿用页面背景。 */
+.demo-container-page-bg .example-preview {
+  --demo-preview-background: var(--vp-c-bg);
 }
 
-.vitepress-demo-plugin__container:hover {
-  border-color: rgba(100, 108, 255, 0.3);
+div:has(h1[id='bubble-气泡组件']) table {
+  overflow: auto;
 }
 
-.vitepress-demo-plugin__container li + li {
-  margin: 0;
+.chat-example-page.VPDoc {
+  padding-top: 0;
 }
 
 /* HTML 快速帮助演示需要足够的高度展示正文和划词浮层。 */
@@ -122,6 +119,8 @@ div:has(h1[id='bubble-气泡组件']) {
   table {
     overflow: auto;
   }
+.chat-example-page .VPDocFooter {
+  display: none;
 }
 
 /* Chat Runtime API tables contain long public TypeScript signatures. */
@@ -352,8 +351,7 @@ div:has(h1[id='chat-运行时']) table {
     margin: 0 auto;
   }
 
-  .main-content .VPDoc:has(.vitepress-demo-plugin__container) .content-container,
-  .main-content .VPDoc:has(.vitepress-demo-plugin-placeholder__container) .content-container {
+  .main-content .VPDoc:has(.example-preview) .content-container {
     max-width: min(100%, var(--tr-doc-demo-content-max-width)) !important;
   }
 

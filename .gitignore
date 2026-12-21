@@ -47,3 +47,6 @@ pnpm-lock.yaml
 yarn.lock
 packages/svgs/src/components
 cui.config.js
+
+# VitePress demo preview snapshots
+/docs/.vitepress/.multi-framework-demo/

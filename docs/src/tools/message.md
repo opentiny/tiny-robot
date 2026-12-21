@@ -23,9 +23,9 @@ outline: [1, 4]
 
 提供 `responseProvider`，再把 `messages`、`isProcessing`、`sendMessage` 和 `abortRequest` 连接到消息列表与输入组件，即可形成完整交互。示例使用本地 AsyncGenerator 返回固定内容，不依赖真实服务。
 
-<demo
-  vue="../../demos/tools/message/MockStream.vue"
-  :vueFiles="['../../demos/tools/message/MockStream.ts', '../../demos/tools/message/MockStream.vue']"
+<DocsDemo
+  entry="tools/message/MockStream.vue"
+  files="tools/message/MockStream.ts"
   title="基础流式消息"
   description="使用本地模拟响应展示发送、增量更新和取消。"
 />
@@ -40,9 +40,9 @@ outline: [1, 4]
 
 下面的集成示例请求文档站的 `/api/chat/completions`，并使用 `sseStreamToGenerator` 把 SSE `Response` 转成 AsyncGenerator。接入自己的服务时，应在服务端保存密钥，并把非 OpenAI 兼容数据映射为 `ChatCompletion`。
 
-<demo
-  vue="../../demos/tools/message/Basic.vue"
-  :vueFiles="['../../demos/tools/message/Basic.ts', '../../demos/tools/message/Basic.vue']"
+<DocsDemo
+  entry="tools/message/Basic.vue"
+  files="tools/message/Basic.ts"
   title="接入 SSE 服务"
   description="通过站点 API 获取流式响应；部署时需要提供对应的服务端接口。"
 />
@@ -51,9 +51,9 @@ outline: [1, 4]
 
 返回 `Promise<ChatCompletion>` 时，`useMessage` 会一次性合并完整响应，适合不支持 SSE 的后端。
 
-<demo
-  vue="../../demos/tools/message/NonStreaming.vue"
-  :vueFiles="['../../demos/tools/message/NonStreaming.ts', '../../demos/tools/message/NonStreaming.vue']"
+<DocsDemo
+  entry="tools/message/NonStreaming.vue"
+  files="tools/message/NonStreaming.ts"
   title="非流式响应"
   description="等待完整响应后一次性更新助手消息。"
 />
@@ -62,9 +62,9 @@ outline: [1, 4]
 
 `requestState` 描述整个回合，`processingState` 细分正在请求还是正在合并响应。界面可以用这些状态显示进度、禁用输入并提供取消操作。
 
-<demo
-  vue="../../demos/tools/message/RequestState.vue"
-  :vueFiles="['../../demos/tools/message/RequestState.ts', '../../demos/tools/message/RequestState.vue']"
+<DocsDemo
+  entry="tools/message/RequestState.vue"
+  files="tools/message/RequestState.ts"
   title="请求状态"
   description="观察请求、响应合并、完成和取消阶段。"
 />
@@ -73,9 +73,9 @@ outline: [1, 4]
 
 `responseProvider` 或会向外传播的生命周期钩子抛错时，当前回合进入 `error`，调用 `sendMessage` / `send` 得到的 Promise 会拒绝。`onFinally` 是例外：其同步异常只会记录到控制台，不会改变回合状态或拒绝发送 Promise。插件的 `onError` 可以追加可见错误消息，但不会吞掉原始错误；调用方仍应捕获 Provider 和可传播钩子的错误。
 
-<demo
-  vue="../../demos/tools/message/ErrorHandling.vue"
-  :vueFiles="['../../demos/tools/message/ErrorHandling.ts', '../../demos/tools/message/ErrorHandling.vue']"
+<DocsDemo
+  entry="tools/message/ErrorHandling.vue"
+  files="tools/message/ErrorHandling.ts"
   title="错误处理"
   description="通过 onError 把请求失败转成对话内可见反馈。"
 />
@@ -86,9 +86,9 @@ outline: [1, 4]
 
 `onBeforeRequest` 在消息清洗和请求发送前运行，可以注入 system 消息、模型参数或工具定义。`requestBody.messages` 中的消息、普通对象和数组都是当次请求的副本，改写 `content` 或其中的内容项不会写回历史。示例会显示收到的请求，便于验证。
 
-<demo
-  vue="../../demos/tools/message/OnBeforeRequest.vue"
-  :vueFiles="['../../demos/tools/message/OnBeforeRequest.ts', '../../demos/tools/message/OnBeforeRequest.vue']"
+<DocsDemo
+  entry="tools/message/OnBeforeRequest.vue"
+  files="tools/message/OnBeforeRequest.ts"
   title="修改请求参数"
   description="在请求前注入额外消息与参数。"
 />
@@ -103,9 +103,9 @@ outline: [1, 4]
 
 下方示例统计本回合已处理的选定 choice 分片数，包含首次选定时重放的暂存分片；`choices: []` 的用量分片不会触发顶层钩子。插件中的 `onCompletionChunk` 可统计实际进入该钩子的原始响应块数。取消或销毁可能发生在 Provider 产出之后、插件处理之前，因此该计数可能少于 Provider 的实际产出数。若需精确统计 Provider 实际产出的块数，应在 Provider 返回的流中计数。
 
-<demo
-  vue="../../demos/tools/message/CustomChunk.vue"
-  :vueFiles="['../../demos/tools/message/CustomChunk.ts', '../../demos/tools/message/CustomChunk.vue']"
+<DocsDemo
+  entry="tools/message/CustomChunk.vue"
+  files="tools/message/CustomChunk.ts"
   title="自定义响应块处理"
   description="统计已处理的选定 choice 分片数，并继续执行默认消息合并。"
 />
@@ -114,9 +114,9 @@ outline: [1, 4]
 
 `toolPlugin` 把工具 schema 写入请求，在模型返回 `tool_calls` 后执行工具、追加 tool 消息并继续请求。工具执行、审批、权限和副作用由应用负责；`useMessage` 只协调回合状态和消息链。
 
-<demo
-  vue="../../demos/tools/message/ToolCall.vue"
-  :vueFiles="['../../demos/tools/message/ToolCall.ts', '../../demos/tools/message/ToolCall.vue']"
+<DocsDemo
+  entry="tools/message/ToolCall.vue"
+  files="tools/message/ToolCall.ts"
   title="工具调用"
   description="使用本地模拟工具完成声明、执行和结果回传。"
 />

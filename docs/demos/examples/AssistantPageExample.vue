@@ -430,7 +430,7 @@ onMounted(() => {
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  min-height: min(560px, calc(100vh - 200px));
+  min-height: min(560px, calc(var(--docs-viewport-height, 100vh) - 200px));
   position: relative;
   border-radius: 16px;
   overflow: visible;
