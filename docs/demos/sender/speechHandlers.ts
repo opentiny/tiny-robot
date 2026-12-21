@@ -131,6 +131,7 @@ export class AliyunSpeechHandler implements SpeechHandler {
 
       if (result.status === 20000000 && result.result) {
         const transcript = result.result
+        if (this.requestController === controller) this.requestController = undefined
         callbacks.onFinal(transcript)
         callbacks.onEnd(transcript)
       } else {
@@ -215,6 +216,7 @@ export class AliyunRealtimeSpeechHandler implements SpeechHandler {
   private scriptProcessor?: ScriptProcessorNode
   private audioStream?: MediaStream
   private callbacks?: SpeechCallbacks
+  private sessionId = 0
   private appKey: string = 'your_app_key'
   private token: string = 'your_token'
 
@@ -234,17 +236,20 @@ export class AliyunRealtimeSpeechHandler implements SpeechHandler {
     }
 
     this.callbacks = callbacks
-    this.setupWebSocket()
+    this.setupWebSocket(++this.sessionId)
   }
 
-  private setupWebSocket(): void {
+  private setupWebSocket(sessionId: number): void {
     const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws'
     // 实际请求中，需要配置代理转发到： wss://nls-gateway-cn-shanghai.aliyuncs.com
     const socketUrl = `${scheme}://${window.location.host}/api/aliyun/ws?token=${this.token}`
 
-    this.ws = new WebSocket(socketUrl)
+    const socket = new WebSocket(socketUrl)
+    this.ws = socket
+    const isCurrent = () => this.sessionId === sessionId && this.ws === socket
 
-    this.ws.onopen = () => {
+    socket.onopen = () => {
+      if (!isCurrent()) return
       // 连接成功后，发送开始识别指令
       const startMessage = {
         header: {
@@ -263,17 +268,18 @@ export class AliyunRealtimeSpeechHandler implements SpeechHandler {
         },
       }
 
-      this.ws?.send(JSON.stringify(startMessage))
+      socket.send(JSON.stringify(startMessage))
     }
 
-    this.ws.onmessage = (event) => {
+    socket.onmessage = (event) => {
+      if (!isCurrent()) return
       const message = JSON.parse(event.data)
 
       switch (message.header.name) {
         case 'TranscriptionStarted':
           // 服务端准备就绪，开始捕捉和发送音频
           this.callbacks?.onStart()
-          this.startAudioProcessing()
+          this.startAudioProcessing(sessionId, socket)
           break
         case 'TranscriptionResultChanged':
           // 中间识别结果
@@ -299,20 +305,27 @@ export class AliyunRealtimeSpeechHandler implements SpeechHandler {
       }
     }
 
-    this.ws.onerror = () => {
+    socket.onerror = () => {
+      if (!isCurrent()) return
       this.callbacks?.onError(new Error('WebSocket 连接发生错误'))
       this.stop()
     }
 
-    this.ws.onclose = () => {
+    socket.onclose = () => {
+      if (!isCurrent()) return
       this.stop()
     }
   }
 
-  private async startAudioProcessing(): Promise<void> {
+  private async startAudioProcessing(sessionId: number, socket: WebSocket): Promise<void> {
     try {
       // 获取音频流
-      this.audioStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      if (this.sessionId !== sessionId || this.ws !== socket) {
+        audioStream.getTracks().forEach((track) => track.stop())
+        return
+      }
+      this.audioStream = audioStream
 
       // 创建音频上下文
       const AudioContextClass =
@@ -334,8 +347,8 @@ export class AliyunRealtimeSpeechHandler implements SpeechHandler {
           pcmData[i] = Math.max(-1, Math.min(1, inputData[i])) * 0x7fff
         }
 
-        if (this.ws?.readyState === WebSocket.OPEN) {
-          this.ws.send(pcmData.buffer)
+        if (this.ws === socket && socket.readyState === WebSocket.OPEN) {
+          socket.send(pcmData.buffer)
         }
       }
 
@@ -349,6 +362,7 @@ export class AliyunRealtimeSpeechHandler implements SpeechHandler {
   }
 
   stop(): void {
+    this.sessionId++
     // 停止音频流
     if (this.audioStream) {
       this.audioStream.getTracks().forEach((track) => track.stop())

@@ -31,6 +31,7 @@ interface Props {
   legacySpeechStop?: 'void' | 'promise'
   switchDraftOnInput?: boolean
   aliyunSpeech?: boolean
+  deferSpeechStart?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -91,7 +92,7 @@ const fakeSpeechHandler: SpeechHandler = {
   start: (callbacks) => {
     previousSpeechCallbacks = activeSpeechCallbacks
     activeSpeechCallbacks = callbacks
-    callbacks.onStart()
+    if (!props.deferSpeechStart) callbacks.onStart()
   },
   stop: () => {
     if (props.legacySpeechStop) {
@@ -189,6 +190,7 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick,
         empty voice final
       </button>
       <button data-testid="start-voice" type="button" @click="voice?.start()">start voice</button>
+      <button data-testid="begin-voice" type="button" @click="activeSpeechCallbacks?.onStart()">begin voice</button>
       <button data-testid="stop-voice" type="button" @click="voice?.stop()">stop voice</button>
       <button data-testid="finish-voice-stop" type="button" @click="finishSpeechStop?.()">finish voice stop</button>
       <button data-testid="error-voice" type="button" @click="activeSpeechCallbacks?.onError(new Error('network'))">

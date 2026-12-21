@@ -76,7 +76,7 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
 
     // 如果正在录音，先停止再重新开始
     if (activeCallbacks) {
-      if (speechState.isRecording || (nativeHandler && stopping)) {
+      if (speechState.isRecording || stopping) {
         restartRequested = true
         stopSession()
         return
@@ -109,6 +109,7 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
       },
       onEnd: (transcript) => {
         if (!isCurrent()) return
+        clearTimeout(restartTimer)
         activeCallbacks = undefined
         stopping = false
         notifyEnd(transcript)
@@ -136,8 +137,24 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
     stopCompleted = false
     completeStop = () => {
       if (!isCurrent()) return
-      if (restartRequested) callbacks.onEnd()
-      else {
+      if (restartRequested) {
+        // 重启等待期间保留旧回调，兼容处理器在停止返回后交付尾段。
+        stopCompleted = true
+        restartTimer = setTimeout(() => {
+          if (!isCurrent() || !restartRequested) return
+          restartTimer = undefined
+          activeCallbacks = undefined
+          stopping = false
+          restartRequested = false
+          start()
+        }, 200)
+        notifyEnd()
+        if (!restartRequested || !isCurrent()) {
+          clearTimeout(restartTimer)
+          restartTimer = undefined
+          stopping = false
+        }
+      } else {
         stopping = false
         stopCompleted = true
         // 兼容停止返回后才通过回调交付尾段的处理器。
@@ -164,8 +181,15 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
 
   // 停止录音
   const stop = () => {
+    const waitingForRestart = restartTimer !== undefined
     restartRequested = false
     clearTimeout(restartTimer)
+    restartTimer = undefined
+    if (waitingForRestart) {
+      activeCallbacks = undefined
+      stopping = false
+      return
+    }
     if (stopping && !nativeHandler) {
       cancelSession?.()
       return

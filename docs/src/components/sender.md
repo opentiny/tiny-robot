@@ -785,6 +785,8 @@ function handleSubmit(text: string, data?: StructuredData) {
 
 interim 通过 `speech-interim` 提供预览。仅有 interim 或空 final 的会话保留原内容。手动停止时继续接收最后的 final，下一轮启动时清空累计状态，并保留已写入的文本。
 
+语音会话绑定当前编辑器文档。宿主切换到独立草稿时，建议使用 `<TrSender :key="draft.id" v-model="draft.content">` 卸载旧会话，即使两份草稿文本相同也能取消排队重启。录音期间再次调用暴露的 `start()` 会先停止当前会话，再以实际启动时的文档和 `autoReplace` 配置创建下一轮。等待重启期间调用 `stop()` 会取消下一轮，旧会话仍可交付停止前的最后结果。
+
 `SpeechHandler` 的完整接口如下。`start` 应通过回调报告识别过程，`onStart` 标记录音开始，`onFinal` 每次报告一个新增的已确认片段。VoiceButton 在替换模式下按回调顺序累计这些片段，重复短语会分别保留。内置处理器的 `onInterim` 报告本轮完整预览，撤回时可发送空串。自定义处理器应自行适配服务端的结果格式。
 
 `stop` 必须停止录音、网络连接和计时器等外部资源。异步处理尾段时应返回 Promise，在所有结果及结束回调发出后完成。同步返回或 Promise 完成时，若处理器未报告结束，VoiceButton 会补发一次 `speech-end`。`onEnd` 和 `onError` 都会终止本轮，之后的本轮回调会被忽略。

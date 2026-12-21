@@ -46,6 +46,7 @@ const speechOptions = {
     // 外部编辑产生新文档，旧会话不能再整框覆盖。
     if (sessionDoc !== currentEditor?.state.doc) sessionDoc = undefined
     if (props.autoInsert && currentEditor && transcript && sessionDoc) {
+      const docBefore = currentEditor.state.doc
       const chain = currentEditor.chain()
       // 插入内容
       if (autoReplace) {
@@ -78,6 +79,8 @@ const speechOptions = {
           return true
         })
         .run()
+      // 事务被拒绝时编辑器文档不变，恢复本轮会话文档，避免后续 final 被误判为外部编辑。
+      if (currentEditor.state.doc === docBefore) sessionDoc = docBefore
       // 确保光标在内容末尾
       currentEditor.commands.focus('end')
     }

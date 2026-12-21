@@ -497,7 +497,24 @@ for (const legacySpeechStop of ['void', 'promise'] as const) {
       )
     })
   }
+
+  test('review-3: queued restart keeps the ' + legacySpeechStop + ' stop tail', async ({ mount }) => {
+    const component = await mount(SenderActionsFixture, { props: { legacySpeechStop, autoReplace: true } })
+    await component.getByTestId('start-voice').click()
+    await component.getByTestId('start-voice').click()
+    await component.getByTestId('finish-voice-stop').click()
+    await expect(component.getByTestId('voice-events')).toHaveText('["start","end","final:最后一句"]')
+  })
 }
+
+test('review-3: custom startup restart is queued until the first stop ends', async ({ mount }) => {
+  const component = await mount(SenderActionsFixture, { props: { asyncSpeechStop: true, deferSpeechStart: true } })
+  await component.getByTestId('start-voice').click()
+  await component.getByTestId('stop-voice').click()
+  await component.getByTestId('start-voice').click()
+  await component.getByTestId('finish-voice-stop').click()
+  await expect(component.getByTestId('voice-events')).toHaveText('["final:最后一句","end"]')
+})
 
 test('review-2: a second custom stop abandons a stalled completion and permits restart', async ({ mount }) => {
   const component = await mount(SenderActionsFixture, { props: { asyncSpeechStop: true, autoReplace: true } })
