@@ -1,8 +1,12 @@
 import path from 'node:path'
 import { readFileSync, watchFile, unwatchFile } from 'node:fs'
-import { spawn } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
+import { promisify } from 'node:util'
+import spawn from 'cross-spawn'
 import { hostProjectsRoot } from './projects.mjs'
+
+const execFileAsync = promisify(execFile)
 
 function candidateId(marker) {
   try {
@@ -20,16 +24,29 @@ function stopChild(record) {
 }
 
 async function stopGroup(record) {
+  if (process.platform === 'win32') {
+    if (!record.exited) {
+      try {
+        await execFileAsync('taskkill.exe', ['/pid', String(record.child.pid), '/t', '/f'], {
+          timeout: 5000,
+          windowsHide: true,
+        })
+      } catch (error) {
+        // taskkill returns 128 if the launcher exits before its PID is found.
+        if (error.code !== 128 || !record.exited) throw error
+      }
+    }
+    await record.done
+    return
+  }
   const signal = (name) => {
     try {
-      if (process.platform === 'win32') record.child.kill(name)
-      else process.kill(-record.child.pid, name)
+      process.kill(-record.child.pid, name)
     } catch (error) {
       if (!['ESRCH', 'EPERM'].includes(error.code)) throw error
     }
   }
   const running = () => {
-    if (process.platform === 'win32') return !record.exited
     try {
       process.kill(-record.child.pid, 0)
       return true

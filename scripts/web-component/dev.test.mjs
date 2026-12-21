@@ -37,7 +37,6 @@ function fixture({ ignoreTermination = false, parentExitsFirst = false } = {}) {
 import http from 'node:http'
 import fs from 'node:fs'
 const bundle = fs.readFileSync('installed.txt', 'utf8')
-fs.writeFileSync('pid.txt', String(process.pid))
 ${ignoreTermination ? "process.on('SIGTERM', () => {})" : ''}
 let draft = ''
 const server = http.createServer((req, res) => {
@@ -47,7 +46,13 @@ const server = http.createServer((req, res) => {
   res.setHeader('content-type', 'application/json')
   res.end(JSON.stringify({ bundle, draft }))
 })
-server.listen(0, '127.0.0.1', () => fs.writeFileSync('endpoint.txt', 'http://127.0.0.1:' + server.address().port))
+const endpoint = 'endpoint.txt'
+// Reuse the port on refresh so a surviving server blocks the new candidate.
+const port = fs.existsSync(endpoint) ? Number(new URL(fs.readFileSync(endpoint, 'utf8')).port) : 0
+server.listen(port, '127.0.0.1', () => {
+  fs.writeFileSync('pid.txt', String(process.pid))
+  fs.writeFileSync(endpoint, 'http://127.0.0.1:' + server.address().port)
+})
 `,
     )
   }
