@@ -36,6 +36,16 @@ test('registers a Vue-only use case with only its real preview and Playground en
   assert.deepEqual(Object.keys(prepared.playground.get('button-basic')), ['vue'])
 })
 
+test('collects Playground sources when the site supplies its own registry', (t) => {
+  const { write, examples } = fixture(t)
+  const source = '<template>Manual registry demo</template>'
+  write('Demo.vue', source)
+  const prepared = prepareExamples(examples, false, ['button-basic'])
+  assert.deepEqual(prepared.playground.get('button-basic'), {
+    vue: { entry: 'Demo.vue', files: { 'Demo.vue': source } },
+  })
+})
+
 test('collects local CSS imports and leaves both forms of package imports for Vite', (t) => {
   const { write, useCase, examples } = fixture(t)
   const entry = write('Demo.tsx', 'export default () => null')

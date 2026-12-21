@@ -146,6 +146,8 @@ export function prepareExamples(examplesDir: string, autoRegister = true, playgr
 
     for (const example of directories(componentPath)) {
       const examplePath = join(componentPath, example)
+      const id = component + '-' + example
+      const includePlayground = playgroundExamples.includes(id)
       const { checkFile } = createDemoFileScope(examplePath, examplesDir)
       const styles = readStyles(examplePath, checkFile)
       const names = new Map<Framework, string>()
@@ -155,7 +157,7 @@ export function prepareExamples(examplesDir: string, autoRegister = true, playgr
         if (!match) continue
         const [framework] = match
         const previous = names.get(framework)
-        if (autoRegister && previous) {
+        if ((autoRegister || includePlayground) && previous) {
           throw new Error(`示例 ${examplePath} 有多个 ${framework} 入口：${previous}、${filename}`)
         }
         names.set(framework, filename)
@@ -194,15 +196,14 @@ export function prepareExamples(examplesDir: string, autoRegister = true, playgr
 
       if (!names.size) continue
       copyUseCaseFiles(examplePath, join(component, example), files)
-      if (!autoRegister) continue
+      if (!autoRegister && !includePlayground) continue
 
-      const id = `${component}-${example}`
       const previous = registered.get(id)
       if (previous) throw new Error(`示例 ID ${id} 重复：${previous}、${examplePath}`)
       registered.set(id, examplePath)
-      const sources: Partial<Record<Framework, PlaygroundExample>> = {}
-      const loaders = Array.from(names, ([framework, filename]) => {
-        if (playgroundExamples.includes(id)) {
+      if (includePlayground) {
+        const sources: Partial<Record<Framework, PlaygroundExample>> = {}
+        for (const [framework, filename] of names) {
           const snippet = snippets.get(join(examplePath, filename))!
           sources[framework] = {
             entry: snippet.label,
@@ -214,16 +215,22 @@ export function prepareExamples(examplesDir: string, autoRegister = true, playgr
             ),
           }
         }
-        return `    ${framework}: ${demoLoader(framework, posix.join(component, example), filename)},`
-      })
-      if (playgroundExamples.includes(id)) playground.set(id, sources)
-      entries.push(`  ${JSON.stringify(id)}: {\n${loaders.join('\n')}\n  },`)
+        playground.set(id, sources)
+      }
+      if (autoRegister) {
+        const loaders = Array.from(
+          names,
+          ([framework, filename]) =>
+            `    ${framework}: ${demoLoader(framework, posix.join(component, example), filename)},`,
+        )
+        entries.push(`  ${JSON.stringify(id)}: {\n${loaders.join('\n')}\n  },`)
+      }
     }
   }
 
   validateExports(inputsToValidate)
   for (const id of playgroundExamples) {
-    if (!playground.has(id)) throw new Error(`Playground 示例未自动注册：${id}`)
+    if (!playground.has(id)) throw new Error(`找不到 Playground 示例：${id}`)
   }
 
   const registry = autoRegister ? `export const examples = {\n${entries.join('\n')}\n}\n` : undefined

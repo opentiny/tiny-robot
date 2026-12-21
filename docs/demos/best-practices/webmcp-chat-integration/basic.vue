@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, getCurrentInstance, onBeforeUnmount, ref } from 'vue'
 import { createWebMcpAdapter } from '@opentiny/tiny-robot'
-import { TrChat, useChatRuntime, type ChatRuntimeActionErrorPayload } from '@opentiny/tiny-robot-chat'
+import { TrChat, type ChatRuntimeActionErrorPayload } from '@opentiny/tiny-robot-chat'
 import '@opentiny/tiny-robot-chat/dist/style.css'
 import { createSdkPageTools } from './sdk-page-tools'
+import { createDemoConversationStorage } from '../../chat/shared/mockConversationStorage'
+import { useDemoChatRuntime } from '../../chat/shared/useDemoChatRuntime'
 import { modelProviders } from '../../chat/shared/modelProviders'
 
 const pageTools = createSdkPageTools()
@@ -16,8 +18,9 @@ const webmcpAdapter = createWebMcpAdapter({
   },
 })
 
-const runtime = useChatRuntime({
+const runtime = useDemoChatRuntime({
   modelProviders,
+  conversation: { storage: createDemoConversationStorage() },
   mcp: { adapters: [webmcpAdapter] },
 })
 

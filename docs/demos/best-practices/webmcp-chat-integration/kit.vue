@@ -3,8 +3,9 @@ import { computed, h, onBeforeUnmount, ref } from 'vue'
 import { TrBubbleList, TrMcpExtensionDetail, TrSender, type BubbleRoleConfig } from '@opentiny/tiny-robot'
 import { IconAi, IconUser } from '@opentiny/tiny-robot-svgs'
 import { createWebMcpAdapter } from '@opentiny/tiny-robot'
-import { toolPlugin, useMessage, sseStreamToGenerator } from '@opentiny/tiny-robot-kit'
-import type { ChatCompletionMessageToolCall, MessageRequestBody } from '@opentiny/tiny-robot-kit'
+import { toolPlugin, useMessage } from '@opentiny/tiny-robot-kit'
+import type { ChatCompletionMessageToolCall } from '@opentiny/tiny-robot-kit'
+import { demoStreamingResponse } from '../../tools/message/demoResponseProvider'
 import { createSdkPageTools } from './sdk-page-tools'
 
 const pageTools = createSdkPageTools()
@@ -26,16 +27,7 @@ onBeforeUnmount(() => {
 })
 
 const message = useMessage({
-  responseProvider: async (requestBody: MessageRequestBody, abortSignal) => {
-    const response = await fetch(`${import.meta.env.BASE_URL}api/chat/completions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...requestBody, stream: true }),
-      signal: abortSignal,
-    })
-    if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`)
-    return sseStreamToGenerator(response, { signal: abortSignal })
-  },
+  responseProvider: demoStreamingResponse,
   plugins: [
     toolPlugin({
       getTools: async () => {

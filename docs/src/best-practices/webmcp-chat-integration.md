@@ -23,7 +23,7 @@ WebMCP 让网页把自身功能提供为可调用的工具。聊天助手可以�
 
 <DocsDemo
   entry="best-practices/webmcp-chat-integration/basic.vue"
-  files="best-practices/webmcp-chat-integration/sdk-page-tools.ts, chat/shared/modelProviders.ts"
+  files="best-practices/webmcp-chat-integration/sdk-page-tools.ts, chat/shared/modelProviders.ts, chat/shared/mockConversationStorage.ts, chat/shared/useDemoChatRuntime.ts, chat/shared/demoChatReply.ts"
   title="Chat 接入 WebMCP"
   description="查看页面工具发现、启停和动态同步效果，再了解 Chat 的接入方式。"
 />
@@ -216,7 +216,7 @@ const message = useMessage({
 
 <DocsDemo
   entry="best-practices/webmcp-chat-integration/kit.vue"
-  files="best-practices/webmcp-chat-integration/sdk-page-tools.ts"
+  files="best-practices/webmcp-chat-integration/sdk-page-tools.ts, tools/message/demoResponseProvider.ts, chat/shared/demoChatReply.ts"
   title="组件 + Kit 接入 WebMCP"
   description="使用公共 Adapter、组件和 Kit 完成工具发现、启停与调用链接入。"
 />
@@ -255,7 +255,7 @@ Chat Runtime 会发现工具、把工具 Schema 放入模型请求，并路由�
 
 <DocsDemo
   entry="best-practices/webmcp-chat-integration/basic.vue"
-  files="best-practices/webmcp-chat-integration/sdk-page-tools.ts, chat/shared/modelProviders.ts"
+  files="best-practices/webmcp-chat-integration/sdk-page-tools.ts, chat/shared/modelProviders.ts, chat/shared/mockConversationStorage.ts, chat/shared/useDemoChatRuntime.ts, chat/shared/demoChatReply.ts"
   title="Chat 接入 WebMCP"
   description="使用完整 Chat 页面查看相同页面工具的发现和接入效果。"
 />
@@ -332,12 +332,14 @@ const runtime = useChatRuntime({
 
 <DocsDemo
   entry="best-practices/webmcp-chat-integration/combined.vue"
-  files="best-practices/webmcp-chat-integration/sdk-page-tools.ts, chat/shared/modelProviders.ts"
+  files="best-practices/webmcp-chat-integration/sdk-page-tools.ts, chat/shared/demoMcp.ts, chat/shared/modelProviders.ts, chat/shared/mockConversationStorage.ts, chat/shared/useDemoChatRuntime.ts, chat/shared/demoChatReply.ts"
   title="WebMCP 与外部 MCP 共存"
   description="页面工具通过 adapters 接入，外部 MCP Server 通过 servers 接入；真实服务地址需要替换 Demo 中的占位地址。"
 />
 
 `mcp.servers` 用于静态配置外部 MCP Server，`mcp.adapters` 用于 WebMCP、业务或 SDK Adapter。上例使用 Streamable HTTP；如果实际服务使用 SSE，将 `type` 改为 `'sse'`。接入真实服务时请替换地址，并确保浏览器 CORS、服务端代理、认证和权限策略已配置。
+
+Playground 用本地数据模拟模型回复和外部 MCP 服务，页面工具仍由示例在当前页面注册。
 
 示例中的外部 Server 初始设置为 `installed: false`，因此不会立即参与工具调用。用户需要在 Chat 的 MCP 面板中点击安装，或由应用调用 `runtime.composer.mcp?.addServer('project-knowledge')`；安装并启用后，才能在工具列表中看到并使用它提供的工具。
 
