@@ -98,6 +98,7 @@ For existing Vue components, complete the pre-refactor baseline in [Testing Stan
 ### 7. Verify Cross-Framework Parity & Tarball Isolation
 
 - Follow the L1–L5 test pyramid and PR checklist in `references/testing-standard.md`.
+- Reuse shared Vue PNGs across all three frameworks. For new visual states or intentional changes, follow [Testing Standard §4.4](references/testing-standard.md#新增和更新视觉基线) to generate candidates in the contributor's fork by default. Obtain maintainer visual approval before applying PNGs, then verify pixel comparisons in Docker.
 - Add the component's interactive scenarios to all 3 independent consumer apps (`packages/demos/{vue,react,angular}-demo/src/scenarios/`) and register them in each demo's scenario registry (`scenarios/index.ts`) using the shared harness contract (`?component=<name>&theme=light|dark`, `data-framework`, `data-scenario`, `data-tr-color-mode`, and `data-testid` hooks) while consuming built workspace packages only.
 - Maintain one shared Playwright E2E spec in `packages/test/multi-framework/<component>.e2e.spec.ts` importing `{ expect, test }` and helpers from `./helpers/harness` (`openScenario`, `toggleTheme`, `pressKeyDuringImeComposition`, `expectUnmountedCleanly`, plus automatic `pageErrorGuard` teardown checks) with no framework-conditional branches by default (any maintainer-approved temporary exception must follow `references/testing-standard.md` and be annotated with `// @allow-framework-diff(issue#...)`) and semantic locators (`getByRole` / `aria-*` / contract `data-testid`, avoiding private `.tr-*` classes) asserting identical DOM/ARIA, keyboard/IME, controlled/uncontrolled rejection, theming, custom renderer, and unmount cleanup behavior across Vue 3, React 18, and Angular 20.
 - Update `scripts/verify-multi-framework-tarballs.mjs` whenever adding package exports or component subpaths, and verify that Core, React, and SVGs (`./react` / `./raw`) load and type-check in both ESM and CJS, pass No-DOM SSR & React `renderToString` smoke, maintain Vue/React/Raw SVG icon parity, and that the Angular APF tarball (ESM-only) compiles under `ngc --strictTemplates` — all with **zero `vue` runtime dependency**.
@@ -125,4 +126,7 @@ pnpm test:multi-framework
 # 3. Release script & traditional tarball install checks
 pnpm test:release-scripts
 pnpm test:package-install
+
+# 4. Verify shared visual baselines in Linux AMD64 (read-only)
+pnpm test:visual:docker
 ```

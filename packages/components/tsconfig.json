@@ -12,6 +12,10 @@
     "skipLibCheck": true,
     /* Bundler mode */
     "moduleResolution": "bundler",
+    // Type tests check the public barrel before this package's dist is built.
+    "paths": {
+      "@opentiny/tiny-robot": ["./src/index.ts"]
+    },
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "isolatedModules": true,

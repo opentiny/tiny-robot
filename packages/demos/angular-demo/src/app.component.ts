@@ -1,6 +1,8 @@
 import { DOCUMENT, NgComponentOutlet } from '@angular/common'
 import { Component, type Type, effect, inject, signal } from '@angular/core'
+import { anchorVisualItems } from '../../anchor-visual'
 import {
+  TrAnchorComponent,
   TrModelSelectorComponent,
   TrSvgIconDirective,
   type AngularModelSelectorOption,
@@ -46,7 +48,7 @@ const VISUAL_MOCK_MODELS: readonly AngularModelSelectorOption[] = [
 
 @Component({
   selector: 'app-root',
-  imports: [NgComponentOutlet, TrModelSelectorComponent, TrSvgIconDirective],
+  imports: [NgComponentOutlet, TrAnchorComponent, TrModelSelectorComponent, TrSvgIconDirective],
   template: `
     @if (isVisualMode) {
       <div
@@ -66,6 +68,20 @@ const VISUAL_MOCK_MODELS: readonly AngularModelSelectorOption[] = [
               <span style="color: var(--tr-text-primary); font-size: 14px;">TinyRobot Primary Text</span>
               <span style="color: var(--tr-text-secondary); font-size: 14px;">Secondary Text</span>
             </div>
+          </section>
+        } @else if (activeScenario === 'anchor') {
+          <section
+            class="visual-stage-box"
+            style="min-height: 280px; display: flex; justify-content: flex-end"
+            [style.position]="scenarioVariant === 'positioned' ? 'relative' : null"
+          >
+            <tr-anchor
+              [items]="anchorVisualItems(scenarioVariant)"
+              activeId="section-2"
+              [expanded]="true"
+              expandTrigger="manual"
+              [placement]="scenarioVariant === 'tooltip-left' ? 'left' : 'right'"
+            />
           </section>
         } @else if (activeScenario === 'model-selector') {
           <section class="visual-stage-box" [style.min-height]="scenarioVariant === 'open-panel' ? '440px' : null">
@@ -132,6 +148,7 @@ export class AppComponent {
   readonly scenarioVariant: string
   readonly isVisualMode: boolean
   readonly colorMode = signal<'light' | 'dark'>('light')
+  readonly anchorVisualItems = anchorVisualItems
   readonly icon = IconDeepseek
   readonly visualMockModels = VISUAL_MOCK_MODELS
 

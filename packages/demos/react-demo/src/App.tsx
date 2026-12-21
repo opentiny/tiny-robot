@@ -1,5 +1,11 @@
 import { useState } from 'react'
-import { TrModelSelector, useIsomorphicLayoutEffect, type ReactModelSelectorOption } from '@opentiny/tiny-robot-react'
+import { anchorVisualItems } from '../../anchor-visual'
+import {
+  Anchor,
+  TrModelSelector,
+  useIsomorphicLayoutEffect,
+  type ReactModelSelectorOption,
+} from '@opentiny/tiny-robot-react'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/react'
 import { REACT_SCENARIOS } from './scenarios'
 
@@ -82,6 +88,24 @@ export function App() {
               <span style={{ color: 'var(--tr-text-primary)', fontSize: '14px' }}>TinyRobot Primary Text</span>
               <span style={{ color: 'var(--tr-text-secondary)', fontSize: '14px' }}>Secondary Text</span>
             </div>
+          </section>
+        ) : activeScenario === 'anchor' ? (
+          <section
+            className="visual-stage-box"
+            style={{
+              minHeight: 280,
+              display: 'flex',
+              justifyContent: 'flex-end',
+              position: scenarioVariant === 'positioned' ? 'relative' : undefined,
+            }}
+          >
+            <Anchor
+              items={anchorVisualItems(scenarioVariant)}
+              activeId="section-2"
+              expanded
+              expandTrigger="manual"
+              placement={scenarioVariant === 'tooltip-left' ? 'left' : 'right'}
+            />
           </section>
         ) : activeScenario === 'model-selector' ? (
           <section

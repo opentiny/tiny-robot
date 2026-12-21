@@ -5,7 +5,7 @@
     "dev": "pnpm build:demo-plugin && pnpm build:demo-playground && cross-env VP_MODE=development vitepress dev",
     "build": "pnpm build:demo-plugin && pnpm build:demo-playground && cross-env NODE_OPTIONS=--max-old-space-size=6144 VP_MODE=production vitepress build",
     "preview": "vitepress preview",
-    "build:demo-plugin": "pnpm -F @opentiny/vitepress-plugin-multi-framework-demo build",
+    "build:demo-plugin": "pnpm -F @opentiny/vitepress-plugin-multi-framework-demo -F @opentiny/tiny-robot-react -F @opentiny/tiny-robot-angular build",
     "build:demo-playground": "pnpm -F @opentiny/tiny-robot-multi-framework-playground build --mode docs --outDir ../../docs/src/public/demo-playground --emptyOutDir && node .vitepress/scripts/build-legacy-playground.mjs"
   },
   "devDependencies": {
