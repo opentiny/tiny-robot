@@ -10,42 +10,101 @@ packages:
 decisions: [DEC-0001, DEC-0003, DEC-0004]
 ---
 
-# Anchor Specification
+# Anchor 锚点导航组件规格
 
-## 1. Scope & Non-goals
+## 1. 适用范围与职责边界
 
-Anchor provides a compact, expandable directory for sections or messages in an existing scrollport. The application lays out the positioned frame and marks content with `data-anchor-id`. Navigation leaves URL fragments and content focus under application control.
+Anchor 为已有滚动区域中的章节或消息提供可展开、可收起的目录。用户可以通过目录跳转到对应内容，也可以在滚动内容时查看当前所在的位置。
 
-## 2. Data Model & Public Contract
+应用负责设置目录的定位容器，并用 `data-anchor-id` 标记目标元素。导航时，是否更新 URL 片段（如 `#section-1`）、是否将焦点移到正文，都由应用决定。
 
-- Items are ordered for display and identified by unique IDs. A scroll container scopes target lookup and scrolling. When absent, use the page. Switching scroll containers releases both pending navigation and the previous selection lock before resolving the new viewport. Scroll spy observes nested scrollports that move targets within the bound root. It uses content DOM order, the configured offset (120 px by default), and the last target at the bottom of scrollable content.
-- Active ID and search query are controlled when supplied. Undefined values allow local updates, including the automatic choice of the current target. Selection requests an active ID change only if a target exists, scrolls to that target respecting its scroll margin and reduced motion, applies optional temporary feedback and emits the original item. Scroll spy honors a selected target during smooth scrolling until the user resumes scrolling or the target leaves the active region. Reduced motion requests an instant scroll even when the page enables smooth scrolling. A pending scroll ends on arrival, scrollend or a two-second fallback. A newer synchronous selection supersedes the previous selection event. Changes to unrelated directory entries do not cancel navigation. After an active-ID callback, only the current request may scroll and apply feedback to its original target. If the pending target is removed or replaced, the next scroll synchronization releases the lock and resolves the current viewport, even when the new node has the same ID.
-- Hover expansion owns local state and reports expansion requests. Manual expansion reads the host's `expanded` value, defaulting to collapsed. A controlled host can reject a requested state change. Only a completed automatic collapse can request clearing the query. Empty directories and manual mode reset local hover expansion. Returning from controlled to uncontrolled search starts with an empty query. Search filters with a case-insensitive trimmed query, using the label or optional search text by default.
-- The store exposes explicit commands for setting expansion and query, updating the scroll-derived active ID, and navigating the filtered directory. Rendering can derive a snapshot with the latest inputs before those inputs are committed to the store. Local state is published before its corresponding callback. An expansion callback is delivered before a resulting clear-query request. If a callback dispatches a command, it reads the committed snapshot and that command's updates follow the same ordering.
-- Vue continues to expose `Anchor` / `TrAnchor` and its original update events and named slots. React exposes `Anchor` with `onActiveIdChange`, `onSearchQueryChange`, `onExpandedChange` and `onSelect`. Angular exposes `TrAnchorComponent` (`tr-anchor`) with `activeIdChange`, `searchQueryChange`, `expandedChange` and `selected`.
+## 2. 数据模型与公开接口
 
-## 3. DOM & ARIA Contract
+### 目录与滚动定位
 
-- Empty input items render no directory. Otherwise a navigation landmark named “Content navigation” contains a list of native buttons with each item's label as its accessible name. The current item has `aria-current="location"`. One visible result is tabbable, with the other buttons using `tabindex="-1"`. No result text is announced politely.
-- Expanded directories can show a labeled search input. Truncated default labels can show a tooltip outside the directory scrollport, including when the search panel itself scrolls. The tooltip wraps within the available side space or moves above or below the row on narrow screens. If the search cap and one row cannot fit, the whole overlay scrolls. A custom item renderer retains the button and its accessible name.
-- Reveal a focused or current row within the local directory scrollport. Selection leaves focus on the directory when activated from a row.
+- 每个目录项都有唯一的 ID。目录按传入顺序显示，滚动时则按目标元素在正文中的 DOM 顺序判断当前项。
+- 组件在指定的滚动容器内查找目标并执行滚动。未指定容器时，使用页面。切换容器时，先取消尚未完成的导航并解除对原选中项的锁定，再根据新容器的可视区域确定当前项。
+- 如果嵌套滚动区域的滚动会改变目标在外层容器中的位置，组件也要监听该区域的滚动。判断当前项时使用配置的偏移量（默认 120 px）。滚动到底部时，取正文中的最后一个目标。
 
-## 4. Interaction, Keyboard & IME
+### 当前项与搜索词
 
-- Hover expands after the configured delay (300 ms by default), focus opens immediately, and leaving the directory closes it in hover mode. An editable control retains an open panel while focused. Preserve the hovered or focused row when sizing the directory and bound the directory to the visible frame. Manual mode leaves expansion to the host.
-- Unmodified Arrow Up/Down and Home/End move row focus without wrapping. Enter and Space activate the focused row. Escape cancels pending hover expansion and collapses automatic expansion. Editable controls retain native editing keys. Composing keys, including the legacy key code 229, bypass directory navigation.
+`activeId`（当前项 ID）和 `searchQuery`（搜索词）分别判断是否受控。应用传入的值不为 `undefined` 时，该状态由应用控制，应用可以拒绝变更请求。省略或传入 `undefined` 时，组件可自行更新对应状态，例如根据滚动位置自动确定当前项。
 
-## 5. Slots & Contextual Renderers
+### 选择目录项与滚动同步
 
-- The empty slot provides static content, with `emptyText` as fallback.
-- Item receives item, match segments, active, expanded and highlighted state. Marker receives item and active state. Search receives query, options and a command to set the query. Vue named slots, React render props and Angular typed templates expose these contexts. The host supplies accessible controls when replacing the search input and keeps item content suitable for a native button.
+- **选择目录项**时，只有找到目标元素，组件才请求更新当前项 ID、滚动到目标、按配置提供临时视觉反馈，并通过选择事件传出原始目录项对象。
+- **滚动到目标**时，组件考虑目标的 `scroll-margin`。如果用户偏好减少动态效果，即使页面启用了平滑滚动，也应立即跳转。
+- **平滑滚动期间**，组件保持用户选中的目标，避免途经其他章节时切换当前项。用户重新开始滚动或目标离开当前项的判定区域时，解除锁定。到达目标、收到 `scrollend` 事件或等待满 2 秒，任一条件满足即结束本次滚动等待。
+- **连续选择**时，如果同步回调中又触发了新的选择，只发出最新一次的选择事件。当前项 ID 的变更回调返回后，只有仍然有效的请求可以滚动到原目标并提供反馈。其他无关目录项的变化不会取消导航。
+- **目标被移除或替换**时，如果导航尚未完成，组件在下一次同步滚动位置时解除锁定，并根据当前可视区域重新确定当前项。即使新节点沿用原 ID，也要重新判断。
 
-## 6. Invariants & Edge Cases
+### 展开与搜索
 
-- Store snapshots retain reference identity for equivalent inputs and do not mutate historical state. Item and metadata objects belong to the application, with original identity retained for callbacks and renderers.
-- The Core root and Anchor subpath are usable without DOM declarations. Browser-specific AnchorProps live in the DOM entry and are exposed through the framework adapters. The browser controller owns geometry, scroll listeners, resizing, hover, and feedback. The adapters connect it after the directory DOM is committed. Instances own their scroll and hover state. Unmount or removal of the directory detaches listeners and observers, cancels timers and animation frames, and clears temporary feedback. Feedback cleanup preserves classes already present on a target. Missing targets do not scroll the page.
+- 悬停模式下，组件在内部维护展开状态，并向应用发出展开或收起请求。目录变空或切换到手动模式时，重置内部的悬停展开状态。
+- 手动模式下，展开状态由应用传入的 `expanded` 决定，默认收起。
+- 只有自动收起实际完成后，组件才可以请求清空搜索词。搜索从受控切换为非受控时，初始搜索词为空。
+- 默认搜索会去掉搜索词首尾的空白，忽略大小写，按目录项的标签或可选的搜索文本进行匹配。
 
-## 7. Verification & References
+### Store 命令与回调顺序
 
-- Vue CT covers positioning, hover, scrolling, keyboard focus and tooltip behavior before and after migration. The shared browser spec exercises selection, nested touch scrolling, search, keyboard, narrow dark tooltips, theme and teardown across independent consumers.
-- Core state is verified in `packages/core/tests/anchor.test.ts`. React Strict Mode and Node SSR, Angular Zoneless/APF and isolated tarball consumption exercise framework and package boundaries.
+Store 提供显式命令，用于设置展开状态和搜索词、根据滚动位置更新当前项 ID，以及在筛选后的目录中导航。
+
+1. 渲染时，即使最新输入尚未提交到 Store，也可以根据这些输入推导出用于渲染的快照。
+2. 内部状态发生变化时，先发布新状态，再调用对应的回调。如果收起操作会触发清空搜索词的请求，则先调用展开状态变更回调，再请求清空搜索词。
+3. 如果回调中又发出命令，该命令读取已提交的快照，并按相同顺序更新状态和触发回调。
+
+### 各框架的公开接口
+
+| 框架    | 组件                               | 事件与回调                                                                |
+| ------- | ---------------------------------- | ------------------------------------------------------------------------- |
+| Vue     | `Anchor`、`TrAnchor`               | 保留原有的更新事件和具名插槽                                              |
+| React   | `Anchor`                           | `onActiveIdChange`、`onSearchQueryChange`、`onExpandedChange`、`onSelect` |
+| Angular | `TrAnchorComponent`（`tr-anchor`） | `activeIdChange`、`searchQueryChange`、`expandedChange`、`selected`       |
+
+## 3. DOM 结构与无障碍约定
+
+- 传入的目录项列表为空时，不渲染目录。列表非空时，目录是一个无障碍名称为 `Content navigation` 的导航地标，内部以列表形式展示原生按钮。每个按钮以对应目录项的标签作为无障碍名称。
+- 当前项设置 `aria-current="location"`。有可见结果时，只有一个结果可通过 Tab 键聚焦，其余按钮设置 `tabindex="-1"`。搜索无结果时，读屏软件以 `polite` 方式播报提示，避免打断当前朗读。
+- 展开后可显示带有无障碍标签的搜索框。如果默认标签被截断，可在目录滚动区域外显示完整文本提示。即使搜索面板本身可滚动，提示也不应被裁剪。
+- 提示文本在侧面的可用空间内换行。窄屏下可将提示移到目录项上方或下方。如果可用高度不足以同时显示搜索区和一个目录项，整个浮层应可滚动。
+- 组件在目录内部滚动，使获得焦点的项或当前项可见。用户从目录项发起选择后，焦点保留在目录内。自定义目录项时仍保留原生按钮及其无障碍名称。
+
+## 4. 鼠标、键盘与输入法交互
+
+悬停模式下，指针停留达到配置的延迟（默认 300 ms）后展开目录，焦点进入时立即展开，指针离开目录时收起。如果可编辑控件仍持有焦点，面板保持展开。调整目录尺寸时，保持悬停项或焦点项可见，并将目录限制在定位容器的可见范围内。手动模式下由应用控制展开与收起。
+
+| 按键或输入状态                         | 行为                                       |
+| -------------------------------------- | ------------------------------------------ |
+| ↑ / ↓（不带修饰键）                    | 将焦点移至上一项或下一项，到达首尾时不循环 |
+| Home / End（不带修饰键）               | 将焦点移至第一项或最后一项                 |
+| Enter / 空格                           | 选中当前获得焦点的目录项                   |
+| Escape                                 | 取消等待中的悬停展开，并收起自动展开的目录 |
+| 在可编辑控件内使用编辑键               | 保留控件原生的编辑行为                     |
+| 输入法组合输入期间，包括旧版键码 `229` | 不触发目录导航                             |
+
+## 5. 插槽与自定义渲染
+
+Vue 通过具名插槽、React 通过渲染函数属性（render props）、Angular 通过带类型的模板提供以下定制能力。
+
+| 区域                   | 可用内容或上下文                                                       |
+| ---------------------- | ---------------------------------------------------------------------- |
+| 无搜索结果时的占位内容 | `empty` 插槽提供静态内容，未提供时显示 `emptyText`                     |
+| 目录项                 | 原始目录项、搜索匹配片段，该项是否为当前项、目录是否展开、该项是否高亮 |
+| 标记                   | 原始目录项及其是否为当前项                                             |
+| 搜索框                 | 搜索词、搜索选项和设置搜索词的命令                                     |
+
+应用替换搜索框时，应提供可无障碍操作的控件。自定义目录项内容时，应确保内容适合放在原生按钮内。
+
+## 6. 不变量与边界情况
+
+- 输入等价时，Store 返回同一个快照引用，后续更新不会修改历史快照。目录项及其元数据对象归应用所有，回调和渲染函数接收原始对象引用。
+- Core 根入口和 Anchor 子路径在没有 DOM 类型声明的环境中也可使用。依赖浏览器的 `AnchorProps` 定义在 DOM 入口，由各框架适配层对外导出。
+- 浏览器控制器负责位置和尺寸计算、滚动监听、尺寸变化处理、悬停交互和临时反馈。框架适配层在目录 DOM 提交后连接控制器。各实例独立维护滚动与悬停状态。
+- 组件卸载或目录被移除时，解除监听和观察，取消定时器与动画帧，清除临时反馈。清理时保留目标元素原有的 CSS 类。找不到目标时，不滚动页面。
+
+## 7. 验收与参考
+
+- [`packages/core/tests/anchor.test.ts`](../../tests/anchor.test.ts) 验证共享状态逻辑。
+- Vue 组件测试覆盖迁移前后的定位、悬停、滚动、键盘焦点和文本提示行为，见 [Anchor.spec.ts](../../../test/component/anchor/Anchor.spec.ts) 和 [AnchorBehavior.spec.ts](../../../test/component/anchor/AnchorBehavior.spec.ts)。
+- [三端共享端到端测试](../../../test/multi-framework/anchor.e2e.spec.ts) 在 Vue、React、Angular 独立示例中验证目录选择、嵌套区域触摸滚动、搜索、键盘操作、窄屏暗色主题下的文本提示、主题切换和卸载清理。
+- 通过 React 严格模式与 Node.js 服务端渲染（SSR）、Angular 无 Zone.js 模式（Zoneless）与 Angular 包格式（APF）检查，以及在隔离环境中安装并使用打包产物（tarball），验证框架适配和包边界。
