@@ -4,6 +4,14 @@ packages:
   - '!packages/**/dist'
   - docs
 
+catalogs:
+  angular:
+    '@angular/common': 20.3.36
+    '@angular/compiler': 20.3.36
+    '@angular/compiler-cli': 20.3.36
+    '@angular/core': 20.3.36
+    '@angular/platform-browser': 20.3.36
+
 overrides:
   '@vueuse/core': 13.9.0
   prosemirror-inputrules: 1.5.1

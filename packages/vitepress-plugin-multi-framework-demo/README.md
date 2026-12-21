@@ -337,6 +337,8 @@ Angular 组件在 `styles` 中内联 CSS 时，相对资源路径以组件文件
 
 Playground 可从站点预览路径下的 `playground.json` 读取初始源码，默认地址为 `/_examples/playground.json`，部署到子路径时加上站点的 `base`。数据按用例 ID 和框架索引。每项包含入口文件名 `entry`，以及以用例内相对路径为键的文本源码 `files`。Playground 需要自行提供源码引用的 PNG 等二进制资源，并让这些资源可通过源码中的路径加载。
 
+如果 Playground 使用 URL 片段保存项目，可以通过 `playground.projectLinks` 提供按用例 ID 和框架索引的片段。该选项也接受一个函数，输入为 `examples` 选中的源码快照，输出为同样结构的片段映射。使用函数时，开发模式会在这些链接变化后刷新文档页面，生产构建会使用与预览相同的源码快照。
+
 独立构建的 Playground 也可以在 Node.js 中从 `@opentiny/vitepress-plugin-multi-framework-demo/playground-sources` 导入 `collectPlaygroundExamples(examplesDir, ['button-basic'])`，用同样的规则收集源码。站点负责编辑器、浏览器编译和运行时依赖。
 
 ## 架构与工作原理

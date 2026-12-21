@@ -1,13 +1,9 @@
 <script setup lang="ts">
 import { computed, onUnmounted, shallowRef } from 'vue'
-import { localStorageStrategyFactory } from '@opentiny/tiny-robot-kit'
-import {
-  TrChat,
-  useChatRuntime,
-  type ChatRuntimeActionErrorPayload,
-  type ChatUIOptions,
-} from '@opentiny/tiny-robot-chat'
+import { TrChat, type ChatRuntimeActionErrorPayload, type ChatUIOptions } from '@opentiny/tiny-robot-chat'
 import '@opentiny/tiny-robot-chat/dist/style.css'
+import { createDemoConversationStorage } from './shared/mockConversationStorage'
+import { useDemoChatRuntime } from './shared/useDemoChatRuntime'
 import { modelProviders } from './shared/modelProviders'
 
 const mode = shallowRef<'normal' | 'disabled' | 'submit-disabled'>('normal')
@@ -16,10 +12,10 @@ const submitDisabled = computed(() => mode.value === 'submit-disabled')
 const error = shallowRef('')
 const ready = shallowRef(false)
 const presetControls = shallowRef<HTMLDivElement | null>(null)
-const runtime = useChatRuntime({
+const runtime = useDemoChatRuntime({
   modelProviders,
   conversation: {
-    storage: localStorageStrategyFactory({ key: 'tiny-robot-demo-runtime-composer-v1' }),
+    storage: createDemoConversationStorage('tiny-robot-demo-runtime-composer-v1'),
     autoSaveThrottle: 0,
     async onLoad(conversations) {
       try {

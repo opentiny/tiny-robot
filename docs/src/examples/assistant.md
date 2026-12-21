@@ -6,7 +6,7 @@
 
 <DocsDemo
   entry="examples/AssistantPageExample.vue"
-  files="examples/responseProvider.ts, examples/assistantConstants.ts, examples/mockMcp.ts"
+  files="examples/responseProvider.ts, examples/assistantConstants.ts, examples/mockMcp.ts, chat/shared/demoChatReply.ts, chat/shared/mockConversationStorage.ts"
 />
 
 ## 使用悬浮容器
@@ -15,6 +15,6 @@
 
 <DocsDemo
   entry="examples/AssistantContainerExample.vue"
-  files="examples/responseProvider.ts, examples/assistantConstants.ts, examples/mockMcp.ts"
+  files="examples/responseProvider.ts, examples/assistantConstants.ts, examples/mockMcp.ts, chat/shared/demoChatReply.ts, chat/shared/mockConversationStorage.ts"
   height="720"
 />

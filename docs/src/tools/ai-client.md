@@ -15,9 +15,11 @@ outline: deep
 
 ## 用法示例
 
+文档内的示例通过文档站的模拟接口返回结果。在 Playground 中，示例使用自定义提供方在本地生成普通和流式回复。
+
 ### 创建客户端并发送消息
 
-<DocsDemo entry="tools/client/Basic.vue" />
+<DocsDemo entry="tools/client/Basic.vue" files="tools/client/demo-provider.ts" />
 
 
 ### 使用流式响应
@@ -25,7 +27,7 @@ outline: deep
 - 使用chatStream方法实现流式响应
 - signal参数传递 AbortController用于中断请求
 
-<DocsDemo entry="tools/client/Stream.vue" />
+<DocsDemo entry="tools/client/Stream.vue" files="tools/client/demo-provider.ts" />
 
 
 ## API

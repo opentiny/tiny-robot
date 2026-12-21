@@ -1,6 +1,10 @@
-import { localStorageStrategyFactory } from '@opentiny/tiny-robot-kit'
-import { useChatRuntime, type ChatMcpServers } from '@opentiny/tiny-robot-chat'
-import { createMockConversationStorage, type MockConversationSeed } from './mockConversationStorage'
+import type { ChatMcpServers } from '@opentiny/tiny-robot-chat'
+import {
+  createDemoConversationStorage,
+  createMockConversationStorage,
+  type MockConversationSeed,
+} from './mockConversationStorage'
+import { useDemoChatRuntime } from './useDemoChatRuntime'
 import { modelProviders } from './modelProviders'
 
 export interface ChatCaseRuntimeOptions {
@@ -12,19 +16,18 @@ export interface ChatCaseRuntimeOptions {
 export function useChatCaseRuntime(options: ChatCaseRuntimeOptions) {
   const initialConversations = options.initialConversations ?? []
   const mcpServers = options.mcpServers ?? []
-  const storage = options.storageKey
-    ? initialConversations.length
+  const storage =
+    options.storageKey && initialConversations.length
       ? createMockConversationStorage(options.storageKey, initialConversations)
-      : localStorageStrategyFactory({ key: options.storageKey })
-    : undefined
+      : createDemoConversationStorage(options.storageKey)
 
-  const runtime: ReturnType<typeof useChatRuntime> = useChatRuntime({
+  const runtime: ReturnType<typeof useDemoChatRuntime> = useDemoChatRuntime({
     mcpServers,
     modelProviders,
     conversation:
       options.storageKey || initialConversations.length
         ? {
-            ...(storage ? { storage } : {}),
+            storage,
             onLoad: (conversations) => {
               if (!runtime) return
 
@@ -53,7 +56,7 @@ export function useChatCaseRuntime(options: ChatCaseRuntimeOptions) {
               }
             },
           }
-        : undefined,
+        : { storage },
   })
 
   return runtime

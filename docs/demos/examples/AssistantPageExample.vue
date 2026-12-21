@@ -226,6 +226,7 @@ import {
 } from './assistantConstants'
 import { callMcpTool, MCP_TOOLS } from './mockMcp'
 import { assistantResponseProvider } from './responseProvider'
+import { createDemoConversationStorage } from '../chat/shared/mockConversationStorage'
 
 const aiAvatar = h(IconAi, { style: { fontSize: '32px' } })
 const userAvatar = h(IconUser, { style: { fontSize: '32px' } })
@@ -251,6 +252,7 @@ const {
   sendMessage: sendToActiveConversation,
   abortActiveRequest,
 } = useConversation({
+  storage: createDemoConversationStorage(),
   useMessageOptions: {
     responseProvider: assistantResponseProvider as UseMessageOptions['responseProvider'],
     plugins: [

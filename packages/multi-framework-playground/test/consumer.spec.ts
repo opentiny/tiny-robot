@@ -35,12 +35,14 @@ for (const framework of ['vue', 'react', 'angular'] as const) {
     await tab(page, 'import-map.json').click()
     const source = sourceEditor(page)
     await expect(source).toContainText('vendor/' + framework)
-    await source.fill(fixtureImports(framework, imports as Record<string, string>))
+    await source.press('ControlOrMeta+a')
+    await page.keyboard.insertText(fixtureImports(framework, imports as Record<string, string>))
 
     await tab(page, 'shared/label.ts').click()
     await expect(source).toContainText(localLabel)
     const specifier = usePrefix ? 'demo-package/format.js' : 'demo-package'
-    await source.fill(`export { label } from '${specifier}'`)
+    await source.press('ControlOrMeta+a')
+    await page.keyboard.insertText(`export { label } from '${specifier}'`)
     await expect(preview(page).getByText(moduleLabel)).toBeVisible()
   })
 }
