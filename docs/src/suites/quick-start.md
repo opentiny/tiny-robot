@@ -80,8 +80,9 @@ const runtime = useChatRuntime({ modelProviders })
 
 <DocsDemo
   entry="chat/basic.vue"
+  files="chat/shared/useDemoChatRuntime.ts, chat/shared/demoChatReply.ts, chat/shared/mockConversationStorage.ts"
   title="完整聊天页面"
-  description="输入消息并发送，查看模拟服务返回的回答。"
+  description="输入并发送消息。Playground 使用本地模拟回复和内存会话。"
 />
 
 项目已使用 TinyRobot Kit 的会话管理工具 `useConversation` 时，可以保留原有会话和请求配置，并接入 `TrChat`，详见[复用已有会话](./chat-runtime#复用已有会话)。

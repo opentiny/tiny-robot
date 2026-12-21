@@ -1,0 +1,65 @@
+.tr-anchor-vars() {
+  @prefix: tr-anchor;
+
+  @vars: {
+    width-collapsed: 32px;
+    width-expanded: 240px;
+    item-height: 32px;
+    transition-duration: 200ms;
+    surface-radius: 12px;
+    item-radius: 6px;
+    marker-width: 10px;
+    marker-height: 4px;
+    marker-radius: 64px;
+    marker-track-size: 8px;
+    item-color-active: var(--tr-color-primary);
+    item-bg-hover: var(--tr-container-bg-hover);
+    item-label-font-size: var(--tr-font-size-sm);
+    item-label-font-weight: var(--tr-font-weight-regular);
+    item-label-line-height: 24px;
+    item-label-letter-spacing: 0px;
+    marker-color-active: var(--tr-color-primary);
+    search-bg: var(--tr-container-bg-default);
+    search-color: var(--tr-text-primary);
+    search-border: color-mix(in srgb, var(--tr-border-color-default) 42%, transparent);
+    search-border-focus: color-mix(in srgb, var(--tr-color-primary) 52%, transparent);
+    search-focus-ring: color-mix(in srgb, var(--tr-color-primary) 16%, transparent);
+    search-radius: var(--tr-radius-md);
+    empty-color: var(--tr-text-tertiary);
+    focus-ring: color-mix(in srgb, var(--tr-color-primary) 58%, transparent);
+    highlight-color: var(--tr-color-primary);
+  };
+
+  :root,
+  [data-tr-theme],
+  [data-tr-color-mode] {
+    each(@vars, {
+      --@{prefix}-@{key}: @value;
+    });
+  }
+}
+
+.tr-anchor-vars();
+
+:root,
+[data-tr-color-mode='light'] {
+  --tr-anchor-bg: #ffffff;
+  --tr-anchor-border: transparent;
+  --tr-anchor-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+  --tr-anchor-item-color: var(--tr-text-primary);
+  --tr-anchor-marker-color: var(--tr-text-disabled);
+  --tr-anchor-tooltip-bg: #ffffff;
+  --tr-anchor-tooltip-color: var(--tr-text-primary);
+  --tr-anchor-tooltip-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+
+[data-tr-color-mode='dark'] {
+  --tr-anchor-bg: #333333;
+  --tr-anchor-border: transparent;
+  --tr-anchor-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+  --tr-anchor-item-color: var(--tr-text-primary);
+  --tr-anchor-marker-color: var(--tr-text-secondary);
+  --tr-anchor-tooltip-bg: #484848;
+  --tr-anchor-tooltip-color: var(--tr-text-primary);
+  --tr-anchor-tooltip-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}

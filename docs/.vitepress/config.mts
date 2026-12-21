@@ -1,9 +1,10 @@
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { fileURLToPath } from 'url'
-import { normalizePath } from 'vite'
+import { normalizePath, type Plugin } from 'vite'
 import { defineConfig } from 'vitepress'
 import { multiFrameworkDemo } from '@opentiny/vitepress-plugin-multi-framework-demo'
 import { docsDemoMarkdown } from './plugins/docs-demo'
+import { createPlaygroundLinks, playgroundPath } from './plugins/demo-playground.mjs'
 import { MarkdownBadgePlugin, SidebarBadgePlugin } from './plugins/badge'
 import { themeConfig } from './themeConfig'
 import { vanillaThemePlugin } from '../../packages/components/scripts/vanilla-theme.mjs'
@@ -27,6 +28,27 @@ const prodAlias = {
 }
 
 const base = process.env.VITEPRESS_BASE || '/'
+// Production serves the legacy directory index from public assets. VitePress dev needs an explicit route.
+const legacyPlaygroundPath = `${base.replace(/\/$/, '')}/playground`
+const legacyPlaygroundRedirect: Plugin = {
+  name: 'tiny-robot-legacy-playground-redirect',
+  apply: 'serve',
+  configureServer(server) {
+    server.middlewares.use((request, response, next) => {
+      const url = new URL(request.url ?? '/', 'http://localhost')
+      if (url.pathname !== legacyPlaygroundPath && url.pathname !== `${legacyPlaygroundPath}/`) {
+        return next()
+      }
+
+      response
+        .writeHead(302, {
+          Location: `${legacyPlaygroundPath}/index.html${url.search}`,
+        })
+        .end()
+    })
+  },
+}
+
 const demoDirectory = normalizePath(fileURLToPath(new URL('../demos/', import.meta.url)))
 const alias = [
   ...(process.env.VP_MODE === 'development'
@@ -50,6 +72,11 @@ const alias = [
 const demos = multiFrameworkDemo({
   examplesDir: fileURLToPath(new URL('../demos/multi-framework', import.meta.url)),
   registry: fileURLToPath(new URL('../demos/multi-framework/registry.ts', import.meta.url)),
+  playground: {
+    path: playgroundPath,
+    examples: ['counter-basic'],
+    projectLinks: (sources) => createPlaygroundLinks(base, sources),
+  },
   previewVite: {
     resolve: { alias },
     plugins: [
@@ -91,10 +118,9 @@ export default defineConfig({
     ],
   ],
   vite: {
-    plugins: [demos.vitePlugin, vueJsx(), SidebarBadgePlugin(), vanillaThemePlugin()],
+    plugins: [demos.vitePlugin, vueJsx(), SidebarBadgePlugin(), vanillaThemePlugin(), legacyPlaygroundRedirect],
     server: {
       open: true,
-      proxy: process.env.VP_MODE === 'development' ? { '/playground': 'http://localhost:5184' } : undefined,
     },
     resolve: {
       alias,

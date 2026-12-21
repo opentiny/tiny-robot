@@ -1,0 +1,45 @@
+name: 'CI: Playground'
+
+on:
+  pull_request:
+    paths:
+      - 'packages/multi-framework-playground/**'
+      - '.github/workflows/pr-ci-playground.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  production:
+    name: Playground production tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: packages/multi-framework-playground
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Install Playground dependencies
+        run: pnpm install --ignore-workspace --no-frozen-lockfile --ignore-scripts
+
+      - name: Test project links
+        run: node --test test/*.test.mjs
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Test production preview
+        env:
+          PLAYGROUND_TEST_MODE: production
+        run: pnpm test --workers=1 --reporter=list

@@ -13,7 +13,7 @@
 | `packages/react`、`packages/angular` | React 18+ 和 Angular 20+ 原生适配层，目前均为私有工作区包，通过 tarball 检查验证消费端隔离 |
 | `packages/svgs`                      | SVG 源文件与 Vue、React、原始描述符等构建入口                                              |
 | `packages/cli`                       | 项目搭建与 Chat 接入 CLI，模板位于 `packages/cli/templates`                                |
-| `docs`、`packages/playground`        | 面向外部用户的 VitePress 文档、组件示例与演练场                                            |
+| `docs`、`packages/multi-framework-playground`        | 面向外部用户的 VitePress 文档、组件示例与演练场                                            |
 | `engineering`                        | 内部工程知识库：关键架构与工程决策（`decisions/`）、跨包规格与统一 Spec 模板（`specs/`）   |
 | `packages/demos`、`packages/test`    | Vue、React、Angular 消费端示例，以及 Playwright 组件测试和端到端测试                       |
 
@@ -26,7 +26,7 @@ pnpm install --no-frozen-lockfile
 pnpm dev
 ```
 
-- `pnpm dev` 先构建 Vue/Chat 依赖链，再启动文档与演练场。可用 `pnpm dev:docs` 单独启动文档。
+- `pnpm dev` 构建文档所需的 Vue、Chat、React 和 Angular 包并启动文档。演练场通过文档的 `/demo-playground/index.html` 提供，也可用 `pnpm dev:playground` 单独启动。
 - `pnpm build` 构建 Vue/Chat 依赖链。React、Angular 和三套消费端示例有各自的构建脚本。
 - 工作区包的公开入口可能指向 `dist`。修改依赖包后，先重新构建，再在文档、示例或测试中验证。
 - `pnpm lint` 会自动修复，`pnpm format` 会批量改写文件。检查单个改动时，可用 `pnpm exec prettier --check <文件>`。
@@ -63,7 +63,7 @@ pnpm dev
 | Styles 或视觉基线          | `pnpm -F @opentiny/tiny-robot-styles build && pnpm -F @opentiny/tiny-robot-styles test`、`pnpm test:multi-framework:tarballs`、`pnpm test:visual:docker` |
 | CLI                        | `pnpm -F @opentiny/tiny-robot-cli test`                                                                                                          |
 | 发布脚本或包入口           | `pnpm test:release-scripts`、`pnpm test:package-install`。多框架包构建后运行 `node scripts/verify-multi-framework-tarballs.mjs`                  |
-| 文档                       | 运行 `pnpm build` 后，执行 `pnpm -F docs build`                                                                                                  |
+| 文档                       | `pnpm build:docs`                                                                                                                          |
 
 React 单测会加载 SVG 构建产物，Angular 单测还会直接加载自身的 `dist`。运行对应单测前，用 `pnpm -r --filter '@opentiny/tiny-robot-react...' build` 或 `pnpm -r --filter '@opentiny/tiny-robot-angular...' build` 更新包及其工作区依赖的构建产物。
 
