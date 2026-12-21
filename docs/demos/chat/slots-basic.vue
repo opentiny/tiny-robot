@@ -2,12 +2,14 @@
 import { shallowRef } from 'vue'
 import { TrChat, useChatRuntime } from '@opentiny/tiny-robot-chat'
 import '@opentiny/tiny-robot-chat/dist/style.css'
+import { createDemoConversationStorage } from './shared/mockConversationStorage'
 import { modelProviders } from './shared/modelProviders'
 
 const markedAnswers = shallowRef<string[]>([])
 const runtime = useChatRuntime({
   modelProviders,
   conversation: {
+    storage: createDemoConversationStorage(),
     useMessageOptions: {
       initialMessages: [
         { role: 'assistant', content: '这个示例通过插槽自定义页头、添加消息按钮，并在输入框下方显示提示。' },

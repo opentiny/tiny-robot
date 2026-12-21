@@ -682,7 +682,7 @@ const ui: ChatUIOptions = {
 
 <DocsDemo
   entry="chat/slots-basic.vue"
-  files="chat/shared/modelProviders.ts"
+  files="chat/shared/modelProviders.ts, chat/shared/mockConversationStorage.ts"
   title="插槽定制"
   description="通过自定义页头展开会话列表或返回新会话页面，点击 AI 回答下的“有帮助”按钮，并查看输入框外下方的提示文字。"
 />
@@ -703,7 +703,7 @@ const ui: ChatUIOptions = {
 
 <DocsDemo
   entry="chat/right-aside-panel.vue"
-  files="chat/business-right-aside.vue, chat/release-preview.html, chat/shared/modelProviders.ts"
+  files="chat/business-right-aside.vue, chat/release-preview.html, chat/shared/modelProviders.ts, chat/shared/mockConversationStorage.ts"
   title="右侧资料与预览面板"
   description="点击消息操作，打开发布方案预览或引用资料。"
 />

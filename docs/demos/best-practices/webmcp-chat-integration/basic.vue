@@ -4,6 +4,7 @@ import { createWebMcpAdapter } from '@opentiny/tiny-robot'
 import { TrChat, useChatRuntime, type ChatRuntimeActionErrorPayload } from '@opentiny/tiny-robot-chat'
 import '@opentiny/tiny-robot-chat/dist/style.css'
 import { createSdkPageTools } from './sdk-page-tools'
+import { createDemoConversationStorage } from '../../chat/shared/mockConversationStorage'
 import { modelProviders } from '../../chat/shared/modelProviders'
 
 const pageTools = createSdkPageTools()
@@ -18,6 +19,7 @@ const webmcpAdapter = createWebMcpAdapter({
 
 const runtime = useChatRuntime({
   modelProviders,
+  conversation: { storage: createDemoConversationStorage() },
   mcp: { adapters: [webmcpAdapter] },
 })
 

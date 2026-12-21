@@ -173,6 +173,7 @@ import {
 } from './assistantConstants'
 import { callMcpTool, MCP_TOOLS } from './mockMcp'
 import { assistantResponseProvider } from './responseProvider'
+import { createDemoConversationStorage } from '../chat/shared/mockConversationStorage'
 
 const fullscreen = ref(false)
 const show = ref(false)
@@ -200,6 +201,7 @@ const {
   updateConversationTitle,
   abortActiveRequest,
 } = useConversation({
+  storage: createDemoConversationStorage(),
   useMessageOptions: {
     responseProvider: assistantResponseProvider,
     plugins: [

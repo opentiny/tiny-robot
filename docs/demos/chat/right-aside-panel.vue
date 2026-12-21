@@ -3,6 +3,7 @@ import { shallowRef } from 'vue'
 import { TrChat, useChatRuntime, type ChatMcpServers } from '@opentiny/tiny-robot-chat'
 import '@opentiny/tiny-robot-chat/dist/style.css'
 import BusinessRightAside from './business-right-aside.vue'
+import { createDemoConversationStorage } from './shared/mockConversationStorage'
 import { modelProviders } from './shared/modelProviders'
 
 const mcpServers: ChatMcpServers = [
@@ -29,6 +30,7 @@ const runtime = useChatRuntime({
   modelProviders,
   mcpServers,
   conversation: {
+    storage: createDemoConversationStorage(),
     useMessageOptions: {
       initialMessages: [
         {

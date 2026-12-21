@@ -23,7 +23,7 @@ WebMCP 让网页把自身功能提供为可调用的工具。聊天助手可以�
 
 <DocsDemo
   entry="best-practices/webmcp-chat-integration/basic.vue"
-  files="best-practices/webmcp-chat-integration/sdk-page-tools.ts, chat/shared/modelProviders.ts"
+  files="best-practices/webmcp-chat-integration/sdk-page-tools.ts, chat/shared/modelProviders.ts, chat/shared/mockConversationStorage.ts"
   title="Chat 接入 WebMCP"
   description="查看页面工具发现、启停和动态同步效果，再了解 Chat 的接入方式。"
 />
@@ -255,7 +255,7 @@ Chat Runtime 会发现工具、把工具 Schema 放入模型请求，并路由�
 
 <DocsDemo
   entry="best-practices/webmcp-chat-integration/basic.vue"
-  files="best-practices/webmcp-chat-integration/sdk-page-tools.ts, chat/shared/modelProviders.ts"
+  files="best-practices/webmcp-chat-integration/sdk-page-tools.ts, chat/shared/modelProviders.ts, chat/shared/mockConversationStorage.ts"
   title="Chat 接入 WebMCP"
   description="使用完整 Chat 页面查看相同页面工具的发现和接入效果。"
 />
@@ -332,7 +332,7 @@ const runtime = useChatRuntime({
 
 <DocsDemo
   entry="best-practices/webmcp-chat-integration/combined.vue"
-  files="best-practices/webmcp-chat-integration/sdk-page-tools.ts, chat/shared/modelProviders.ts"
+  files="best-practices/webmcp-chat-integration/sdk-page-tools.ts, chat/shared/modelProviders.ts, chat/shared/mockConversationStorage.ts"
   title="WebMCP 与外部 MCP 共存"
   description="页面工具通过 adapters 接入，外部 MCP Server 通过 servers 接入；真实服务地址需要替换 Demo 中的占位地址。"
 />

@@ -1,33 +1,15 @@
-import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
-import { build } from 'esbuild'
-import { tinyRobotImports } from '../scripts/dependency-presets.mjs'
+import { buildWorkspaceModules, routeWorkspaceModules } from './workspace-modules'
 
 test.use({ serviceWorkers: 'block' })
 
-const cdn = tinyRobotImports('latest')
-const docsDirectory = fileURLToPath(new URL('../../../docs/', import.meta.url))
-const playgroundModules = new Map<string, string>()
+let modules: Awaited<ReturnType<typeof buildWorkspaceModules>>
 
 test.beforeAll(async () => {
-  // Serve the workspace's actual implementations at the generated import-map URLs.
-  const modules = [
-    ['@opentiny/tiny-robot', 'TrBubble, TrSender'],
-    ['@opentiny/tiny-robot-kit', 'AIClient, BaseModelProvider'],
-  ] as const
-  for (const [name, exports] of modules) {
-    const { outputFiles } = await build({
-      stdin: { contents: `export { ${exports} } from '${name}'`, resolveDir: docsDirectory },
-      bundle: true,
-      external: ['vue'],
-      format: 'esm',
-      loader: { '.css': 'empty', '.jpg': 'dataurl' },
-      target: 'es2022',
-      minify: true,
-      write: false,
-    })
-    playgroundModules.set(cdn[name], outputFiles[0].text)
-  }
+  modules = await buildWorkspaceModules({
+    '@opentiny/tiny-robot': 'TrBubble, TrSender',
+    '@opentiny/tiny-robot-kit': 'AIClient, BaseModelProvider',
+  })
 })
 
 for (const [file, stream] of [
@@ -35,18 +17,7 @@ for (const [file, stream] of [
   ['Stream.vue', true],
 ] as const) {
   test(`AIClient ${file} 在文档与 Playground 中都能发送消息`, async ({ page, context, baseURL }) => {
-    const docsOrigin = new URL(baseURL!).origin
-    await context.route(
-      (url) => url.origin !== docsOrigin,
-      (route) => {
-        const url = new URL(route.request().url())
-        const module = playgroundModules.get(url.href)
-        const headers = { 'Access-Control-Allow-Origin': '*' }
-        if (module) return route.fulfill({ headers, contentType: 'text/javascript', body: module })
-        if (url.pathname.endsWith('.css')) return route.fulfill({ headers, contentType: 'text/css', body: '' })
-        return route.abort('internetdisconnected')
-      },
-    )
+    await routeWorkspaceModules(context, baseURL!, modules)
 
     const endpoint = new URL('api/chat/completions', baseURL!)
     const message = 'AIClient 模拟响应'
