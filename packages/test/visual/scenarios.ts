@@ -149,7 +149,6 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     themes: ['light', 'dark'],
     viewports: ['desktop'],
     frameworks: ['vue', 'react', 'angular'],
-    pendingBaseline: true,
     prepare: async (page) => {
       const root = page.getByTestId('visual-root')
       const panel = root.getByTestId('anchor-overlay')
