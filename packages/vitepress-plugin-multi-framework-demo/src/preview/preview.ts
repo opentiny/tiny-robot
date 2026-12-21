@@ -9,7 +9,8 @@ const query = new URLSearchParams(window.location.search)
 const mount = document.querySelector<HTMLElement>('#app')!
 document.documentElement.dataset.theme = query.get('theme') === 'dark' ? 'dark' : 'light'
 
-const id = document.documentElement.dataset.example ?? query.get('example')
+const pageId = document.documentElement.dataset.example
+const id = pageId ?? query.get('example')
 const failureMessage = '示例加载失败，请刷新页面后重试。'
 let loadReported = false
 
@@ -28,18 +29,22 @@ function reportFailure(error: unknown) {
   reportLoad('failed')
 }
 
+async function findExample(id: string): Promise<DemoRegistry[string] | undefined> {
+  const isVueFile = id.endsWith('.vue')
+  if (!pageId || !isVueFile) {
+    const { examples } = await import('@multi-framework-demo/registry')
+    if (Object.hasOwn(examples, id)) return examples[id]
+  }
+  if (isVueFile) {
+    const { vueDemos } = await import('@multi-framework-demo/vue-demos')
+    if (Object.hasOwn(vueDemos, id)) return { vue: vueDemos[id] }
+  }
+}
+
 async function mountExample() {
   try {
     setupPreview()
-    let example: DemoRegistry[string] | undefined
-    if (id?.endsWith('.vue')) {
-      const { vueDemos } = await import('@multi-framework-demo/vue-demos')
-      if (Object.hasOwn(vueDemos, id)) example = { vue: vueDemos[id] }
-    }
-    if (!example && id) {
-      const { examples } = await import('@multi-framework-demo/registry')
-      if (Object.hasOwn(examples, id)) example = examples[id]
-    }
+    const example = id ? await findExample(id) : undefined
     if (!example) {
       mount.setAttribute('role', 'status')
       mount.textContent = '找不到此示例。'

@@ -4,7 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { previewPagePath } from '../dist/preview-page.js'
-import { getPreviewPageId, writePreviewPages } from '../dist/build/preview-pages.js'
+import {
+  createPreviewPages,
+  getPreviewPageId,
+  previewPageMiddleware,
+  writePreviewPages,
+} from '../dist/build/preview-pages.js'
 
 const pages = new Map([
   ['bubble/basic/', 'bubble/basic.vue'],
@@ -25,6 +30,21 @@ test('serves only registered pages under the development site base', () => {
   assert.equal(id('/review/demos/model-selector-basic/index.html?framework=angular'), 'model-selector-basic')
   assert.equal(id('/review/demos/missing/'), undefined)
   assert.equal(id('/unrelated/demos/bubble/basic/'), undefined)
+})
+
+test('forwards a preview page collision to the development server error handler', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'tiny-robot-preview-middleware-'))
+  t.after(() => rmSync(root, { recursive: true }))
+  writeFileSync(join(root, 'index.html'), '<html lang="zh"><head></head></html>')
+  let middleware
+  previewPageMiddleware(() => createPreviewPages(['button-basic', 'button-basic.vue'])).configureServer({
+    config: { root, base: '/demos/' },
+    middlewares: { use: (handler) => (middleware = handler) },
+  })
+
+  let reportedError
+  await middleware({ url: '/demos/button-basic/', method: 'GET' }, {}, (error) => (reportedError = error))
+  assert.match(reportedError?.message ?? '', /示例页面路径重复：button-basic、button-basic\.vue/)
 })
 
 test('nested static pages reuse the shared shell and resolve assets at the preview root', (t) => {

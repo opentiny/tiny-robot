@@ -10,7 +10,6 @@ import { previewStatusMessage } from '../preview/status'
 declare const __MULTI_FRAMEWORK_DEMO_PLAYGROUND__: { path: string; examples: readonly string[] } | null
 declare const __MULTI_FRAMEWORK_DEMO_PREVIEW_PATH__: string
 declare const __MULTI_FRAMEWORK_DEMO_CUSTOM_REGISTRY__: boolean
-declare const __MULTI_FRAMEWORK_DEMO_VUE_EXAMPLES__: boolean
 
 const props = defineProps<{
   example: string
@@ -67,10 +66,7 @@ const framework = computed(() => props.framework ?? sharedFramework?.framework.v
 const sourceFramework = computed(() => displayedFramework.value ?? framework.value)
 const url = computed(() => {
   if (props.src) return props.src
-  const canUsePage =
-    !__MULTI_FRAMEWORK_DEMO_CUSTOM_REGISTRY__ ||
-    (__MULTI_FRAMEWORK_DEMO_VUE_EXAMPLES__ && props.example.endsWith('.vue'))
-  const page = canUsePage && previewPagePath(props.example)
+  const page = !__MULTI_FRAMEWORK_DEMO_CUSTOM_REGISTRY__ && previewPagePath(props.example)
   const query = new URLSearchParams({ framework: framework.value })
   if (!page) query.set('example', props.example)
   if (props.framework) query.set('strict', 'true')

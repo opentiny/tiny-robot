@@ -374,4 +374,4 @@ flowchart LR
 
 `previewSetup` 可以指向站点预览模块。模块导出 `setupPreview()` 和 `wrapVue(component)`。前者在 iframe 中初始化主题等文档环境，后者在挂载 Vue 示例前应用站点提供的组件包装。其他框架使用原有挂载方式。
 
-自定义 `registry` 使用 `_examples/index.html?example=button-basic&framework=react` 这样的查询入口。自动注册的用例也支持查询入口。完整的路径和加载约束见[预览契约](SPEC.md)。
+配置自定义 `registry` 时，文档通过 `_examples/index.html?example=button-basic&framework=react` 这样的查询入口嵌入示例，同时配置 `vueExamplesDir` 时也使用这个入口。查询入口优先查找注册表，找不到用例 ID 时再查找 Vue 示例目录。Vue 独立页可直接打开并渲染对应文件。自动注册的用例也支持查询入口。完整的路径和加载约束见[预览契约](SPEC.md)。

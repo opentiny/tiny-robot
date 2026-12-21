@@ -116,7 +116,6 @@ export function createDemoVitePlugin(
         __MULTI_FRAMEWORK_DEMO_PLAYGROUND__: JSON.stringify(playground ?? null),
         __MULTI_FRAMEWORK_DEMO_PREVIEW_PATH__: JSON.stringify(previewPath),
         __MULTI_FRAMEWORK_DEMO_CUSTOM_REGISTRY__: JSON.stringify(Boolean(customRegistry)),
-        __MULTI_FRAMEWORK_DEMO_VUE_EXAMPLES__: JSON.stringify(Boolean(vueExamplesDir)),
       }
       // The theme entry imports a Vue SFC, so both rendering and dependency
       // optimization must leave that import to Vite's Vue plugin.

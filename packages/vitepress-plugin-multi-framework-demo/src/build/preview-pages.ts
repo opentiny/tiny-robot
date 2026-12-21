@@ -44,9 +44,9 @@ export function previewPageMiddleware(getPages: () => ReadonlyMap<string, string
       const shell = readFileSync(join(server.config.root, 'index.html'), 'utf8')
       server.middlewares.use(async (req, res, next) => {
         if (!req.url || (req.method !== 'GET' && req.method !== 'HEAD')) return next()
-        const id = getPreviewPageId(req.url, base, getPages())
-        if (!id) return next()
         try {
+          const id = getPreviewPageId(req.url, base, getPages())
+          if (!id) return next()
           const html = await server.transformIndexHtml(base + 'index.html', shell, req.url)
           res.setHeader('Content-Type', 'text/html; charset=utf-8')
           res.end(req.method === 'HEAD' ? undefined : pageHtml(html, previewPagePath(id)!, id))
