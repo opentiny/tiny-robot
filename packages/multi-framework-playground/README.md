@@ -8,7 +8,7 @@ Playground 在浏览器里编辑和运行一个 Vue、React 或 Angular 项目�
 
 - 编辑后预览实时更新。停下编辑约 750 毫秒后，能成功启动预览的版本会自动保存到地址栏。预览出错时显示当前错误，地址栏保留最近一次成功保存的项目。刷新或重新打开链接时，从 URL 读取项目。
 - 预览成功后，点击「复制分享链接」会立即保存并复制当前项目链接。剪贴板不可用时，页面会显示地址供手动复制。
-- 分享链接保存入口、全部源码和 `import-map.json`。在新的浏览器会话中打开同一个地址，会加载链接中的版本。链接上限为 32 KiB，解压后的项目数据上限为 256 KiB。
+- 分享链接保存入口、全部源码和 `import-map.json`。在新的浏览器会话中打开同一个地址，会加载链接中的版本。链接上限为 32 KiB，解压后的项目数据上限为 256 KiB。旧版 Vue 分享链接也适用这两个上限。较大的旧项目可先在能打开原链接的旧版查看器中缩小，再生成分享链接。
 - 点击文件标签切换源码。点击 `+` 后可以输入相对路径，例如 `lib/label.ts`。按 Enter 或点击输入区外确认，按 Esc 取消。双击辅助文件名或按 F2 可以原地重命名。点击文件名旁的「×」会打开删除确认框。入口文件和 Import Map 受保护。
 - 在编辑器内按 Tab，会在光标处插入制表符，按两列对齐。选中内容后按 Tab 会缩进所选行，Shift+Tab 减少缩进。先按 Escape 再按 Tab 可移出编辑器。
 - 编译或运行出错时，预览会清空。使用「问题」区定位并修复，也可以刷新页面恢复地址栏中最近一次成功保存的项目。
@@ -111,7 +111,7 @@ Playwright 使用独立 fixture 验证三端预览、编辑、导入映射、文
 PLAYGROUND_LIVE_CDN=1 PLAYGROUND_TEST_MODE=production pnpm test tinyrobot-live.spec.ts
 ```
 
-在仓库根目录启动文档后，再从包目录运行以下命令。用例覆盖三端计数器、原有 Vue 示例按钮和旧 Vue 分享快照。在可访问 npm CDN 的环境中，设置 `QUICK_ASSIST_PLAYGROUND_CDN=1` 还可验证 Monaco 选区解释和 AIClient 示例的普通、流式回复。
+在仓库根目录启动文档后，再从包目录运行以下命令。用例覆盖三端计数器、原有 Vue 示例按钮、旧 Vue 分享快照以及 AIClient 示例的普通和流式回复。在可访问 npm CDN 的环境中，设置 `QUICK_ASSIST_PLAYGROUND_CDN=1` 还可验证 Monaco 选区解释。
 
 ```sh
 PLAYGROUND_DOCS_URL=http://127.0.0.1:5173/ pnpm exec playwright test --config playwright-docs.config.ts

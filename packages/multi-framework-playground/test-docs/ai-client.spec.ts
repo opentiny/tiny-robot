@@ -1,14 +1,52 @@
+import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
+import { build } from 'esbuild'
+import { tinyRobotImports } from '../scripts/dependency-presets.mjs'
 
 test.use({ serviceWorkers: 'block' })
+
+const cdn = tinyRobotImports('latest')
+const docsDirectory = fileURLToPath(new URL('../../../docs/', import.meta.url))
+const playgroundModules = new Map<string, string>()
+
+test.beforeAll(async () => {
+  // Serve the workspace's actual implementations at the generated import-map URLs.
+  const modules = [
+    ['@opentiny/tiny-robot', 'TrBubble, TrSender'],
+    ['@opentiny/tiny-robot-kit', 'AIClient, BaseModelProvider'],
+  ] as const
+  for (const [name, exports] of modules) {
+    const { outputFiles } = await build({
+      stdin: { contents: `export { ${exports} } from '${name}'`, resolveDir: docsDirectory },
+      bundle: true,
+      external: ['vue'],
+      format: 'esm',
+      loader: { '.css': 'empty', '.jpg': 'dataurl' },
+      target: 'es2022',
+      minify: true,
+      write: false,
+    })
+    playgroundModules.set(cdn[name], outputFiles[0].text)
+  }
+})
 
 for (const [file, stream] of [
   ['Basic.vue', false],
   ['Stream.vue', true],
 ] as const) {
   test(`AIClient ${file} 在文档与 Playground 中都能发送消息`, async ({ page, context, baseURL }) => {
-    test.setTimeout(120_000)
-    test.skip(process.env.QUICK_ASSIST_PLAYGROUND_CDN !== '1', 'Playground 需要访问真实 npm CDN')
+    const docsOrigin = new URL(baseURL!).origin
+    await context.route(
+      (url) => url.origin !== docsOrigin,
+      (route) => {
+        const url = new URL(route.request().url())
+        const module = playgroundModules.get(url.href)
+        const headers = { 'Access-Control-Allow-Origin': '*' }
+        if (module) return route.fulfill({ headers, contentType: 'text/javascript', body: module })
+        if (url.pathname.endsWith('.css')) return route.fulfill({ headers, contentType: 'text/css', body: '' })
+        return route.abort('internetdisconnected')
+      },
+    )
 
     const endpoint = new URL('api/chat/completions', baseURL!)
     const message = 'AIClient 模拟响应'
@@ -46,7 +84,7 @@ for (const [file, stream] of [
     await demo.getByRole('button', { name: '在新标签页打开 Playground' }).click()
     const playground = await popup
     const sandbox = playground.getByTitle('Playground 预览').contentFrame()
-    await sandbox.locator('.tr-sender-submit-button').click({ timeout: 40_000 })
+    await sandbox.locator('.tr-sender-submit-button').click()
     await expect(sandbox.getByText('Playground 模拟回复：hello', { exact: true })).toBeVisible()
 
     const documentPreview = demo.locator('iframe').contentFrame()
