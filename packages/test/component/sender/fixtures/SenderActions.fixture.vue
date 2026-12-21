@@ -11,6 +11,7 @@ import {
 import ActionButton from '../../../../components/src/sender-actions/action-button/index.vue'
 import UploadButton from '../../../../components/src/sender-actions/upload-button/index.vue'
 import type { DefaultActions, SenderSubmitExtra, StructuredData } from '../../../../components/src/sender/index.type'
+import { AliyunSpeechHandler } from '../../../../../docs/demos/sender/speechHandlers'
 
 interface Props {
   clearable?: boolean
@@ -27,6 +28,9 @@ interface Props {
   mentionContent?: boolean
   stopOnSpeechEnd?: boolean
   asyncSpeechStop?: boolean
+  legacySpeechStop?: 'void' | 'promise'
+  switchDraftOnInput?: boolean
+  aliyunSpeech?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -64,6 +68,8 @@ const voiceIntercepted = ref(false)
 const autoInsert = ref(true)
 const voiceMounted = ref(true)
 const voice = ref<InstanceType<typeof VoiceButton>>()
+const sender = ref<InstanceType<typeof Sender>>()
+let switchedDraft = false
 let activeSpeechCallbacks: SpeechCallbacks | undefined
 let previousSpeechCallbacks: SpeechCallbacks | undefined
 let finishSpeechStop: (() => void) | undefined
@@ -88,6 +94,15 @@ const fakeSpeechHandler: SpeechHandler = {
     callbacks.onStart()
   },
   stop: () => {
+    if (props.legacySpeechStop) {
+      const callbacks = activeSpeechCallbacks
+      finishSpeechStop = () => {
+        finishSpeechStop = undefined
+        callbacks?.onFinal('最后一句')
+        callbacks?.onEnd()
+      }
+      return props.legacySpeechStop === 'promise' ? Promise.resolve() : undefined
+    }
     if (props.asyncSpeechStop) {
       const callbacks = activeSpeechCallbacks
       return new Promise<void>((resolve) => {
@@ -108,8 +123,9 @@ const emitStaleSpeech = (callbacks?: SpeechCallbacks) => {
   callbacks?.onEnd()
 }
 
+const aliyunSpeechHandler = props.aliyunSpeech ? new AliyunSpeechHandler() : undefined
 const speechConfig = computed(() => ({
-  ...(props.nativeSpeechConfig ?? { customHandler: fakeSpeechHandler }),
+  ...(props.nativeSpeechConfig ?? { customHandler: props.aliyunSpeech ? aliyunSpeechHandler : fakeSpeechHandler }),
   autoReplace: autoReplace.value,
 }))
 
@@ -128,6 +144,13 @@ const recordVoice = (event: string) => {
 const handleSpeechEnd = () => {
   recordVoice('end')
   if (props.stopOnSpeechEnd) voice.value?.stop()
+}
+
+const handleInput = () => {
+  if (props.switchDraftOnInput && !switchedDraft) {
+    switchedDraft = true
+    sender.value?.setContent('新草稿')
+  }
 }
 
 const handleDocumentClick = (event: Event) => {
@@ -198,6 +221,7 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick,
     <output data-testid="model-value">{{ value }}</output>
 
     <Sender
+      ref="sender"
       data-testid="sender-root"
       v-model="value"
       mode="single"
@@ -210,6 +234,7 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick,
       :stop-text="props.stopText"
       :extensions="extensions"
       @submit="handleSubmit"
+      @input="handleInput"
       @clear="clearCount++"
       @cancel="cancelCount++"
     >

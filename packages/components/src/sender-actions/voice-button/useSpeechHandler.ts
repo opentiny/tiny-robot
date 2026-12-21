@@ -25,6 +25,9 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart: () 
   let stopping = false
   let restartRequested = false
   let restartTimer: ReturnType<typeof setTimeout> | undefined
+  let completeStop: (() => void) | undefined
+  let cancelSession: (() => void) | undefined
+  let stopCompleted = false
 
   // 语音识别状态
   const speechState = reactive<SpeechState>({
@@ -43,17 +46,18 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart: () 
 
   const stopSession = () => {
     const callbacks = activeCallbacks
-    if (!callbacks || !handler || stopping) return
+    if (!callbacks || !handler || stopping || stopCompleted) return
     stopping = true
     const onStopError = (error: unknown) => {
       callbacks.onError(error instanceof Error ? error : new Error('停止语音识别失败'))
     }
     try {
+      const finish = completeStop
       const completion = handler.stop()
       // 原生识别器通过 onEnd 收尾，自定义处理器也可以通过返回 Promise 等待尾段。
       if (nativeHandler) return
-      if (completion) void completion.then(() => callbacks.onEnd(), onStopError)
-      else callbacks.onEnd()
+      if (completion) void completion.then(finish, onStopError)
+      else finish?.()
     } catch (error) {
       onStopError(error)
     }
@@ -75,16 +79,24 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart: () 
       if (speechState.isRecording) {
         restartRequested = true
         stopSession()
+        return
       }
-      return
+      if (!stopCompleted) return
     }
 
     restartRequested = false
     // 创建回调函数集合 - 使用函数形式，每次调用时获取最新的 options
     const isCurrent = () => !disposed && activeCallbacks === callbacks
+    let ended = false
+    const notifyEnd = (transcript?: string) => {
+      if (ended) return
+      ended = true
+      speechState.isRecording = false
+      if (!disposed) optionsRef.value.onEnd?.(transcript)
+    }
     const callbacks: SpeechCallbacks = {
       onStart: () => {
-        if (!isCurrent() || stopping || speechState.isRecording) return
+        if (!isCurrent() || stopping || ended || speechState.isRecording) return
         speechState.isRecording = true
         speechState.error = undefined
         optionsRef.value.onStart?.()
@@ -99,8 +111,7 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart: () 
         if (!isCurrent()) return
         activeCallbacks = undefined
         stopping = false
-        speechState.isRecording = false
-        optionsRef.value.onEnd?.(transcript)
+        notifyEnd(transcript)
         // speech-end 的监听方仍可取消重启或主动开始下一轮。
         if (!restartRequested || disposed || activeCallbacks) return
         restartRequested = false
@@ -122,6 +133,27 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart: () 
       callbacks.onError(error instanceof Error ? error : new Error('启动失败'))
     }
     activeCallbacks = callbacks
+    stopCompleted = false
+    completeStop = () => {
+      if (!isCurrent()) return
+      if (restartRequested) callbacks.onEnd()
+      else {
+        stopping = false
+        stopCompleted = true
+        // 兼容停止返回后才通过回调交付尾段的处理器。
+        notifyEnd()
+      }
+    }
+    cancelSession = () => {
+      activeCallbacks = undefined
+      stopping = false
+      try {
+        void handler.stop()?.catch(() => undefined)
+      } catch {
+        // 取消等待后，旧处理器的失败不能影响下一轮。
+      }
+      notifyEnd()
+    }
     onSessionStart()
     try {
       void handler.start(callbacks)?.catch(onStartError)
@@ -134,6 +166,10 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart: () 
   const stop = () => {
     restartRequested = false
     clearTimeout(restartTimer)
+    if (stopping && !nativeHandler) {
+      cancelSession?.()
+      return
+    }
     stopSession()
   }
 
@@ -145,7 +181,8 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart: () 
     if (nativeHandler) {
       nativeHandler.dispose()
     } else {
-      stopSession()
+      if (stopping) cancelSession?.()
+      else stopSession()
       // 卸载时不触发 onEnd 回调，避免不必要的副作用
     }
     activeCallbacks = undefined

@@ -19,12 +19,14 @@ const { editor, disabled: contextDisabled } = useSenderContext()
 const isDisabled = computed(() => props.disabled || contextDisabled.value)
 let confirmedTranscript = ''
 let autoReplace = false
-let replacementDoc: ProseMirrorNode | undefined
+let sessionDoc: ProseMirrorNode | undefined
+let insertionRange: { from: number; to: number } | undefined
 
 const beginSession = () => {
   confirmedTranscript = ''
   autoReplace = props.speechConfig?.autoReplace ?? false
-  replacementDoc = autoReplace ? editor.value?.state.doc : undefined
+  sessionDoc = editor.value?.state.doc
+  insertionRange = undefined
 }
 
 // 语音配置 - 使用普通对象而不是 computed，避免每次都创建新对象
@@ -38,38 +40,50 @@ const speechOptions = {
     emit('speech-interim', transcript)
   },
   onFinal: (transcript: string) => {
-    const firstFinal = !confirmedTranscript
-    confirmedTranscript += transcript
+    if (autoReplace || props.autoInsert) confirmedTranscript += transcript
     // 自动插入到编辑器(可配置)
     const currentEditor = editor.value
     // 外部编辑产生新文档，旧会话不能再整框覆盖。
-    if (autoReplace && replacementDoc !== currentEditor?.state.doc) replacementDoc = undefined
-    if (props.autoInsert && currentEditor && transcript && (!autoReplace || replacementDoc)) {
+    if (sessionDoc !== currentEditor?.state.doc) sessionDoc = undefined
+    if (props.autoInsert && currentEditor && transcript && sessionDoc) {
+      const chain = currentEditor.chain()
       // 插入内容
       if (autoReplace) {
-        currentEditor.commands.setContent({
+        chain.setContent({
           type: 'doc',
           content: [{ type: 'paragraph', content: [{ type: 'text', text: confirmedTranscript }] }],
         })
-        replacementDoc = currentEditor.state.doc
       } else if (customHandler) {
-        currentEditor.commands.insertContent(transcript + ' ')
+        chain.insertContent(transcript + ' ')
       } else {
         // 浏览器只保证同一轮连续结果之间的空格。
-        const needsSpace =
-          firstFinal &&
-          /[\p{Script=Latin}\p{Nd}]\p{M}*$/u.test(currentEditor.state.selection.$from.nodeBefore?.text ?? '') &&
-          /^[\p{Script=Latin}\p{Nd}]/u.test(transcript)
-        currentEditor.commands.insertContent({ type: 'text', text: needsSpace ? ' ' + transcript : transcript })
+        const { from, to } = insertionRange ?? currentEditor.state.selection
+        const before = currentEditor.state.doc.resolve(from).nodeBefore?.text ?? ''
+        const after = currentEditor.state.doc.resolve(to).nodeAfter?.text ?? ''
+        const wordEnd = /[\p{Script=Latin}\p{Nd}]\p{M}*$/u
+        const wordStart = /^[\p{Script=Latin}\p{Nd}]/u
+        const prefix = wordEnd.test(before) && wordStart.test(confirmedTranscript) ? ' ' : ''
+        const suffix = wordEnd.test(confirmedTranscript) && wordStart.test(after) ? ' ' : ''
+        const text = prefix + confirmedTranscript + suffix
+        chain.insertContentAt({ from, to }, { type: 'text', text }).command(({ tr }) => {
+          const end = tr.selection.from
+          insertionRange = { from: end - text.length, to: end }
+          return true
+        })
       }
+      chain
+        .command(({ tr }) => {
+          // 更新监听器可能同步写入另一份草稿，必须在派发事务前记录本次写入。
+          sessionDoc = tr.doc
+          return true
+        })
+        .run()
       // 确保光标在内容末尾
       currentEditor.commands.focus('end')
     }
     emit('speech-final', transcript)
   },
   onEnd: (transcript?: string) => {
-    confirmedTranscript = ''
-    replacementDoc = undefined
     // 结束后聚焦编辑器，确保光标可见
     if (editor.value) {
       editor.value.commands.focus('end')
@@ -78,7 +92,7 @@ const speechOptions = {
   },
   onError: (error: Error) => {
     confirmedTranscript = ''
-    replacementDoc = undefined
+    sessionDoc = undefined
     emit('speech-error', error)
   },
 }

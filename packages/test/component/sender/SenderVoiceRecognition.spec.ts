@@ -376,6 +376,127 @@ test('review: async custom stop receives the last chunk before one end and isola
   await expect(events).toHaveText('["start","final:语音结果","final:最后一句","end","start","final:语音结果"]')
 })
 
+test('review-2: synchronous input edits survive subsequent replacement finals', async ({ mount, page }) => {
+  await installRecognition(page)
+  const component = await mount(SenderActionsFixture, {
+    props: { nativeSpeechConfig: config, autoReplace: true, switchDraftOnInput: true },
+  })
+  await voiceButton(component).click()
+  await page.evaluate(() => window.senderSpeechMock!.instances[0].result(0, ['第一句', true]))
+  await expect(component.locator('[contenteditable=true]')).toHaveText('新草稿')
+  await page.evaluate(() => window.senderSpeechMock!.instances[0].result(1, ['第一句', true], ['第二句', true]))
+  await expect(component.locator('[contenteditable=true]')).toHaveText('新草稿')
+  await expect(component.getByTestId('model-value')).toHaveText('新草稿')
+  await expect(component.getByTestId('voice-events')).toHaveText('["start","final:第一句","final:第二句"]')
+})
+
+test('review-2: stopped append results cannot modify a successor draft', async ({ mount, page }) => {
+  await installRecognition(page)
+  const component = await mount(SenderActionsFixture, { props: { nativeSpeechConfig: config } })
+  await voiceButton(component).click()
+  await page.evaluate(() => window.senderSpeechMock!.instances[0].result(0, ['第一句', true]))
+  await voiceButton(component).click()
+  await component.getByTestId('switch-draft').click()
+  await expect(component.locator('[contenteditable=true]')).toHaveText('新草稿')
+  await page.evaluate(() => {
+    const recognition = window.senderSpeechMock!.instances[0]
+    recognition.result(1, ['第一句', true], ['最后一句', true])
+    recognition.onend?.()
+  })
+  await expect(component.getByTestId('model-value')).toHaveText('新草稿')
+  await expect(component.getByTestId('voice-events')).toHaveText('["start","final:第一句","final:最后一句","end"]')
+})
+
+for (const initialValue of ['world', ' world', '世界']) {
+  test(`review-2: preserves the right word boundary before ${initialValue}`, async ({ mount, page }) => {
+    await installRecognition(page, { html: 'en' })
+    const component = await mount(SenderActionsFixture, { props: { nativeSpeechConfig: config, initialValue } })
+    const editor = component.locator('[contenteditable=true]')
+    await editor.press('Home')
+    await voiceButton(component).click()
+    await page.evaluate(() => {
+      const recognition = window.senderSpeechMock!.instances[0]
+      recognition.result(0, ['hello', true])
+      recognition.result(1, ['hello', true], [' again', true])
+      recognition.onend?.()
+    })
+    await expect(editor).toHaveText('hello again' + (initialValue === 'world' ? ' ' : '') + initialValue)
+  })
+}
+
+for (const legacySpeechStop of ['void', 'promise'] as const) {
+  for (const autoInsert of [false, true]) {
+    test(`review-2: legacy ${legacySpeechStop} stop preserves tail with autoInsert=${autoInsert}`, async ({
+      mount,
+    }) => {
+      const component = await mount(SenderActionsFixture, { props: { legacySpeechStop, autoReplace: true } })
+      if (!autoInsert) await component.getByTestId('toggle-auto-insert').click()
+      await voiceButton(component).click()
+      await component.getByTestId('emit-voice-final').click()
+      await voiceButton(component).click()
+      await expect(component.getByTestId('voice-events')).toHaveText('["start","final:语音结果","end"]')
+      await component.getByTestId('finish-voice-stop').click()
+      await expect(component.getByTestId('voice-events')).toHaveText(
+        '["start","final:语音结果","end","final:最后一句"]',
+      )
+      await expect(component.getByTestId('model-value')).toHaveText(autoInsert ? '语音结果最后一句' : '')
+      await voiceButton(component).click()
+      await component.getByTestId('emit-stale-voice').click()
+      await expect(component.getByTestId('voice-events')).toHaveText(
+        '["start","final:语音结果","end","final:最后一句","start"]',
+      )
+    })
+  }
+}
+
+test('review-2: a second custom stop abandons a stalled completion and permits restart', async ({ mount }) => {
+  const component = await mount(SenderActionsFixture, { props: { asyncSpeechStop: true, autoReplace: true } })
+  await voiceButton(component).click()
+  await voiceButton(component).click()
+  await voiceButton(component).click()
+  await expect(component.getByTestId('voice-events')).toHaveText('["start","end"]')
+  await voiceButton(component).click()
+  await component.getByTestId('finish-voice-stop').click()
+  await component.getByTestId('emit-voice-final').click()
+  await expect(component.getByTestId('model-value')).toHaveText('语音结果')
+  await expect(component.getByTestId('voice-events')).toHaveText('["start","end","start","final:语音结果"]')
+})
+
+for (const action of ['cancel', 'timeout', 'unmount'] as const) {
+  test(`review-2: Aliyun pending request supports ${action}`, async ({ mount, page }) => {
+    await page.clock.install()
+    await page.route('**/api/aliyun/asr?*', () => undefined)
+    const component = await mount(SenderActionsFixture, { props: { aliyunSpeech: true } })
+    await page.evaluate(() => {
+      const recorder = (Object as unknown as { 'Recorder-Core-Export': { prototype: Record<string, unknown> } })[
+        'Recorder-Core-Export'
+      ]
+      recorder.prototype.open = (success: () => void) => success()
+      recorder.prototype.start = () => undefined
+      recorder.prototype.close = () => undefined
+      recorder.prototype.stop = (success: (blob: Blob) => void) => success(new Blob(['audio']))
+    })
+    await voiceButton(component).click()
+    const request = page.waitForRequest('**/api/aliyun/asr?*')
+    await voiceButton(component).click()
+    await request
+    const failed = page.waitForEvent('requestfailed', (request) => request.url().includes('/api/aliyun/asr'))
+    if (action === 'cancel') await voiceButton(component).click()
+    else if (action === 'unmount') await component.getByTestId('toggle-voice-mounted').click()
+    else await page.clock.fastForward(30000)
+    await failed
+    const events = component.getByTestId('voice-events')
+    if (action === 'cancel') await expect(events).toHaveText('["start","end"]')
+    else if (action === 'unmount') await expect(events).toHaveText('["start"]')
+    else await expect(events).toContainText('error:')
+    await expect(component.getByTestId('model-value')).toHaveText('')
+    if (action !== 'unmount') {
+      await voiceButton(component).click()
+      await expect(events).toContainText(',"start"]')
+    }
+  })
+}
+
 test.describe('autoReplace', () => {
   for (const autoReplace of [undefined, false, true]) {
     test(`writes final chunks with mode ${String(autoReplace)} and updates v-model`, async ({ mount, page }) => {
