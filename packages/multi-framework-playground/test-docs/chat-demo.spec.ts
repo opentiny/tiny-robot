@@ -10,6 +10,7 @@ test.describe('隔离预览中的 Chat 示例', () => {
       '@opentiny/tiny-robot-kit': 'localStorageStrategyFactory, useConversation, toolPlugin, sseStreamToGenerator',
       '@opentiny/tiny-robot': [
         'TrBubbleList',
+        'createWebMcpAdapter',
         'TrDragOverlay',
         'TrDropdownMenu',
         'TrHistory',
@@ -44,6 +45,20 @@ test.describe('隔离预览中的 Chat 示例', () => {
     await preview.locator('.tr-sender-submit-button').click()
     await expect(preview.getByText('Playground 模拟回复：Alpha 项目')).toBeVisible()
   })
+
+  for (const [name, entry] of [
+    ['Chat 插槽', 'chat/slots-basic.vue'],
+    ['Chat 右侧区', 'chat/right-aside-panel.vue'],
+  ] as const) {
+    test(`${name}示例可在 Playground 中发送消息`, async ({ page }) => {
+      const preview = await openPreview(page, 'suites/chat.html', entry)
+      const composer = preview.locator('.tr-sender [contenteditable="true"]')
+      await expect(composer).toBeVisible()
+      await composer.fill('你好')
+      await preview.locator('.tr-sender-submit-button').click()
+      await expect(preview.getByText('Playground 模拟回复：你好', { exact: true })).toBeVisible()
+    })
+  }
 
   test('运行时操作示例可发送并完成请求', async ({ page }) => {
     const preview = await openPreview(page, 'suites/chat-runtime.html', 'chat/runtime-actions.vue')

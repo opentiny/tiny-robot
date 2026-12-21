@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { onBeforeUnmount } from 'vue'
 import { createWebMcpAdapter } from '@opentiny/tiny-robot'
-import { TrChat, useChatRuntime, type ChatMcpServers } from '@opentiny/tiny-robot-chat'
+import { TrChat } from '@opentiny/tiny-robot-chat'
 import '@opentiny/tiny-robot-chat/dist/style.css'
 import { createSdkPageTools } from './sdk-page-tools'
 import { createDemoConversationStorage } from '../../chat/shared/mockConversationStorage'
+import { useDemoChatRuntime } from '../../chat/shared/useDemoChatRuntime'
+import { demoMcpOptions, type DemoMcpServers } from '../../chat/shared/demoMcp'
 import { modelProviders } from '../../chat/shared/modelProviders'
 
 const pageTools = createSdkPageTools()
@@ -13,7 +15,7 @@ const webmcpAdapter = createWebMcpAdapter({
   server: { id: 'page-webmcp', name: '页面工具' },
 })
 
-const externalMcpServers: ChatMcpServers = [
+const externalMcpServers: DemoMcpServers = [
   {
     id: 'project-knowledge',
     name: '项目知识库',
@@ -23,13 +25,10 @@ const externalMcpServers: ChatMcpServers = [
   },
 ]
 
-const runtime = useChatRuntime({
+const runtime = useDemoChatRuntime({
   modelProviders,
   conversation: { storage: createDemoConversationStorage() },
-  mcp: {
-    servers: externalMcpServers,
-    adapters: [webmcpAdapter],
-  },
+  mcp: demoMcpOptions(externalMcpServers, [webmcpAdapter]),
 })
 
 const registrationError = pageTools.registrationError

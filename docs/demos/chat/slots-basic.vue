@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { shallowRef } from 'vue'
-import { TrChat, useChatRuntime } from '@opentiny/tiny-robot-chat'
+import { TrChat } from '@opentiny/tiny-robot-chat'
 import '@opentiny/tiny-robot-chat/dist/style.css'
 import { createDemoConversationStorage } from './shared/mockConversationStorage'
+import { useDemoChatRuntime } from './shared/useDemoChatRuntime'
 import { modelProviders } from './shared/modelProviders'
 
 const markedAnswers = shallowRef<string[]>([])
-const runtime = useChatRuntime({
+const runtime = useDemoChatRuntime({
   modelProviders,
   conversation: {
     storage: createDemoConversationStorage(),
