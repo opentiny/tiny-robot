@@ -111,7 +111,7 @@ Playwright 使用独立 fixture 验证三端预览、编辑、导入映射、文
 PLAYGROUND_LIVE_CDN=1 PLAYGROUND_TEST_MODE=production pnpm test tinyrobot-live.spec.ts
 ```
 
-在仓库根目录启动文档后，再从包目录运行以下命令。用例覆盖三端计数器、原有 Vue 示例按钮和旧 Vue 分享快照。要验证 Monaco 示例在新版中解释选区，可加 `QUICK_ASSIST_PLAYGROUND_CDN=1`。
+在仓库根目录启动文档后，再从包目录运行以下命令。用例覆盖三端计数器、原有 Vue 示例按钮和旧 Vue 分享快照。在可访问 npm CDN 的环境中，设置 `QUICK_ASSIST_PLAYGROUND_CDN=1` 还可验证 Monaco 选区解释和 AIClient 示例的普通、流式回复。
 
 ```sh
 PLAYGROUND_DOCS_URL=http://127.0.0.1:5173/ pnpm exec playwright test --config playwright-docs.config.ts

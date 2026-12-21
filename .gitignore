@@ -53,3 +53,4 @@ cui.config.js
 
 # Generated Demo Playground deployment
 /docs/src/public/demo-playground/
+/docs/src/public/playground/index.html

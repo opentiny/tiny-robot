@@ -1,3 +1,5 @@
+import { once } from 'node:events'
+import { createServer } from 'node:http'
 import { deflateSync } from 'node:zlib'
 import { expect, test } from '@playwright/test'
 import { readProjectSnapshot } from '../src/project-link.mjs'
@@ -46,27 +48,36 @@ test('原 Vue 文档按钮生成新版完整的 TinyRobot 项目链接', async (
   expect(project.files['bubble/basic.vue']).toContain("import { TrBubble } from '@opentiny/tiny-robot'")
 })
 
-test('旧嵌入页能收到转换后的新版分享链接', async ({ page, baseURL }) => {
+test('跨源嵌入页通过旧地址收到转换后的新版分享链接', async ({ page, baseURL }) => {
   const hash = deflateSync(
     JSON.stringify({ 'App.vue': '<template><p>旧嵌入项目</p></template>', _version: 'latest' }),
     { level: 9 },
   ).toString('base64')
-  const host = new URL('fixture-playground-host.html', baseURL!)
-  await page.route(host.href, (route) =>
-    route.fulfill({
-      contentType: 'text/html',
-      body: `<script>
-        window.addEventListener('message', (event) => {
-          if (event.data?.type === 'playground-hash-change') {
-            document.body.dataset.projectHash = event.data.hash
-          }
-        })
-      </script><iframe title="旧 Playground 宿主" src="demo-playground/index.html#${hash}"></iframe>`,
-    }),
-  )
-  await page.goto(host.href)
-  const hostBody = page.locator('body')
-  await expect(hostBody).toHaveAttribute('data-project-hash', /^#code=v2\./)
-  const project = await readProjectSnapshot((await hostBody.getAttribute('data-project-hash'))!)
-  expect(project.files['App.vue']).toBe('<template><p>旧嵌入项目</p></template>')
+  const legacy = new URL('playground/#' + hash, baseURL!)
+  const host = createServer((_request, response) => {
+    response.setHeader('Content-Type', 'text/html; charset=utf-8')
+    response.end(`<script>
+      window.addEventListener('message', (event) => {
+        if (event.origin === '${legacy.origin}' && event.data?.type === 'playground-hash-change') {
+          document.body.dataset.projectHash = event.data.hash
+        }
+      })
+    </script><iframe title="旧 Playground 宿主" width="1100" height="680" src="${legacy.href}"></iframe>`)
+  })
+  host.listen(0, '127.0.0.1')
+  await once(host, 'listening')
+  try {
+    const address = host.address()
+    if (!address || typeof address === 'string') throw new Error('Missing host port')
+    await page.goto(`http://127.0.0.1:${address.port}/`)
+    const embedded = page.getByTitle('旧 Playground 宿主').contentFrame()
+    await expect(embedded.getByTitle('Playground 预览').contentFrame().getByText('旧嵌入项目')).toBeVisible()
+    const hostBody = page.locator('body')
+    await expect(hostBody).toHaveAttribute('data-project-hash', /^#code=v2\./)
+    const project = await readProjectSnapshot((await hostBody.getAttribute('data-project-hash'))!)
+    expect(project.files['App.vue']).toBe('<template><p>旧嵌入项目</p></template>')
+  } finally {
+    host.close()
+    host.closeAllConnections()
+  }
 })

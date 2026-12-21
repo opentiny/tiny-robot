@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { cp, rm } from 'node:fs/promises'
+import { cp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -16,5 +16,14 @@ execFileSync(
   },
 )
 
-const assets = ['components', 'preview', 'build/tsconfig.angular.json']
+// Components are copied as Vue sources. Keep their ambient types reachable inside the published dist directory.
+const clientTypes = join(dist, 'client.d.ts')
+const declaration = await readFile(clientTypes, 'utf8')
+await writeFile(
+  clientTypes,
+  `/// <reference path="./playground.d.ts" />
+${declaration}`,
+)
+
+const assets = ['components', 'preview', 'build/tsconfig.angular.json', 'playground.d.ts']
 await Promise.all(assets.map((asset) => cp(join(root, 'src', asset), join(dist, asset), { recursive: true })))
