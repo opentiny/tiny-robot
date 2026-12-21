@@ -18,7 +18,9 @@ titleBadge: experimental
 
 ## 安装与注册
 
-实验入口需要 Vue 3.5 或更高的 Vue 3 版本。已有 Vue 应用应让稳定入口、实验入口和创建 Runtime 的代码共用同一个满足要求的 Vue 实例。
+`tr-chat` 和 `tr-chat-ui` 内部使用 Vue 运行时。实验入口通过 Vue 3.5 新增的 `useHost()` 获取自定义元素，用于挂载公开方法和处理 Slot。Angular、React 和原生 JavaScript 应用也需要安装 Vue 3.5 或更高的 Vue 3 版本。[Vue 自定义元素 API](https://vuejs.org/api/custom-elements.html#usehost)
+
+Chat 包为稳定入口保留 `^3.3.11` 的 Vue peer dependency 范围，因此下面的命令显式指定实验入口所需的版本。已有 Vue 应用应让稳定入口、实验入口和创建 Runtime 的代码共用同一个满足要求的 Vue 实例。
 
 1. 在应用中安装 Chat 包和 Vue。
 

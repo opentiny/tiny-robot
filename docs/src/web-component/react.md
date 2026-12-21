@@ -10,11 +10,7 @@ titleBadge: experimental
 
 ## 基础接入
 
-1. 按 [实验入口的版本要求](./#安装与注册) 安装 Chat 包和 Vue。
-
-   ```sh
-   pnpm add -E @opentiny/tiny-robot-chat "vue@^3.5.0"
-   ```
+1. 按 [TrChat 使用指南的安装步骤](./#安装与注册) 安装 Chat 包和 Vue。
 
 2. 在浏览器入口、首次渲染前注册元素并引入样式：
 
