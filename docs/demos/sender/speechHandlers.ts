@@ -165,16 +165,20 @@ export class AliyunSpeechHandler implements SpeechHandler {
       return
     }
 
-    this.recorder.stop(
-      (blob: Blob) => {
-        this.processWithAliyunAPI(blob)
-        this.closeRecorder()
-      },
-      (msg: string) => {
-        this.callbacks?.onError(new Error(`录音失败: ${msg}`))
-        this.closeRecorder()
-      },
-    )
+    const recorder = this.recorder
+    return new Promise<void>((resolve) => {
+      recorder.stop(
+        (blob: Blob) => {
+          this.closeRecorder()
+          resolve(this.processWithAliyunAPI(blob))
+        },
+        (msg: string) => {
+          this.closeRecorder()
+          this.callbacks?.onError(new Error(`录音失败: ${msg}`))
+          resolve()
+        },
+      )
+    })
   }
 
   isSupported(): boolean {

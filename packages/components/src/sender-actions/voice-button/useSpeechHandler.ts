@@ -14,13 +14,16 @@ import { WebSpeechHandler } from './webSpeechHandler'
  * 通过 customHandler 参数切换实现，默认使用内置的 Web Speech API
  *
  * @param options 语音识别配置
+ * @param onSessionStart 初始化本轮状态，浏览器启动事件可能晚于停止请求
  * @returns 语音识别控制器
  */
-export function useSpeechHandler(options: SpeechHookOptions): SpeechHandlerResult {
+export function useSpeechHandler(options: SpeechHookOptions, onSessionStart: () => void): SpeechHandlerResult {
   // 使用 ref 存储 options，确保能获取最新值
   const optionsRef = ref(options)
   let disposed = false
-  let restartNative = false
+  let activeCallbacks: SpeechCallbacks | undefined
+  let stopping = false
+  let restartRequested = false
   let restartTimer: ReturnType<typeof setTimeout> | undefined
 
   // 语音识别状态
@@ -30,41 +33,6 @@ export function useSpeechHandler(options: SpeechHookOptions): SpeechHandlerResul
     error: undefined,
   })
 
-  // 创建回调函数集合 - 使用函数形式，每次调用时获取最新的 options
-  const callbacks: SpeechCallbacks = {
-    onStart: () => {
-      if (disposed) return
-      speechState.isRecording = true
-      speechState.error = undefined
-      optionsRef.value.onStart?.()
-    },
-    onInterim: (transcript: string) => {
-      if (disposed) return
-      optionsRef.value.onInterim?.(transcript)
-    },
-    onFinal: (transcript: string) => {
-      if (disposed) return
-      optionsRef.value.onFinal?.(transcript)
-    },
-    onEnd: (transcript?: string) => {
-      if (disposed) return
-      const restart = restartNative
-      restartNative = false
-      if (speechState.isRecording || nativeHandler) {
-        speechState.isRecording = false
-        optionsRef.value.onEnd?.(transcript)
-      }
-      if (restart && !disposed && nativeHandler && !nativeHandler.isActive) start()
-    },
-    onError: (error: Error) => {
-      if (disposed) return
-      restartNative = false
-      speechState.error = error
-      speechState.isRecording = false
-      optionsRef.value.onError?.(error)
-    },
-  }
-
   // 检查是否支持（对于内置 Handler，提前检查避免无效创建）
   const isBuiltinSupported = WebSpeechHandler.isSupported()
   speechState.isSupported = options.customHandler ? options.customHandler.isSupported() : isBuiltinSupported
@@ -73,17 +41,28 @@ export function useSpeechHandler(options: SpeechHookOptions): SpeechHandlerResul
   const nativeHandler = !options.customHandler && isBuiltinSupported ? new WebSpeechHandler(options) : null
   const handler: SpeechHandler | null = options.customHandler ?? nativeHandler
 
-  const stopNative = () => {
-    try {
-      nativeHandler?.stop()
-    } catch (error) {
+  const stopSession = () => {
+    const callbacks = activeCallbacks
+    if (!callbacks || !handler || stopping) return
+    stopping = true
+    const onStopError = (error: unknown) => {
       callbacks.onError(error instanceof Error ? error : new Error('停止语音识别失败'))
+    }
+    try {
+      const completion = handler.stop()
+      // 原生识别器通过 onEnd 收尾，自定义处理器也可以通过返回 Promise 等待尾段。
+      if (nativeHandler) return
+      if (completion) void completion.then(() => callbacks.onEnd(), onStopError)
+      else callbacks.onEnd()
+    } catch (error) {
+      onStopError(error)
     }
   }
 
   // 开始录音
   const start = () => {
     if (disposed) return
+    clearTimeout(restartTimer)
     if (!speechState.isSupported || !handler) {
       const error = new Error('语音识别不受支持')
       speechState.error = error
@@ -92,44 +71,70 @@ export function useSpeechHandler(options: SpeechHookOptions): SpeechHandlerResul
     }
 
     // 如果正在录音，先停止再重新开始
-    if (nativeHandler?.isActive) {
+    if (activeCallbacks) {
       if (speechState.isRecording) {
-        restartNative = true
-        stopNative()
+        restartRequested = true
+        stopSession()
       }
       return
     }
-    if (speechState.isRecording) {
-      handler.stop()
-      speechState.isRecording = false
-      // 短暂延迟后重新开始
-      restartTimer = setTimeout(() => {
-        start()
-      }, 200)
-      return
-    }
 
+    restartRequested = false
+    // 创建回调函数集合 - 使用函数形式，每次调用时获取最新的 options
+    const isCurrent = () => !disposed && activeCallbacks === callbacks
+    const callbacks: SpeechCallbacks = {
+      onStart: () => {
+        if (!isCurrent() || stopping || speechState.isRecording) return
+        speechState.isRecording = true
+        speechState.error = undefined
+        optionsRef.value.onStart?.()
+      },
+      onInterim: (transcript) => {
+        if (isCurrent()) optionsRef.value.onInterim?.(transcript)
+      },
+      onFinal: (transcript) => {
+        if (isCurrent()) optionsRef.value.onFinal?.(transcript)
+      },
+      onEnd: (transcript) => {
+        if (!isCurrent()) return
+        activeCallbacks = undefined
+        stopping = false
+        speechState.isRecording = false
+        optionsRef.value.onEnd?.(transcript)
+        // speech-end 的监听方仍可取消重启或主动开始下一轮。
+        if (!restartRequested || disposed || activeCallbacks) return
+        restartRequested = false
+        if (nativeHandler) start()
+        // 短暂延迟后重新开始
+        else restartTimer = setTimeout(start, 200)
+      },
+      onError: (error) => {
+        if (!isCurrent()) return
+        activeCallbacks = undefined
+        stopping = false
+        restartRequested = false
+        speechState.error = error
+        speechState.isRecording = false
+        optionsRef.value.onError?.(error)
+      },
+    }
+    const onStartError = (error: unknown) => {
+      callbacks.onError(error instanceof Error ? error : new Error('启动失败'))
+    }
+    activeCallbacks = callbacks
+    onSessionStart()
     try {
-      handler.start(callbacks)
+      void handler.start(callbacks)?.catch(onStartError)
     } catch (error) {
-      speechState.error = error instanceof Error ? error : new Error('启动失败')
-      optionsRef.value.onError?.(speechState.error)
+      onStartError(error)
     }
   }
 
   // 停止录音
   const stop = () => {
-    if (nativeHandler) {
-      restartNative = false
-      stopNative()
-      return
-    }
-    if (!speechState.isRecording || !handler) {
-      return
-    }
-
-    handler.stop()
-    callbacks.onEnd()
+    restartRequested = false
+    clearTimeout(restartTimer)
+    stopSession()
   }
 
   // 组件卸载时清理资源
@@ -139,10 +144,11 @@ export function useSpeechHandler(options: SpeechHookOptions): SpeechHandlerResul
     // 如果正在录音，先停止
     if (nativeHandler) {
       nativeHandler.dispose()
-    } else if (speechState.isRecording && handler) {
-      handler.stop()
+    } else {
+      stopSession()
       // 卸载时不触发 onEnd 回调，避免不必要的副作用
     }
+    activeCallbacks = undefined
     speechState.isRecording = false
   })
 

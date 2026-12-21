@@ -254,6 +254,128 @@ const languages = [
   { label: 'blank explicit', lang: '  ', html: 'zh-CN', expected: 'zh-CN' },
 ]
 
+test('review: separates Latin words across native sessions', async ({ mount, page }) => {
+  await installRecognition(page, { html: 'en' })
+  const component = await mount(SenderActionsFixture, { props: { nativeSpeechConfig: {} } })
+  for (const [index, transcript] of ['hello', 'world', ' again'].entries()) {
+    await voiceButton(component).click()
+    await page.evaluate(
+      ({ index, transcript }) => {
+        const recognition = window.senderSpeechMock!.instances[index]
+        recognition.result(0, [transcript, true])
+        recognition.onend?.()
+      },
+      { index, transcript },
+    )
+  }
+  expect(await component.getByTestId('model-value').textContent()).toBe('hello world again')
+})
+
+test('review: preserves browser spacing within one continuous native session', async ({ mount, page }) => {
+  await installRecognition(page, { html: 'en' })
+  const component = await mount(SenderActionsFixture, { props: { nativeSpeechConfig: config } })
+  await voiceButton(component).click()
+  await page.evaluate(() => {
+    const recognition = window.senderSpeechMock!.instances[0]
+    recognition.result(0, ['first', true])
+    recognition.result(1, ['first', true], [' second', true])
+    recognition.result(2, ['first', true], [' second', true], ['.', true])
+  })
+  expect(await component.getByTestId('model-value').textContent()).toBe('first second.')
+})
+
+for (const stopOnSpeechEnd of [true, false]) {
+  test('review: native restart after speech-end with cancellation=' + stopOnSpeechEnd, async ({ mount, page }) => {
+    await installRecognition(page)
+    const component = await mount(SenderActionsFixture, { props: { nativeSpeechConfig: config, stopOnSpeechEnd } })
+    await voiceButton(component).click()
+    await component.getByTestId('start-voice').click()
+    expect(await page.evaluate(() => window.senderSpeechMock!.instances[0].stops)).toBe(1)
+    await page.evaluate(() => window.senderSpeechMock!.instances[0].onend?.())
+    await expect(component.getByTestId('voice-events')).toHaveText(
+      stopOnSpeechEnd ? '["start","end"]' : '["start","end","start"]',
+    )
+    expect(await page.evaluate(() => window.senderSpeechMock!.instances.length)).toBe(stopOnSpeechEnd ? 1 : 2)
+  })
+}
+
+test('review: a final delivered during stop cannot overwrite a successor draft', async ({ mount, page }) => {
+  await installRecognition(page)
+  const component = await mount(SenderActionsFixture, {
+    props: { nativeSpeechConfig: config, autoReplace: true, initialValue: '旧草稿' },
+  })
+  await voiceButton(component).click()
+  await page.evaluate(() => window.senderSpeechMock!.instances[0].result(0, ['已确认', true]))
+  await expect(component.getByTestId('model-value')).toHaveText('已确认')
+  await voiceButton(component).click()
+  await component.getByTestId('switch-draft').click()
+  const editor = component.locator('[contenteditable=true]')
+  await expect(editor).toHaveText('新草稿')
+  await page.evaluate(() => {
+    const recognition = window.senderSpeechMock!.instances[0]
+    recognition.result(1, ['已确认', true], ['迟到片段', true])
+    recognition.onend?.()
+  })
+  await expect(component.getByTestId('model-value')).toHaveText('新草稿')
+  await expect(editor).toHaveText('新草稿')
+  await expect(component.getByTestId('voice-events')).toHaveText('["start","final:已确认","final:迟到片段","end"]')
+})
+
+test('review: keeps replacement mode for a final delivered after stopping during startup', async ({ mount, page }) => {
+  await installRecognition(page, { deferStart: true })
+  const component = await mount(SenderActionsFixture, {
+    props: { nativeSpeechConfig: config, autoReplace: true, initialValue: '旧草稿' },
+  })
+  await voiceButton(component).click()
+  await component.getByTestId('toggle-auto-replace').click()
+  await component.getByTestId('stop-voice').click()
+  await page.evaluate(() => {
+    const recognition = window.senderSpeechMock!.instances[0]
+    recognition.onstart?.()
+    recognition.result(0, ['尾段', true])
+    recognition.onend?.()
+  })
+  await expect(component.getByTestId('model-value')).toHaveText('尾段')
+  await expect(component.getByTestId('voice-events')).toHaveText('["final:尾段","end"]')
+})
+
+test('review: a custom error rejects old results before and after a new start', async ({ mount }) => {
+  const component = await mount(SenderActionsFixture, { props: { autoReplace: true, initialValue: '旧草稿' } })
+  const events = component.getByTestId('voice-events')
+  const model = component.getByTestId('model-value')
+  await voiceButton(component).click()
+  await component.getByTestId('emit-voice-final').click()
+  await component.getByTestId('error-voice').click()
+  await component.getByTestId('emit-stale-voice').click()
+  await expect(model).toHaveText('语音结果')
+  await expect(events).toHaveText('["start","final:语音结果","error:network"]')
+  await voiceButton(component).click()
+  await component.getByTestId('emit-stale-voice').click()
+  await component.getByTestId('emit-voice-final').click()
+  await expect(model).toHaveText('语音结果')
+  await expect(events).toHaveText('["start","final:语音结果","error:network","start","final:语音结果"]')
+})
+
+test('review: async custom stop receives the last chunk before one end and isolates the next session', async ({
+  mount,
+}) => {
+  const component = await mount(SenderActionsFixture, { props: { autoReplace: true, asyncSpeechStop: true } })
+  const events = component.getByTestId('voice-events')
+  const model = component.getByTestId('model-value')
+  await voiceButton(component).click()
+  await component.getByTestId('emit-voice-final').click()
+  await voiceButton(component).click()
+  await expect(events).toHaveText('["start","final:语音结果"]')
+  await component.getByTestId('finish-voice-stop').click()
+  await expect(model).toHaveText('语音结果最后一句')
+  await expect(events).toHaveText('["start","final:语音结果","final:最后一句","end"]')
+  await voiceButton(component).click()
+  await component.getByTestId('emit-stale-voice').click()
+  await component.getByTestId('emit-voice-final').click()
+  await expect(model).toHaveText('语音结果')
+  await expect(events).toHaveText('["start","final:语音结果","final:最后一句","end","start","final:语音结果"]')
+})
+
 test.describe('autoReplace', () => {
   for (const autoReplace of [undefined, false, true]) {
     test(`writes final chunks with mode ${String(autoReplace)} and updates v-model`, async ({ mount, page }) => {

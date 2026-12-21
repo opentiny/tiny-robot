@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { useSenderContext } from '../../sender/context'
 import { useSpeechHandler } from './useSpeechHandler'
 import ActionButton from '../action-button/index.vue'
@@ -18,41 +19,57 @@ const { editor, disabled: contextDisabled } = useSenderContext()
 const isDisabled = computed(() => props.disabled || contextDisabled.value)
 let confirmedTranscript = ''
 let autoReplace = false
+let replacementDoc: ProseMirrorNode | undefined
+
+const beginSession = () => {
+  confirmedTranscript = ''
+  autoReplace = props.speechConfig?.autoReplace ?? false
+  replacementDoc = autoReplace ? editor.value?.state.doc : undefined
+}
 
 // 语音配置 - 使用普通对象而不是 computed，避免每次都创建新对象
 const customHandler = props.speechConfig?.customHandler
 const speechOptions = {
   ...props.speechConfig,
   onStart: () => {
-    confirmedTranscript = ''
-    autoReplace = props.speechConfig?.autoReplace ?? false
     emit('speech-start')
   },
   onInterim: (transcript: string) => {
     emit('speech-interim', transcript)
   },
   onFinal: (transcript: string) => {
+    const firstFinal = !confirmedTranscript
     confirmedTranscript += transcript
     // 自动插入到编辑器(可配置)
-    if (props.autoInsert && editor.value && transcript) {
+    const currentEditor = editor.value
+    // 外部编辑产生新文档，旧会话不能再整框覆盖。
+    if (autoReplace && replacementDoc !== currentEditor?.state.doc) replacementDoc = undefined
+    if (props.autoInsert && currentEditor && transcript && (!autoReplace || replacementDoc)) {
       // 插入内容
       if (autoReplace) {
-        editor.value.commands.setContent({
+        currentEditor.commands.setContent({
           type: 'doc',
           content: [{ type: 'paragraph', content: [{ type: 'text', text: confirmedTranscript }] }],
         })
+        replacementDoc = currentEditor.state.doc
       } else if (customHandler) {
-        editor.value.commands.insertContent(transcript + ' ')
+        currentEditor.commands.insertContent(transcript + ' ')
       } else {
-        editor.value.commands.insertContent({ type: 'text', text: transcript })
+        // 浏览器只保证同一轮连续结果之间的空格。
+        const needsSpace =
+          firstFinal &&
+          /[\p{Script=Latin}\p{Nd}]\p{M}*$/u.test(currentEditor.state.selection.$from.nodeBefore?.text ?? '') &&
+          /^[\p{Script=Latin}\p{Nd}]/u.test(transcript)
+        currentEditor.commands.insertContent({ type: 'text', text: needsSpace ? ' ' + transcript : transcript })
       }
       // 确保光标在内容末尾
-      editor.value.commands.focus('end')
+      currentEditor.commands.focus('end')
     }
     emit('speech-final', transcript)
   },
   onEnd: (transcript?: string) => {
     confirmedTranscript = ''
+    replacementDoc = undefined
     // 结束后聚焦编辑器，确保光标可见
     if (editor.value) {
       editor.value.commands.focus('end')
@@ -61,12 +78,13 @@ const speechOptions = {
   },
   onError: (error: Error) => {
     confirmedTranscript = ''
+    replacementDoc = undefined
     emit('speech-error', error)
   },
 }
 
 // 使用语音 Hook
-const { speechState, start, stop } = useSpeechHandler(speechOptions)
+const { speechState, start, stop } = useSpeechHandler(speechOptions, beginSession)
 
 // 处理点击
 const handleClick = async () => {

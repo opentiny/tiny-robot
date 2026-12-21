@@ -44,10 +44,6 @@ export class WebSpeechHandler implements SpeechHandler {
     return WebSpeechHandler.isSupported()
   }
 
-  get isActive(): boolean {
-    return this.recognition !== undefined
-  }
-
   /**
    * 设置语音识别事件处理器
    * @param callbacks 语音识别回调函数集合

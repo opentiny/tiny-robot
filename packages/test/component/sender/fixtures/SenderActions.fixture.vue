@@ -25,6 +25,8 @@ interface Props {
   initialValue?: string
   templateContent?: boolean
   mentionContent?: boolean
+  stopOnSpeechEnd?: boolean
+  asyncSpeechStop?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -61,7 +63,10 @@ const voiceEvents = ref<string[]>([])
 const voiceIntercepted = ref(false)
 const autoInsert = ref(true)
 const voiceMounted = ref(true)
+const voice = ref<InstanceType<typeof VoiceButton>>()
 let activeSpeechCallbacks: SpeechCallbacks | undefined
+let previousSpeechCallbacks: SpeechCallbacks | undefined
+let finishSpeechStop: (() => void) | undefined
 
 const PropIcon = defineComponent({
   setup() {
@@ -78,10 +83,29 @@ const SlotIcon = defineComponent({
 const fakeSpeechHandler: SpeechHandler = {
   isSupported: () => true,
   start: (callbacks) => {
+    previousSpeechCallbacks = activeSpeechCallbacks
     activeSpeechCallbacks = callbacks
     callbacks.onStart()
   },
-  stop: () => undefined,
+  stop: () => {
+    if (props.asyncSpeechStop) {
+      const callbacks = activeSpeechCallbacks
+      return new Promise<void>((resolve) => {
+        finishSpeechStop = () => {
+          finishSpeechStop = undefined
+          callbacks?.onFinal('最后一句')
+          callbacks?.onEnd()
+          resolve()
+        }
+      })
+    }
+  },
+}
+
+const emitStaleSpeech = (callbacks?: SpeechCallbacks) => {
+  callbacks?.onInterim('过期')
+  callbacks?.onFinal('过期')
+  callbacks?.onEnd()
 }
 
 const speechConfig = computed(() => ({
@@ -99,6 +123,11 @@ const handleSubmit = (..._args: [string, StructuredData?, SenderSubmitExtra?]) =
 
 const recordVoice = (event: string) => {
   voiceEvents.value = [...voiceEvents.value, event]
+}
+
+const handleSpeechEnd = () => {
+  recordVoice('end')
+  if (props.stopOnSpeechEnd) voice.value?.stop()
 }
 
 const handleDocumentClick = (event: Event) => {
@@ -136,6 +165,20 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick,
       <button data-testid="emit-voice-empty-final" type="button" @click="activeSpeechCallbacks?.onFinal('')">
         empty voice final
       </button>
+      <button data-testid="start-voice" type="button" @click="voice?.start()">start voice</button>
+      <button data-testid="stop-voice" type="button" @click="voice?.stop()">stop voice</button>
+      <button data-testid="finish-voice-stop" type="button" @click="finishSpeechStop?.()">finish voice stop</button>
+      <button data-testid="error-voice" type="button" @click="activeSpeechCallbacks?.onError(new Error('network'))">
+        voice error
+      </button>
+      <button
+        data-testid="emit-stale-voice"
+        type="button"
+        @click="emitStaleSpeech(previousSpeechCallbacks ?? activeSpeechCallbacks)"
+      >
+        stale voice callbacks
+      </button>
+      <button data-testid="switch-draft" type="button" @click="value = '新草稿'">switch draft</button>
       <button data-testid="toggle-voice-intercept" type="button" @click="voiceIntercepted = !voiceIntercepted">
         voice intercept
       </button>
@@ -197,6 +240,7 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick,
           />
           <VoiceButton
             v-if="voiceMounted"
+            ref="voice"
             data-testid="voice-button"
             :speech-config="speechConfig"
             :auto-insert="autoInsert"
@@ -204,7 +248,7 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick,
             @speech-start="recordVoice('start')"
             @speech-interim="recordVoice(`interim:${$event}`)"
             @speech-final="recordVoice(`final:${$event}`)"
-            @speech-end="recordVoice('end')"
+            @speech-end="handleSpeechEnd"
             @speech-error="recordVoice(`error:${$event.message}`)"
           />
         </div>
