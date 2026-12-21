@@ -135,12 +135,19 @@ test('LF-05 replacing the active host mid-drag cancels interaction and restores 
   const next = await startHandleDrag(page, thumb)
   await page.mouse.move(next.x, next.y + 30, { steps: 4 })
   await expect.poll(() => replacement.evaluate((node) => node.scrollTop)).toBeGreaterThan(400)
-  await cancelHandleDrag(page, thumb)
-  await expect
-    .poll(() =>
-      page.locator('body').evaluate((node) => ({ cursor: node.style.cursor, userSelect: node.style.userSelect })),
-    )
-    .toEqual(originalBody)
+  await cancelHandleDrag(thumb)
+  try {
+    await expect
+      .poll(() =>
+        page.locator('body').evaluate((node) => ({ cursor: node.style.cursor, userSelect: node.style.userSelect })),
+      )
+      .toEqual(originalBody)
+    const stopped = await replacement.evaluate((node) => node.scrollTop)
+    await page.mouse.move(next.x, next.y + 50)
+    expect(await replacement.evaluate((node) => node.scrollTop)).toBe(stopped)
+  } finally {
+    await page.mouse.up()
+  }
   await replacement.hover()
   await startHandleDrag(page, thumb)
   await page.getByTestId('toggle-proxy-scrollbar-btn').evaluate((node) => (node as HTMLButtonElement).click())

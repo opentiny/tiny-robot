@@ -23,10 +23,9 @@ export async function startHandleDrag(page: Page, handle: Locator) {
   return { x, y }
 }
 
-export async function cancelHandleDrag(page: Page, handle: Locator) {
+export async function cancelHandleDrag(handle: Locator) {
   // Keep the browser's real pointer capture established by mouse.down(), then cancel that pointer.
   await handle.dispatchEvent('pointercancel', { pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true })
-  await page.mouse.up()
 }
 
 export async function expectControlledLayout(page: Page) {
@@ -216,15 +215,19 @@ export async function expectProxyScrollbarLifecycle(page: Page) {
   const before = await b.evaluate((node) => node.scrollTop)
   await page.mouse.move(next.x, next.y + 30, { steps: 4 })
   await expect.poll(() => b.evaluate((node) => node.scrollTop)).toBeGreaterThan(before)
-  await cancelHandleDrag(page, thumb)
-  await expect
-    .poll(() =>
-      page.locator('body').evaluate((node) => ({ cursor: node.style.cursor, userSelect: node.style.userSelect })),
-    )
-    .toEqual(originalBody)
-  const stopped = await b.evaluate((node) => node.scrollTop)
-  await page.mouse.move(next.x, next.y + 50)
-  expect(await b.evaluate((node) => node.scrollTop)).toBe(stopped)
+  await cancelHandleDrag(thumb)
+  try {
+    await expect
+      .poll(() =>
+        page.locator('body').evaluate((node) => ({ cursor: node.style.cursor, userSelect: node.style.userSelect })),
+      )
+      .toEqual(originalBody)
+    const stopped = await b.evaluate((node) => node.scrollTop)
+    await page.mouse.move(next.x, next.y + 50)
+    expect(await b.evaluate((node) => node.scrollTop)).toBe(stopped)
+  } finally {
+    await page.mouse.up()
+  }
   await b.hover()
   const last = await startHandleDrag(page, thumb)
   await page.mouse.move(last.x, last.y + 10)
