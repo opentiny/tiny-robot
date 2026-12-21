@@ -147,5 +147,28 @@ async function mountExample() {
   }
 }
 
+if (pageId) {
+  // The asset base points to the shared preview directory. Fragment links belong to this page.
+  window.addEventListener('click', (event) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    )
+      return
+    const link = event.composedPath().find((node) => node instanceof HTMLAnchorElement)
+    if (!link || link.hasAttribute('download')) return
+    if (link.target && link.target.toLowerCase() !== '_self') return
+    const href = link.getAttribute('href')
+    if (!href?.startsWith('#')) return
+
+    event.preventDefault()
+    window.location.assign(new URL(href, window.location.href).href)
+  })
+}
+
 // A lazy example can share a Rollup chunk with this entry. Let the entry finish evaluating before waiting for that import.
 void mountExample()
