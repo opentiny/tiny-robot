@@ -4,6 +4,16 @@ TinyRobot 遵循语义化版本规范，每个版本的更新内容如下。
 
 在此页面上，您可以查看最新的更新日志。如需查看完整的变更历史，请访问 [GitHub Release](https://github.com/opentiny/tiny-robot/releases)。
 
+## v1.1.1
+
+### ✨ 新特性
+
+- **实验性 TrChat Web Component**。新增由 Runtime 驱动的 `tr-chat` 和由宿主应用管理聊天数据的 `tr-chat-ui`。原生 JavaScript、Angular 和 React 应用可通过 Slot 和 Renderer 定制界面，并与 QuickAssist 联动。实验入口需要 Vue 3.5 或更高的 Vue 3 版本。 [TrChat 使用指南](../web-component/) · [QuickAssist 联合实践](../best-practices/quick-assist-with-tr-chat.md) · [#582](https://github.com/opentiny/tiny-robot/pull/582)
+
+### 🐛 问题修复
+
+- **Chat 停止推理**。在思考阶段停止生成时，气泡显示「停止思考」，并保留已生成的推理内容。若正文已开始输出，则保留「已思考」状态和已生成的正文。 [#585](https://github.com/opentiny/tiny-robot/pull/585)
+
 ## v1.1.0
 
 `2026-12-11`
