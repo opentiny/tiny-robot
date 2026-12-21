@@ -6,35 +6,31 @@ import '@opentiny/tiny-robot-style'
 import '@opentiny/vue-theme/dark-theme-index.css'
 import './preview.css'
 
+// The preview iframe sets data-theme at startup and on theme switches.
+const colorMode = ref<'dark' | 'light'>('light')
 if (typeof document !== 'undefined') {
   const root = document.documentElement
   const syncColorMode = () => {
-    root.dataset.trColorMode = root.dataset.theme === 'dark' ? 'dark' : 'light'
+    colorMode.value = root.dataset.theme === 'dark' ? 'dark' : 'light'
+    root.dataset.trColorMode = colorMode.value
   }
   syncColorMode()
-  new MutationObserver(syncColorMode).observe(root, { attributes: true, attributeFilter: ['data-theme'] })
+  const themeObserver = new MutationObserver(syncColorMode)
+  themeObserver.observe(root, { attributes: true, attributeFilter: ['data-theme'] })
+  if (import.meta.hot) import.meta.hot.dispose(() => themeObserver.disconnect())
 }
 
 function withDocsTheme(component: Component) {
   return defineComponent({
     setup() {
-      const root = document.documentElement
-      const colorMode = ref<'dark' | 'light'>('light')
-      function syncTheme() {
-        colorMode.value = root.dataset.theme === 'dark' ? 'dark' : 'light'
-      }
       function syncViewport() {
-        root.style.setProperty('--docs-viewport-height', `${window.parent.innerHeight}px`)
+        document.documentElement.style.setProperty('--docs-viewport-height', `${window.parent.innerHeight}px`)
       }
-      syncTheme()
       syncViewport()
       window.parent.addEventListener('resize', syncViewport)
       const stopSyncingViewport = () => window.parent.removeEventListener('resize', syncViewport)
       window.addEventListener('pagehide', stopSyncingViewport, { once: true })
-      const observer = new MutationObserver(syncTheme)
-      observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] })
       onUnmounted(() => {
-        observer.disconnect()
         stopSyncingViewport()
         window.removeEventListener('pagehide', stopSyncingViewport)
       })
@@ -53,6 +49,16 @@ export const examples: DemoRegistry = {
       { vue: async () => withDocsTheme(await load()) },
     ]),
   ),
+  'anchor-basic': {
+    vue: async () => withDocsTheme((await import('./.generated/anchor/basic/Demo.vue')).default),
+    react: () => import('./.generated/anchor/basic/Demo').then((module) => module.default),
+    angular: () => import('./.angular/anchor/basic/demo.component.js').then((module) => module.Demo),
+  },
+  'anchor-search': {
+    vue: async () => withDocsTheme((await import('./.generated/anchor/search/Demo.vue')).default),
+    react: () => import('./.generated/anchor/search/Demo').then((module) => module.default),
+    angular: () => import('./.angular/anchor/search/demo.component.js').then((module) => module.Demo),
+  },
   'multi-framework-counter': {
     vue: async () => withDocsTheme((await import('./.generated/counter/basic/Counter.vue')).default),
     react: () => import('./.generated/counter/basic/Counter').then((module) => module.default),

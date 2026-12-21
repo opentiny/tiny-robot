@@ -2,7 +2,8 @@
 import { h } from 'vue'
 import { TrAnchor, TrFeedback, TrIconButton, TrPrompts, TrThemeProvider, TrWelcome } from '@opentiny/tiny-robot'
 import { IconDeepseek, IconSparkles } from '@opentiny/tiny-robot-svgs'
-import { MOCK_ANCHOR_ITEMS, MOCK_PROMPTS } from './mockData'
+import { anchorVisualItems } from '../../../anchor-visual'
+import { MOCK_PROMPTS } from './mockData'
 
 defineProps<{
   component: string
@@ -107,13 +108,14 @@ const welcomeIcon = h(IconSparkles, { style: { width: '40px', height: '40px', co
     v-else-if="component === 'anchor'"
     class="visual-stage-box"
     style="min-height: 280px; display: flex; justify-content: flex-end"
+    :style="{ position: scenario === 'positioned' ? 'relative' : undefined }"
   >
     <TrAnchor
-      :items="MOCK_ANCHOR_ITEMS"
+      :items="anchorVisualItems(scenario)"
       active-id="section-2"
       :expanded="true"
       expand-trigger="manual"
-      placement="right"
+      :placement="scenario === 'tooltip-left' ? 'left' : 'right'"
     />
   </section>
 

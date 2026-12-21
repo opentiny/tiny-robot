@@ -1,4 +1,4 @@
-/** Reveal within the nav only. scrollIntoView also scrolls overflow:hidden ancestors. */
+/** Reveal within the local scrollport only. scrollIntoView also scrolls overflow:hidden ancestors. */
 export function revealAnchorItem(nav: HTMLElement, item: HTMLElement) {
   const panelRect = nav.getBoundingClientRect()
   const itemRect = item.getBoundingClientRect()

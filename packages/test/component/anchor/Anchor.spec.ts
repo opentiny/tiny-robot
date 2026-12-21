@@ -1,3 +1,4 @@
+import { nestAnchorContainer } from '../../playwright/anchor-scroll'
 import { expect, test } from '@playwright/experimental-ct-vue'
 import AnchorFixture from './Anchor.fixture.vue'
 
@@ -367,4 +368,96 @@ test('expands after a 300ms hover and cancels when the pointer leaves early', as
   await expect(anchor).not.toHaveClass(/is-expanded/)
   await page.clock.runFor(1)
   await expect(anchor).toHaveClass(/is-expanded/)
+})
+
+test('updates a Vue matcher when reactive dependencies change without a new query or matcher', async ({ mount }) => {
+  const component = await mount(AnchorFixture, { props: { count: 4, manual: true, reactiveMatcher: true } })
+  await component.getByTestId('toggle').click()
+  const search = component.getByRole('searchbox', { name: 'Search content navigation' })
+  await search.fill('question')
+  const directory = component.getByRole('navigation', { name: 'Content navigation' })
+  await expect(directory.getByRole('button')).toHaveCount(4)
+  await component.getByRole('button', { name: 'Limit match to first item' }).click()
+  await expect(directory.getByRole('button')).toHaveCount(1)
+  await expect(directory.getByRole('button', { name: /^Question 1:/ })).toBeVisible()
+  await expect(search).toHaveValue('question')
+})
+
+test('keeps the keyboard tab stop when a manual directory with a matcher is toggled', async ({ mount }) => {
+  const component = await mount(AnchorFixture, { props: { count: 4, manual: true, reactiveMatcher: true } })
+  const toggle = component.getByTestId('toggle')
+  await toggle.click()
+  const rows = component.getByRole('navigation').getByRole('button')
+  await rows.first().press('ArrowDown')
+  await expect(rows.nth(1)).toHaveAttribute('tabindex', '0')
+  await toggle.click()
+  await expect(rows.nth(1)).toHaveAttribute('tabindex', '0')
+})
+
+test('captures reused matcher segments per item and reacts to segment edits', async ({ mount }) => {
+  const component = await mount(AnchorFixture, { props: { count: 2, manual: true, reuseSegments: true } })
+  await component.getByTestId('toggle').click()
+  await component.getByRole('searchbox').fill('question')
+  const rows = component.getByRole('navigation').getByRole('button')
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toHaveText('Original')
+  await component.getByRole('button', { name: 'Update segment' }).click()
+  await expect(rows).toHaveText('Updated')
+})
+
+test.describe('touch navigation', () => {
+  test.use({ hasTouch: true })
+
+  test('limits a tap to the bound container when an outer target has the same id', async ({ mount, page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const component = await mount(AnchorFixture, { props: { count: 4, manual: true } })
+    await component.getByTestId('toggle').click()
+    const content = component.getByTestId('messages')
+    const positions = await nestAnchorContainer(content, 'item-2')
+    expect(await positions()).toEqual([20, 90])
+    await component.getByRole('button', { name: /^Question 3:/ }).tap()
+    await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBe(360)
+    await expect(component.getByTestId('selected')).toHaveText('item-2')
+    expect(await positions()).toEqual([20, 90])
+  })
+})
+
+test('runs one matcher pass per edit and ignores unread metadata', async ({ mount }) => {
+  const component = await mount(AnchorFixture, { props: { count: 4, manual: true, reactiveMatcher: true } })
+  await component.getByTestId('toggle').click()
+  const read = async () => {
+    await component.getByRole('button', { name: 'Read count' }).click()
+    return Number(await component.getByTestId('calls').textContent())
+  }
+  const before = await read()
+  await component.getByRole('searchbox').fill('question')
+  expect(await read()).toBe(before + 4)
+  await component.getByRole('button', { name: 'Change metadata' }).click()
+  expect(await read()).toBe(before + 4)
+})
+
+test('keeps the search control reachable inside a frame shorter than the input', async ({ mount }) => {
+  const component = await mount(AnchorFixture, { props: { height: 32, manual: true, search: true } })
+  await component.getByTestId('toggle').click()
+  const panel = component.getByTestId('anchor-overlay')
+  await expect(panel).toHaveCSS('overflow-y', 'auto')
+  expect(await panel.evaluate((el) => el.clientHeight <= 32 && el.scrollHeight > el.clientHeight)).toBe(true)
+  await component.getByRole('searchbox').focus()
+  await expect(component.getByRole('searchbox')).toBeFocused()
+})
+
+test('keeps truncated titles visible outside a scrolling search panel', async ({ mount, page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const component = await mount(AnchorFixture, { props: { height: 90, manual: true, search: true } })
+  await component.getByTestId('toggle').click()
+  const panel = component.getByTestId('anchor-overlay')
+  await expect(panel).toHaveCSS('overflow-y', 'auto')
+  await panel.evaluate(async (el) => {
+    el.scrollTop = 90
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
+  await component.getByRole('navigation').getByRole('button').nth(2).hover()
+  const tip = component.getByRole('tooltip')
+  await expect(tip).toHaveText(/Question 3/)
+  await expect(tip).toBeInViewport({ ratio: 1 })
 })
