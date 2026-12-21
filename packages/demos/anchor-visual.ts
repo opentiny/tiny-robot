@@ -10,5 +10,5 @@ const tooltipItems = items.map((item, index) =>
 )
 
 export function anchorVisualItems(scenario: string) {
-  return scenario === 'tooltip' ? tooltipItems : items
+  return scenario === 'tooltip' || scenario === 'tooltip-left' ? tooltipItems : items
 }

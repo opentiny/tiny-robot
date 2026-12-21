@@ -104,7 +104,7 @@ export function App() {
               activeId="section-2"
               expanded
               expandTrigger="manual"
-              placement="right"
+              placement={scenarioVariant === 'tooltip-left' ? 'left' : 'right'}
             />
           </section>
         ) : activeScenario === 'model-selector' ? (

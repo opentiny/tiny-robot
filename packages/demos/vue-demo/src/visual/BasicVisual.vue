@@ -115,7 +115,7 @@ const welcomeIcon = h(IconSparkles, { style: { width: '40px', height: '40px', co
       active-id="section-2"
       :expanded="true"
       expand-trigger="manual"
-      placement="right"
+      :placement="scenario === 'tooltip-left' ? 'left' : 'right'"
     />
   </section>
 

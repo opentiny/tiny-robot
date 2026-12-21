@@ -80,7 +80,7 @@ const VISUAL_MOCK_MODELS: readonly AngularModelSelectorOption[] = [
               activeId="section-2"
               [expanded]="true"
               expandTrigger="manual"
-              placement="right"
+              [placement]="scenarioVariant === 'tooltip-left' ? 'left' : 'right'"
             />
           </section>
         } @else if (activeScenario === 'model-selector') {

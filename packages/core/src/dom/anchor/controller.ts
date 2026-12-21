@@ -77,12 +77,17 @@ export function connectAnchor(
     const rect = row.getBoundingClientRect()
     const text = item.tooltipText || item.label
     const panel = overlay.getBoundingClientRect()
-    const space = host.classList.contains('is-left') ? view.innerWidth - panel.right : panel.left
+    const left = host.classList.contains('is-left')
+    const space = left ? view.innerWidth - panel.right : panel.left
     // If the side cannot fit a short line, use the space above or below the row.
     const stacked = space < 100
     const above = stacked && rect.top > view.innerHeight - rect.bottom
     const y = stacked ? (above ? rect.top - 6 : rect.bottom + 6) : rect.top + rect.height / 2
     host.toggleAttribute('data-tooltip-stacked', stacked)
+    if (stacked) {
+      const inset = left ? panel.left : view.innerWidth - panel.right
+      host.style.setProperty('--tr-anchor-tooltip-inset', `${inset}px`)
+    }
     host.style.setProperty('--tr-anchor-tooltip-panel-width', `${panel.width}px`)
     host.style.setProperty('--tr-anchor-tooltip-space', `${space}px`)
     host.style.setProperty('--tr-anchor-tooltip-y', `${y}px`)

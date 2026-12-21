@@ -177,16 +177,26 @@
   }
 
   &[data-tooltip-stacked] &__tooltip {
+    --tr-anchor-stacked-width: min(
+      calc(var(--tr-anchor-tooltip-panel-width, var(--tr-anchor-width-expanded)) - 16px),
+      calc(100vw - 16px)
+    );
+    // The panel can extend past the viewport when the directory is inset.
+    --tr-anchor-stacked-offset: clamp(
+      calc(8px - var(--tr-anchor-tooltip-inset, 0px)),
+      8px,
+      calc(100vw - var(--tr-anchor-tooltip-inset, 0px) - var(--tr-anchor-stacked-width) - 8px)
+    );
+    width: var(--tr-anchor-stacked-width);
+    max-width: none;
+
     &.is-right {
-      right: 8px;
+      right: var(--tr-anchor-stacked-offset);
     }
 
     &.is-left {
-      left: 8px;
+      left: var(--tr-anchor-stacked-offset);
     }
-
-    width: calc(var(--tr-anchor-tooltip-panel-width, var(--tr-anchor-width-expanded)) - 16px);
-    max-width: calc(100vw - 16px);
   }
 
   &__item {

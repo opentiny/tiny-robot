@@ -143,6 +143,44 @@ test('keeps the tooltip readable when neither side has room', async ({ page }) =
   expect(await tip.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true)
 })
 
+for (const placement of ['left', 'right'] as const) {
+  test(`keeps the entire tooltip visible for an inset ${placement} directory on resize`, async ({ page }) => {
+    await page.setViewportSize({ width: 270, height: 420 })
+    const scenario = placement === 'left' ? 'tooltip-left' : 'tooltip'
+    await page.goto(`/?visual=1&component=anchor&scenario=${scenario}&theme=dark`)
+    await page.getByTestId('visual-root').evaluate((root, side) => {
+      root.style.position = 'relative'
+      root.style[side] = '60px'
+    }, placement)
+    const title = '2. 固定容器与字体策略：跨框架视觉回归验证和发布检查'
+    await page.getByRole('button', { name: title }).hover()
+    const tip = page.getByRole('tooltip')
+    await expect(tip).toHaveText(title)
+    for (const width of [270, 250]) {
+      await page.setViewportSize({ width, height: 420 })
+      await expect(tip).toBeInViewport({ ratio: 1 })
+      await expect
+        .poll(() =>
+          tip.evaluate((el) => {
+            const range = document.createRange()
+            range.selectNodeContents(el)
+            const box = el.getBoundingClientRect()
+            return (
+              box.left >= 8 &&
+              box.right <= window.innerWidth - 8 &&
+              el.scrollWidth <= el.clientWidth &&
+              el.scrollHeight <= el.clientHeight &&
+              Array.from(range.getClientRects()).every(
+                (r) => r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom,
+              )
+            )
+          }),
+        )
+        .toBe(true)
+    }
+  })
+}
+
 test('selects the original row when custom content moves during click', async ({ page }) => {
   await openScenario(page, 'anchor')
   await page.getByTestId('anchor-row-summary').evaluate((content) => {
