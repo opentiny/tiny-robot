@@ -88,7 +88,7 @@ body {
 }
 
 /* The default Anchor is aligned to the viewport, so its capture must span the viewport too. */
-.visual-stage--compact:not([data-component="anchor"][data-scenario="default"]) {
+.visual-stage--compact:not([data-component='anchor'][data-scenario='default']) {
   max-width: 840px;
 }
 
