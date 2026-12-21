@@ -178,7 +178,7 @@ function clearTraceHistory() {
 
 在 `<script setup>` 或其他 Vue effect scope 中使用上述示例，调试面板可绑定 `items`。`trace` 接收消息引擎与工具运行时产生的类型化事件，开始时间、结束状态和耗时由运行时记录。注册 `toolPlugin` 后，工具调用、等待确认、工具结果和工具失败也会自动收集。
 
-本节示例展示轨迹数据的订阅和读取。当前 `@opentiny/tiny-robot/vanilla` 入口尚未导出 `createTrace`；Trace 渲染组件的接入示例、公开入口和最低依赖版本将在组件发布后补充。
+本节示例展示轨迹数据的订阅和读取。`@opentiny/tiny-robot/vanilla` 已导出 `createTrace`，可以将采集器快照直接传给 Trace 的 `setItems()`；完整的对话接入示例见 [Trace 的 Kit 集成示例](../components/trace#kit-integration)。
 
 默认采集器实现 `TraceSink`，同时提供快照与订阅；读取与订阅共享不可变条目以复用历史数据，条目及其嵌套字段在类型上只读。包含二进制视图、`ArrayBuffer`、`SharedArrayBuffer`、`Map`、`Set` 或 `Date` 等可变内部状态的条目会为每位读取者单独复制。Vue 响应式对象中的类型化数组和 `DataView` 也会保留视图类型、偏移及长度，并独立复制底层字节；共享缓冲区的副本不与原输入或其他读取者共用内存。同一快照中的其他不可变条目仍会复用。`clearHistory()` 只清除已结束的轮次，保留流式请求、工具执行及等待确认的整个回合，后续事件继续归入原请求并保留开始时间。`reset()` 则清空全部状态，不用于清理活跃回合的历史。
 
