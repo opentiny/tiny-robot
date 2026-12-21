@@ -168,7 +168,7 @@ onBeforeUnmount(() => void abortRequest())
       </TinyButton>
     </div>
     <p v-if="requestState === 'error'" role="alert">回放失败，请重试。</p>
-    <TrBubbleProvider :key="playback">
+    <TrBubbleProvider :key="playback" skill-card>
       <TrBubbleList
         :messages="messages.length ? messages : previewMessages"
         :role-configs="{ user: { placement: 'end' } }"

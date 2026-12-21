@@ -286,6 +286,8 @@ export type BubbleEvent =
     }
 
 export interface BubbleProviderProps {
+  /** Groups consecutive Skill calls in the provider's bubbles. Defaults to false. */
+  skillCard?: boolean
   boxRendererMatches?: BubbleBoxRendererMatch[]
   contentRendererMatches?: BubbleContentRendererMatch[]
   boxAttributes?: BubbleBoxAttributesConfig

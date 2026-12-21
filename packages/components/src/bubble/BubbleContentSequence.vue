@@ -11,7 +11,7 @@ import {
   useContentResolver,
 } from './composables'
 import { useBubbleContentAttributes } from './composables/useBubbleContentRenderer'
-import { BUBBLE_CONTENT_RENDERER_MATCHES_KEY, BUBBLE_LIST_CONTEXT_KEY } from './constants'
+import { BUBBLE_CONTENT_RENDERER_MATCHES_KEY, BUBBLE_LIST_CONTEXT_KEY, BUBBLE_SKILL_CARD_KEY } from './constants'
 import type { BubbleAttributes, BubbleEvent, BubbleMessage, ChatMessageContent } from './index.type'
 import { defaultContentRendererMatches } from './renderers/defaultRenderers'
 import Reasoning from './renderers/Reasoning.vue'
@@ -43,6 +43,7 @@ const resolveContentAttributes = useBubbleContentAttributes()
 const errorRenderer = useBubbleErrorRenderer()
 const store = useBubbleStore<{ toolCallDefaultStatus?: ToolCallStatus }>()
 const listContext = inject(BUBBLE_LIST_CONTEXT_KEY)
+const isSkillCardEnabled = inject(BUBBLE_SKILL_CARD_KEY, () => false)
 const messageGroup = useBubbleMessageGroup()
 const localSkillResults = computed(() => collectSkillCallResults(props.messages.entries()))
 const getSkillCallResult = (messageIndex: number, toolCallIndex: number) => {
@@ -111,7 +112,11 @@ type SkillActivityRow = {
   ended?: boolean
 }
 
-const rows = computed(() => {
+const rows = computed<(ContentRow | SkillActivityRow)[]>(() => {
+  if (!isSkillCardEnabled()) {
+    return props.messages.map((_, messageIndex) => ({ key: `message-${messageIndex}`, messageIndex }))
+  }
+
   const output: (ContentRow | SkillActivityRow)[] = []
   const lastMessage = props.messages.at(-1)
   let activity: SkillActivityRow | undefined

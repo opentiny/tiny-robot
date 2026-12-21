@@ -40,6 +40,8 @@ export const BUBBLE_CONTENT_FALLBACK_RENDERER_KEY: InjectionKey<MaybeRefOrGetter
 export const BUBBLE_CONTENT_ATTRIBUTES_KEY: InjectionKey<MaybeRefOrGetter<BubbleContentAttributesConfig | undefined>> =
   Symbol('bubble-content-attributes')
 
+export const BUBBLE_SKILL_CARD_KEY: InjectionKey<() => boolean> = Symbol('bubble-skill-card')
+
 export const BUBBLE_CONTENT_PROP_FALLBACK_RENDERER_KEY: InjectionKey<MaybeRefOrGetter<Component | undefined>> = Symbol(
   'bubble-content-prop-fallback-renderer',
 )

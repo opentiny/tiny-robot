@@ -324,6 +324,8 @@ function fillReportTemplate() {
 
 通过 `ui.bubble` 调整消息展示：`bubbleList` 设置消息列表外观，`bubbleProvider` 设置内容渲染和错误提示，`autoScroll` 控制自动滚动（默认 `true`）；未配置时使用默认展示方式。
 
+工具调用默认逐条显示。将 `ui.bubble.bubbleProvider.skillCard` 设为 `true`，可以把连续的 Skill 调用合并为一张 [Skill 卡片](../components/bubble#skill-activity)。
+
 #### 消息外观
 
 按消息角色设置头像、位置和气泡形状，区分用户消息与 AI 回答。

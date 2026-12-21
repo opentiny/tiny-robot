@@ -334,7 +334,7 @@ Bubble 组件采用渲染器架构，支持灵活的内容渲染和自定义扩�
 
 工具描述超过一行时会自动截断，鼠标悬停在描述上可以通过原生提示查看完整内容。
 
-连续的 Skill 调用使用 [Skill 卡片](#skill-activity) 展示。
+可以启用 [Skill 卡片](#skill-activity)，把连续的 Skill 调用合并展示。
 
 #### 实现自定义渲染器
 
@@ -579,7 +579,23 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 
 ### Skill 卡片 {#skill-activity}
 
-`BubbleList` 把同一气泡内连续的 Skill 调用和中间的思考折叠成一张卡片。普通工具按原顺序显示，并分隔前后的 Skill 卡片。
+默认逐条展示工具调用。在 `TrBubbleProvider` 上设置 `skill-card` 后，`BubbleList` 会把同一气泡内连续的 Skill 调用和中间的思考折叠成一张卡片。普通工具按原顺序显示，并分隔前后的 Skill 卡片。
+
+```vue
+<script setup lang="ts">
+import { TrBubbleList, TrBubbleProvider, type BubbleMessage } from '@opentiny/tiny-robot'
+
+defineProps<{ messages: BubbleMessage[] }>()
+</script>
+
+<template>
+  <tr-bubble-provider skill-card>
+    <tr-bubble-list :messages="messages" />
+  </tr-bubble-provider>
+</template>
+```
+
+使用 `TrChat` 或 `TrChatUI` 时，将 `ui.bubble.bubbleProvider.skillCard` 设为 `true`。
 
 选择场景后点击「播放」，再展开卡片查看步骤。示例在浏览器内模拟 SSE 响应。
 
@@ -663,6 +679,7 @@ Skill 调用默认不需要审批。配置审批和调整样式时，见 [工具
 | --------------------------- | --------------------------------------------- | --------------------------------------------- | -------------- | ---- |
 | `box-renderer-matches`      | 在内置规则之前参与排序和匹配的 box 渲染器规则 | `BubbleBoxRendererMatch[]`                    | `[]`           | 否   |
 | `content-renderer-matches`  | 在内置规则之前参与排序和匹配的内容渲染器规则  | `BubbleContentRendererMatch[]`                | `[]`           | 否   |
+| `skill-card`                | 将连续 Skill 调用合并为一张卡片              | `boolean`                                     | `false`        | 否   |
 | `box-attributes`            | 注入 box 的静态 attributes 或 resolver        | `BubbleBoxAttributesConfig`                   | —              | 否   |
 | `content-attributes`        | 注入内容节点的静态 attributes 或 resolver     | `BubbleContentAttributesConfig`               | —              | 否   |
 | `fallback-box-renderer`     | 没有规则匹配时使用的 box 渲染器               | `Component<BubbleBoxRendererProps>`           | 内置默认渲染器 | 否   |
@@ -1073,17 +1090,19 @@ type BubbleMessageGroup = {
 
 <strong id="skill-css-variables">Skill 卡片</strong>
 
-在 `BubbleList` 或包裹它的容器上设置 `--tr-bubble-skill-*`，即可单独调整该范围内的 Skill 卡片。背景色和宽度默认沿用工具卡片变量。
+启用 Skill 卡片后，在 `BubbleList` 或包裹它的容器上设置 `--tr-bubble-skill-*`，即可调整该范围内的卡片。背景色和宽度默认沿用工具卡片变量。
 
 ```vue
 <script setup lang="ts">
-import { TrBubbleList, type BubbleMessage } from '@opentiny/tiny-robot'
+import { TrBubbleList, TrBubbleProvider, type BubbleMessage } from '@opentiny/tiny-robot'
 
 defineProps<{ messages: BubbleMessage[] }>()
 </script>
 
 <template>
-  <tr-bubble-list :messages="messages" class="chat-messages" />
+  <tr-bubble-provider skill-card>
+    <tr-bubble-list :messages="messages" class="chat-messages" />
+  </tr-bubble-provider>
 </template>
 
 <style scoped>

@@ -14,6 +14,29 @@ const result = (tool_call_id: string, value: Record<string, unknown>): BubbleMes
   content: JSON.stringify(value),
 })
 
+test('shows ordinary tool cards until the provider enables Skill grouping', async ({ mount }) => {
+  const messages: BubbleMessage[] = [
+    {
+      role: 'assistant',
+      reasoning_content: '先加载天气技能。',
+      tool_calls: [
+        call('load', 'load_skills', { skillNames: ['weather'] }),
+        call('list', 'list_skill_files', { skillName: 'weather' }),
+      ],
+    },
+  ]
+  const component = await mount(SkillActivityFixture, { props: { messages, providerOptions: {} } })
+  const tools = component.getByRole('button', { name: /load_skills|list_skill_files/ })
+  await expect(tools).toHaveCount(2)
+  await expect(component.getByText('先加载天气技能。')).toBeVisible()
+
+  await component.update({ props: { messages, providerOptions: { skillCard: true } } })
+  await expect(component.getByRole('button', { name: /^Skill weather/ })).toBeVisible()
+
+  await component.update({ props: { messages, providerOptions: { skillCard: false } } })
+  await expect(tools).toHaveCount(2)
+})
+
 test('keeps the provider renderer selected after reasoning handles its field', async ({ mount }) => {
   const component = await mount(SkillActivityFixture, {
     props: {

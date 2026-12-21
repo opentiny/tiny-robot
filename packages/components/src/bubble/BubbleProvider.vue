@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, provide } from 'vue'
 import {
   setupBubbleBoxRenderer,
   setupBubbleContentRenderer,
   setupBubbleErrorRenderer,
   setupBubbleStore,
 } from './composables'
+import { BUBBLE_SKILL_CARD_KEY } from './constants'
 import type { BubbleProviderProps } from './index.type'
 import {
   defaultBoxRendererMatches,
@@ -17,6 +18,7 @@ import {
 const props = defineProps<BubbleProviderProps>()
 
 setupBubbleStore(props.store)
+provide(BUBBLE_SKILL_CARD_KEY, () => props.skillCard === true)
 
 const boxRendererMatches = computed(() => {
   return (props.boxRendererMatches || [])

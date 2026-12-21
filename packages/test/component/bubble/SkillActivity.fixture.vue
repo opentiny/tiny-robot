@@ -11,8 +11,9 @@ import {
 import { ref } from 'vue'
 import TestContentRenderer from './TestContentRenderer.vue'
 
-const props = defineProps<{
+interface FixtureProps {
   messages: BubbleMessage[]
+  providerOptions?: Pick<BubbleProviderProps, 'skillCard'>
   store?: BubbleProviderProps['store']
   customBody?: string
   customResultAfterReasoning?: boolean
@@ -22,7 +23,9 @@ const props = defineProps<{
   markContent?: boolean
   groupStrategy?: 'divider' | 'consecutive'
   redactGroupedResults?: boolean
-}>()
+}
+
+const props = withDefaults(defineProps<FixtureProps>(), { providerOptions: () => ({ skillCard: true }) })
 const lastEvent = ref('')
 const generateBody: BubbleProps['contentResolver'] = (message) =>
   message.role === 'assistant' && !message.tool_calls?.length ? props.generatedBody : message.content
@@ -55,6 +58,7 @@ const contentAttributes: BubbleProviderProps['contentAttributes'] = (message, _,
 <template>
   <div>
     <tr-bubble-provider
+      v-bind="providerOptions"
       :store="store"
       :content-renderer-matches="customBody || customSkillRenderer ? contentRendererMatches : undefined"
       :content-attributes="markContent ? contentAttributes : undefined"

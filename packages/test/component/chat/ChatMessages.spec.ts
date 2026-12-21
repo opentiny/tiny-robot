@@ -50,12 +50,16 @@ test('keeps only the current Skill group active while the Chat request continues
     props: { messages, request: { state: 'processing' } },
   })
   const messagePanel = component.getByTestId('default-chat-messages')
+  await expect(messagePanel.getByRole('button', { name: /read_skill_file/ })).toHaveCount(2)
+
+  const providerOptions = { skillCard: true }
+  await component.update({ props: { messages, request: { state: 'processing' }, providerOptions } })
   const cards = messagePanel.getByRole('button', { name: /^Skill/ })
   await expect(cards).toHaveCount(2)
   await expect(cards.first()).toHaveAccessibleName(/已读取 1 个文件/)
   await expect(cards.last()).toHaveAccessibleName(/正在处理 Skill/)
 
-  await component.update({ props: { messages, request: { state: 'completed' } } })
+  await component.update({ props: { messages, request: { state: 'completed' }, providerOptions } })
   await expect(cards.first()).toHaveAccessibleName(/已读取 1 个文件/)
   await expect(cards.last()).toHaveAccessibleName(/已读取 1 个文件/)
 
@@ -63,10 +67,10 @@ test('keeps only the current Skill group active while the Chat request continues
     ...messages,
     { role: 'assistant', reasoning_content: '继续核对资料。', state: { thinking: true } },
   ]
-  await component.update({ props: { messages: interrupted, request: { state: 'processing' } } })
+  await component.update({ props: { messages: interrupted, request: { state: 'processing' }, providerOptions } })
   await expect(cards.first()).toHaveAccessibleName(/已读取 1 个文件/)
   await expect(cards.last()).toHaveAccessibleName(/正在思考/)
-  await component.update({ props: { messages: interrupted, request: { state: 'aborted' } } })
+  await component.update({ props: { messages: interrupted, request: { state: 'aborted' }, providerOptions } })
   await expect(cards.first()).toHaveAccessibleName(/已读取 1 个文件/)
   await expect(cards.last()).toHaveAccessibleName(/已读取 1 个文件/)
   await cards.last().click()
