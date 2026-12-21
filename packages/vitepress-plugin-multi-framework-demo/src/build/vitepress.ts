@@ -32,7 +32,10 @@ export function createDemoVitePlugin(
   const customRegistry = options.registry && resolve(options.registry)
   const vueExamplesDir = options.vueExamplesDir && resolve(options.vueExamplesDir)
   const setup = options.previewSetup && resolve(options.previewSetup)
-  const vueDemos = () => (vueExamplesDir ? collectVueDemos(vueExamplesDir) : new Map<string, string>())
+  const vueDemos = () =>
+    vueExamplesDir
+      ? collectVueDemos(vueExamplesDir, customRegistry ? undefined : examplesDir)
+      : new Map<string, string>()
   const port = options.previewPort ?? 4318
   const previewDir = (options.previewPath ?? '_examples').replace(/^\/|\/$/g, '')
   if (!/^[a-z0-9_-]+$/i.test(previewDir)) throw new Error('previewPath 必须是单个目录名')
@@ -187,7 +190,7 @@ export function createDemoVitePlugin(
             plugins: [
               ...registryPlugins(directory),
               vueDemoRegistry(vueDemos, vueExamplesDir),
-              previewPageMiddleware(() => createPreviewPages([...ids, ...vueDemos().keys()])),
+              previewPageMiddleware((page) => createPreviewPages(ids, vueDemos().keys(), page)),
             ],
           }),
         )
@@ -258,7 +261,7 @@ export function createDemoVitePlugin(
         const conflict = Object.keys(bundle).find(claimsPreviewPath)
         if (conflict || existsSync(outDir)) rejectConflict(conflict ?? outDir)
         const entries = vueDemos()
-        const pages = createPreviewPages([...snapshot.exampleIds, ...entries.keys()])
+        const pages = createPreviewPages(snapshot.exampleIds, entries.keys())
         await build(
           createDemoPreviewConfig('build', {
             directory: snapshot.directory,

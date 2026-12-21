@@ -29,16 +29,31 @@ function reportFailure(error: unknown) {
   reportLoad('failed')
 }
 
-async function findExample(id: string): Promise<DemoRegistry[string] | undefined> {
-  const isVueFile = id.endsWith('.vue')
-  if (!pageId || !isVueFile) {
-    const { examples } = await import('@multi-framework-demo/registry')
-    if (Object.hasOwn(examples, id)) return examples[id]
+async function findRegistryExample(id: string) {
+  const { examples } = await import('@multi-framework-demo/registry')
+  return Object.hasOwn(examples, id) ? examples[id] : undefined
+}
+
+async function findVueExample(id: string): Promise<DemoRegistry[string] | undefined> {
+  const { vueDemos } = await import('@multi-framework-demo/vue-demos')
+  if (Object.hasOwn(vueDemos, id)) return { vue: vueDemos[id] }
+}
+
+async function findExample(id: string) {
+  if (pageId) {
+    return document.documentElement.dataset.exampleSource === 'vue' ? findVueExample(id) : findRegistryExample(id)
   }
-  if (isVueFile) {
-    const { vueDemos } = await import('@multi-framework-demo/vue-demos')
-    if (Object.hasOwn(vueDemos, id)) return { vue: vueDemos[id] }
+  if (!id.endsWith('.vue')) return findRegistryExample(id)
+
+  let registered: DemoRegistry[string] | undefined
+  try {
+    registered = await findRegistryExample(id)
+  } catch (error) {
+    const vue = await findVueExample(id)
+    if (vue) return vue
+    throw error
   }
+  return registered ?? findVueExample(id)
 }
 
 async function mountExample() {
@@ -51,12 +66,17 @@ async function mountExample() {
       reportLoad('failed')
       return
     }
-    const requested = resolveFramework(query.get('framework'))
-    const available = example[requested]
-      ? requested
-      : query.get('strict') === 'true'
-        ? undefined
-        : (Object.keys(frameworks) as Framework[]).find((key) => example[key])
+    const framework = query.get('framework')
+    const strict = query.get('strict')
+    const allowFallback = strict === 'false' || (strict !== 'true' && !(pageId && framework !== null))
+    const requested =
+      framework === null || Object.hasOwn(frameworks, framework) ? resolveFramework(framework) : undefined
+    const available =
+      requested && example[requested]
+        ? requested
+        : allowFallback
+          ? (Object.keys(frameworks) as Framework[]).find((key) => example[key])
+          : undefined
     switch (available) {
       case 'react': {
         const [{ Component, createElement, useEffect }, { createRoot }, component] = await Promise.all([

@@ -2,14 +2,17 @@ import { readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { normalizePath, type Plugin } from 'vite'
 
-export function collectVueDemos(root: string) {
+export function collectVueDemos(root: string, automaticExamplesDir?: string) {
   const demos = new Map<string, string>()
+  const automaticPrefix = automaticExamplesDir && normalizePath(automaticExamplesDir) + '/'
   for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile() || !entry.name.endsWith('.vue')) continue
     const file = join(entry.parentPath, entry.name)
+    const source = normalizePath(file)
+    if (automaticPrefix && source.startsWith(automaticPrefix)) continue
     const id = normalizePath(relative(root, file))
     if (id.split('/').some((segment) => segment.startsWith('.') || segment === 'node_modules')) continue
-    demos.set(id, normalizePath(file))
+    demos.set(id, source)
   }
   return demos
 }

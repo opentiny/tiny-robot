@@ -370,8 +370,8 @@ flowchart LR
 
 ### 复用站点已有的 Vue 示例
 
-`vueExamplesDir` 指向包含 Vue 单文件组件的目录。插件使用相对路径作为用例 ID，例如 `bubble/basic.vue`，为它生成 `_examples/bubble/basic/` 页面。Vue 用例通过懒加载注册表接入，与三端用例共用预览构建。Vue 源码仍可以由现有的 Markdown 插件展示。
+`vueExamplesDir` 指向包含 Vue 单文件组件的目录。插件使用相对路径作为用例 ID，例如 `bubble/basic.vue`，为它生成 `_examples/bubble/basic/` 页面。Vue 用例通过懒加载注册表接入，与三端用例共用预览构建。自动注册的 `examplesDir` 由三端预览处理，Vue 文件扫描会跳过该目录。Vue 源码仍可以由现有的 Markdown 插件展示。
 
 `previewSetup` 可以指向站点预览模块。模块导出 `setupPreview()` 和 `wrapVue(component)`。前者在 iframe 中初始化主题等文档环境，后者在挂载 Vue 示例前应用站点提供的组件包装。其他框架使用原有挂载方式。
 
-配置自定义 `registry` 时，文档通过 `_examples/index.html?example=button-basic&framework=react` 这样的查询入口嵌入示例，同时配置 `vueExamplesDir` 时也使用这个入口。查询入口优先查找注册表，找不到用例 ID 时再查找 Vue 示例目录。Vue 独立页可直接打开并渲染对应文件。自动注册的用例也支持查询入口。完整的路径和加载约束见[预览契约](SPEC.md)。
+配置自定义 `registry` 时，文档通过 `_examples/index.html?example=button-basic&framework=react` 这样的查询入口嵌入示例，同时配置 `vueExamplesDir` 时也使用这个入口。查询入口优先查找注册表。用例未登记或注册表加载失败时，查询入口可使用对应的 Vue 文件。Vue 独立页可直接打开并渲染对应文件。自动注册的用例也支持查询入口。完整的路径和加载约束见[预览契约](SPEC.md)。

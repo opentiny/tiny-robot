@@ -70,6 +70,7 @@ const url = computed(() => {
   const query = new URLSearchParams({ framework: framework.value })
   if (!page) query.set('example', props.example)
   if (props.framework) query.set('strict', 'true')
+  else if (page) query.set('strict', 'false')
   return withBase(`${__MULTI_FRAMEWORK_DEMO_PREVIEW_PATH__}/${page || 'index.html'}?${query}`)
 })
 
