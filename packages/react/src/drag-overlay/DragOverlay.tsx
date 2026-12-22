@@ -10,7 +10,6 @@ import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect'
 
 export type { DropzoneBinding } from '@opentiny/tiny-robot-core/dom'
 export type { DropzoneOptions } from '@opentiny/tiny-robot-core/drag-overlay'
-export type { FileRejection as CoreFileRejection } from '@opentiny/tiny-robot-core/drag-overlay'
 export type FileRejection = import('@opentiny/tiny-robot-core/drag-overlay').FileRejection<File>
 
 export function useDropzone<Target extends HTMLElement = HTMLElement>(binding: DropzoneBinding) {
