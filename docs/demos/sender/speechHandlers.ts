@@ -318,6 +318,7 @@ export class AliyunRealtimeSpeechHandler implements SpeechHandler {
   }
 
   private async startAudioProcessing(sessionId: number, socket: WebSocket): Promise<void> {
+    const isCurrent = () => this.sessionId === sessionId && this.ws === socket
     try {
       // 获取音频流
       const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true })
@@ -356,6 +357,7 @@ export class AliyunRealtimeSpeechHandler implements SpeechHandler {
       source.connect(this.scriptProcessor)
       this.scriptProcessor.connect(this.audioContext.destination)
     } catch (error) {
+      if (!isCurrent()) return
       this.callbacks?.onError(error instanceof Error ? error : new Error('无法启动麦克风或音频处理'))
       this.stop()
     }

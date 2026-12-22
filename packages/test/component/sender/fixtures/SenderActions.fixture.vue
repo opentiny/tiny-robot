@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref } from 'vue'
+import { Extension } from '@tiptap/vue-3'
+import { Plugin } from '@tiptap/pm/state'
 import {
   TrSender as Sender,
   VoiceButton,
@@ -32,6 +34,7 @@ interface Props {
   switchDraftOnInput?: boolean
   aliyunSpeech?: boolean
   deferSpeechStart?: boolean
+  rejectFirstVoiceTransaction?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -43,7 +46,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const value = ref(props.initialValue ?? '')
 const autoReplace = ref(props.autoReplace ?? props.nativeSpeechConfig?.autoReplace)
-const extensions = props.templateContent
+const baseExtensions = props.templateContent
   ? [
       Sender.Template.configure({
         items: ref<TemplateItem[]>([
@@ -55,6 +58,28 @@ const extensions = props.templateContent
   : props.mentionContent
     ? [Sender.Mention.configure({ items: [] })]
     : []
+const extensions = props.rejectFirstVoiceTransaction
+  ? [
+      ...baseExtensions,
+      Extension.create({
+        name: 'reject-first-voice-transaction',
+        addProseMirrorPlugins() {
+          let rejected = false
+          return [
+            new Plugin({
+              filterTransaction(transaction) {
+                if (!rejected && transaction.docChanged && transaction.doc.textContent.includes('hello')) {
+                  rejected = true
+                  return false
+                }
+                return true
+              },
+            }),
+          ]
+        },
+      }),
+    ]
+  : baseExtensions
 const loading = ref(props.loading)
 const disabled = ref(props.disabled)
 const defaultActions = ref<DefaultActions | undefined>(props.defaultActions)

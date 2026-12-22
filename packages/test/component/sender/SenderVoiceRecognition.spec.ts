@@ -498,12 +498,15 @@ for (const legacySpeechStop of ['void', 'promise'] as const) {
     })
   }
 
-  test('review-3: queued restart keeps the ' + legacySpeechStop + ' stop tail', async ({ mount }) => {
+  test('review-3: queued restart keeps the ' + legacySpeechStop + ' stop tail', async ({ mount, page }) => {
+    await page.clock.install()
     const component = await mount(SenderActionsFixture, { props: { legacySpeechStop, autoReplace: true } })
     await component.getByTestId('start-voice').click()
     await component.getByTestId('start-voice').click()
     await component.getByTestId('finish-voice-stop').click()
     await expect(component.getByTestId('voice-events')).toHaveText('["start","end","final:最后一句"]')
+    await page.clock.fastForward(200)
+    await expect(component.getByTestId('voice-events')).toHaveText('["start","end","final:最后一句","start"]')
   })
 }
 
@@ -527,6 +530,34 @@ test('review-2: a second custom stop abandons a stalled completion and permits r
   await component.getByTestId('emit-voice-final').click()
   await expect(component.getByTestId('model-value')).toHaveText('语音结果')
   await expect(component.getByTestId('voice-events')).toHaveText('["start","end","start","final:语音结果"]')
+})
+
+test('review-4: repeated start during restart grace keeps one successor', async ({ mount, page }) => {
+  await page.clock.install()
+  const component = await mount(SenderActionsFixture, { props: { legacySpeechStop: 'void' } })
+  await component.getByTestId('start-voice').click()
+  await component.getByTestId('start-voice').click()
+  await component.getByTestId('start-voice').click()
+  await page.clock.fastForward(200)
+  await expect(component.getByTestId('voice-events')).toHaveText('["start","end","start"]')
+  await component.getByTestId('stop-voice').click()
+  await expect(component.getByTestId('voice-events')).toHaveText('["start","end","start","end"]')
+})
+
+test('review-4: rejected insertion restores the previous range', async ({ mount, page }) => {
+  await installRecognition(page, { html: 'en' })
+  const component = await mount(SenderActionsFixture, {
+    props: { nativeSpeechConfig: config, initialValue: 'worldwide', rejectFirstVoiceTransaction: true },
+  })
+  await component.locator('[contenteditable=true]').press('Home')
+  await voiceButton(component).click()
+  await page.evaluate(() => {
+    const recognition = window.senderSpeechMock!.instances[0]
+    recognition.result(0, ['hello', true])
+    recognition.result(1, ['hello', true], [' again', true])
+  })
+  await expect(component.locator('[contenteditable=true]')).toHaveText('hello again worldwide')
+  await expect(component.getByTestId('voice-events')).toHaveText('["start","final:hello","final: again"]')
 })
 
 for (const action of ['cancel', 'timeout', 'unmount'] as const) {

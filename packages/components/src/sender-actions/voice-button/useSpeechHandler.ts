@@ -66,7 +66,11 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
   // 开始录音
   const start = () => {
     if (disposed) return
-    clearTimeout(restartTimer)
+    if (restartTimer !== undefined) {
+      if (activeCallbacks && stopCompleted) return
+      clearTimeout(restartTimer)
+      restartTimer = undefined
+    }
     if (!speechState.isSupported || !handler) {
       const error = new Error('语音识别不受支持')
       speechState.error = error
@@ -139,6 +143,7 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
       if (!isCurrent()) return
       if (restartRequested) {
         // 重启等待期间保留旧回调，兼容处理器在停止返回后交付尾段。
+        stopping = false
         stopCompleted = true
         restartTimer = setTimeout(() => {
           if (!isCurrent() || !restartRequested) return
@@ -186,7 +191,6 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
     clearTimeout(restartTimer)
     restartTimer = undefined
     if (waitingForRestart) {
-      activeCallbacks = undefined
       stopping = false
       return
     }
