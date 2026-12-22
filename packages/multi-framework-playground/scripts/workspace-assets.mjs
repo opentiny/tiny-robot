@@ -19,10 +19,11 @@ export function buildWorkspace(packages) {
 /** @returns {Promise<[string, string]>} */
 async function prepareWorkspaceEntry([id, path]) {
   const css = path.endsWith('.css')
+  const exports = id === '@opentiny/tiny-robot' ? 'export { default } from "' + id + '";' : ''
   const { outputFiles } = await build({
     absWorkingDir: root + 'docs',
     stdin: {
-      contents: css ? `@import "${id}";` : `export * from "${id}"`,
+      contents: css ? `@import "${id}";` : `${exports}export * from "${id}"`,
       resolveDir: root + 'docs',
       loader: css ? 'css' : 'js',
     },

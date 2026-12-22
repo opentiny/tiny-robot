@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { readProjectSnapshot } from '../src/project-link.mjs'
+import { createVueDemoUrl } from '../scripts/vue-demo.mjs'
 import { tinyRobotImports } from '../scripts/dependency-presets.mjs'
 import { buildWorkspaceModules, routeWorkspaceModules } from './workspace-modules'
 
@@ -150,6 +151,48 @@ test('示例框架、正文代码组和浏览历史保持同步', async ({ page 
 })
 
 if (workspace) {
+  test('Vue 直引组件和旧项目的样式随版本一起切换，重开仍使用本地构建', async ({ page, baseURL, context }) => {
+    const direct = 'https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot@latest/dist/index.js'
+    const css = 'https://unpkg.com/@opentiny/tiny-robot@latest/dist/style.css'
+    const remote = 'export const TrBubble = { render: () => "CDN" }'
+    await routeWorkspaceModules(
+      context,
+      baseURL!,
+      new Map([
+        [direct, remote],
+        [cdn['@opentiny/tiny-robot'], remote],
+        [css, '.tr-bubble { display: none !important }'],
+      ]),
+    )
+    await page.goto(
+      await createVueDemoUrl(new URL('demo-playground/index.html', baseURL), {
+        entry: 'App.vue',
+        stylesheet: 'index.css',
+        files: {
+          'App.vue': `<script setup>import { TrBubble } from '${direct}'</script><template><TrBubble content="本地气泡" /></template>`,
+          'index.css': `@import "${css}";`,
+        },
+        imports: { [direct]: direct },
+      }),
+    )
+    const frame = page.getByTitle('Playground 预览').contentFrame()
+    const picker = page.getByRole('button', { name: 'TinyRobot 版本', exact: true })
+    const options = page.getByRole('group', { name: 'TinyRobot 版本' })
+    await expect(frame.getByText('CDN')).toBeVisible()
+    await picker.click()
+    await options.getByRole('button', { name: '本地构建' }).click()
+    await expect(frame.getByText('本地气泡')).toBeVisible()
+    await expect
+      .poll(async () => (await readProjectSnapshot(new URL(page.url()).hash)).files['index.css'])
+      .toContain('@opentiny/tiny-robot/dist/style.css')
+    await page.reload()
+    await expect(picker).toHaveText('本地构建')
+    await expect(frame.locator('.tr-bubble')).toHaveCSS('display', 'flex')
+    await picker.click()
+    await options.getByRole('button', { name: /^latest/ }).click()
+    await expect(frame.getByText('CDN')).toBeVisible()
+  })
+
   test('Vue 工作区示例可以切换到 latest 并从分享链接切回本地构建', async ({ page: docs, context, baseURL }) => {
     if (process.env.PLAYGROUND_LIVE_CDN !== '1') {
       const fixture = await buildWorkspaceModules(
@@ -185,6 +228,13 @@ if (workspace) {
     await picker.click()
     await options.getByRole('button', { name: '本地构建' }).click()
     await expect.poll(savedImports).toMatchObject(local)
+    const { files, entry } = await readProjectSnapshot(new URL(page.url()).hash)
+    const edited = files[entry]
+      .replaceAll('IconAi', 'IconUser')
+      .replace('import { TrModelSelector', 'import TinyRobot, { TrBubble, TrModelSelector')
+      .replace('<tr-model-selector', '<TrBubble v-if="TinyRobot.install" content="工作区气泡" /><tr-model-selector')
+    await page.getByRole('textbox', { name: '源码' }).fill(edited)
+    await expect(page.getByTitle('Playground 预览').contentFrame().getByText('工作区气泡')).toBeVisible()
     await expect(selector).toHaveCSS('position', 'relative')
     await selector.getByRole('button').first().click()
     await expect(page.getByTitle('Playground 预览').contentFrame().getByRole('listbox')).toBeVisible()

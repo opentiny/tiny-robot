@@ -84,7 +84,7 @@ PLAYGROUND_USE_WORKSPACE=true pnpm build:docs
 PLAYGROUND_USE_WORKSPACE=true pnpm build:playground
 ```
 
-开发服务监听组件、适配层、Core、样式和图标等包的源码。保存后，等待终端显示 `[playground] updated`，引用这些模块的预览会重新运行，编辑器保留当前草稿。构建失败时查看终端错误，修复源码并保存即可重试。静态构建只包含构建时的代码。
+开发服务监听组件、适配层、Core、样式和图标等包的源码。保存后，终端显示 `[playground] updated` 表示构建成功。每个打开的 Playground 页面定期检查本地模块的版本，仅在引用的模块有变化时重新运行预览，编辑器保留当前草稿。构建失败时，修复源码并保存即可重试整批改动。静态构建只包含构建时的代码。
 
 工作区模式下，新建 Vue 项目和从文档打开的 Vue 示例默认选择「本地构建」。在「TinyRobot 版本」中选择 `latest` 或指定发布版本即可对照 CDN 上的组件和样式，选回「本地构建」即可继续调试工作区源码。
 

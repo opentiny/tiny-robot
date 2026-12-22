@@ -1,10 +1,10 @@
-import { computed, onMounted, onUnmounted, reactive, shallowRef } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, shallowRef, watch } from 'vue'
 import type { compileExample } from './compile'
-import { importMapFile } from './import-map'
+import { importMapFile, readImportMapEntries } from './import-map'
 import { makeProjectLink, projectHashPrefix, readProjectSnapshot, type PlaygroundProject } from './project-link.mjs'
 import { previewDocument, previewErrorType, previewReadyType } from './preview'
 import { compilationProblems, type Problem } from './problems'
-import { bundledModuleURLs } from './runtime-presets'
+import { bundledModuleURLs, isBundledModule } from './runtime-presets'
 import { starterLinks } from './starter-links'
 import { resolvePreviewImports } from './preview-dependencies'
 import { preparePreviewModuleGraph } from './preview-module-graph'
@@ -38,6 +38,43 @@ function samePreview(previous: PreviewOutput, next: PreviewOutput) {
     Object.keys(previous.imports).length === Object.keys(next.imports).length &&
     Object.entries(next.imports).every(([name, url]) => previous.imports[name] === url)
   )
+}
+
+// Short checks leave HTTP connections available when many demo tabs share the dev server.
+function watchWorkspaceAssets(source: string | undefined, onUpdate: () => void) {
+  let paths: string[]
+  try {
+    paths = Object.entries(readImportMapEntries(source)).flatMap(([name, url]) =>
+      name.startsWith('@opentiny/tiny-robot') && typeof url === 'string' && isBundledModule(url) ? [url.slice(2)] : [],
+    )
+  } catch {
+    return // The editor reports invalid import maps during compilation.
+  }
+  if (!paths.length) return
+  const controller = new AbortController()
+  let timer: number
+  let previous: Record<string, string> | undefined
+  async function checkUpdates() {
+    try {
+      const response = await fetch('./workspace-updates', { signal: controller.signal })
+      if (!response.ok) return
+      const versions: Record<string, string> = await response.json()
+      if (controller.signal.aborted) return
+      if (previous && paths.some((path) => versions[path] !== previous?.[path])) {
+        onUpdate()
+      }
+      previous = versions
+    } catch {
+      // The dev server may be restarting. Compare with the last successful check.
+    } finally {
+      if (!controller.signal.aborted) timer = window.setTimeout(checkUpdates, 1200)
+    }
+  }
+  void checkUpdates()
+  return () => {
+    controller.abort()
+    clearTimeout(timer)
+  }
 }
 
 export function useProjectPreview(onOpenProject: () => void) {
@@ -308,19 +345,21 @@ export function useProjectPreview(onOpenProject: () => void) {
     }
   }
 
-  let updates: EventSource | undefined
+  if (__PLAYGROUND_WATCH__) {
+    watch(
+      () => draft.value?.files[importMapFile],
+      (source, _, cleanup) => {
+        const stop = watchWorkspaceAssets(source, () => {
+          if (!draft.value) return
+          frame.value = undefined
+          scheduleCompile(draft.value)
+        })
+        if (stop) cleanup(stop)
+      },
+    )
+  }
+
   onMounted(() => {
-    if (__PLAYGROUND_WATCH__) {
-      updates = new EventSource(new URL('./workspace-updates', location.href))
-      updates.onmessage = (event) => {
-        if (!draft.value) return
-        const changed: string[] = JSON.parse(event.data)
-        const imports = Object.values(frame.value?.output.imports ?? {})
-        if (frame.value && !changed.some((path) => imports.includes(new URL(path, location.href).href))) return
-        frame.value = undefined
-        scheduleCompile(draft.value)
-      }
-    }
     window.addEventListener('popstate', openProject)
     window.addEventListener('hashchange', openProject)
     window.addEventListener('message', receivePreviewStatus)
@@ -328,7 +367,6 @@ export function useProjectPreview(onOpenProject: () => void) {
   })
 
   onUnmounted(() => {
-    updates?.close()
     window.removeEventListener('popstate', openProject)
     window.removeEventListener('hashchange', openProject)
     window.removeEventListener('message', receivePreviewStatus)

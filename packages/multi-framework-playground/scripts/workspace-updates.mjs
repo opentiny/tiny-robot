@@ -1,24 +1,31 @@
+import { createHash } from 'node:crypto'
 import { watch } from 'node:fs'
 import { buildWorkspace, prepareComponentAssets, root } from './workspace-assets.mjs'
 
+function assetVersions(assets) {
+  return JSON.stringify(
+    Object.fromEntries(
+      Array.from(assets, ([name, source]) => [name, createHash('sha256').update(source).digest('hex').slice(0, 16)]),
+    ),
+  )
+}
+
 /** @returns {import('vite').Plugin} */
-export function workspaceUpdates({ docs }) {
+export function workspaceUpdates({ docs, initialAssets = undefined }) {
   return {
     name: 'playground-workspace-updates',
     apply: 'serve',
-    configureServer(server) {
+    async configureServer(server) {
       const base = server.config.base + (docs ? 'demo-playground/' : '')
-      const clients = new Set()
-      let assets = new Map()
+      let assets = initialAssets ?? new Map(await prepareComponentAssets(true))
+      let versions = assetVersions(assets)
       server.middlewares.use((request, response, next) => {
         const path = request.url.split('?')[0]
         if (!path.startsWith(base)) return next()
         const file = path.slice(base.length)
         if (file === 'workspace-updates') {
-          response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' })
-          response.write(': connected\n\n')
-          clients.add(response)
-          response.on('close', () => clients.delete(response))
+          response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+          response.end(versions)
           return
         }
         if (!assets.has(file)) return next()
@@ -29,23 +36,23 @@ export function workspaceUpdates({ docs }) {
 
       const pending = new Set()
       let timer
+      let retry = []
       let busy = false
       let closed = false
       async function rebuild() {
         if (busy || closed || !pending.size) return
         busy = true
-        const packages = [...pending]
+        const packages = [...new Set([...retry, ...pending])]
         pending.clear()
         try {
           await buildWorkspace(packages)
-          const next = new Map(await prepareComponentAssets(true))
-          const changed = [...next.keys()].filter((path) => next.get(path) !== assets.get(path))
-          assets = next
-          if (changed.length) {
-            for (const client of clients) client.write(`data: ${JSON.stringify(changed)}\n\n`)
-          }
+          assets = new Map(await prepareComponentAssets(true))
+          versions = assetVersions(assets)
+          retry = []
           server.config.logger.info('[playground] updated ' + packages.join(', '))
         } catch (error) {
+          // pnpm can stop before building dependents. Retry the entire batch on the next edit.
+          retry = packages
           server.config.logger.error('[playground] ' + error.message + (error.stdout ?? ''))
         } finally {
           busy = false
@@ -68,7 +75,6 @@ export function workspaceUpdates({ docs }) {
         closed = true
         clearTimeout(timer)
         for (const watcher of watchers) watcher.close()
-        for (const client of clients) client.end()
       })
     },
   }

@@ -1,4 +1,4 @@
-import { tinyRobotImports } from '@opentiny/tiny-robot-multi-framework-playground/dependency-presets'
+import { tinyRobotImports, workspaceImports } from '@opentiny/tiny-robot-multi-framework-playground/dependency-presets'
 import { runtimeAssets } from '@opentiny/tiny-robot-multi-framework-playground/demo-project'
 import { createPlaygroundUrl } from '@opentiny/tiny-robot-multi-framework-playground/project-url'
 import { componentImports } from '../playground/assets.mjs'
@@ -19,10 +19,13 @@ export const playgroundExamples = [
 export const playgroundPath = '/demo-playground/index.html'
 
 function componentProject(framework) {
-  if (framework === 'vue' && process.env.PLAYGROUND_USE_WORKSPACE !== 'true') {
-    const version = 'latest'
-    const style = tinyRobotImports(version)['@opentiny/tiny-robot/dist/style.css']
-    return { tinyRobotVersion: version, importMap: { imports: { '@opentiny/tiny-robot-styles': style } } }
+  if (framework === 'vue') {
+    const workspace = process.env.PLAYGROUND_USE_WORKSPACE === 'true'
+    const preset = workspace ? workspaceImports : tinyRobotImports('latest')
+    const imports = { '@opentiny/tiny-robot-styles': preset['@opentiny/tiny-robot/dist/style.css'] }
+    return workspace
+      ? { importMap: { imports: { ...workspaceImports, ...imports } } }
+      : { tinyRobotVersion: 'latest', importMap: { imports } }
   }
   return { importMap: { imports: componentImports(framework, runtimeAssets[framework]) } }
 }
