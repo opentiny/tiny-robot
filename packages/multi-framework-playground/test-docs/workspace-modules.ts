@@ -8,6 +8,7 @@ const docsDirectory = fileURLToPath(new URL('../../../docs/', import.meta.url))
 
 // Serve workspace implementations at the generated import-map URLs, without using a CDN.
 export async function buildWorkspaceModules(modules: Readonly<Record<string, string>>) {
+  if (process.env.PLAYGROUND_USE_WORKSPACE === 'true') return new Map<string, string>()
   return new Map(
     await Promise.all(
       Object.entries(modules).map(async ([name, exports]) => {
@@ -35,7 +36,12 @@ export async function routeWorkspaceModules(context: BrowserContext, baseURL: st
       const url = new URL(route.request().url())
       const module = modules.get(url.href)
       const headers = { 'Access-Control-Allow-Origin': '*' }
-      if (module) return route.fulfill({ headers, contentType: 'text/javascript', body: module })
+      if (module)
+        return route.fulfill({
+          headers,
+          contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
+          body: module,
+        })
       if (url.pathname.endsWith('.css')) return route.fulfill({ headers, contentType: 'text/css', body: '' })
       return route.abort('internetdisconnected')
     },

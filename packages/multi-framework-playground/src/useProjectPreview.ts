@@ -4,10 +4,13 @@ import { importMapFile } from './import-map'
 import { makeProjectLink, projectHashPrefix, readProjectSnapshot, type PlaygroundProject } from './project-link.mjs'
 import { previewDocument, previewErrorType, previewReadyType } from './preview'
 import { compilationProblems, type Problem } from './problems'
+import { bundledModuleURLs } from './runtime-presets'
 import { starterLinks } from './starter-links'
 import { resolvePreviewImports } from './preview-dependencies'
 import { preparePreviewModuleGraph } from './preview-module-graph'
 import { restorePreviewStyles, discoverPreviewStyles } from './preview-styles'
+
+declare const __PLAYGROUND_WATCH__: boolean
 
 export type Draft = PlaygroundProject & { file: string }
 type PreviewOutput = Awaited<ReturnType<typeof compileExample>>
@@ -38,6 +41,8 @@ function samePreview(previous: PreviewOutput, next: PreviewOutput) {
 }
 
 export function useProjectPreview(onOpenProject: () => void) {
+  const bundled = bundledModuleURLs(location.href)
+  const remoteStyles = (output: PreviewOutput) => output.stylesheets.filter((url) => !bundled.has(url))
   const saved = shallowRef<PlaygroundProject>()
   const draft = shallowRef<Draft>()
   const dirty = computed(() => !!draft.value && (!saved.value || !sameProjectContent(draft.value, saved.value)))
@@ -106,7 +111,7 @@ export function useProjectPreview(onOpenProject: () => void) {
       const lookup = lookupPreviewModules(result)
       const [imports, styles] = await Promise.all([
         lookup.graph.restore(runtime, abort.signal),
-        restorePreviewStyles(result.css, result.stylesheets),
+        restorePreviewStyles(result.css, remoteStyles(result)),
       ])
       if (current !== revision) return
       compiledRevision = current
@@ -162,7 +167,7 @@ export function useProjectPreview(onOpenProject: () => void) {
       updatePreviewValidation()
       discoverPreviewModules()
       if (frame.value?.output.stylesheets.length) {
-        void discoverPreviewStyles(frame.value.output.stylesheets, abort.signal)
+        void discoverPreviewStyles(remoteStyles(frame.value.output), abort.signal)
       }
       return
     }
@@ -303,7 +308,19 @@ export function useProjectPreview(onOpenProject: () => void) {
     }
   }
 
+  let updates: EventSource | undefined
   onMounted(() => {
+    if (__PLAYGROUND_WATCH__) {
+      updates = new EventSource(new URL('./workspace-updates', location.href))
+      updates.onmessage = (event) => {
+        if (!draft.value) return
+        const changed: string[] = JSON.parse(event.data)
+        const imports = Object.values(frame.value?.output.imports ?? {})
+        if (frame.value && !changed.some((path) => imports.includes(new URL(path, location.href).href))) return
+        frame.value = undefined
+        scheduleCompile(draft.value)
+      }
+    }
     window.addEventListener('popstate', openProject)
     window.addEventListener('hashchange', openProject)
     window.addEventListener('message', receivePreviewStatus)
@@ -311,6 +328,7 @@ export function useProjectPreview(onOpenProject: () => void) {
   })
 
   onUnmounted(() => {
+    updates?.close()
     window.removeEventListener('popstate', openProject)
     window.removeEventListener('hashchange', openProject)
     window.removeEventListener('message', receivePreviewStatus)

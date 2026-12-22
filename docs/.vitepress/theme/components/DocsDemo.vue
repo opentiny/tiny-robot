@@ -6,6 +6,8 @@ import { computed, ref } from 'vue'
 import quickAssistUrl from '../../../demos/quick-assist/vanilla.html?url&no-inline'
 import quickAssistThemeUrl from '../../../demos/quick-assist/theme.html?url&no-inline'
 
+declare const __PLAYGROUND_USE_WORKSPACE__: boolean
+
 const props = defineProps<{
   entry: string
   files?: string
@@ -56,7 +58,12 @@ async function openPlayground() {
     )
     const base = new URL(withBase('/demo-playground/index.html'), window.location.origin)
     tab.location.replace(
-      await createVueDemoUrl(base, { entry: props.entry, files: Object.fromEntries(files), title: title.value }),
+      await createVueDemoUrl(base, {
+        workspace: __PLAYGROUND_USE_WORKSPACE__,
+        entry: props.entry,
+        files: Object.fromEntries(files),
+        title: title.value,
+      }),
     )
   } catch (cause) {
     console.error(cause)

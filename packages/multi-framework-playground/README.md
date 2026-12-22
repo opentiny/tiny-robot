@@ -1,6 +1,6 @@
 # TinyRobot 多框架 Playground
 
-Playground 在浏览器里编辑和运行一个 Vue、React 或 Angular 项目。直接打开应用会运行 Vue 气泡示例。示例使用 `@opentiny/tiny-robot@latest` 的独立气泡入口，并保留完整组件库的导入映射。在 TinyRobot 文档的[计数器](../../docs/src/examples/multi-framework.md)、[Anchor](../../docs/src/components/anchor.md) 和 [ModelSelector](../../docs/src/components/model-selector.md) 三端示例中，选择框架，再点击示例下方的 Playground 图标，即可在新标签页编辑并运行当前示例。
+Playground 在浏览器里编辑和运行一个 Vue、React 或 Angular 项目。直接打开应用会运行 Vue 气泡示例。默认使用 `@opentiny/tiny-robot@latest` 的独立气泡入口，并保留完整组件库的导入映射。在 TinyRobot 文档的[计数器](../../docs/src/examples/multi-framework.md)、[Anchor](../../docs/src/components/anchor.md) 和 [ModelSelector](../../docs/src/components/model-selector.md) 三端示例中，选择框架，再点击示例下方的 Playground 图标，即可在新标签页编辑并运行当前示例。
 
 ## 编辑、保存和分享
 
@@ -40,7 +40,7 @@ Playground 从项目 URL 读取框架、入口文件和导入映射。内置项�
 }
 ```
 
-Anchor 和 ModelSelector 的三端示例使用[文档站随附的组件、图标和共享样式](../../docs/.vitepress/playground/assets.mjs)。可以切换框架版本，组件实现随文档站更新。分享链接保存的 `./vendor/tiny-robot-*-v1.js` 指向当前部署的兼容模块。重新打开链接时，站点仍需提供这些模块和链接中指定的框架运行时。相对地址仅支持当前构建随附的模块。
+默认情况下，Vue 示例通过 CDN 加载已发布的 TinyRobot 组件、图标和样式。Anchor 和 ModelSelector 的 React、Angular 适配包尚未发布，文档站为这两端[提供组件、图标和共享样式](../../docs/.vitepress/playground/assets.mjs)。使用站点随附组件的项目显示「本地构建」，仍可切换框架版本。
 
 添加第三方依赖时，使用带固定版本的 HTTPS ESM 地址，模块服务须允许跨源访问。映射支持包名、子路径和以 `/` 结尾的路径前缀。第三方模块的传递依赖也需要能通过自身 URL 或映射解析。
 
@@ -69,6 +69,24 @@ pnpm dev:docs
 ```
 
 也可从仓库根目录运行 `pnpm dev:playground`。开发服务默认位于 `http://127.0.0.1:4320/`。独立部署时运行 `pnpm build:playground`，发布本包的整个 `dist/`。站点可以部署在根路径或子目录。旧项目链接若指向部署产物已更换的随附框架文件，可在预览报错后用框架版本选择器重新选择当前默认版本。预览成功后，地址栏会保存更新后的映射。
+
+### 使用工作区源码
+
+在仓库根目录设置 `PLAYGROUND_USE_WORKSPACE=true`，按需运行以下任一命令。默认构建省略工作区的 Vue 组件库、Chat、Kit、SVGs 和 Vanilla 产物。
+
+```sh
+# 启动文档或独立 Playground
+PLAYGROUND_USE_WORKSPACE=true pnpm dev
+PLAYGROUND_USE_WORKSPACE=true pnpm dev:playground
+
+# 构建文档或独立 Playground
+PLAYGROUND_USE_WORKSPACE=true pnpm build:docs
+PLAYGROUND_USE_WORKSPACE=true pnpm build:playground
+```
+
+开发服务监听组件、适配层、Core、样式和图标等包的源码。保存后，等待终端显示 `[playground] updated`，引用这些模块的预览会重新运行，编辑器保留当前草稿。构建失败时查看终端错误，修复源码并保存即可重试。静态构建只包含构建时的代码。
+
+开关决定新建项目和文档按钮生成的依赖映射。已有链接保留原来的 `import-map.json`。切换模式后，重新从文档打开示例，或打开不带项目片段的 Playground。工作区项目通过 `./vendor/` 引用当前部署提供的文件，分享链接保存源码和映射，组件实现随部署更新。接收方需要能访问提供相同模块路径和框架运行时的站点。TinyVue 主题等第三方依赖仍可能访问 CDN。
 
 ## 生成项目链接
 
@@ -113,7 +131,7 @@ Playwright 使用独立 fixture 验证三端预览、编辑、导入映射、文
 PLAYGROUND_LIVE_CDN=1 PLAYGROUND_TEST_MODE=production pnpm test tinyrobot-live.spec.ts
 ```
 
-在仓库根目录启动文档后，再从包目录运行以下命令。用例覆盖计数器、Anchor 和 ModelSelector 的三端示例、原有 Vue 示例按钮、旧 Vue 分享快照以及 AIClient 示例的普通和流式回复。在可访问 npm CDN 的环境中，设置 `QUICK_ASSIST_PLAYGROUND_CDN=1` 还可验证 Monaco 选区解释。
+在仓库根目录启动文档后，再从包目录运行以下命令。用例覆盖计数器、Anchor 和 ModelSelector 的三端示例、原有 Vue 示例按钮、旧 Vue 分享快照以及 AIClient 示例的普通和流式回复。测试工作区构建时，测试命令也需设置 `PLAYGROUND_USE_WORKSPACE=true`。默认构建的 Vue 组件用例使用本地模块模拟 CDN 响应，可设置 `PLAYGROUND_LIVE_CDN=1` 直接验证 Anchor 和 ModelSelector 的线上依赖。在可访问 npm CDN 的环境中，设置 `QUICK_ASSIST_PLAYGROUND_CDN=1` 还可验证 Monaco 选区解释。
 
 ```sh
 PLAYGROUND_DOCS_URL=http://127.0.0.1:5173/ pnpm exec playwright test --config playwright-docs.config.ts

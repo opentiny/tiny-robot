@@ -5,6 +5,17 @@ const chat = '@opentiny/tiny-robot-chat'
 const kit = '@opentiny/tiny-robot-kit'
 const svgs = '@opentiny/tiny-robot-svgs'
 
+export const workspaceImports = {
+  [tinyRobot]: './vendor/workspace-components.js',
+  [kit]: './vendor/workspace-kit.js',
+  [chat]: './vendor/workspace-chat.js',
+  [svgs]: './vendor/workspace-svgs.js',
+  [`${tinyRobot}/vanilla`]: './vendor/workspace-vanilla.js',
+  [`${tinyRobot}/dist/style.css`]: './vendor/workspace-components.css',
+  [`${tinyRobot}/vanilla/style.css`]: './vendor/workspace-vanilla.css',
+  [`${chat}/dist/style.css`]: './vendor/workspace-chat.css',
+}
+
 export const tinyRobotPackages = [tinyRobot, chat, kit, svgs]
 
 /** @param {string} version */

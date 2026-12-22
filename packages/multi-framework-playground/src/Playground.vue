@@ -12,6 +12,7 @@ import PreviewProblems from './PreviewProblems.vue'
 import type { Problem } from './problems'
 import { checkNewFile } from './project-files'
 import { bundledRuntimeLabel, changeRuntime, currentRuntime, loadRuntimeVersions } from './runtime-versions'
+import { isBundledModule } from './runtime-presets'
 import StatusToast from './StatusToast.vue'
 import {
   changeTinyRobotVersion,
@@ -57,6 +58,9 @@ const versionPicker = computed(() => {
     const imports = readImportMapEntries(project.files[importMapFile])
     return {
       imports,
+      local: Object.entries(imports).some(
+        ([name, path]) => name.startsWith('@opentiny/tiny-robot') && isBundledModule(path),
+      ),
       current: currentRuntime(project.framework, imports, location.href),
       tinyRobot:
         project.framework === 'vue' ? currentTinyRobotVersion(imports, defaultTinyRobotVersion.value) : undefined,
@@ -248,6 +252,7 @@ async function share() {
               :disabled="false"
               @select="selectTinyRobotVersion"
             />
+            <span v-else-if="versionPicker?.local">本地构建</span>
           </PlaygroundActions>
         </div>
         <p v-if="shareError" class="share-feedback" role="alert">{{ shareError }}</p>

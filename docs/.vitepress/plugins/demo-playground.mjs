@@ -1,3 +1,4 @@
+import { tinyRobotImports } from '@opentiny/tiny-robot-multi-framework-playground/dependency-presets'
 import { runtimeAssets } from '@opentiny/tiny-robot-multi-framework-playground/demo-project'
 import { createPlaygroundUrl } from '@opentiny/tiny-robot-multi-framework-playground/project-url'
 import { componentImports } from '../playground/assets.mjs'
@@ -17,6 +18,15 @@ export const playgroundExamples = [
 ]
 export const playgroundPath = '/demo-playground/index.html'
 
+function componentProject(framework) {
+  if (framework === 'vue' && process.env.PLAYGROUND_USE_WORKSPACE !== 'true') {
+    const version = 'latest'
+    const style = tinyRobotImports(version)['@opentiny/tiny-robot/dist/style.css']
+    return { tinyRobotVersion: version, importMap: { imports: { '@opentiny/tiny-robot-styles': style } } }
+  }
+  return { importMap: { imports: componentImports(framework, runtimeAssets[framework]) } }
+}
+
 export async function createPlaygroundLinks(base, sources) {
   const url = new URL(base.replace(/\/$/, '') + playgroundPath, 'https://docs.opentiny.design')
   const links = {}
@@ -29,9 +39,7 @@ export async function createPlaygroundLinks(base, sources) {
         framework,
         entry,
         componentExport: framework === 'angular' ? angularExport : 'default',
-        ...(counter
-          ? { title: '计数器' }
-          : { importMap: { imports: componentImports(framework, runtimeAssets[framework]) } }),
+        ...(counter ? { title: '计数器' } : componentProject(framework)),
         files,
       })
       links[id][framework] = new URL(link).hash

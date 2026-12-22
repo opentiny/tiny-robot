@@ -13,7 +13,7 @@ export async function resolvePreviewImports(
   const dataURL = (source: string) => 'data:text/javascript;charset=utf-8,' + encodeURIComponent(source)
 
   function resolve(url: string) {
-    if (!presetURLs.has(url)) return url
+    if (!presetURLs.has(url) || url.endsWith('.css')) return url
     let module = embedded.get(url)
     if (!module) {
       module = fetch(url, { signal }).then(async (response) => {

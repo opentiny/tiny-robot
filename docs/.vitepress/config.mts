@@ -1,3 +1,4 @@
+import { workspaceUpdates } from '../../packages/multi-framework-playground/scripts/workspace-updates.mjs'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { fileURLToPath } from 'url'
 import { normalizePath, type Plugin } from 'vite'
@@ -120,7 +121,15 @@ export default defineConfig({
     ],
   ],
   vite: {
-    plugins: [demos.vitePlugin, vueJsx(), SidebarBadgePlugin(), vanillaThemePlugin(), legacyPlaygroundRedirect],
+    define: { __PLAYGROUND_USE_WORKSPACE__: JSON.stringify(process.env.PLAYGROUND_USE_WORKSPACE === 'true') },
+    plugins: [
+      process.env.PLAYGROUND_USE_WORKSPACE === 'true' && workspaceUpdates({ docs: true }),
+      demos.vitePlugin,
+      vueJsx(),
+      SidebarBadgePlugin(),
+      vanillaThemePlugin(),
+      legacyPlaygroundRedirect,
+    ],
     server: {
       open: true,
     },

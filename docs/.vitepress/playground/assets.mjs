@@ -10,9 +10,12 @@ const modules = {
 
 const asset = (name) => `tiny-robot-${name}-v1`
 
-export const docsEntries = Object.fromEntries(
-  Object.keys(modules).map((name) => [asset(name), fileURLToPath(new URL(`./${name}.js`, import.meta.url))]),
-)
+export const docsEntries = (workspace) =>
+  Object.fromEntries(
+    Object.keys(modules)
+      .filter((name) => workspace || name !== 'vue')
+      .map((name) => [asset(name), fileURLToPath(new URL(`./${name}.js`, import.meta.url))]),
+  )
 
 export const componentPeers = { react: 'react-dom', angular: '@angular/common' }
 

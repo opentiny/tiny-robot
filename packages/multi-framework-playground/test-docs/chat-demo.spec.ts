@@ -52,6 +52,10 @@ test.describe('隔离预览中的 Chat 示例', () => {
   ] as const) {
     test(`${name}示例可在 Playground 中发送消息`, async ({ page }) => {
       const preview = await openPreview(page, 'suites/chat.html', entry)
+      if (entry === 'chat/right-aside-panel.vue') {
+        await preview.getByRole('button', { name: '关闭详情' }).click()
+        await expect(preview.getByTitle('发布方案网页预览')).toBeHidden()
+      }
       const composer = preview.locator('.tr-sender [contenteditable="true"]')
       await expect(composer).toBeVisible()
       await composer.fill('你好')
