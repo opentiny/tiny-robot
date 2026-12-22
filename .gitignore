@@ -50,3 +50,7 @@ cui.config.js
 
 # VitePress demo preview snapshots
 /docs/.vitepress/.multi-framework-demo/
+
+# Generated Demo Playground deployment
+/docs/src/public/demo-playground/
+/docs/src/public/playground/index.html

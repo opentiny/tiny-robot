@@ -2,6 +2,7 @@
 import { shallowRef } from 'vue'
 import { useConversation, type ResponseProvider } from '@opentiny/tiny-robot-kit'
 import { useChatRuntimeFromConversation } from '@opentiny/tiny-robot-chat'
+import { createDemoConversationStorage } from './shared/mockConversationStorage'
 
 const defaultResult = shallowRef('尚未发送')
 const customResult = shallowRef('尚未发送')
@@ -24,6 +25,7 @@ const responseProvider: ResponseProvider = async () => ({
 
 function createDemoConversation() {
   return useConversation({
+    storage: createDemoConversationStorage(),
     useMessageOptions: { responseProvider },
   })
 }

@@ -1,16 +1,7 @@
 import type { MessageRequestBody } from '@opentiny/tiny-robot-kit'
 import type { UseMessagePlugin } from '@opentiny/tiny-robot-kit'
-import { useMessage, sseStreamToGenerator } from '@opentiny/tiny-robot-kit'
-
-interface ImportMetaEnv {
-  BASE_URL?: string
-}
-interface ImportMetaWithEnv extends ImportMeta {
-  env?: ImportMetaEnv
-}
-const meta = typeof import.meta !== 'undefined' ? (import.meta as ImportMetaWithEnv) : null
-const baseUrl = meta?.env?.BASE_URL || ''
-const apiUrl = window.parent?.location.origin || location.origin + baseUrl
+import { useMessage } from '@opentiny/tiny-robot-kit'
+import { demoStreamingResponse } from './demoResponseProvider'
 
 // 插件：根据 error.name 区分处理；ErrorRenderer 时设置 state.error 供自定义渲染
 const errorHandlingPlugin: UseMessagePlugin = {
@@ -44,16 +35,7 @@ export function useMessageErrorHandling() {
       err.name = 'ErrorRenderer'
       throw err
     }
-    const response = await fetch(`${apiUrl}/api/chat/completions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...requestBody, stream: true }),
-      signal: abortSignal,
-    })
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
-    }
-    return sseStreamToGenerator(response, { signal: abortSignal })
+    return demoStreamingResponse(requestBody, abortSignal)
   }
   return useMessage({
     responseProvider: responseProvider as Parameters<typeof useMessage>[0]['responseProvider'],

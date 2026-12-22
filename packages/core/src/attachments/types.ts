@@ -4,9 +4,14 @@ export type FileType = BaseFileType | string
 export type FileStatus = 'uploading' | 'success' | 'error'
 export type DisplayVariant = 'picture' | 'card' | 'auto'
 
+// Preserve the native File type where available without requiring lib.dom in Core consumers.
+export type AttachmentFile = typeof globalThis extends { File: { prototype: infer NativeFile } }
+  ? NativeFile
+  : { readonly name: string; readonly size: number; readonly type: string }
+
 export interface AttachmentMatcher {
   type: string
-  matcher: (file: File | string) => boolean
+  matcher: (file: AttachmentFile | string) => boolean
 }
 
 // 基础附件类型
@@ -22,12 +27,12 @@ export interface BaseAttachment {
 export interface UrlAttachment extends BaseAttachment {
   url: string
   size?: number
-  rawFile?: File
+  rawFile?: AttachmentFile
 }
 
 // 本地文件类型 - 本地上传的文件
 export interface RawFileAttachment extends BaseAttachment {
-  rawFile: File
+  rawFile: AttachmentFile
   url?: string
   size?: number
 }

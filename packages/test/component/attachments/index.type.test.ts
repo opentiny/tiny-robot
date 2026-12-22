@@ -19,6 +19,7 @@ const status: FileStatus = 'error'
 const variant: DisplayVariant = 'card'
 const remote: UrlAttachment = { id: 'report', url: '/report.pdf', status }
 const local: RawFileAttachment = { id: 'notes', rawFile: new File(['ok'], 'notes.txt') }
+const nativeFile: File = local.rawFile
 const items: Attachment[] = [remote, local]
 const matcher: FileTypeMatcher = {
   type: 'text',
@@ -55,4 +56,4 @@ emit('download', remote, new MouseEvent('click'))
 // @ts-expect-error Component listeners must preserve the public argument order.
 const wrongOrder: typeof alias.onDownload = (file: Attachment, event: MouseEvent) => emit('download', event, file)
 
-void [original, alias, invalid, wrongOrder]
+void [original, alias, invalid, wrongOrder, nativeFile]

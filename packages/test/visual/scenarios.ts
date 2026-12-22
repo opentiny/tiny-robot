@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 export type VisualTheme = 'light' | 'dark'
 export type VisualViewport = 'desktop' | 'mobile'
@@ -61,6 +61,27 @@ export function buildSnapshotFileName(scenario: string, theme: VisualTheme, view
   if (theme === 'dark') parts.push('dark')
   if (viewport === 'mobile') parts.push('mobile')
   return `${parts.join('.')}.png`
+}
+
+async function assertAnchorInCapture(page: Page) {
+  const root = page.getByTestId('visual-root')
+  const panel = root.getByTestId('anchor-overlay')
+  await expect(panel.getByRole('button')).toHaveCount(4)
+  await expect
+    .poll(async () => {
+      const bounds = await root.boundingBox()
+      const box = await panel.boundingBox()
+      return (
+        !!bounds &&
+        !!box &&
+        box.x >= bounds.x &&
+        box.y >= bounds.y &&
+        box.x + box.width <= bounds.x + bounds.width &&
+        box.y + box.height <= bounds.y + bounds.height
+      )
+    })
+    .toBe(true)
+  return root
 }
 
 /**
@@ -138,9 +159,24 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     group: 'basic',
     component: 'anchor',
     scenario: 'default',
+    prepare: async (page) => {
+      await assertAnchorInCapture(page)
+    },
     themes: ['light', 'dark'],
     viewports: ['desktop', 'mobile'],
-    frameworks: ['vue'],
+    frameworks: ['vue', 'react', 'angular'],
+  },
+  {
+    group: 'basic',
+    component: 'anchor',
+    scenario: 'positioned',
+    themes: ['light', 'dark'],
+    viewports: ['desktop'],
+    frameworks: ['vue', 'react', 'angular'],
+    prepare: async (page) => {
+      const root = await assertAnchorInCapture(page)
+      await test.info().attach('anchor-positioned', { body: await root.screenshot(), contentType: 'image/png' })
+    },
   },
   {
     group: 'basic',

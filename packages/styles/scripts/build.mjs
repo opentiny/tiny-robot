@@ -20,13 +20,14 @@ async function compileLess(entryPath) {
   return result.css
 }
 
-const tokenBundles = [
+const tokensCss = [
   readFileSync(resolve(srcDir, 'tokens/variables.css'), 'utf8').trim(),
   readFileSync(resolve(srcDir, 'tokens/animations.css'), 'utf8').trim(),
   readFileSync(resolve(srcDir, 'tokens/root.css'), 'utf8').trim(),
-]
+].join('\n\n')
 
 const componentBundles = []
+const componentTokens = []
 const builtFiles = ['dist/tokens.css']
 
 if (existsSync(componentsDir)) {
@@ -40,12 +41,10 @@ if (existsSync(componentsDir)) {
     const parts = []
 
     if (existsSync(varsPath)) {
-      const variables = (await compileLess(varsPath)).trim()
-      parts.push(variables)
-      if (name === 'attachments') {
-        // Keep the Attachments tokens previously shipped in the global token entry.
-        tokenBundles.push(variables)
-      }
+      const tokens = (await compileLess(varsPath)).trim()
+      parts.push(tokens)
+      // Keep the Attachments tokens previously shipped in the global token entry.
+      componentTokens.push(tokens)
     }
 
     const rules = (await compileLess(resolve(componentsDir, file))).trim()
@@ -54,14 +53,14 @@ if (existsSync(componentsDir)) {
     const componentCss = parts.filter(Boolean).join('\n\n')
     writeFileSync(resolve(distDir, `${name}.css`), `${componentCss}\n`, 'utf8')
     builtFiles.push(`dist/${name}.css`)
-    componentBundles.push(name === 'attachments' ? rules : componentCss)
+    componentBundles.push(rules)
   }
 }
 
-const tokensCss = tokenBundles.join('\n\n')
-const indexCss = [tokensCss, ...componentBundles].filter(Boolean).join('\n\n')
+const allTokensCss = [tokensCss, ...componentTokens].filter(Boolean).join('\n\n')
+const indexCss = [allTokensCss, ...componentBundles].filter(Boolean).join('\n\n')
 
-writeFileSync(resolve(distDir, 'tokens.css'), `${tokensCss}\n`, 'utf8')
+writeFileSync(resolve(distDir, 'tokens.css'), `${allTokensCss}\n`, 'utf8')
 writeFileSync(resolve(distDir, 'index.css'), `${indexCss}\n`, 'utf8')
 builtFiles.push('dist/index.css')
 

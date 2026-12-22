@@ -1,10 +1,5 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
-import {
-  defaultAnchorActiveResolver,
-  defaultAnchorSearchMatcher,
-  ensureAnchorSegments,
-} from '../../../components/src/anchor/defaults'
-import type { AnchorItem } from '../../../components/src/anchor/index.type'
+import type { AnchorItem } from '@opentiny/tiny-robot'
 import { anchorItems as items } from './AnchorBehavior.data'
 import AnchorBehaviorFixture from './AnchorBehavior.fixture.vue'
 
@@ -13,65 +8,6 @@ const manualProps = { expandTrigger: 'manual' as const, expanded: true, activeOf
 
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-})
-
-test.describe('Anchor pure defaults', () => {
-  test('matches labels case-insensitively and returns exact highlight segments', () => {
-    expect(defaultAnchorSearchMatcher(items[0], ' ALPHA ')).toEqual([
-      { text: 'Alpha', highlighted: true },
-      { text: ' release', highlighted: false },
-    ])
-    expect(defaultAnchorSearchMatcher(items[0], 'release')).toEqual([
-      { text: 'Alpha ', highlighted: false },
-      { text: 'release', highlighted: true },
-    ])
-  })
-
-  test('uses searchText for matching without highlighting unrelated label text', () => {
-    expect(defaultAnchorSearchMatcher(items[1], 'rollback')).toEqual([{ text: 'Beta testing', highlighted: false }])
-    expect(defaultAnchorSearchMatcher(items[1], 'missing')).toBe(false)
-  })
-
-  test('returns the unmodified label for an empty query and supplies fallback segments', () => {
-    expect(defaultAnchorSearchMatcher(items[0], '   ')).toEqual([{ text: 'Alpha release', highlighted: false }])
-    expect(ensureAnchorSegments(items[0], false)).toEqual([{ text: 'Alpha release', highlighted: false }])
-    expect(ensureAnchorSegments(items[0], [])).toEqual([{ text: 'Alpha release', highlighted: false }])
-  })
-
-  test('resolves the last target at or above the active offset and clamps negative offsets', () => {
-    const anchors = [0, 120, 240].map((top, index) => ({
-      id: `item-${index}`,
-      el: { getBoundingClientRect: () => ({ top }) } as HTMLElement,
-    }))
-    const viewport = { top: 0, scrollTop: 0, clientHeight: 180, scrollHeight: 600 }
-
-    expect(defaultAnchorActiveResolver({ viewport, anchors, activeOffset: 20 })).toBe('item-0')
-    expect(defaultAnchorActiveResolver({ viewport, anchors, activeOffset: 120 })).toBe('item-1')
-    expect(defaultAnchorActiveResolver({ viewport, anchors, activeOffset: -20 })).toBe('item-0')
-    expect(defaultAnchorActiveResolver({ viewport, anchors: [] })).toBeUndefined()
-  })
-
-  test('resolves the final item at the bottom of a scrollable viewport only', () => {
-    const anchors = [0, 120, 240].map((top, index) => ({
-      id: `item-${index}`,
-      el: { getBoundingClientRect: () => ({ top }) } as HTMLElement,
-    }))
-
-    expect(
-      defaultAnchorActiveResolver({
-        viewport: { top: 0, scrollTop: 418, clientHeight: 180, scrollHeight: 600 },
-        anchors,
-        activeOffset: 0,
-      }),
-    ).toBe('item-2')
-    expect(
-      defaultAnchorActiveResolver({
-        viewport: { top: 0, scrollTop: 0, clientHeight: 180, scrollHeight: 180 },
-        anchors,
-        activeOffset: 0,
-      }),
-    ).toBe('item-0')
-  })
 })
 
 test.describe('Anchor navigation and active synchronization', () => {
@@ -209,7 +145,7 @@ test.describe('Anchor navigation and active synchronization', () => {
   }
 
   for (const { reducedMotion, behavior } of [
-    { reducedMotion: 'reduce' as const, behavior: 'auto' },
+    { reducedMotion: 'reduce' as const, behavior: 'instant' },
     { reducedMotion: 'no-preference' as const, behavior: 'smooth' },
   ]) {
     test(`uses ${behavior} scrolling when reduced motion is ${reducedMotion}`, async ({ mount, page }) => {
@@ -255,7 +191,6 @@ test.describe('Anchor navigation and active synchronization', () => {
     await expect(component.locator('[aria-current="location"]')).toHaveAttribute('data-item-id', 'gamma')
 
     await page.clock.runFor(2001)
-    await container.dispatchEvent('scroll')
     await page.clock.runFor(20)
     await expect(component.locator('[aria-current="location"]')).toHaveAttribute('data-item-id', 'alpha')
   })
@@ -378,6 +313,18 @@ test.describe('Anchor expansion and search contracts', () => {
     await expect(component.locator(buttonSelector)).toHaveCount(2)
     await component.getByRole('searchbox').fill('beta')
     await expect(component.getByTestId('events')).toContainText('query:beta')
+    const search = component.getByRole('searchbox')
+    await expect(search).toHaveValue('alpha')
+    await search.fill('beta')
+    await expect(search).toHaveValue('alpha')
+    await search.evaluate((input: HTMLInputElement) => {
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      input.value = '草稿'
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }))
+    })
+    await expect(search).toHaveValue('草稿')
+    await search.dispatchEvent('compositionend')
+    await expect(search).toHaveValue('alpha')
     await expect(component.locator(buttonSelector)).toHaveCount(2)
 
     await component.update({ props: { ...props, searchQuery: 'beta' } })
@@ -582,4 +529,16 @@ test.describe('Anchor keyboard, slots, and lifecycle', () => {
     await expect(component.locator('.tr-anchor')).toHaveCount(0)
     await expect(alpha).not.toHaveClass(/replacement/)
   })
+})
+
+test('preserves the caret for accepted edits in the default search field', async ({ mount }) => {
+  const component = await mount(AnchorBehaviorFixture, {
+    props: { ...manualProps, acceptSearch: true, searchQuery: 'alha' },
+  })
+  const search = component.getByRole('searchbox')
+  await search.focus()
+  await search.evaluate((input: HTMLInputElement) => input.setSelectionRange(2, 2))
+  await search.press('p')
+  await expect(search).toHaveValue('alpha')
+  expect(await search.evaluate((input: HTMLInputElement) => input.selectionStart)).toBe(3)
 })

@@ -1,6 +1,7 @@
 import type {
   Attachment,
   AttachmentAction,
+  AttachmentFile,
   AttachmentMatcher,
   DisplayVariant,
   FileType,
@@ -53,7 +54,7 @@ const defaultMatchers: AttachmentMatcher[] = [
 /**
  * 根据文件名或File对象检测文件类型
  */
-export function detectFileType(source: File | string, matchers: readonly AttachmentMatcher[] = []): FileType {
+export function detectFileType(source: AttachmentFile | string, matchers: readonly AttachmentMatcher[] = []): FileType {
   return (
     matchFileType(typeof source === 'string' ? getStringDetectionCandidates(source) : [source], [
       ...matchers,
@@ -67,7 +68,7 @@ export function detectFileType(source: File | string, matchers: readonly Attachm
  *
  * 自定义匹配器优先级高于默认匹配器
  */
-function matchFileType(sources: readonly (File | string)[], matchers: readonly AttachmentMatcher[]) {
+function matchFileType(sources: readonly (AttachmentFile | string)[], matchers: readonly AttachmentMatcher[]) {
   return matchers.find(({ matcher }) => sources.some(matcher))?.type
 }
 
