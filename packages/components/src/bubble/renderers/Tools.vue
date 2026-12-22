@@ -3,8 +3,9 @@ import { computed } from 'vue'
 import {
   getAskUserContentFromToolCall,
   isAskUserContent,
-  useContentResolver,
   useBubbleContentRenderer,
+  useBubbleHideToolCards,
+  useContentResolver,
   useMessageContent,
   useOmitMessageFields,
 } from '../composables'
@@ -18,6 +19,7 @@ defineOptions({
 
 const props = defineProps<BubbleContentRendererProps>()
 
+const hideToolCards = useBubbleHideToolCards()
 const { restMessage, restProps } = useOmitMessageFields(props, ['tool_calls'])
 const { content } = useMessageContent(props)
 const resolveContent = useContentResolver()
@@ -48,7 +50,11 @@ const renderer = useBubbleContentRenderer(restMessage, props.contentIndex)
 <template>
   <component :is="renderer.renderer" v-bind="{ ...renderer.attributes, ...restProps }" />
   <AskUser v-if="rendersSyntheticAskUser" v-bind="{ ...$attrs, ...props }" />
-  <div v-if="toolCalls.length" class="tr-bubble__tools" v-bind="askUserContentOwnsAttributes ? {} : $attrs">
+  <div
+    v-if="!hideToolCards() && toolCalls.length"
+    class="tr-bubble__tools"
+    v-bind="askUserContentOwnsAttributes ? {} : $attrs"
+  >
     <Tool v-for="{ toolCall, index } in toolCalls" :key="toolCall.id" v-bind="props" :tool-call-index="index" />
   </div>
 </template>

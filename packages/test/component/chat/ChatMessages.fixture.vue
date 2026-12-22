@@ -1,12 +1,21 @@
 <script setup lang="ts">
-import { defineComponent, h, markRaw, type PropType } from 'vue'
-import type { BubbleMessage } from '../../../components/src/bubble/index.type'
+import { computed, defineComponent, h, markRaw, type PropType } from 'vue'
+import type { BubbleMessage, BubbleProviderProps } from '@opentiny/tiny-robot'
 import ChatMessages from '../../../chat/src/ui/messages/ChatMessages.vue'
 import { resolveChatUIOptions } from '../../../chat/src/ui/resolveOptions'
-import type { ChatMessageItem } from '../../../chat/src/types'
+import type { ChatMessageItem, ChatRequestView } from '../../../chat/src/types'
 
+const props = defineProps<{
+  messages?: ChatMessageItem[]
+  request?: ChatRequestView
+  providerOptions?: Pick<BubbleProviderProps, 'skillCard'>
+}>()
 const resolvedOptions = resolveChatUIOptions(undefined)
-const messages: ChatMessageItem[] = [
+const messageOptions = computed(() => ({
+  ...resolvedOptions.bubble,
+  bubbleProvider: { ...resolvedOptions.bubble.bubbleProvider, ...props.providerOptions },
+}))
+const defaultMessages: ChatMessageItem[] = [
   {
     id: 'chat-error-message',
     role: 'assistant',
@@ -53,9 +62,10 @@ const disabledRendererOptions = {
   <main>
     <section data-testid="default-chat-messages">
       <ChatMessages
-        :messages="messages"
+        :messages="props.messages ?? defaultMessages"
+        :request="request"
         :scroll-target="null"
-        :options="resolvedOptions.bubble"
+        :options="messageOptions"
         :welcome="false"
         :prompts="false"
         :labels="resolvedOptions.labels"
@@ -67,7 +77,7 @@ const disabledRendererOptions = {
 
     <section data-testid="custom-chat-messages">
       <ChatMessages
-        :messages="messages"
+        :messages="defaultMessages"
         :scroll-target="null"
         :options="customRendererOptions"
         :welcome="false"
@@ -81,7 +91,7 @@ const disabledRendererOptions = {
 
     <section data-testid="disabled-chat-messages">
       <ChatMessages
-        :messages="messages"
+        :messages="defaultMessages"
         :scroll-target="null"
         :options="disabledRendererOptions"
         :welcome="false"

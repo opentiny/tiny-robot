@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, provide, ref, watch } from 'vue'
+import { computed, inject, nextTick, provide, ref, watch } from 'vue'
 import { useAutoScroll } from '../shared/composables'
 import BubbleItem from './BubbleItem.vue'
 import { resolveBubbleMessageContent, setupBubbleStore, useCopyCleanup } from './composables'
-import { BUBBLE_LIST_CONTEXT_KEY } from './constants'
+import { BUBBLE_CHAT_TURN_IN_PROGRESS_KEY, BUBBLE_LIST_CONTEXT_KEY } from './constants'
 import { getBubbleMessageGroups } from './messageGroups'
-import type { BubbleEvent, BubbleListProps, BubbleListSlots, BubbleMessageGroup } from './index.type'
+import type { BubbleEvent, BubbleListProps, BubbleListSlots, BubbleMessage, BubbleMessageGroup } from './index.type'
+import { collectSkillCallResults } from './skillActivity'
 
 const props = withDefaults(defineProps<BubbleListProps>(), {
   groupStrategy: 'divider',
@@ -36,9 +37,6 @@ const emit = defineEmits<{
 // Provide bubble store if not already provided
 setupBubbleStore()
 
-// 提供 bubble list 上下文，标识 Bubble 组件在 BubbleList 下
-provide(BUBBLE_LIST_CONTEXT_KEY, true)
-
 const scrollContainerRef = ref<HTMLDivElement | null>(null)
 const contentRef = ref<HTMLDivElement | null>(null)
 const lastMessage = computed(() => props.messages.at(-1))
@@ -64,6 +62,23 @@ useCopyCleanup(scrollContainerRef)
 
 const messageGroups = computed<BubbleMessageGroup[]>(() => {
   return getBubbleMessageGroups(props.messages, props.groupStrategy, props.dividerRole, props.roleConfigs)
+})
+const isChatTurnInProgress = inject(BUBBLE_CHAT_TURN_IN_PROGRESS_KEY)
+const skillCallResults = computed(() => {
+  if (typeof props.groupStrategy !== 'function') return collectSkillCallResults(props.messages.entries())
+
+  // Custom groups may copy or redact messages. Pair the displayed messages in transcript order.
+  const displayed = messageGroups.value.flatMap((group) =>
+    group.messages.map((message, index): [number, BubbleMessage] => [group.messageIndexes[index], message]),
+  )
+  displayed.sort(([left], [right]) => left - right)
+  return collectSkillCallResults(displayed)
+})
+// Chat 的当前请求只关联最后一个消息组，之前的消息组视为已结束。
+provide(BUBBLE_LIST_CONTEXT_KEY, {
+  isRequestProcessing: (group) => (group === messageGroups.value.at(-1) ? isChatTurnInProgress?.() : false),
+  getSkillCallResult: (group, messageIndex, toolCallIndex) =>
+    skillCallResults.value.get(group.messageIndexes[messageIndex])?.get(toolCallIndex),
 })
 
 const resolveMessageIndex = (group: BubbleMessageGroup, messageIndex: number): number | undefined => {
