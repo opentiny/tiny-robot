@@ -299,16 +299,22 @@ export class AliyunRealtimeSpeechHandler implements SpeechHandler {
           break
         case 'TaskFailed':
           // 任务失败
-          this.callbacks?.onError(new Error(`任务失败: ${message.payload.status_text || '未知错误'}`))
-          this.stop()
+          {
+            const callbacks = this.callbacks
+            const error = new Error(`任务失败: ${message.payload.status_text || '未知错误'}`)
+            this.stop()
+            callbacks?.onError(error)
+          }
           break
       }
     }
 
     socket.onerror = () => {
       if (!isCurrent()) return
-      this.callbacks?.onError(new Error('WebSocket 连接发生错误'))
+      const callbacks = this.callbacks
+      const error = new Error('WebSocket 连接发生错误')
       this.stop()
+      callbacks?.onError(error)
     }
 
     socket.onclose = () => {
@@ -358,8 +364,10 @@ export class AliyunRealtimeSpeechHandler implements SpeechHandler {
       this.scriptProcessor.connect(this.audioContext.destination)
     } catch (error) {
       if (!isCurrent()) return
-      this.callbacks?.onError(error instanceof Error ? error : new Error('无法启动麦克风或音频处理'))
+      const callbacks = this.callbacks
+      const audioError = error instanceof Error ? error : new Error('无法启动麦克风或音频处理')
       this.stop()
+      callbacks?.onError(audioError)
     }
   }
 
