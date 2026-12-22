@@ -16,6 +16,8 @@ import { isBundledModule } from './runtime-presets'
 import StatusToast from './StatusToast.vue'
 import {
   changeTinyRobotVersion,
+  localTinyRobot,
+  workspaceAvailable,
   currentTinyRobotVersion,
   loadTinyRobotLatestVersion,
   loadTinyRobotVersions,
@@ -47,23 +49,28 @@ const framework = computed(() => draft.value && frameworks[draft.value.framework
 const frameworkName = computed(() => framework.value?.name)
 const heading = computed(() => 'TinyRobot Playground' + (frameworkName.value ? ' · ' + frameworkName.value : ''))
 const tinyRobotLatestVersion = shallowRef<string>()
-const defaultTinyRobotVersion = computed(() => ({
+const latestTinyRobotVersion = computed(() => ({
   id: 'latest',
   label: tinyRobotLatestVersion.value ? 'latest (' + tinyRobotLatestVersion.value + ')' : 'latest',
 }))
+const tinyRobotChoices = computed(() =>
+  workspaceAvailable ? [localTinyRobot, latestTinyRobotVersion.value] : [latestTinyRobotVersion.value],
+)
 const versionPicker = computed(() => {
   const project = draft.value
   if (!project) return
   try {
     const imports = readImportMapEntries(project.files[importMapFile])
+    const adapter = imports['@opentiny/tiny-robot-' + project.framework]
     return {
       imports,
-      local: Object.entries(imports).some(
-        ([name, path]) => name.startsWith('@opentiny/tiny-robot') && isBundledModule(path),
-      ),
       current: currentRuntime(project.framework, imports, location.href),
       tinyRobot:
-        project.framework === 'vue' ? currentTinyRobotVersion(imports, defaultTinyRobotVersion.value) : undefined,
+        project.framework === 'vue'
+          ? currentTinyRobotVersion(imports, latestTinyRobotVersion.value)
+          : isBundledModule(adapter)
+            ? localTinyRobot
+            : undefined,
     }
   } catch {
     return { current: { id: 'invalid', label: '修复 import map' } }
@@ -73,9 +80,9 @@ watchEffect(() => {
   document.title = heading.value
 })
 watch(
-  () => !!versionPicker.value?.tinyRobot,
-  (hasTinyRobot) => {
-    if (hasTinyRobot) void refreshTinyRobotLatestVersion()
+  () => versionPicker.value?.tinyRobot?.id === 'latest',
+  (usesLatest) => {
+    if (usesLatest) void refreshTinyRobotLatestVersion()
   },
   { immediate: true },
 )
@@ -236,7 +243,7 @@ async function share() {
             <VersionPicker
               v-if="versionPicker && frameworkName"
               :key="draft.framework"
-              :default-choice="{ id: 'bundled', label: bundledRuntimeLabel(draft.framework) }"
+              :choices="[{ id: 'bundled', label: bundledRuntimeLabel(draft.framework) }]"
               :load-versions="() => loadRuntimeVersions(draft!.framework)"
               :label="frameworkName"
               :current="versionPicker.current"
@@ -245,14 +252,14 @@ async function share() {
             />
             <VersionPicker
               v-if="versionPicker?.tinyRobot"
+              :key="'tinyrobot-' + draft.framework"
               label="TinyRobot"
-              :default-choice="defaultTinyRobotVersion"
+              :choices="draft.framework === 'vue' ? tinyRobotChoices : [localTinyRobot]"
               :load-versions="loadTinyRobotVersionOptions"
               :current="versionPicker.tinyRobot"
-              :disabled="false"
+              :disabled="draft.framework !== 'vue'"
               @select="selectTinyRobotVersion"
             />
-            <span v-else-if="versionPicker?.local">本地构建</span>
           </PlaygroundActions>
         </div>
         <p v-if="shareError" class="share-feedback" role="alert">{{ shareError }}</p>

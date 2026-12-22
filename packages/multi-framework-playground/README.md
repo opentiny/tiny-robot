@@ -40,7 +40,7 @@ Playground 从项目 URL 读取框架、入口文件和导入映射。内置项�
 }
 ```
 
-默认情况下，Vue 示例通过 CDN 加载已发布的 TinyRobot 组件、图标和样式。Anchor 和 ModelSelector 的 React、Angular 适配包尚未发布，文档站为这两端[提供组件、图标和共享样式](../../docs/.vitepress/playground/assets.mjs)。使用站点随附组件的项目显示「本地构建」，仍可切换框架版本。
+默认情况下，Vue 示例通过 CDN 加载已发布的 TinyRobot 组件、图标和样式。Anchor 和 ModelSelector 的 React、Angular 适配包尚未发布，文档站为这两端[提供组件、图标和共享样式](../../docs/.vitepress/playground/assets.mjs)。这两端的「TinyRobot 版本」固定为「本地构建」，框架版本仍可切换。
 
 添加第三方依赖时，使用带固定版本的 HTTPS ESM 地址，模块服务须允许跨源访问。映射支持包名、子路径和以 `/` 结尾的路径前缀。第三方模块的传递依赖也需要能通过自身 URL 或映射解析。
 
@@ -85,6 +85,8 @@ PLAYGROUND_USE_WORKSPACE=true pnpm build:playground
 ```
 
 开发服务监听组件、适配层、Core、样式和图标等包的源码。保存后，等待终端显示 `[playground] updated`，引用这些模块的预览会重新运行，编辑器保留当前草稿。构建失败时查看终端错误，修复源码并保存即可重试。静态构建只包含构建时的代码。
+
+工作区模式下，新建 Vue 项目和从文档打开的 Vue 示例默认选择「本地构建」。在「TinyRobot 版本」中选择 `latest` 或指定发布版本即可对照 CDN 上的组件和样式，选回「本地构建」即可继续调试工作区源码。
 
 开关决定新建项目和文档按钮生成的依赖映射。已有链接保留原来的 `import-map.json`。切换模式后，重新从文档打开示例，或打开不带项目片段的 Playground。工作区项目通过 `./vendor/` 引用当前部署提供的文件，分享链接保存源码和映射，组件实现随部署更新。接收方需要能访问提供相同模块路径和框架运行时的站点。TinyVue 主题等第三方依赖仍可能访问 CDN。
 

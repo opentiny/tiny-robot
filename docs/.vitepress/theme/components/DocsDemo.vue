@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { MultiFrameworkExamplePreview } from '@opentiny/vitepress-plugin-multi-framework-demo/client'
+import { MultiFrameworkExamplePreview, PlaygroundIcon } from '@opentiny/vitepress-plugin-multi-framework-demo/client'
 import { useMediaQuery } from '@vueuse/core'
 import { withBase } from 'vitepress'
 import { computed, ref } from 'vue'
@@ -103,18 +103,7 @@ async function openPlayground() {
           title="在新标签页打开 Playground"
           @click="openPlayground"
         >
-          <svg
-            aria-hidden="true"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linejoin="round"
-          >
-            <path d="m6 5 12 7-12 7V5Z" />
-          </svg>
+          <PlaygroundIcon />
         </button>
       </template>
     </MultiFrameworkExamplePreview>
@@ -162,25 +151,5 @@ async function openPlayground() {
   margin: 0 18px;
   font-size: 13px;
   line-height: 18px;
-}
-
-.docs-demo-preview :deep(.example-actions) {
-  gap: 4px;
-  padding-block: 2px;
-  border-top-style: dashed;
-}
-
-.docs-demo-preview :deep(.example-actions > button) {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-}
-
-.docs-demo-preview :deep(.example-actions svg) {
-  display: block;
-  width: 16px;
-  height: 16px;
 }
 </style>

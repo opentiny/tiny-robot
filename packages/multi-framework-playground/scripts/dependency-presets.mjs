@@ -39,3 +39,12 @@ export function tinyRobotImports(version) {
 }
 
 export const echartsPreset = (version) => `${esm}echarts@${version}?bundle&target=es2022`
+
+const tinyVue = 'https://cdn.jsdelivr.net/npm/@opentiny/vue-runtime@3/dist3/'
+export const tinyRobotPeers = {
+  '@opentiny/vue': tinyVue + 'tiny-vue-pc.mjs',
+  '@opentiny/vue-common': tinyVue + 'tiny-vue-common.mjs',
+  '@opentiny/vue-icon': tinyVue + 'tiny-vue-icon.mjs',
+  '@opentiny/vue-locale': tinyVue + 'tiny-vue-locale.mjs',
+  echarts: echartsPreset('5.6.0'),
+}

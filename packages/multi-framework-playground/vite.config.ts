@@ -20,9 +20,13 @@ export default defineConfig(async ({ isPreview, mode, command }) => {
     for (const [path, source] of await prepareComponentAssets(workspace)) assets.set(path, source)
   }
 
+  const workspaceDemo = workspace
+    ? (await import('../../docs/.vitepress/playground/assets.mjs')).componentImports('vue')
+    : null
   return {
     base: './',
     define: {
+      __PLAYGROUND_WORKSPACE_DEMO__: JSON.stringify(workspaceDemo),
       __PLAYGROUND_WATCH__: JSON.stringify(watch),
       __PLAYGROUND_MODULE_PATHS__: JSON.stringify([...assets.keys()]),
       __PLAYGROUND_BUNDLED_RUNTIMES__: JSON.stringify(bundledRuntimes),

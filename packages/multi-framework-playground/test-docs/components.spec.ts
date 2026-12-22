@@ -68,7 +68,10 @@ for (const [framework, label, entry] of [
           for (const [name, path] of Object.entries(imports)) {
             if (name.startsWith('@opentiny/tiny-robot')) expect(path).toMatch(/^\.\/vendor\//)
           }
-          await expect(page.getByText('本地构建')).toBeVisible()
+          const picker = page.getByRole('button', { name: 'TinyRobot 版本', exact: true })
+          await expect(picker).toHaveText('本地构建')
+          if (framework === 'vue') await expect(picker).toBeEnabled()
+          else await expect(picker).toBeDisabled()
         }
         await expect(page.getByRole('tab', { name: entry })).toHaveAttribute('aria-selected', 'true')
         if (dependency) await expect(page.getByRole('tab', { name: dependency })).toBeVisible()
@@ -120,4 +123,70 @@ async function editAndShare(page: Page, browser: Browser, file: string, source: 
   } finally {
     await receiver.close()
   }
+}
+
+test('示例框架、正文代码组和浏览历史保持同步', async ({ page }) => {
+  await page.goto('components/model-selector.html?framework=react')
+  const picker = page.getByRole('group', { name: '示例框架' })
+  const groups = page.locator('.vp-code-group').filter({ has: page.locator('label[data-title="Angular"]') })
+  const selected = groups.locator('.tabs input:checked + label')
+  const active = groups.locator('.blocks > .active')
+
+  await expect(picker.getByRole('button', { name: 'React' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(selected).toHaveText(['React', 'React', 'React'])
+  await expect(active.first()).toContainText('@opentiny/tiny-robot-react')
+  await picker.getByRole('button', { name: 'Angular' }).click()
+  await expect(selected).toHaveText(['Angular', 'Angular', 'Angular'])
+  await expect(active.nth(1)).toContainText('AngularModelSelectorFilterMethod')
+
+  await groups.nth(1).getByText('Vue', { exact: true }).click()
+  await expect(page).toHaveURL(/framework=vue/)
+  await expect(picker.getByRole('button', { name: 'Vue' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(selected).toHaveText(['Vue', 'Vue', 'Vue'])
+  await expect(active.last()).toContainText(':models="models"')
+  await page.goBack()
+  await expect(selected).toHaveText(['Angular', 'Angular', 'Angular'])
+  await expect(active.last()).toContainText('[models]="models"')
+})
+
+if (workspace) {
+  test('Vue 工作区示例可以切换到 latest 并从分享链接切回本地构建', async ({ page: docs, context, baseURL }) => {
+    if (process.env.PLAYGROUND_LIVE_CDN !== '1') {
+      const fixture = await buildWorkspaceModules(
+        { '@opentiny/tiny-robot': 'TrModelSelector', '@opentiny/tiny-robot-svgs': 'IconAi, IconAtom, IconThink' },
+        true,
+      )
+      await routeWorkspaceModules(context, baseURL!, fixture)
+    }
+    await docs.goto('components/model-selector.html?framework=vue')
+    const example = docs.locator('.example-preview').first()
+    await example.scrollIntoViewIfNeeded()
+    const popup = docs.waitForEvent('popup')
+    await example.getByRole('link', { name: '在新标签页打开 Playground' }).click()
+    const page = await popup
+    const picker = page.getByRole('button', { name: 'TinyRobot 版本', exact: true })
+    const options = page.getByRole('group', { name: 'TinyRobot 版本' })
+    const selector = page.getByTitle('Playground 预览').contentFrame().locator('.tr-model-selector').first()
+    const savedImports = async () => {
+      const project = await readProjectSnapshot(new URL(page.url()).hash)
+      return JSON.parse(project.files['import-map.json']).imports
+    }
+    await expect(picker).toHaveText('本地构建')
+    const local = await savedImports()
+    await picker.click()
+    await options.getByRole('button', { name: /^latest/ }).click()
+    await expect.poll(savedImports, { timeout: 30000 }).toMatchObject({
+      '@opentiny/tiny-robot': cdn['@opentiny/tiny-robot'],
+      '@opentiny/tiny-robot-styles': cdn['@opentiny/tiny-robot/dist/style.css'],
+    })
+    await expect(selector).toHaveCSS('position', 'relative')
+    await page.reload()
+    await expect(picker).toHaveText(/^latest/)
+    await picker.click()
+    await options.getByRole('button', { name: '本地构建' }).click()
+    await expect.poll(savedImports).toMatchObject(local)
+    await expect(selector).toHaveCSS('position', 'relative')
+    await selector.getByRole('button').first().click()
+    await expect(page.getByTitle('Playground 预览').contentFrame().getByRole('listbox')).toBeVisible()
+  })
 }

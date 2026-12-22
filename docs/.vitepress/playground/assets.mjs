@@ -19,7 +19,7 @@ export const docsEntries = (workspace) =>
 
 export const componentPeers = { react: 'react-dom', angular: '@angular/common' }
 
-export function componentImports(framework, runtimeAsset) {
+export function componentImports(framework, runtimeAsset = '') {
   const imports = Object.fromEntries(
     [framework, 'styles'].flatMap((name) => modules[name].map((id) => [id, `./vendor/${asset(name)}.js`])),
   )

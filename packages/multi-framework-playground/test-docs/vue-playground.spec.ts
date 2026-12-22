@@ -49,7 +49,7 @@ test('原 Vue 文档按钮生成新版完整的 TinyRobot 项目链接', async (
   const { imports } = JSON.parse(project.files['import-map.json'])
   if (process.env.PLAYGROUND_USE_WORKSPACE === 'true') {
     expect(imports['@opentiny/tiny-robot']).toMatch(/^\.\/vendor\//)
-    await expect(playground.getByText('本地构建')).toBeVisible()
+    await expect(playground.getByRole('button', { name: 'TinyRobot 版本' })).toHaveText('本地构建')
     await expect(playground.getByTitle('Playground 预览').contentFrame().locator('.tr-bubble').first()).toHaveCSS(
       'display',
       'flex',

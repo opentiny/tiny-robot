@@ -8,8 +8,11 @@ const cdn = tinyRobotImports('latest')
 const docsDirectory = fileURLToPath(new URL('../../../docs/', import.meta.url))
 
 // Serve workspace implementations at the generated import-map URLs, without using a CDN.
-export async function buildWorkspaceModules(modules: Readonly<Record<string, string>>) {
-  if (process.env.PLAYGROUND_USE_WORKSPACE === 'true') return new Map<string, string>()
+export async function buildWorkspaceModules(
+  modules: Readonly<Record<string, string>>,
+  simulateCdn = process.env.PLAYGROUND_USE_WORKSPACE !== 'true',
+) {
+  if (!simulateCdn) return new Map<string, string>()
   const assets = new Map<string, string>(
     await Promise.all(
       Object.entries(modules).map(async ([name, exports]) => {
