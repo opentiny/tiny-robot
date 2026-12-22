@@ -1,6 +1,6 @@
 # TinyRobot 多框架 Playground
 
-Playground 在浏览器里编辑和运行一个 Vue、React 或 Angular 项目。直接打开应用会运行 Vue 气泡示例。示例使用 `@opentiny/tiny-robot@latest` 的独立气泡入口，并保留完整组件库的导入映射。在 TinyRobot 文档的「三端示例」中，可以按当前框架从计数器的 Playground 图标进入。项目链接包含源码和依赖映射，打开后可以直接编辑并预览。
+Playground 在浏览器里编辑和运行一个 Vue、React 或 Angular 项目。直接打开应用会运行 Vue 气泡示例。示例使用 `@opentiny/tiny-robot@latest` 的独立气泡入口，并保留完整组件库的导入映射。在 TinyRobot 文档的[计数器](../../docs/src/examples/multi-framework.md)、[Anchor](../../docs/src/components/anchor.md) 和 [ModelSelector](../../docs/src/components/model-selector.md) 三端示例中，选择框架，再点击示例下方的 Playground 图标，即可在新标签页编辑并运行当前示例。
 
 ## 编辑、保存和分享
 
@@ -8,7 +8,7 @@ Playground 在浏览器里编辑和运行一个 Vue、React 或 Angular 项目�
 
 - 编辑后预览实时更新。停下编辑约 750 毫秒后，能成功启动预览的版本会自动保存到地址栏。预览出错时显示当前错误，地址栏保留最近一次成功保存的项目。刷新或重新打开链接时，从 URL 读取项目。
 - 预览成功后，点击「复制分享链接」会立即保存并复制当前项目链接。剪贴板不可用时，页面会显示地址供手动复制。
-- 分享链接保存入口、全部源码和 `import-map.json`。在新的浏览器会话中打开同一个地址，会加载链接中的版本。链接上限为 32 KiB，解压后的项目数据上限为 256 KiB。旧版 Vue 分享链接也适用这两个上限。较大的旧项目可先在能打开原链接的旧版查看器中缩小，再生成分享链接。
+- 分享链接保存入口、全部源码和 `import-map.json`。在新的浏览器会话中打开同一个地址，会恢复保存的项目文件。链接上限为 32 KiB，解压后的项目数据上限为 256 KiB。旧版 Vue 分享链接也适用这两个上限。较大的旧项目可先在能打开原链接的旧版查看器中缩小，再生成分享链接。
 - 点击文件标签切换源码。点击 `+` 后可以输入相对路径，例如 `lib/label.ts`。按 Enter 或点击输入区外确认，按 Esc 取消。双击辅助文件名或按 F2 可以原地重命名。点击文件名旁的「×」会打开删除确认框。入口文件和 Import Map 受保护。
 - 在编辑器内按 Tab，会在光标处插入制表符，按两列对齐。选中内容后按 Tab 会缩进所选行，Shift+Tab 减少缩进。先按 Escape 再按 Tab 可移出编辑器。
 - 编译或运行出错时，预览会清空。使用「问题」区定位并修复，也可以刷新页面恢复地址栏中最近一次成功保存的项目。
@@ -40,12 +40,14 @@ Playground 从项目 URL 读取框架、入口文件和导入映射。内置项�
 }
 ```
 
-使用带固定版本的 HTTPS ESM 地址，模块服务须允许跨源访问。映射支持包名、子路径和以 `/` 结尾的路径前缀。第三方模块的传递依赖也需要能通过自身 URL 或映射解析。
+Anchor 和 ModelSelector 的三端示例使用[文档站随附的组件、图标和共享样式](../../docs/.vitepress/playground/assets.mjs)。可以切换框架版本，组件实现随文档站更新。分享链接保存的 `./vendor/tiny-robot-*-v1.js` 指向当前部署的兼容模块。重新打开链接时，站点仍需提供这些模块和链接中指定的框架运行时。相对地址仅支持当前构建随附的模块。
+
+添加第三方依赖时，使用带固定版本的 HTTPS ESM 地址，模块服务须允许跨源访问。映射支持包名、子路径和以 `/` 结尾的路径前缀。第三方模块的传递依赖也需要能通过自身 URL 或映射解析。
 
 | 框架    | 版本选择                                                                                                                                                                                                              |
 | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Vue     | 使用站点随附的运行时，或映射到 jsDelivr、unpkg、esm.sh 上带确切 Vue 版本的运行时。单文件组件编译器会跟随运行时版本。                                                                                                  |
-| React   | JSX 由 `esbuild-wasm` 转译。换版本时需一并修改 `react`、`react-dom/client`、`react/jsx-runtime`，确保 DOM 渲染器和 JSX 运行时使用同一份 React。                                                                       |
+| React   | JSX 由 `esbuild-wasm` 转译。换版本时需一并修改 `react`、`react-dom/client`、`react/jsx-runtime` 以及项目中已有的 `react-dom`，确保 DOM 渲染器和 JSX 运行时使用同一份 React。                                          |
 | Angular | Angular JIT 编译器由入口导入。版本选择器会同步更新核心映射，以及项目已配置的 `@angular/forms`、`@angular/router` 和 `@angular/animations`。使用这些额外包的项目切回默认版本时，整组 Angular 模块从 CDN 加载同一版本。 |
 
 预览从项目导入的 HTTPS JavaScript 模块出发，沿静态导入和字符串形式的动态导入查找源码映射。开发者工具可以读取模块声明的 `.map` 文件，地址须位于 import map 已允许的模块来源。预览启动后在后台查找，单次查找最多运行 12 秒、读取 1024 个模块。新发现的地址保存在当前页面内，修改源码或切换版本触发预览重建时，新的 iframe 会按其依赖加入已找到的映射。当前 iframe 的调试权限和运行状态保持到下次重建。
@@ -111,7 +113,7 @@ Playwright 使用独立 fixture 验证三端预览、编辑、导入映射、文
 PLAYGROUND_LIVE_CDN=1 PLAYGROUND_TEST_MODE=production pnpm test tinyrobot-live.spec.ts
 ```
 
-在仓库根目录启动文档后，再从包目录运行以下命令。用例覆盖三端计数器、原有 Vue 示例按钮、旧 Vue 分享快照以及 AIClient 示例的普通和流式回复。在可访问 npm CDN 的环境中，设置 `QUICK_ASSIST_PLAYGROUND_CDN=1` 还可验证 Monaco 选区解释。
+在仓库根目录启动文档后，再从包目录运行以下命令。用例覆盖计数器、Anchor 和 ModelSelector 的三端示例、原有 Vue 示例按钮、旧 Vue 分享快照以及 AIClient 示例的普通和流式回复。在可访问 npm CDN 的环境中，设置 `QUICK_ASSIST_PLAYGROUND_CDN=1` 还可验证 Monaco 选区解释。
 
 ```sh
 PLAYGROUND_DOCS_URL=http://127.0.0.1:5173/ pnpm exec playwright test --config playwright-docs.config.ts

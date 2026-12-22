@@ -1,5 +1,5 @@
 import { tinyRobotImports, tinyRobotPackages } from '../scripts/dependency-presets.mjs'
-import { npmMetadata } from './runtime-presets'
+import { isBundledModule, npmMetadata } from './runtime-presets'
 
 const versionPattern = /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/
 const versionedPackage =
@@ -46,6 +46,8 @@ export async function loadTinyRobotVersions() {
 }
 
 export function currentTinyRobotVersion(imports: Record<string, unknown>, latest: { id: string; label: string }) {
+  // Changing the npm version would replace the documentation site's component bundle.
+  if (isBundledModule(imports[mainPackage])) return
   if (!Object.keys(imports).some((key) => tinyRobotPackages.some((pkg) => key === pkg || key.startsWith(pkg + '/'))))
     return
   const versions = new Set(

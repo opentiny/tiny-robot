@@ -1,7 +1,7 @@
 import vue from '@vitejs/plugin-vue'
-import { defineConfig } from 'vite'
+import { defineConfig, type ViteDevServer } from 'vite'
 import { prepareRuntimes } from './scripts/prepare-assets.mjs'
-import { bundledRuntimes, runtimeAssetManifest, runtimeVersions } from './scripts/runtime-assets.mjs'
+import { bundledRuntimes, runtimeAssetManifest, runtimeModules, runtimeVersions } from './scripts/runtime-assets.mjs'
 import { createStarterLinks } from './scripts/starter-projects.mjs'
 
 export default defineConfig(async ({ isPreview, mode }) => {
@@ -10,9 +10,16 @@ export default defineConfig(async ({ isPreview, mode }) => {
   )
   const assets = new Map(isPreview ? [] : await prepareRuntimes(entries))
 
+  if (!isPreview && mode === 'docs') {
+    const { componentPeers, docsEntries } = await import('../../docs/.vitepress/playground/assets.mjs')
+    const external = [...Object.values(runtimeModules).flat(), ...Object.values(componentPeers)]
+    for (const [path, source] of await prepareRuntimes(docsEntries, external)) assets.set(path, source)
+  }
+
   return {
     base: './',
     define: {
+      __PLAYGROUND_MODULE_PATHS__: JSON.stringify([...assets.keys()]),
       __PLAYGROUND_BUNDLED_RUNTIMES__: JSON.stringify(bundledRuntimes),
       __PLAYGROUND_RUNTIME_ASSETS__: JSON.stringify(
         Object.fromEntries(
@@ -27,7 +34,7 @@ export default defineConfig(async ({ isPreview, mode }) => {
       vue(),
       {
         name: 'playground-runtime-assets',
-        configureServer(server) {
+        configureServer(server: ViteDevServer) {
           server.middlewares.use((request, response, next) => {
             const path = request.url?.split('?')[0].slice(1) ?? ''
             const asset = assets.get(path)

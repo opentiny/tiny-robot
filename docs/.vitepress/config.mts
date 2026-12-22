@@ -4,7 +4,7 @@ import { normalizePath, type Plugin } from 'vite'
 import { defineConfig } from 'vitepress'
 import { multiFrameworkDemo } from '@opentiny/vitepress-plugin-multi-framework-demo'
 import { docsDemoMarkdown } from './plugins/docs-demo'
-import { createPlaygroundLinks, playgroundPath } from './plugins/demo-playground.mjs'
+import { createPlaygroundLinks, playgroundExamples, playgroundPath } from './plugins/demo-playground.mjs'
 import { MarkdownBadgePlugin, SidebarBadgePlugin } from './plugins/badge'
 import { themeConfig } from './themeConfig'
 import { vanillaThemePlugin } from '../../packages/components/scripts/vanilla-theme.mjs'
@@ -76,7 +76,7 @@ const demos = multiFrameworkDemo({
   previewSetup: fileURLToPath(new URL('../demos/multi-framework/preview-setup.ts', import.meta.url)),
   playground: {
     path: playgroundPath,
-    examples: ['counter-basic'],
+    examples: playgroundExamples,
     projectLinks: (sources) => createPlaygroundLinks(base, sources),
   },
   previewVite: {

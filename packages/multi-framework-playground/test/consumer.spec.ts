@@ -809,3 +809,38 @@ for (const [react, schedulerRange, scheduler, schedulerEntry] of [
     expect(blocked).toEqual(['rejected', 'rejected', 'rejected'])
   })
 }
+
+test('React 浮层的 react-dom 映射跟随框架版本切换并可恢复默认版本', async ({ page, baseURL }) => {
+  const bundled = bundledRuntimes.react.imports.react
+  await page.route('https://data.jsdelivr.com/v1/package/npm/react', (route) =>
+    route.fulfill({ json: { versions: ['19.1.0'] }, headers: { 'access-control-allow-origin': '*' } }),
+  )
+  await page.route('https://esm.sh/**', (route) => route.abort())
+  await page.goto(
+    await makeProjectLink(new URL(baseURL!), {
+      framework: 'react',
+      entry: 'start.js',
+      files: {
+        'start.js':
+          "import { createPortal } from 'react-dom'; document.querySelector('#app').textContent = typeof createPortal",
+        'import-map.json': fixtureImports('react', { 'react-dom': bundled }),
+      },
+    }),
+  )
+  await expect(preview(page).getByText('function')).toBeVisible()
+  const picker = page.getByRole('button', { name: 'React 版本' })
+  await tab(page, 'import-map.json').click()
+  await picker.click()
+  await page.getByRole('button', { name: '19.1.0', exact: true }).click()
+  await expect(sourceEditor(page)).toContainText('https://esm.sh/react-dom@19.1.0?external=react&target=es2022')
+  await picker.click()
+  await page.getByRole('button', { name: /默认/ }).click()
+  await expect(preview(page).getByText('function')).toBeVisible()
+})
+
+test('相对模块地址仅接受构建清单中的文件', async ({ page }) => {
+  await page.goto(await fixtureLink('vue'))
+  await tab(page, 'import-map.json').click()
+  await sourceEditor(page).fill(fixtureImports('vue', { vue: './vendor/unknown.js' }))
+  await expect(page.getByRole('alert')).toContainText('「vue」需要一个不含账号信息的 HTTPS 模块地址')
+})

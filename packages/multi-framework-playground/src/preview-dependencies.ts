@@ -1,6 +1,6 @@
 import { ImportMapError } from './import-map'
 import type { compileExample } from './compile'
-import { bundledRuntimeAssets } from './runtime-presets'
+import { bundledModuleURLs } from './runtime-presets'
 
 export async function resolvePreviewImports(
   output: Awaited<ReturnType<typeof compileExample>>,
@@ -8,7 +8,7 @@ export async function resolvePreviewImports(
   signal: AbortSignal,
 ) {
   const { imports } = output
-  const presetURLs = new Set(Object.keys(bundledRuntimeAssets).map((asset) => new URL(asset, base).href))
+  const presetURLs = bundledModuleURLs(base)
   const embedded = new Map<string, Promise<string>>()
   const dataURL = (source: string) => 'data:text/javascript;charset=utf-8,' + encodeURIComponent(source)
 
