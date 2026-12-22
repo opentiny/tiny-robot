@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import type { BrowserContext } from '@playwright/test'
 import { build } from 'esbuild'
@@ -9,7 +10,7 @@ const docsDirectory = fileURLToPath(new URL('../../../docs/', import.meta.url))
 // Serve workspace implementations at the generated import-map URLs, without using a CDN.
 export async function buildWorkspaceModules(modules: Readonly<Record<string, string>>) {
   if (process.env.PLAYGROUND_USE_WORKSPACE === 'true') return new Map<string, string>()
-  return new Map(
+  const assets = new Map<string, string>(
     await Promise.all(
       Object.entries(modules).map(async ([name, exports]) => {
         const { outputFiles } = await build({
@@ -26,6 +27,15 @@ export async function buildWorkspaceModules(modules: Readonly<Record<string, str
       }),
     ),
   )
+  for (const [name, directory] of [
+    ['@opentiny/tiny-robot', 'components'],
+    ['@opentiny/tiny-robot-chat', 'chat'],
+  ]) {
+    if (!modules[name]) continue
+    const css = await readFile(new URL(`../../${directory}/dist/style.css`, import.meta.url), 'utf8')
+    assets.set(cdn[name + '/dist/style.css'], css)
+  }
+  return assets
 }
 
 export async function routeWorkspaceModules(context: BrowserContext, baseURL: string, modules: Map<string, string>) {

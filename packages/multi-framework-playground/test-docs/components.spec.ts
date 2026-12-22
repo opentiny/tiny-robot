@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises'
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { readProjectSnapshot } from '../src/project-link.mjs'
 import { tinyRobotImports } from '../scripts/dependency-presets.mjs'
@@ -15,8 +14,6 @@ async function routeVue(context: BrowserContext, base: string) {
       '@opentiny/tiny-robot': 'TrAnchor, TrModelSelector',
       '@opentiny/tiny-robot-svgs': 'IconAi, IconAtom, IconThink, IconArrowDown',
     })
-    const css = await readFile(new URL('../../components/dist/style.css', import.meta.url), 'utf8')
-    modules.set(cdn['@opentiny/tiny-robot/dist/style.css'], css)
   }
   await routeWorkspaceModules(context, base, modules)
 }
