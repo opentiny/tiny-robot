@@ -6,30 +6,35 @@ import type { SpeechCallbacks, SpeechHandler, SpeechConfig } from './speech.type
  */
 export class WebSpeechHandler implements SpeechHandler {
   private recognition?: SpeechRecognition
-  private options: SpeechConfig
+  private stopping = false
 
   /**
    * 初始化语音识别实例
    */
   private initialize() {
     // 创建语音识别实例
-    this.recognition = new (window.webkitSpeechRecognition || window.SpeechRecognition)()
+    const recognition = new (window.webkitSpeechRecognition || window.SpeechRecognition)()
     // 配置识别参数
-    this.recognition.continuous = this.options.continuous ?? false
-    this.recognition.interimResults = this.options.interimResults ?? true
-    this.recognition.lang = this.options.lang ?? navigator.language
+    recognition.continuous = this.options.continuous ?? false
+    recognition.interimResults = this.options.interimResults ?? true
+    const lang =
+      this.options.lang?.trim() ||
+      (typeof document !== 'undefined' && document.documentElement?.lang.trim()) ||
+      (typeof navigator !== 'undefined' && navigator.language)
+    if (lang) recognition.lang = lang
+    return recognition
   }
 
-  constructor(options: SpeechConfig) {
-    this.options = options
-    this.initialize()
-  }
+  constructor(private options: SpeechConfig) {}
 
   /**
    * 检查浏览器是否支持 Web Speech API
    */
   static isSupported(): boolean {
-    return typeof window !== 'undefined' && ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)
+    return (
+      typeof window !== 'undefined' &&
+      typeof (window.webkitSpeechRecognition || window.SpeechRecognition) === 'function'
+    )
   }
 
   /**
@@ -43,28 +48,37 @@ export class WebSpeechHandler implements SpeechHandler {
    * 设置语音识别事件处理器
    * @param callbacks 语音识别回调函数集合
    */
-  private setupEventHandlers(callbacks: SpeechCallbacks): void {
-    if (!this.recognition || !callbacks) return
-    this.recognition.onstart = () => {
-      callbacks.onStart()
+  private setupEventHandlers(recognition: SpeechRecognition, callbacks: SpeechCallbacks): void {
+    const finals: string[] = []
+    let hadInterim = false
+    recognition.onstart = () => {
+      if (this.recognition === recognition && !this.stopping) callbacks.onStart()
     }
-    this.recognition.onend = () => {
+    recognition.onend = () => {
+      if (this.recognition !== recognition) return
+      this.cleanup()
       callbacks.onEnd()
     }
-    this.recognition.onresult = (event: SpeechRecognitionEvent) => {
-      const transcript = Array.from(event.results)
-        .map((result) => result[0].transcript)
-        .join('')
-      const current = event.results[event.resultIndex]
-      if (current?.isFinal) {
-        callbacks.onFinal(transcript)
-      } else {
-        callbacks.onInterim(transcript)
+    recognition.onresult = ({ results, resultIndex }) => {
+      if (this.recognition !== recognition) return
+      // 浏览器会在后续事件中保留旧 final，只有未确认过的索引才需要通知。
+      for (let i = resultIndex; i < results.length; i++) {
+        const result = results[i]
+        if (!result.isFinal || finals[i] !== undefined) continue
+        const transcript = result[0].transcript
+        finals[i] = transcript
+        if (transcript) callbacks.onFinal(transcript)
+        if (this.recognition !== recognition) return
       }
+      const interim = Array.from(results).filter((result) => !result.isFinal)
+      const publishPreview = hadInterim || interim.length > 0
+      hadInterim = interim.length > 0
+      if (publishPreview) callbacks.onInterim(finals.join('') + interim.map((result) => result[0].transcript).join(''))
     }
-    this.recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
-      callbacks.onError(new Error(event.error))
+    recognition.onerror = (event) => {
+      if (this.recognition !== recognition) return
       this.cleanup()
+      callbacks.onError(new Error(event.error))
     }
   }
 
@@ -77,6 +91,8 @@ export class WebSpeechHandler implements SpeechHandler {
     this.recognition.onend = null
     this.recognition.onresult = null
     this.recognition.onerror = null
+    this.recognition = undefined
+    this.stopping = false
   }
 
   /**
@@ -84,15 +100,19 @@ export class WebSpeechHandler implements SpeechHandler {
    * @param callbacks 语音识别回调函数集合
    */
   start(callbacks: SpeechCallbacks): void {
-    if (!this.recognition) {
+    if (this.recognition) return
+    if (!this.isSupported()) {
       callbacks.onError(new Error('浏览器不支持语音识别'))
       return
     }
     // 绑定事件处理器
-    this.setupEventHandlers(callbacks)
     try {
-      this.recognition.start()
+      const recognition = this.initialize()
+      this.recognition = recognition
+      this.setupEventHandlers(recognition, callbacks)
+      recognition.start()
     } catch (error) {
+      this.cleanup()
       callbacks.onError(error instanceof Error ? error : new Error('语音识别启动失败'))
     }
   }
@@ -101,10 +121,22 @@ export class WebSpeechHandler implements SpeechHandler {
    * 停止语音识别并清理资源
    */
   stop(): void {
-    if (!this.recognition) return
-    this.cleanup()
+    if (!this.recognition || this.stopping) return
+    this.stopping = true
     try {
       this.recognition.stop()
+    } catch (error) {
+      this.cleanup()
+      throw error
+    }
+  }
+
+  dispose(): void {
+    const recognition = this.recognition
+    const shouldStop = !this.stopping
+    this.cleanup()
+    try {
+      if (shouldStop) recognition?.stop()
     } catch (error) {
       console.warn('停止语音识别时发生错误:', error)
     }

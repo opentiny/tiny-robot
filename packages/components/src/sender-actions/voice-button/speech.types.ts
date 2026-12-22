@@ -7,6 +7,7 @@ export interface SpeechCallbacks {
   onInterim: (transcript: string) => void
   onFinal: (transcript: string) => void
   onEnd: (transcript?: string) => void
+  /** 结束本轮识别，之后本轮的回调将被忽略。 */
   onError: (error: Error) => void
 }
 
@@ -17,6 +18,7 @@ export interface SpeechCallbacks {
 // - isSupported: 检查当前环境是否支持该语音识别方式
 export interface SpeechHandler {
   start: (callbacks: SpeechCallbacks) => Promise<void> | void
+  /** 若异步处理尾段，返回的 Promise 应在结果和结束回调发出后完成。 */
   stop: () => Promise<void> | void
   isSupported: () => boolean
 }
