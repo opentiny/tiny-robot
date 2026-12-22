@@ -501,6 +501,7 @@ for (const legacySpeechStop of ['void', 'promise'] as const) {
   test('review-3: queued restart keeps the ' + legacySpeechStop + ' stop tail', async ({ mount, page }) => {
     await page.clock.install()
     const component = await mount(SenderActionsFixture, { props: { legacySpeechStop, autoReplace: true } })
+    await page.clock.pauseAt(Date.now() + 60_000)
     await component.getByTestId('start-voice').click()
     await component.getByTestId('start-voice').click()
     await component.getByTestId('finish-voice-stop').click()
@@ -535,6 +536,7 @@ test('review-2: a second custom stop abandons a stalled completion and permits r
 test('review-4: repeated start during restart grace keeps one successor', async ({ mount, page }) => {
   await page.clock.install()
   const component = await mount(SenderActionsFixture, { props: { legacySpeechStop: 'void' } })
+  await page.clock.pauseAt(Date.now() + 60_000)
   await component.getByTestId('start-voice').click()
   await component.getByTestId('start-voice').click()
   await component.getByTestId('start-voice').click()

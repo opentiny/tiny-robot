@@ -319,7 +319,9 @@ export class AliyunRealtimeSpeechHandler implements SpeechHandler {
 
     socket.onclose = () => {
       if (!isCurrent()) return
+      const callbacks = this.callbacks
       this.stop()
+      callbacks?.onEnd()
     }
   }
 
