@@ -82,6 +82,7 @@ export class MockSpeechHandler implements SpeechHandler {
 export class AliyunSpeechHandler implements SpeechHandler {
   private recorder?: IRecorder
   private callbacks?: SpeechCallbacks
+  private requestController?: AbortController
   private appKey: string = 'your_app_key'
   private token: string = 'your_token'
 
@@ -92,8 +93,12 @@ export class AliyunSpeechHandler implements SpeechHandler {
     }
   }
 
-  private async processWithAliyunAPI(audioBlob: Blob): Promise<void> {
-    if (!this.callbacks) return
+  private async processWithAliyunAPI(
+    audioBlob: Blob,
+    callbacks: SpeechCallbacks,
+    controller: AbortController,
+  ): Promise<void> {
+    const timeout = setTimeout(() => controller.abort(), 30000)
 
     try {
       // 实际请求中，需要配置代理转发到： https://nls-gateway-cn-shanghai.aliyuncs.com
@@ -114,6 +119,7 @@ export class AliyunSpeechHandler implements SpeechHandler {
           'X-NLS-Token': this.token,
         },
         body: audioBlob,
+        signal: controller.signal,
       })
 
       if (!response.ok) {
@@ -125,13 +131,16 @@ export class AliyunSpeechHandler implements SpeechHandler {
 
       if (result.status === 20000000 && result.result) {
         const transcript = result.result
-        this.callbacks.onFinal(transcript)
-        this.callbacks.onEnd(transcript)
+        if (this.requestController === controller) this.requestController = undefined
+        callbacks.onFinal(transcript)
+        callbacks.onEnd(transcript)
       } else {
         throw new Error(result.message || `识别失败，状态码: ${result.status}`)
       }
     } catch (error) {
-      this.callbacks.onError(error instanceof Error ? error : new Error('阿里云语音识别失败'))
+      callbacks.onError(error instanceof Error ? error : new Error('阿里云语音识别失败'))
+    } finally {
+      clearTimeout(timeout)
     }
   }
 
@@ -161,20 +170,33 @@ export class AliyunSpeechHandler implements SpeechHandler {
   }
 
   async stop(): Promise<void> {
-    if (!this.recorder) {
+    if (this.requestController) {
+      this.requestController.abort()
+      this.requestController = undefined
+      this.closeRecorder()
       return
     }
+    const recorder = this.recorder
+    const callbacks = this.callbacks
+    if (!recorder || !callbacks) return
 
-    this.recorder.stop(
-      (blob: Blob) => {
-        this.processWithAliyunAPI(blob)
-        this.closeRecorder()
-      },
-      (msg: string) => {
-        this.callbacks?.onError(new Error(`录音失败: ${msg}`))
-        this.closeRecorder()
-      },
-    )
+    const controller = new AbortController()
+    this.requestController = controller
+    try {
+      const blob = await new Promise<Blob | undefined>((resolve, reject) => {
+        controller.signal.addEventListener('abort', () => resolve(undefined), { once: true })
+        recorder.stop(resolve, (msg) => reject(new Error(`录音失败: ${msg}`)))
+      })
+      if (controller.signal.aborted || !blob) return
+      this.closeRecorder()
+      await this.processWithAliyunAPI(blob, callbacks, controller)
+    } catch (error) {
+      if (controller.signal.aborted) return
+      this.closeRecorder()
+      callbacks.onError(error instanceof Error ? error : new Error('停止录音失败'))
+    } finally {
+      if (this.requestController === controller) this.requestController = undefined
+    }
   }
 
   isSupported(): boolean {
@@ -194,6 +216,7 @@ export class AliyunRealtimeSpeechHandler implements SpeechHandler {
   private scriptProcessor?: ScriptProcessorNode
   private audioStream?: MediaStream
   private callbacks?: SpeechCallbacks
+  private sessionId = 0
   private appKey: string = 'your_app_key'
   private token: string = 'your_token'
 
@@ -213,17 +236,20 @@ export class AliyunRealtimeSpeechHandler implements SpeechHandler {
     }
 
     this.callbacks = callbacks
-    this.setupWebSocket()
+    this.setupWebSocket(++this.sessionId)
   }
 
-  private setupWebSocket(): void {
+  private setupWebSocket(sessionId: number): void {
     const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws'
     // 实际请求中，需要配置代理转发到： wss://nls-gateway-cn-shanghai.aliyuncs.com
     const socketUrl = `${scheme}://${window.location.host}/api/aliyun/ws?token=${this.token}`
 
-    this.ws = new WebSocket(socketUrl)
+    const socket = new WebSocket(socketUrl)
+    this.ws = socket
+    const isCurrent = () => this.sessionId === sessionId && this.ws === socket
 
-    this.ws.onopen = () => {
+    socket.onopen = () => {
+      if (!isCurrent()) return
       // 连接成功后，发送开始识别指令
       const startMessage = {
         header: {
@@ -242,17 +268,18 @@ export class AliyunRealtimeSpeechHandler implements SpeechHandler {
         },
       }
 
-      this.ws?.send(JSON.stringify(startMessage))
+      socket.send(JSON.stringify(startMessage))
     }
 
-    this.ws.onmessage = (event) => {
+    socket.onmessage = (event) => {
+      if (!isCurrent()) return
       const message = JSON.parse(event.data)
 
       switch (message.header.name) {
         case 'TranscriptionStarted':
           // 服务端准备就绪，开始捕捉和发送音频
           this.callbacks?.onStart()
-          this.startAudioProcessing()
+          this.startAudioProcessing(sessionId, socket)
           break
         case 'TranscriptionResultChanged':
           // 中间识别结果
@@ -272,26 +299,42 @@ export class AliyunRealtimeSpeechHandler implements SpeechHandler {
           break
         case 'TaskFailed':
           // 任务失败
-          this.callbacks?.onError(new Error(`任务失败: ${message.payload.status_text || '未知错误'}`))
-          this.cleanup()
+          {
+            const callbacks = this.callbacks
+            const error = new Error(`任务失败: ${message.payload.status_text || '未知错误'}`)
+            this.stop()
+            callbacks?.onError(error)
+          }
           break
       }
     }
 
-    this.ws.onerror = () => {
-      this.callbacks?.onError(new Error('WebSocket 连接发生错误'))
-      this.cleanup()
+    socket.onerror = () => {
+      if (!isCurrent()) return
+      const callbacks = this.callbacks
+      const error = new Error('WebSocket 连接发生错误')
+      this.stop()
+      callbacks?.onError(error)
     }
 
-    this.ws.onclose = () => {
-      this.cleanup()
+    socket.onclose = () => {
+      if (!isCurrent()) return
+      const callbacks = this.callbacks
+      this.stop()
+      callbacks?.onEnd()
     }
   }
 
-  private async startAudioProcessing(): Promise<void> {
+  private async startAudioProcessing(sessionId: number, socket: WebSocket): Promise<void> {
+    const isCurrent = () => this.sessionId === sessionId && this.ws === socket
     try {
       // 获取音频流
-      this.audioStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      if (this.sessionId !== sessionId || this.ws !== socket) {
+        audioStream.getTracks().forEach((track) => track.stop())
+        return
+      }
+      this.audioStream = audioStream
 
       // 创建音频上下文
       const AudioContextClass =
@@ -313,8 +356,8 @@ export class AliyunRealtimeSpeechHandler implements SpeechHandler {
           pcmData[i] = Math.max(-1, Math.min(1, inputData[i])) * 0x7fff
         }
 
-        if (this.ws?.readyState === WebSocket.OPEN) {
-          this.ws.send(pcmData.buffer)
+        if (this.ws === socket && socket.readyState === WebSocket.OPEN) {
+          socket.send(pcmData.buffer)
         }
       }
 
@@ -322,12 +365,16 @@ export class AliyunRealtimeSpeechHandler implements SpeechHandler {
       source.connect(this.scriptProcessor)
       this.scriptProcessor.connect(this.audioContext.destination)
     } catch (error) {
-      this.callbacks?.onError(error instanceof Error ? error : new Error('无法启动麦克风或音频处理'))
-      this.cleanup()
+      if (!isCurrent()) return
+      const callbacks = this.callbacks
+      const audioError = error instanceof Error ? error : new Error('无法启动麦克风或音频处理')
+      this.stop()
+      callbacks?.onError(audioError)
     }
   }
 
   stop(): void {
+    this.sessionId++
     // 停止音频流
     if (this.audioStream) {
       this.audioStream.getTracks().forEach((track) => track.stop())
