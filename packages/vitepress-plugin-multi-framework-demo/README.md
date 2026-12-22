@@ -356,7 +356,7 @@ flowchart LR
 
 1. **准备示例。** Vite 插件扫描 `examplesDir`，收集入口和本地依赖，按用例 ID 和框架生成注册表。Vue 单文件组件和 React TSX 由 Vite 转换。Angular 组件及其模板先由 Angular 编译器生成 JavaScript，再交给 Vite。[示例准备与编译](./src/build/snapshot.ts)
 2. **生成代码区。** Markdown 插件把 `<<<` 引用指向处理后的源码。入口引用了可展示的本地文件时，插件可以将它们和入口一起展开为文件标签页。[Markdown 插件](./src/index.ts)
-3. **运行预览。** 预览靠近视口时加载，例如 `_examples/index.html?example=button-basic&framework=react`。预览页按这两个参数找到入口，在自己的文档中挂载组件，并向 `MultiFrameworkExamplePreview` 报告实际使用的框架。预览组件用这个值选择源码插槽和 Playground 入口。依赖视口高度布局的示例可以给 `MultiFrameworkExamplePreview` 设置 `:height`，以像素指定 iframe 高度。需要随内容增长时用 `:min-height` 设置下限。原生 HTML 可以通过 `src` 指向同源的独立页面。[预览组件](./src/components/ExamplePreview.vue) · [预览运行时](./src/preview/preview.ts)
+3. **运行预览。** 预览接近半个视口时进入加载队列。每个文档页最多同时启动三个预览，已进入视口的等待项优先。独立页形如 `_examples/button-basic/?framework=react`。预览页按用例和框架找到入口，在自己的文档中挂载组件，并向 `MultiFrameworkExamplePreview` 报告实际使用的框架。预览组件用这个值选择源码插槽和 Playground 入口。依赖视口高度布局的示例可以给 `MultiFrameworkExamplePreview` 设置 `:height`，以像素指定 iframe 高度。需要随内容增长时用 `:min-height` 设置下限。原生 HTML 可以通过 `src` 指向同源的独立页面。[预览组件](./src/components/ExamplePreview.vue) · [预览运行时](./src/preview/preview.ts)
 
 开发时，VitePress 将预览请求代理到本地 Vite 服务，示例文件变化会触发重新准备。生产构建将预览 HTML、脚本和样式写入站点的静态输出，默认位于 `_examples/`。[Vite 插件](./src/build/vitepress.ts)
 
@@ -369,3 +369,11 @@ flowchart LR
 插件使用 VitePress 的 SPA 构建模式。代码区沿用默认主题的多文件标签样式，自定义主题需要提供相应样式。
 
 站点可通过 `previewVite` 向独立预览构建传入 `resolve`、`define` 和 `plugins`，例如复用站点的模块别名。
+
+### 复用站点已有的 Vue 示例
+
+`vueExamplesDir` 指向包含 Vue 单文件组件的目录。插件使用相对路径作为用例 ID，例如 `bubble/basic.vue`，为它生成 `_examples/bubble/basic/` 页面。Vue 用例通过懒加载注册表接入，与三端用例共用预览构建。自动注册的 `examplesDir` 由三端预览处理，Vue 文件扫描会跳过该目录。Vue 源码仍可以由现有的 Markdown 插件展示。
+
+`previewSetup` 可以指向站点预览模块。模块导出 `setupPreview()` 和 `wrapVue(component)`。前者在 iframe 中初始化主题等文档环境，后者在挂载 Vue 示例前应用站点提供的组件包装。其他框架使用原有挂载方式。
+
+配置自定义 `registry` 时，文档通过 `_examples/index.html?example=button-basic&framework=react` 这样的查询入口嵌入示例，同时配置 `vueExamplesDir` 时也使用这个入口。查询入口优先查找注册表。用例未登记或注册表加载失败时，查询入口可使用对应的 Vue 文件。Vue 独立页可直接打开并渲染对应文件。自动注册的用例也支持查询入口。完整的路径和加载约束见[预览契约](SPEC.md)。

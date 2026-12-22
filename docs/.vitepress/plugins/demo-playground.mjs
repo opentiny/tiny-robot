@@ -16,5 +16,5 @@ export async function createPlaygroundLinks(base, sources) {
       return [framework, new URL(link).hash]
     }),
   )
-  return { 'multi-framework-counter': Object.fromEntries(links) }
+  return { 'counter-basic': Object.fromEntries(links) }
 }
