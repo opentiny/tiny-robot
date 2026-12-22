@@ -37,6 +37,16 @@ export async function expectControlledLayout(page: Page) {
   await expect(page.getByTestId('layout-right-content')).toBeVisible()
   expect(await readLayoutCalls(page)).toEqual([])
 
+  // Parent-driven updates must apply directly and must not emit an interaction request.
+  await page.getByRole('button', { name: 'Toggle left sidebar from host' }).click()
+  await expect(leftState).toHaveText('Left open')
+  await expect(left).toBeInViewport()
+  expect(await readLayoutCalls(page)).toEqual([])
+  await page.getByRole('button', { name: 'Toggle left sidebar from host' }).click()
+  await expect(leftState).toHaveText('Left closed')
+  await expect(left).not.toBeInViewport()
+  expect(await readLayoutCalls(page)).toEqual([])
+
   await page.getByRole('button', { name: 'Left closed', exact: true }).click()
   await expect(leftState).toHaveText('Left closed')
   await expect(left).not.toBeInViewport()
@@ -57,10 +67,6 @@ export async function expectControlledLayout(page: Page) {
     ['aside-open-change', { side: 'right', open: false }],
     ['right-aside-open-change', { open: false }],
   ])
-  const before = await readLayoutCalls(page)
-  await page.getByRole('button', { name: 'Set left sidebar from host' }).click()
-  await expect(leftState).toHaveText('Left closed')
-  expect(await readLayoutCalls(page)).toEqual(before)
 }
 
 export async function expectTouchDragWithinViewport(page: Page) {

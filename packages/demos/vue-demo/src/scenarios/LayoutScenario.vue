@@ -45,7 +45,7 @@ function record(phase: string, detail: unknown) {
 <template>
   <section aria-label="Layout contract" style="min-height: 1200px">
     <button type="button" @click="accept = true">Accept sidebar requests</button>
-    <button type="button" @click="leftOpen = !leftOpen">Set left sidebar from host</button>
+    <button type="button" @click="leftOpen = !leftOpen">Toggle left sidebar from host</button>
     <button type="button" @click="mode = mode === 'normal' ? 'floating' : 'normal'">Toggle Layout mode</button>
     <button type="button" data-testid="layout-unmount" @click="mounted = !mounted">Toggle Layout mount</button>
     <div
