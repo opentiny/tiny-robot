@@ -10,7 +10,7 @@ export interface DropzoneBinding extends DropzoneOptions {
    * 拖拽失败后的回调
    * @param rejection 拒绝信息
    */
-  onError: (rejection: FileRejection) => void
+  onError: (rejection: FileRejection<File>) => void
   /**
    * 拖拽开始时的回调
    * @param dragging 是否正在拖拽

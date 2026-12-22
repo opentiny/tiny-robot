@@ -4,6 +4,11 @@
     "module": "ESNext",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "moduleResolution": "bundler",
+    "paths": {
+      "@opentiny/tiny-robot-core/anchor": ["../core/src/anchor/index.ts"],
+      "@opentiny/tiny-robot-core/dom": ["../core/src/dom/index.ts"],
+      "@opentiny/tiny-robot-core/model-selector": ["../core/src/model-selector/index.ts"]
+    },
     "jsx": "react-jsx",
     "strict": true,
     "skipLibCheck": true,

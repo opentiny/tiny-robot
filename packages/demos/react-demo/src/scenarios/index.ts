@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 import { InfrastructureScenario } from './InfrastructureScenario'
+import { AnchorScenario } from './AnchorScenario'
 import { ModelSelectorScenario } from './ModelSelectorScenario'
 import { DragOverlayScenario } from './DragOverlayScenario'
 
@@ -10,6 +11,7 @@ import { DragOverlayScenario } from './DragOverlayScenario'
  */
 export const REACT_SCENARIOS: Record<string, ComponentType> = Object.assign(Object.create(null), {
   infrastructure: InfrastructureScenario,
+  anchor: AnchorScenario,
   'model-selector': ModelSelectorScenario,
   'drag-overlay': DragOverlayScenario,
 })

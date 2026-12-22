@@ -75,7 +75,7 @@ setTheme('custom-theme') // 设置主题
 
 下面例子中，切换主题和颜色模式时，主题数据会持久化到 `localStorage` 中，刷新页面后，主题数据会从 `localStorage` 中恢复。
 
-<DocsDemo entry="theme-provider/Storage.vue" files="theme-provider/StorageComp.vue" />
+<DocsDemo entry="theme-provider/Storage.vue" files="theme-provider/StorageComp.vue" playground="false" />
 
 ## Props
 

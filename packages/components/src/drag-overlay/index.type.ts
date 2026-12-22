@@ -1,4 +1,5 @@
-export type { FileRejection, RejectionReason } from '@opentiny/tiny-robot-core/drag-overlay'
+export type { RejectionReason } from '@opentiny/tiny-robot-core/drag-overlay'
+export type FileRejection = import('@opentiny/tiny-robot-core/drag-overlay').FileRejection<File>
 export type { DropzoneBinding } from '@opentiny/tiny-robot-core/dom'
 
 export interface Handlers {

@@ -2,6 +2,7 @@
 import { TrBubble, TrSender } from '@opentiny/tiny-robot'
 import { ref } from 'vue'
 import { AIClient } from '@opentiny/tiny-robot-kit'
+import { withDemoProvider } from './demo-provider'
 
 const message = ref('')
 const content = ref('hello')
@@ -11,12 +12,14 @@ let controller: AbortController | null
 // 发送消息并获取响应
 async function chat(content) {
   // 创建客户端
-  const client = new AIClient({
-    provider: 'openai',
-    defaultModel: 'gpt-3.5-turbo',
-    apiUrl: window.parent?.location.origin || location.origin + import.meta.env.BASE_URL,
-    // apiKey: 'your-api-key',
-  })
+  const client = new AIClient(
+    withDemoProvider({
+      provider: 'openai',
+      defaultModel: 'gpt-3.5-turbo',
+      apiUrl: new URL(`${import.meta.env.BASE_URL}api`, document.baseURI).href,
+      // apiKey: 'your-api-key',
+    }),
+  )
   try {
     controller = new AbortController()
     await client.chatStream(

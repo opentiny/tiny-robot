@@ -1,22 +1,18 @@
 <script setup lang="ts">
 import { onUnmounted, shallowRef } from 'vue'
-import { localStorageStrategyFactory } from '@opentiny/tiny-robot-kit'
-import {
-  TrChat,
-  useChatRuntime,
-  type ChatRuntimeActionErrorPayload,
-  type ChatUIOptions,
-} from '@opentiny/tiny-robot-chat'
+import { TrChat, type ChatRuntimeActionErrorPayload, type ChatUIOptions } from '@opentiny/tiny-robot-chat'
 import '@opentiny/tiny-robot-chat/dist/style.css'
+import { createDemoConversationStorage } from './shared/mockConversationStorage'
+import { useDemoChatRuntime } from './shared/useDemoChatRuntime'
 import { modelProviders } from './shared/modelProviders'
 
 const loggedIn = shallowRef(false)
 const ready = shallowRef(false)
 const status = shallowRef('先输入问题并发送，再勾选“已登录”重试。')
-const runtime = useChatRuntime({
+const runtime = useDemoChatRuntime({
   modelProviders,
   conversation: {
-    storage: localStorageStrategyFactory({ key: 'tiny-robot-demo-runtime-before-send-v1' }),
+    storage: createDemoConversationStorage('tiny-robot-demo-runtime-before-send-v1'),
     autoSaveThrottle: 0,
     async onLoad(conversations) {
       try {

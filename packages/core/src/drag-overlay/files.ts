@@ -1,4 +1,4 @@
-import { DragZoneErrorCode, type DropzoneOptions, type RejectionReason } from './types'
+import { DragZoneErrorCode, type DragOverlayFile, type DropzoneOptions, type RejectionReason } from './types'
 
 /**
  * 创建拖拽区域指令的配置
@@ -21,7 +21,7 @@ export function resolveDropzoneOptions(binding: DropzoneOptions = {}): Required<
  * @param accept 接受的文件类型
  * @returns 是否接受
  */
-function validateFileType(file: File, accept: string): boolean {
+function validateFileType(file: DragOverlayFile, accept: string): boolean {
   if (!accept) return true
   const acceptTypes = accept.split(',').map((type) => type.trim())
 
@@ -45,7 +45,7 @@ function validateFileType(file: File, accept: string): boolean {
  * @param maxSize 最大文件大小
  * @returns 是否接受
  */
-function validateFileSize(file: File, maxSize: number): boolean {
+function validateFileSize(file: DragOverlayFile, maxSize: number): boolean {
   return file.size <= maxSize
 }
 
@@ -55,7 +55,7 @@ function validateFileSize(file: File, maxSize: number): boolean {
  * @param maxFiles 最大文件数量
  * @returns 是否接受
  */
-function validateFileCount(files: File[], maxFiles: number): boolean {
+function validateFileCount(files: DragOverlayFile[], maxFiles: number): boolean {
   return files.length <= maxFiles
 }
 
@@ -65,17 +65,17 @@ function validateFileCount(files: File[], maxFiles: number): boolean {
  * @param options 选项
  * @returns 处理结果
  */
-export function processFiles(
-  files: File[],
+export function processFiles<TFile extends DragOverlayFile>(
+  files: TFile[],
   options: Required<DropzoneOptions>,
 ): {
-  acceptedFiles: File[]
-  rejectedFiles: File[]
+  acceptedFiles: TFile[]
+  rejectedFiles: TFile[]
   rejectionReason: RejectionReason | null
 } {
   const { accept, multiple, maxSize, maxFiles } = options
-  const acceptedFiles: File[] = []
-  const rejectedFiles: File[] = []
+  const acceptedFiles: TFile[] = []
+  const rejectedFiles: TFile[] = []
 
   if (!validateFileCount(files, maxFiles)) {
     return {

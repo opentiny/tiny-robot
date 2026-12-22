@@ -24,11 +24,17 @@ export interface RejectionReason {
   message: string
 }
 
+export interface DragOverlayFile {
+  name: string
+  type: string
+  size: number
+}
+
 /**
  * 文件拒绝信息
  */
-export interface FileRejection extends RejectionReason {
-  files: File[]
+export interface FileRejection<TFile extends DragOverlayFile = DragOverlayFile> extends RejectionReason {
+  files: TFile[]
 }
 
 /**

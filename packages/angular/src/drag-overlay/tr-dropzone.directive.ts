@@ -1,5 +1,5 @@
 import { Directive, ElementRef, inject, input, output, type OnChanges, type OnDestroy } from '@angular/core'
-import type { DropzoneOptions, FileRejection } from '@opentiny/tiny-robot-core/drag-overlay'
+import type { DropzoneOptions, FileRejection as CoreFileRejection } from '@opentiny/tiny-robot-core/drag-overlay'
 import { bindDropzone } from '@opentiny/tiny-robot-core/dom'
 
 export interface DropzoneDraggingChange {
@@ -11,7 +11,7 @@ export interface DropzoneDraggingChange {
 export class TrDropzoneDirective implements OnChanges, OnDestroy {
   readonly trDropzone = input<DropzoneOptions | ''>({})
   readonly dropzoneDrop = output<File[]>()
-  readonly dropzoneError = output<FileRejection>()
+  readonly dropzoneError = output<CoreFileRejection<File>>()
   readonly dropzoneDraggingChange = output<DropzoneDraggingChange>()
   private readonly target = inject(ElementRef<HTMLElement>).nativeElement
   private controller?: ReturnType<typeof bindDropzone>
@@ -32,7 +32,7 @@ export class TrDropzoneDirective implements OnChanges, OnDestroy {
     const binding = {
       ...(this.trDropzone() || {}),
       onDrop: (files: File[]) => this.dropzoneDrop.emit(files),
-      onError: (rejection: FileRejection) => this.dropzoneError.emit(rejection),
+      onError: (rejection: CoreFileRejection<File>) => this.dropzoneError.emit(rejection),
       onDraggingChange: (dragging: boolean, element: HTMLElement | null) =>
         this.dropzoneDraggingChange.emit({ dragging, element }),
     }

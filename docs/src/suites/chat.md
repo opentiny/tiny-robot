@@ -113,7 +113,7 @@ const ui: ChatUIOptions = {
 
 <DocsDemo
   entry="chat/welcome-prompts.vue"
-  files="chat/shared/createChatRuntime.ts, chat/shared/mockConversationStorage.ts, chat/shared/modelProviders.ts"
+  files="chat/shared/createChatRuntime.ts, chat/shared/mockConversationStorage.ts, chat/shared/modelProviders.ts, chat/shared/useDemoChatRuntime.ts, chat/shared/demoChatReply.ts"
   title="欢迎区和推荐问题"
   description="切换欢迎区和推荐问题的显示，点击问题填入输入框，编辑后发送并查看模拟回答。"
 />
@@ -184,7 +184,7 @@ function handlePromptClick({ item }: ChatPromptClickPayload) {
 
 <DocsDemo
   entry="chat/sender-options.vue"
-  files="chat/shared/createChatRuntime.ts, chat/shared/mockConversationStorage.ts, chat/shared/modelProviders.ts"
+  files="chat/shared/createChatRuntime.ts, chat/shared/mockConversationStorage.ts, chat/shared/modelProviders.ts, chat/shared/useDemoChatRuntime.ts, chat/shared/demoChatReply.ts"
   title="输入扩展与自定义按钮"
   description="输入 @ 选择对象，使用报告模板和常用问题按钮填入内容，编辑后发送；点击“使用说明”查看操作提示。"
 />
@@ -303,7 +303,7 @@ function fillReportTemplate() {
 
 <DocsDemo
   entry="chat/sender-toolbar.vue"
-  files="chat/shared/createChatRuntime.ts, chat/shared/mockConversationStorage.ts, chat/shared/modelProviders.ts"
+  files="chat/shared/createChatRuntime.ts, chat/shared/mockConversationStorage.ts, chat/shared/modelProviders.ts, chat/shared/useDemoChatRuntime.ts, chat/shared/demoChatReply.ts"
   title="配置左侧按钮与窄屏适配"
   description="切换复选框调整按钮顺序、显隐和禁用状态；勾选“窄输入区预览”限制预览宽度为 600px，带图标的按钮会自动隐藏文字、保留图标；点击“生成式 UI”可切换高亮状态。"
 />
@@ -330,7 +330,7 @@ function fillReportTemplate() {
 
 <DocsDemo
   entry="chat/bubble-options.vue"
-  files="chat/shared/createChatRuntime.ts, chat/shared/mockConversationStorage.ts, chat/shared/modelProviders.ts"
+  files="chat/shared/createChatRuntime.ts, chat/shared/mockConversationStorage.ts, chat/shared/modelProviders.ts, chat/shared/useDemoChatRuntime.ts, chat/shared/demoChatReply.ts"
   title="按角色定制消息外观"
   description="切换默认和自定义外观，比较用户与 AI 消息的头像和气泡形状；预设回答包含 Markdown 内容。"
 />
@@ -620,7 +620,7 @@ const ui: ChatUIOptions = {
 
 <DocsDemo
   entry="chat/history-groups.vue"
-  files="chat/shared/createChatRuntime.ts, chat/shared/mockConversationStorage.ts, chat/shared/modelProviders.ts"
+  files="chat/shared/createChatRuntime.ts, chat/shared/mockConversationStorage.ts, chat/shared/modelProviders.ts, chat/shared/useDemoChatRuntime.ts, chat/shared/demoChatReply.ts"
   title="自定义历史会话分组"
   description="查看预设分组和选中样式，切换、重命名或删除会话；新建会话并发送消息后，查看列表更新。"
 />
@@ -682,7 +682,7 @@ const ui: ChatUIOptions = {
 
 <DocsDemo
   entry="chat/slots-basic.vue"
-  files="chat/shared/modelProviders.ts"
+  files="chat/shared/modelProviders.ts, chat/shared/mockConversationStorage.ts, chat/shared/useDemoChatRuntime.ts, chat/shared/demoChatReply.ts"
   title="插槽定制"
   description="通过自定义页头展开会话列表或返回新会话页面，点击 AI 回答下的“有帮助”按钮，并查看输入框外下方的提示文字。"
 />
@@ -703,7 +703,7 @@ const ui: ChatUIOptions = {
 
 <DocsDemo
   entry="chat/right-aside-panel.vue"
-  files="chat/business-right-aside.vue, chat/release-preview.html, chat/shared/modelProviders.ts"
+  files="chat/business-right-aside.vue, chat/release-preview.html, chat/shared/demoMcp.ts, chat/shared/modelProviders.ts, chat/shared/mockConversationStorage.ts, chat/shared/useDemoChatRuntime.ts, chat/shared/demoChatReply.ts"
   title="右侧资料与预览面板"
   description="点击消息操作，打开发布方案预览或引用资料。"
 />
