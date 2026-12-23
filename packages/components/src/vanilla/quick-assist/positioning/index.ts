@@ -37,6 +37,18 @@ function unionRect(root: Document, rects: DOMRectReadOnly[]): DOMRectReadOnly {
   }
 }
 
+// A DOM Range can span text omitted from Selection.toString(). Resolve auto
+// through ancestors, stopping at explicit overrides such as user-select: text.
+function isUnselectable(node: Node): boolean {
+  const view = node.ownerDocument?.defaultView
+  if (!view) return false
+  for (let element = node.parentElement; element; element = element.parentElement) {
+    const { userSelect } = view.getComputedStyle(element)
+    if (userSelect !== 'auto') return userSelect === 'none'
+  }
+  return false
+}
+
 /** Merge text fragments on each visual line, excluding enclosing element boxes. */
 export function getSelectionLineAnchors(snapshot: SelectionSnapshot): SelectionLineAnchors | undefined {
   const { range, root } = snapshot
@@ -44,7 +56,7 @@ export function getSelectionLineAnchors(snapshot: SelectionSnapshot): SelectionL
   const walker = root.createTreeWalker(common, 4 /* SHOW_TEXT */)
   const rects: DOMRectReadOnly[] = []
   for (let node: Node | null = common.nodeType === 3 ? common : walker.nextNode(); node; node = walker.nextNode()) {
-    if (!range.intersectsNode(node)) continue
+    if (!range.intersectsNode(node) || isUnselectable(node)) continue
     const fragment = root.createRange()
     fragment.setStart(node, node === range.startContainer ? range.startOffset : 0)
     fragment.setEnd(node, node === range.endContainer ? range.endOffset : node.textContent!.length)
