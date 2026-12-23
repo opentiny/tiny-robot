@@ -263,12 +263,13 @@ onBeforeUnmount(() => {
     v-if="isScrollable"
     ref="scrollbarRef"
     class="tr-layout-proxy-scrollbar"
+    data-tr-layout-scrollbar
     :class="rootClass"
     aria-hidden="true"
     @mouseenter="setTrackHovering(true)"
     @mouseleave="setTrackHovering(false)"
   >
-    <div ref="thumbRef" class="tr-layout-proxy-scrollbar__thumb" :style="thumbStyle" />
+    <div ref="thumbRef" class="tr-layout-proxy-scrollbar__thumb" data-tr-layout-scrollbar-thumb :style="thumbStyle" />
   </div>
 </template>
 

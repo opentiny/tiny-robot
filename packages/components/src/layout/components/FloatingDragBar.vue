@@ -51,7 +51,7 @@ const dragBarClass = computed(() => ({
 </script>
 
 <template>
-  <div ref="dragBarEl" class="tr-layout__drag-bar" :class="dragBarClass" />
+  <div ref="dragBarEl" class="tr-layout__drag-bar" :class="dragBarClass" data-tr-layout-drag-handle />
 </template>
 
 <style lang="less" scoped>

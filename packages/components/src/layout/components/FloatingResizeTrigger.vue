@@ -115,7 +115,13 @@ function emitResizeEnd(state: FloatingResizeState): void {
 </script>
 
 <template>
-  <div ref="triggerRef" class="tr-layout__floating-resize-trigger" :class="triggerClass" aria-hidden="true">
+  <div
+    ref="triggerRef"
+    class="tr-layout__floating-resize-trigger"
+    :class="triggerClass"
+    :data-tr-layout-resize-handle="handle"
+    aria-hidden="true"
+  >
     <span class="tr-layout__floating-resize-trigger-indicator" aria-hidden="true" />
   </div>
 </template>

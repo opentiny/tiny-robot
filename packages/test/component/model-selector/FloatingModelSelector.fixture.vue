@@ -41,7 +41,7 @@ function toggleMode() {
 
 <template>
   <button data-testid="toggle-mode" type="button" @click="toggleMode">Toggle mode</button>
-  <div id="model-selector-custom-target" />
+  <div id="model-selector-custom-target" style="position: relative; z-index: 10000" />
   <Layout v-bind="layoutProps">
     <template #main>
       <Layout v-if="props.nested" mode="normal">
