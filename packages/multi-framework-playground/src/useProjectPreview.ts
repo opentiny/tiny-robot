@@ -40,30 +40,29 @@ function samePreview(previous: PreviewOutput, next: PreviewOutput) {
   )
 }
 
-// Short checks leave HTTP connections available when many demo tabs share the dev server.
-function watchWorkspaceAssets(source: string | undefined, onUpdate: () => void) {
-  let paths: string[]
+function workspacePaths(source: string | undefined) {
   try {
-    paths = Object.entries(readImportMapEntries(source)).flatMap(([name, url]) =>
+    const paths = Object.entries(readImportMapEntries(source)).flatMap(([name, url]) =>
       name.startsWith('@opentiny/tiny-robot') && typeof url === 'string' && isBundledModule(url) ? [url.slice(2)] : [],
     )
+    // Watch the selected assets, independent of import-map formatting, order and aliases.
+    return [...new Set(paths)].sort().join('\n')
   } catch {
-    return // The editor reports invalid import maps during compilation.
+    return '' // The editor reports invalid import maps during compilation.
   }
-  if (!paths.length) return
+}
+
+// Short checks leave HTTP connections available when many demo tabs share the dev server.
+function watchWorkspaceAssets(paths: string[], observe: (version: string) => void) {
   const controller = new AbortController()
   let timer: number
-  let previous: Record<string, string> | undefined
   async function checkUpdates() {
     try {
       const response = await fetch('./workspace-updates', { signal: controller.signal })
       if (!response.ok) return
       const versions: Record<string, string> = await response.json()
       if (controller.signal.aborted) return
-      if (previous && paths.some((path) => versions[path] !== previous?.[path])) {
-        onUpdate()
-      }
-      previous = versions
+      observe(JSON.stringify(paths.map((path) => versions[path])))
     } catch {
       // The dev server may be restarting. Compare with the last successful check.
     } finally {
@@ -83,7 +82,13 @@ export function useProjectPreview(onOpenProject: () => void) {
   const saved = shallowRef<PlaygroundProject>()
   const draft = shallowRef<Draft>()
   const dirty = computed(() => !!draft.value && (!saved.value || !sameProjectContent(draft.value, saved.value)))
-  const frame = shallowRef<{ document: string; revision: number; output: PreviewOutput; statusKey: string }>()
+  const frame = shallowRef<{
+    document: string
+    revision: number
+    output: PreviewOutput
+    statusKey: string
+    workspaceVersion?: string
+  }>()
   const previewFrame = shallowRef<HTMLIFrameElement>()
   const buildProblems = shallowRef<Problem[]>([])
   const runtimeProblem = shallowRef<Problem>()
@@ -99,6 +104,8 @@ export function useProjectPreview(onOpenProject: () => void) {
   let revision = 0
   let compiledRevision = -1
   let frameReady = false
+  let workspaceVersion: string | undefined
+  let failedWorkspaceVersion: string | undefined
   const validation = shallowRef<'pending' | 'ready' | 'failed'>('pending')
 
   let activeHash: string | undefined
@@ -132,18 +139,23 @@ export function useProjectPreview(onOpenProject: () => void) {
   }
 
   async function compile(current: number, project: Draft) {
+    let fetchingModules = false
     try {
       const { compileExample } = await import('./compile')
       if (current !== revision) return
       const result = await compileExample({ ...project, files: { ...project.files } }, location.href)
       if (current !== revision) return
       buildProblems.value = []
-      if (frame.value && samePreview(frame.value.output, result)) {
+      // A poll can finish while modules are loading. Keep the pre-fetch version with this frame.
+      const version = workspaceVersion
+      if (frame.value && frame.value.workspaceVersion === version && samePreview(frame.value.output, result)) {
         compiledRevision = current
         updatePreviewValidation()
         return
       }
+      fetchingModules = true
       const runtime = await resolvePreviewImports(result, location.href, abort.signal)
+      fetchingModules = false
       if (current !== revision) return
       const lookup = lookupPreviewModules(result)
       const [imports, styles] = await Promise.all([
@@ -167,18 +179,21 @@ export function useProjectPreview(onOpenProject: () => void) {
         ),
         revision: current,
         output: result,
+        workspaceVersion: version,
       }
       runtimeProblem.value = undefined
     } catch (cause) {
       if (current === revision) {
         buildProblems.value = compilationProblems(cause, project.files)
         runtimeProblem.value = undefined
-        failPreview()
+        // Retry transient module failures on the next poll, but don't loop on broken drafts.
+        failPreview(fetchingModules ? undefined : workspaceVersion)
       }
     }
   }
 
-  function failPreview() {
+  function failPreview(version: string | undefined) {
+    failedWorkspaceVersion = version
     validation.value = 'failed'
     frameReady = false
     frame.value = undefined
@@ -187,7 +202,7 @@ export function useProjectPreview(onOpenProject: () => void) {
   function updatePreviewValidation() {
     if (compiledRevision !== revision) return
     if (runtimeProblem.value) {
-      failPreview()
+      failPreview(frame.value?.workspaceVersion)
     } else if (frameReady) {
       validation.value = 'ready'
       autosave()
@@ -346,15 +361,24 @@ export function useProjectPreview(onOpenProject: () => void) {
   }
 
   if (__PLAYGROUND_WATCH__) {
+    function observeWorkspace(version: string) {
+      const previous = workspaceVersion
+      workspaceVersion = version
+      if (!draft.value) return
+      if (validation.value === 'pending') {
+        // A newer build can supersede a stalled preview. Never cancel a slow load for the same build.
+        if (previous && previous !== version) scheduleCompile(draft.value)
+        return
+      }
+      const current = validation.value === 'ready' ? frame.value?.workspaceVersion : failedWorkspaceVersion
+      if (current !== version) scheduleCompile(draft.value)
+    }
+
     watch(
-      () => draft.value?.files[importMapFile],
-      (source, _, cleanup) => {
-        const stop = watchWorkspaceAssets(source, () => {
-          if (!draft.value) return
-          frame.value = undefined
-          scheduleCompile(draft.value)
-        })
-        if (stop) cleanup(stop)
+      () => workspacePaths(draft.value?.files[importMapFile]),
+      (paths, _, cleanup) => {
+        workspaceVersion = undefined
+        if (paths) cleanup(watchWorkspaceAssets(paths.split('\n'), observeWorkspace))
       },
     )
   }
