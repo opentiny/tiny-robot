@@ -59,6 +59,11 @@ export const examples: DemoRegistry = {
     react: () => import('./.generated/anchor/search/Demo').then((module) => module.default),
     angular: () => import('./.angular/anchor/search/demo.component.js').then((module) => module.Demo),
   },
+  'drag-overlay-basic': {
+    vue: async () => withDocsTheme((await import('./.generated/drag-overlay/basic/Demo.vue')).default),
+    react: () => import('./.generated/drag-overlay/basic/Demo').then((module) => module.default),
+    angular: () => import('./.angular/drag-overlay/basic/demo.component.js').then((module) => module.Demo),
+  },
   'multi-framework-counter': {
     vue: async () => withDocsTheme((await import('./.generated/counter/basic/Counter.vue')).default),
     react: () => import('./.generated/counter/basic/Counter').then((module) => module.default),
