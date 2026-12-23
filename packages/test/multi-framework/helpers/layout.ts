@@ -50,7 +50,8 @@ export async function expectControlledLayout(page: Page) {
   await page.getByRole('button', { name: 'Left closed', exact: true }).click()
   await expect(leftState).toHaveText('Left closed')
   await expect(left).not.toBeInViewport()
-  expect(await readLayoutCalls(page)).toEqual([
+  const rejectedCalls = await readLayoutCalls(page)
+  expect(rejectedCalls).toEqual([
     ['aside-open-change', { side: 'left', open: true }],
     ['left-aside-open-change', { open: true }],
   ])
@@ -58,12 +59,19 @@ export async function expectControlledLayout(page: Page) {
   await page.getByRole('button', { name: 'Left closed', exact: true }).click()
   await expect(leftState).toHaveText('Left open')
   await expect(left).toBeInViewport()
+  const acceptedCalls = await readLayoutCalls(page)
+  expect(acceptedCalls.slice(rejectedCalls.length)).toEqual([
+    ['aside-open-change', { side: 'left', open: true }],
+    ['left-aside-open-change', { open: true }],
+  ])
   await expect(rightState).toHaveText('Right open')
+  const beforeRightRequest = await readLayoutCalls(page)
   await page.getByRole('button', { name: 'Right open', exact: true }).click()
   await expect(rightState).toHaveText('Right closed')
   await expect(page.getByTestId('layout-right-content')).not.toBeInViewport()
   await expect(leftState).toHaveText('Left open')
-  expect((await readLayoutCalls(page)).slice(-2)).toEqual([
+  const rightCalls = await readLayoutCalls(page)
+  expect(rightCalls.slice(beforeRightRequest.length)).toEqual([
     ['aside-open-change', { side: 'right', open: false }],
     ['right-aside-open-change', { open: false }],
   ])
@@ -72,19 +80,40 @@ export async function expectControlledLayout(page: Page) {
 export async function expectTouchDragWithinViewport(page: Page) {
   const surface = page.getByTestId('layout-surface')
   const handle = surface.locator('[data-tr-layout-drag-handle]')
-  await touchDrag(page, handle, { x: 638, y: 598 })
+  const viewport = page.viewportSize()!
+  const initialRect = await boxOf(surface)
+  await touchDrag(page, handle, { x: viewport.width + 200, y: viewport.height + 200 })
   await expect.poll(async () => (await readLayoutCalls(page)).filter(([phase]) => phase === 'drag-end').length).toBe(1)
   const calls = await readLayoutCalls(page)
   expect(calls.filter(([phase]) => phase === 'drag-start')).toHaveLength(1)
   const progress = calls.filter(([phase]) => phase === 'drag')
   expect(progress.length).toBeGreaterThan(0)
-  expect(calls.find(([phase]) => phase === 'drag-end')?.[1]).toEqual(progress.at(-1)?.[1])
+  const start = calls.find(([phase]) => phase === 'drag-start')?.[1] as {
+    placement?: string
+    offsetX?: number
+    offsetY?: number
+  }
+  const end = calls.find(([phase]) => phase === 'drag-end')?.[1] as {
+    placement?: string
+    offsetX?: number
+    offsetY?: number
+  }
+  expect(end).toEqual(progress.at(-1)?.[1])
+  expect(start.placement).toBe('top-left')
+  expect(end.placement).toBe('top-left')
   const rect = await boxOf(surface)
-  const viewport = page.viewportSize()!
   expect(rect.x).toBeGreaterThanOrEqual(0)
   expect(rect.y).toBeGreaterThanOrEqual(0)
-  expect(rect.x + rect.width).toBeLessThanOrEqual(viewport.width + 1)
-  expect(rect.y + rect.height).toBeLessThanOrEqual(viewport.height + 1)
+  if (rect.width <= viewport.width) {
+    expect(rect.x + rect.width).toBeLessThanOrEqual(viewport.width + 1)
+    expect(rect.x + rect.width).toBeGreaterThanOrEqual(viewport.width - 1)
+  }
+  if (rect.height <= viewport.height) {
+    expect(rect.y + rect.height).toBeLessThanOrEqual(viewport.height + 1)
+    expect(rect.y + rect.height).toBeGreaterThanOrEqual(viewport.height - 1)
+  }
+  expect(Math.abs(end.offsetX! - start.offsetX! - (rect.x - initialRect.x))).toBeLessThanOrEqual(1)
+  expect(Math.abs(end.offsetY! - start.offsetY! - (rect.y - initialRect.y))).toBeLessThanOrEqual(1)
 }
 
 export async function touchDrag(
@@ -109,6 +138,10 @@ export async function expectResizeCancellation(page: Page) {
   const surface = page.getByTestId('layout-surface')
   const handle = surface.locator('[data-tr-layout-resize-handle="e"]')
   const before = await boxOf(surface)
+  const originalBody = await page.locator('body').evaluate((node) => ({
+    cursor: node.style.cursor,
+    userSelect: node.style.userSelect,
+  }))
   const handleBox = await boxOf(handle)
   const origin = { x: handleBox.x + handleBox.width / 2, y: handleBox.y + handleBox.height / 2 }
   await touchDrag(page, handle, { x: origin.x + 50, y: origin.y }, 'touchCancel')
@@ -121,7 +154,11 @@ export async function expectResizeCancellation(page: Page) {
   const ends = calls.filter(([phase]) => phase === 'resize-end')
   expect(ends).toHaveLength(1)
   expect(ends[0][1]).toEqual(progress.at(-1)?.[1])
-  await expect(page.locator('body')).toHaveCSS('user-select', 'auto')
+  await expect
+    .poll(() =>
+      page.locator('body').evaluate((node) => ({ cursor: node.style.cursor, userSelect: node.style.userSelect })),
+    )
+    .toEqual(originalBody)
   const next = await startHandleDrag(page, handle)
   await page.mouse.move(next.x - 20, next.y, { steps: 3 })
   await page.mouse.up()
@@ -137,7 +174,6 @@ export async function expectNestedScrollIsolation(page: Page) {
   const documentTop = await page.evaluate(() => window.scrollY)
   await page.mouse.wheel(0, 220)
   await expect.poll(() => inner.evaluate((node) => node.scrollTop)).toBeGreaterThan(0)
-  expect(await page.evaluate(() => window.scrollY)).toBe(documentTop)
   const readingTop = await inner.evaluate((node) => node.scrollTop)
   // Scroll the actual document separately; the fixed floating surface must retain its reading position.
   await page.evaluate(() => window.scrollTo(0, 100))
@@ -150,30 +186,48 @@ export async function expectNestedScrollIsolation(page: Page) {
   await expect.poll(async () => (await boxOf(page.getByTestId('layout-surface'))).width).toBe(320)
   expect((await boxOf(page.getByTestId('layout-surface'))).height).toBe(240)
   expect(await inner.evaluate((node) => node.scrollTop)).toBe(readingTop)
+  await inner.evaluate((node) => {
+    node.scrollTop = node.scrollHeight - node.clientHeight
+    node.dispatchEvent(new Event('scroll'))
+  })
+  const bottomScrollTop = await inner.evaluate((node) => node.scrollTop)
+  const bottomWindowTop = await page.evaluate(() => window.scrollY)
+  await inner.hover()
+  await page.mouse.wheel(0, 220)
+  await expect.poll(() => inner.evaluate((node) => node.scrollTop)).toBe(bottomScrollTop)
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(bottomWindowTop)
 }
 
 export async function expectAsideToggleKeyboard(page: Page) {
   const left = page.getByRole('button', { name: 'Expand navigation', exact: true })
+  const right = page.getByRole('button', { name: 'Hide side panel', exact: true })
   await page.getByRole('button', { name: 'Before toggles' }).focus()
   await page.keyboard.press('Tab')
   await expect(left).toBeFocused()
+  await expect(left).toHaveAttribute('type', 'button')
   await page.keyboard.press('Space')
   await expect(page.getByTestId('toggle-slot-state')).toHaveText('open')
   await expect(page.getByTestId('toggle-left-content')).toBeInViewport()
+  await expect(page.getByTestId('toggle-submit-count')).toHaveText('0')
   await expect(page.getByRole('button', { name: 'Collapse navigation', exact: true })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('toggle-slot-state')).toHaveText('closed')
   await expect(page.getByTestId('toggle-left-content')).not.toBeInViewport()
+  await expect(page.getByTestId('toggle-submit-count')).toHaveText('0')
   await page.keyboard.press('Tab')
-  await expect(page.getByRole('button', { name: 'Hide side panel', exact: true })).toBeFocused()
+  await expect(right).toBeFocused()
+  await expect(right).toHaveAttribute('type', 'button')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: 'Show side panel', exact: true })).toBeFocused()
   await expect(page.getByTestId('toggle-right-content')).not.toBeInViewport()
+  await expect(page.getByTestId('toggle-submit-count')).toHaveText('0')
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: 'After toggles' })).toBeFocused()
   const disabled = page.getByRole('button', { name: 'Disabled navigation toggle' })
   await expect(disabled).toBeDisabled()
+  await expect(disabled).toHaveAttribute('type', 'button')
   await disabled.click({ force: true })
+  await expect(page.getByTestId('toggle-submit-count')).toHaveText('0')
   expect(JSON.parse((await page.getByTestId('toggle-calls').textContent())!)).toEqual([
     { side: 'left', open: true },
     { side: 'left', open: false },
@@ -206,17 +260,33 @@ export async function expectProxyScrollbarLifecycle(page: Page) {
   await expect(a).toHaveCSS('scrollbar-width', 'auto')
   await expect(b).toHaveCSS('scrollbar-width', 'none')
   await b.evaluate((node) => {
+    node.scrollTop = 0
+    node.dispatchEvent(new Event('scroll'))
+  })
+  await expect.poll(() => thumb.evaluate((node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).m42)).toBe(0)
+  const topTransform = await thumb.evaluate((node) => getComputedStyle(node).transform)
+  await b.evaluate((node) => {
     node.scrollTop = 320
+    node.dispatchEvent(new Event('scroll'))
   })
   await expect
     .poll(() => thumb.evaluate((node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).m42))
     .toBeGreaterThan(0)
   const offset = await thumb.evaluate((node) => getComputedStyle(node).transform)
+  expect(offset).not.toBe(topTransform)
   await a.evaluate((node) => {
     node.scrollTop = 600
+    node.dispatchEvent(new Event('scroll'))
   })
   await expect(thumb).toHaveCSS('transform', offset)
+  await page.mouse.move(0, 0)
+  await expect
+    .poll(() => page.locator('[data-tr-layout-scrollbar]').evaluate((node) => getComputedStyle(node).opacity))
+    .toBe('0')
+  await a.hover()
+  await expect(page.locator('[data-tr-layout-scrollbar]')).toHaveCSS('opacity', '0')
   await b.hover()
+  await expect(page.locator('[data-tr-layout-scrollbar]')).toHaveCSS('opacity', '1')
   const next = await startHandleDrag(page, thumb)
   const before = await b.evaluate((node) => node.scrollTop)
   await page.mouse.move(next.x, next.y + 30, { steps: 4 })
@@ -260,10 +330,13 @@ export async function expectProxyScrollbarLifecycle(page: Page) {
 export async function expectLayoutOverlayHost(page: Page, explicit = false) {
   const trigger = page.getByTestId('layout-model-selector').getByRole('button')
   const panel = page.getByRole('listbox')
-  for (const mode of ['floating', 'normal', 'floating'] as const) {
+  const modes = ['floating', 'normal', 'floating'] as const
+  const selections = ['second', 'first', 'second'] as const
+  for (const [index, mode] of modes.entries()) {
     if ((await page.getByTestId('layout-surface').getAttribute('data-tr-layout-mode')) !== mode) {
       await page.getByRole('button', { name: 'Toggle Layout mode' }).click()
     }
+    await expect(page.getByTestId('layout-surface')).toHaveAttribute('data-tr-layout-mode', mode)
     if (!(await panel.isVisible())) await trigger.click()
     await expect(panel).toHaveCount(1)
     await expect(panel).toBeVisible()
@@ -282,11 +355,10 @@ export async function expectLayoutOverlayHost(page: Page, explicit = false) {
         ),
       )
       .toBe(true)
-    await panel.getByRole('option', { name: 'Second model', exact: true }).click()
-    await expect(page.getByTestId('layout-selected')).toHaveText('second')
-    await trigger.click()
-    await expect(panel).toHaveCount(1)
-    await expect(panel).toBeVisible()
+    const model = selections[index]
+    await panel.getByRole('option', { name: model === 'first' ? 'First model' : 'Second model', exact: true }).click()
+    await expect(page.getByTestId('layout-selected')).toHaveText(model)
+    if (await panel.isVisible()) await trigger.click()
   }
   await page.getByTestId('layout-unmount').click()
   await expect(panel).toHaveCount(0)

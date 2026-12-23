@@ -3,10 +3,11 @@ import { ref } from 'vue'
 import { Layout, LayoutAsideToggle } from '@opentiny/tiny-robot'
 
 const calls = ref<unknown[]>([])
+const submitCount = ref(0)
 </script>
 
 <template>
-  <section aria-label="Aside toggle contract" style="height: 360px">
+  <form aria-label="Aside toggle contract" style="height: 360px" @submit.prevent="submitCount += 1">
     <button type="button">Before toggles</button>
     <Layout
       mode="normal"
@@ -31,5 +32,6 @@ const calls = ref<unknown[]>([])
       <template #right-aside><div data-testid="toggle-right-content">Side panel content</div></template>
     </Layout>
     <output data-testid="toggle-calls">{{ JSON.stringify(calls) }}</output>
-  </section>
+    <output data-testid="toggle-submit-count">{{ submitCount }}</output>
+  </form>
 </template>
