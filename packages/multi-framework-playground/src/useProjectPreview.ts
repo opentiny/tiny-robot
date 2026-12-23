@@ -8,7 +8,7 @@ import { bundledModuleURLs, bundledRuntimeAssets, isBundledModule } from './runt
 import { starterLinks } from './starter-links'
 import { resolvePreviewImports } from './preview-dependencies'
 import { preparePreviewModuleGraph } from './preview-module-graph'
-import { restorePreviewStyles, discoverPreviewStyles } from './preview-styles'
+import { restorePreviewStyles, discoverPreviewStyles, loadWorkspaceStyles } from './preview-styles'
 
 declare const __PLAYGROUND_WATCH__: boolean
 
@@ -159,14 +159,18 @@ export function useProjectPreview(onOpenProject: () => void) {
         return
       }
       fetchingModules = true
-      const runtime = await resolvePreviewImports(result, location.href, abort.signal)
+      const localStyles = __PLAYGROUND_WATCH__ ? result.stylesheets.filter((url) => bundled.has(url)) : []
+      const [runtime, css] = await Promise.all([
+        resolvePreviewImports(result, location.href, abort.signal),
+        localStyles.length ? loadWorkspaceStyles(result.css, localStyles, abort.signal) : result.css,
+      ])
       fetchingModules = false
       if (current !== revision) return
       moduleRetry = undefined
       const lookup = lookupPreviewModules(result)
       const [imports, styles] = await Promise.all([
         lookup.graph.restore(runtime, abort.signal),
-        restorePreviewStyles(result.css, remoteStyles(result)),
+        restorePreviewStyles(css, remoteStyles(result)),
       ])
       if (current !== revision) return
       compiledRevision = current
@@ -181,7 +185,7 @@ export function useProjectPreview(onOpenProject: () => void) {
           location.origin,
           statusKey,
           lookup.graph.paths,
-          styles.restored,
+          styles.restored || localStyles.length > 0,
         ),
         revision: current,
         output: result,

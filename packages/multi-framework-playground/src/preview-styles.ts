@@ -141,6 +141,24 @@ export async function discoverPreviewStyles(stylesheets: string[], signal: Abort
   await Promise.all(stylesheets.map((url) => visit(url, 0, defaultEncoding)))
 }
 
+// Resolve only manifest-listed workspace styles in the host. A failed iframe @import
+// cannot tell us whether the unavailable resource was local or a third-party stylesheet.
+export async function loadWorkspaceStyles(css: string, urls: string[], signal: AbortSignal) {
+  const styles = new Map(
+    await Promise.all(
+      [...new Set(urls)].map(async (url) => {
+        const response = await fetch(url, { signal, redirect: 'error' })
+        if (!response.ok || !/^text\/css(?:;|$)/i.test(response.headers.get('Content-Type') ?? '')) {
+          throw new Error(`无法加载预览样式（${response.status}）：${url}`)
+        }
+        const source = await rewriteStylesheet(await response.text(), url)
+        return [url, 'data:text/css;charset=utf-8,' + encodeURIComponent(source.css)] as const
+      }),
+    ),
+  )
+  return (await rewriteStylesheet(css, undefined, async (url) => styles.get(url) ?? url)).css
+}
+
 export async function restorePreviewStyles(css: string, stylesheets: string[]) {
   const original = { css, restored: false }
   if (!stylesheets.length) return original

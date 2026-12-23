@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
+import { packageManagerCommand } from '../../../scripts/package-manager-command.js'
 import { workspaceImports, tinyRobotPackages } from './dependency-presets.mjs'
 import { prepareRuntimes } from './prepare-assets.mjs'
 import { runtimeModules } from './runtime-assets.mjs'
@@ -13,7 +14,8 @@ export function buildWorkspace(packages) {
   const args = packages
     ? ['-r', ...packages.flatMap((name) => ['--filter', './packages/' + name]), 'build']
     : ['build:docs:deps']
-  return promisify(execFile)('pnpm', args, { cwd: root, maxBuffer: 16 * 1024 * 1024 })
+  const [command, params, options] = packageManagerCommand('pnpm', args, { cwd: root, maxBuffer: 16 * 1024 * 1024 })
+  return promisify(execFile)(command, params, options)
 }
 
 /** @returns {Promise<[string, string]>} */

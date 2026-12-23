@@ -65,6 +65,30 @@ if (process.env.PLAYGROUND_USE_WORKSPACE === 'true' && process.env.PLAYGROUND_TE
     await expect(editor).toHaveText(compact)
   })
 
+  test('本地样式下载中断后，同一版本恢复时自动应用样式', async ({ page, baseURL }) => {
+    const style = component + '/dist/style.css'
+    const path = workspaceImports[style].slice(2)
+    let offline = true
+    await page.route('**/workspace-updates', (route) => route.fulfill({ json: { [path]: 'A' } }))
+    await page.route('**/' + path, (route) =>
+      offline
+        ? route.fulfill({ status: 503 })
+        : route.fulfill({ contentType: 'text/css', body: '#app { color: navy }' }),
+    )
+    await page.goto(
+      await createPlaygroundUrl(baseURL!, {
+        framework: 'vue',
+        entry: 'main.ts',
+        componentExport: false,
+        files: { 'main.ts': `import '${style}'; document.querySelector('#app').textContent = '样式恢复'` },
+        importMap: { imports: { [style]: workspaceImports[style] } },
+      }),
+    )
+    await expect(page.getByRole('region', { name: '预览问题' })).toBeVisible()
+    offline = false
+    await expect(preview(page)).toHaveCSS('color', 'rgb(0, 0, 128)')
+  })
+
   test('工作区模块短暂不可用时，恢复后无需再次构建或编辑', async ({ page, baseURL }) => {
     const server = await openPreview(page, baseURL!)
     server.offline = true
