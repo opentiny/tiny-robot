@@ -29,7 +29,7 @@ jobs:
         run: pnpm --filter @opentiny/tiny-robot-multi-framework-playground exec playwright install --with-deps chromium
 
       - name: Verify Demo links in the built docs
-        run: pnpm --filter @opentiny/tiny-robot-multi-framework-playground exec playwright test --config playwright-docs.config.ts --workers=1
+        run: pnpm --filter @opentiny/tiny-robot-multi-framework-playground exec playwright test --config playwright-docs.config.ts --workers=2 --fully-parallel --reporter=list
 
       - name: Save PR number
         if: github.event_name == 'pull_request'
