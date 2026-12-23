@@ -25,6 +25,9 @@ jobs:
       - name: Build docs
         run: pnpm -F docs build
 
+      - name: Verify all Playground project snapshots and assets
+        run: node docs/.vitepress/scripts/verify-playground-projects.mjs
+
       - name: Install Playground test browser
         run: pnpm --filter @opentiny/tiny-robot-multi-framework-playground exec playwright install --with-deps chromium
 

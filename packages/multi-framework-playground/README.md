@@ -140,10 +140,21 @@ Playwright 使用独立 fixture 验证三端预览、编辑、导入映射、文
 PLAYGROUND_LIVE_CDN=1 PLAYGROUND_TEST_MODE=production pnpm test tinyrobot-live.spec.ts
 ```
 
-在仓库根目录启动文档后，再从包目录运行以下命令。用例覆盖计数器、Anchor 和 ModelSelector 的三端示例、原有 Vue 示例按钮、旧 Vue 分享快照以及 AIClient 示例的普通和流式回复。测试工作区构建时，测试命令也需设置 `PLAYGROUND_USE_WORKSPACE=true`。默认构建的 Vue 组件用例使用本地模块模拟 CDN 响应，可设置 `PLAYGROUND_LIVE_CDN=1` 直接验证 Anchor 和 ModelSelector 的线上依赖。在可访问 npm CDN 的环境中，设置 `QUICK_ASSIST_PLAYGROUND_CDN=1` 还可验证 Monaco 选区解释。
+### 文档集成测试
+
+在完整工作区的仓库根目录运行以下命令。构建、静态检查和浏览器测试需使用相同的 `PLAYGROUND_USE_WORKSPACE` 设置。
 
 ```sh
-PLAYGROUND_DOCS_URL=http://127.0.0.1:5173/ pnpm exec playwright test --config playwright-docs.config.ts
+export PLAYGROUND_USE_WORKSPACE=true
+pnpm build:docs
+node docs/.vitepress/scripts/verify-playground-projects.mjs
+pnpm -F @opentiny/tiny-robot-multi-framework-playground exec playwright test --config playwright-docs.config.ts --workers=2 --fully-parallel --reporter=list
 ```
+
+静态检查遍历[已接入的多框架示例](../../docs/.vitepress/plugins/demo-playground.mjs)，核对三端项目快照、入口导出、源码文件、导入映射和本地构建资源。新增示例加入该清单后会自动参与检查。
+
+浏览器默认验证 Counter、Anchor 和 ModelSelector 的三端基础示例，并覆盖框架联动、编辑分享、旧链接和消息交互等场景。将 `PLAYGROUND_FULL_EXAMPLES=1` 加在最后一条命令前，可额外运行 Anchor 搜索和 ModelSelector 各变体的三端交互测试。已有文档服务时，可为浏览器测试指定 `PLAYGROUND_DOCS_URL=http://127.0.0.1:5173/`。
+
+默认 CDN 构建使用 `PLAYGROUND_USE_WORKSPACE=false`，Vue 组件测试通过本地模块模拟 CDN 响应。可设置 `PLAYGROUND_LIVE_CDN=1` 验证线上依赖。在可访问 npm CDN 的环境中，设置 `QUICK_ASSIST_PLAYGROUND_CDN=1` 还可验证 Monaco 选区解释。
 
 Angular 标识来自 [Angular](https://angular.dev/press-kit)，以 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 授权。

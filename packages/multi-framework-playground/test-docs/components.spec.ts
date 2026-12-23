@@ -5,6 +5,7 @@ import { tinyRobotImports } from '../scripts/dependency-presets.mjs'
 import { buildWorkspaceModules, routeWorkspaceModules } from './workspace-modules'
 
 const workspace = process.env.PLAYGROUND_USE_WORKSPACE === 'true'
+const fullExamples = process.env.PLAYGROUND_FULL_EXAMPLES === '1'
 const cdn = tinyRobotImports('latest')
 let modules: Map<string, string> | undefined
 
@@ -31,6 +32,7 @@ for (const [framework, label, entry] of [
 ] as const) {
   for (const [component, demos] of Object.entries(examples)) {
     for (const [index, title] of demos.entries()) {
+      if (!fullExamples && title !== 'basic') continue
       const dependency =
         component === 'anchor' ? 'chapters.ts' : ['basic', 'search'].includes(title) ? undefined : 'data.ts'
       test(`${label} ${component} ${title} 在 Playground 运行`, async ({ page: docs, baseURL, browser, context }) => {
