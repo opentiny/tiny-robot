@@ -431,24 +431,36 @@ test.describe('P1-F floating input baseline', () => {
     const start = logs.find((entry) => entry.phase === 'start')!
     const { phase: endPhase, ...end } = logs.filter((entry) => entry.phase === 'end').at(-1)!
     const { phase: progressPhase, ...progress } = logs.filter((entry) => entry.phase === 'progress').at(-1)!
+    const startOffsetX = start.offsetX
+    const startOffsetY = start.offsetY
+    const endOffsetX = end.offsetX
+    const endOffsetY = end.offsetY
     expect(endPhase).toBe('end')
     expect(progressPhase).toBe('progress')
     expect(end).toEqual(progress)
     expect(start.placement).toBe('top-left')
     expect(end.placement).toBe('top-left')
+    expect(startOffsetX).toBeDefined()
+    expect(startOffsetY).toBeDefined()
+    expect(endOffsetX).toBeDefined()
+    expect(endOffsetY).toBeDefined()
+    if (
+      startOffsetX === undefined ||
+      startOffsetY === undefined ||
+      endOffsetX === undefined ||
+      endOffsetY === undefined
+    ) {
+      throw new Error('Floating drag events must include top-left offsets')
+    }
     const box = await boxOf(layout.surface)
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.y).toBeGreaterThanOrEqual(0)
-    if (box.width <= viewport.width) {
-      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1)
-      expect(box.x + box.width).toBeGreaterThanOrEqual(viewport.width - 1)
-    }
-    if (box.height <= viewport.height) {
-      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1)
-      expect(box.y + box.height).toBeGreaterThanOrEqual(viewport.height - 1)
-    }
-    expect(Math.abs(end.offsetX - start.offsetX - (box.x - initialBox.x))).toBeLessThanOrEqual(1)
-    expect(Math.abs(end.offsetY - start.offsetY - (box.y - initialBox.y))).toBeLessThanOrEqual(1)
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1)
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1)
+    if (initialBox.width <= viewport.width) expect(box.x + box.width).toBeGreaterThanOrEqual(viewport.width - 1)
+    if (initialBox.height <= viewport.height) expect(box.y + box.height).toBeGreaterThanOrEqual(viewport.height - 1)
+    expect(Math.abs(endOffsetX - startOffsetX - (box.x - initialBox.x))).toBeLessThanOrEqual(1)
+    expect(Math.abs(endOffsetY - startOffsetY - (box.y - initialBox.y))).toBeLessThanOrEqual(1)
   })
 
   test('LF-02 resize cancellation retains the last progress and allows another resize', async ({ layout, page }) => {
@@ -493,8 +505,8 @@ test('LF-03 nested reading position survives independent document scrolling and 
   const documentTop = await page.evaluate(() => window.scrollY)
   await page.mouse.wheel(0, 200)
   await expect.poll(() => layout.scrollTarget.evaluate((node) => node.scrollTop)).toBeGreaterThan(120)
+  expect(await page.evaluate(() => window.scrollY)).toBe(documentTop)
   const readingTop = await layout.scrollTarget.evaluate((node) => node.scrollTop)
-  const midWindowTop = await page.evaluate(() => window.scrollY)
   expect(readingTop).toBeGreaterThan(120)
   await page.evaluate((top) => window.scrollTo(0, top > 0 ? 0 : 100), documentTop)
   await expect.poll(() => page.evaluate(() => window.scrollY)).not.toBe(documentTop)
@@ -517,5 +529,4 @@ test('LF-03 nested reading position survives independent document scrolling and 
   await expect.poll(() => layout.scrollTarget.evaluate((node) => node.scrollTop)).toBe(bottomScrollTop)
   const afterBottomWindowTop = await page.evaluate(() => window.scrollY)
   expect(afterBottomWindowTop).toBeGreaterThanOrEqual(bottomWindowTop)
-  expect(midWindowTop).toBeGreaterThanOrEqual(documentTop)
 })

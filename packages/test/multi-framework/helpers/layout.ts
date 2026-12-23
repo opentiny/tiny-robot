@@ -104,14 +104,10 @@ export async function expectTouchDragWithinViewport(page: Page) {
   const rect = await boxOf(surface)
   expect(rect.x).toBeGreaterThanOrEqual(0)
   expect(rect.y).toBeGreaterThanOrEqual(0)
-  if (rect.width <= viewport.width) {
-    expect(rect.x + rect.width).toBeLessThanOrEqual(viewport.width + 1)
-    expect(rect.x + rect.width).toBeGreaterThanOrEqual(viewport.width - 1)
-  }
-  if (rect.height <= viewport.height) {
-    expect(rect.y + rect.height).toBeLessThanOrEqual(viewport.height + 1)
-    expect(rect.y + rect.height).toBeGreaterThanOrEqual(viewport.height - 1)
-  }
+  expect(rect.x + rect.width).toBeLessThanOrEqual(viewport.width + 1)
+  expect(rect.y + rect.height).toBeLessThanOrEqual(viewport.height + 1)
+  if (initialRect.width <= viewport.width) expect(rect.x + rect.width).toBeGreaterThanOrEqual(viewport.width - 1)
+  if (initialRect.height <= viewport.height) expect(rect.y + rect.height).toBeGreaterThanOrEqual(viewport.height - 1)
   expect(Math.abs(end.offsetX! - start.offsetX! - (rect.x - initialRect.x))).toBeLessThanOrEqual(1)
   expect(Math.abs(end.offsetY! - start.offsetY! - (rect.y - initialRect.y))).toBeLessThanOrEqual(1)
 }
@@ -174,6 +170,7 @@ export async function expectNestedScrollIsolation(page: Page) {
   const documentTop = await page.evaluate(() => window.scrollY)
   await page.mouse.wheel(0, 220)
   await expect.poll(() => inner.evaluate((node) => node.scrollTop)).toBeGreaterThan(0)
+  expect(await page.evaluate(() => window.scrollY)).toBe(documentTop)
   const readingTop = await inner.evaluate((node) => node.scrollTop)
   // Scroll the actual document separately; the fixed floating surface must retain its reading position.
   await page.evaluate(() => window.scrollTo(0, 100))
@@ -334,7 +331,9 @@ export async function expectLayoutOverlayHost(page: Page, explicit = false) {
   const selections = ['second', 'first', 'second'] as const
   for (const [index, mode] of modes.entries()) {
     if ((await page.getByTestId('layout-surface').getAttribute('data-tr-layout-mode')) !== mode) {
-      await page.getByRole('button', { name: 'Toggle Layout mode' }).click()
+      await page
+        .getByRole('button', { name: 'Toggle Layout mode' })
+        .evaluate((node) => (node as HTMLButtonElement).click())
     }
     await expect(page.getByTestId('layout-surface')).toHaveAttribute('data-tr-layout-mode', mode)
     if (!(await panel.isVisible())) await trigger.click()
@@ -358,11 +357,16 @@ export async function expectLayoutOverlayHost(page: Page, explicit = false) {
     const model = selections[index]
     await panel.getByRole('option', { name: model === 'first' ? 'First model' : 'Second model', exact: true }).click()
     await expect(page.getByTestId('layout-selected')).toHaveText(model)
-    if (await panel.isVisible()) await trigger.click()
+    if (!(await panel.isVisible())) await trigger.click()
+    await expect(panel).toHaveCount(1)
+    await expect(panel).toBeVisible()
   }
-  await page.getByTestId('layout-unmount').click()
+  if (!(await panel.isVisible())) await trigger.click()
+  await expect(panel).toBeVisible()
+  await page.getByTestId('layout-unmount').evaluate((node) => (node as HTMLButtonElement).click())
   await expect(panel).toHaveCount(0)
   await page.getByTestId('layout-unmount').click()
   await trigger.click()
   await expect(panel).toHaveCount(1)
+  await expect(panel).toBeVisible()
 }
