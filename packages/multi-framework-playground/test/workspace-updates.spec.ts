@@ -7,7 +7,11 @@ const component = '@opentiny/tiny-robot'
 const asset = workspaceImports[component]
 const preview = (page: Page) => page.getByTitle('Playground 预览').contentFrame().locator('#app')
 
-async function openPreview(page: Page, baseURL: string, { polling = true, stalled = false, alias = component } = {}) {
+async function openPreview(
+  page: Page,
+  baseURL: string,
+  { polling = true, stalled = false, alias = component, target = asset } = {},
+) {
   const server = { version: 'A', polling, offline: false, stalled }
   await page.route('**/workspace-updates', (route) =>
     server.polling ? route.fulfill({ json: { [asset.slice(2)]: server.version } }) : route.fulfill({ status: 503 }),
@@ -31,7 +35,7 @@ async function openPreview(page: Page, baseURL: string, { polling = true, stalle
       files: {
         'main.ts': `import { version } from '${alias}'; document.querySelector('#app').textContent = version`,
       },
-      importMap: { imports: { [alias]: asset } },
+      importMap: { imports: { [alias]: target } },
     }),
   )
   await expect(preview(page)).toHaveText(stalled ? '启动中' : 'A')
@@ -41,6 +45,17 @@ async function openPreview(page: Page, baseURL: string, { polling = true, stalle
 if (process.env.PLAYGROUND_USE_WORKSPACE === 'true' && process.env.PLAYGROUND_TEST_MODE !== 'production') {
   test('通过自定义别名导入的工作区模块可自动更新', async ({ page, baseURL }) => {
     const server = await openPreview(page, baseURL!, { alias: 'robot' })
+    server.version = 'B'
+    await expect(preview(page)).toHaveText('B')
+  })
+
+  test('同源 HTTPS 绝对地址与相对地址加载相同的工作区更新', async ({ page, baseURL }) => {
+    const origin = 'https://workspace.test/'
+    await page.route(origin + '**', async (route) => {
+      const url = route.request().url().replace(origin, baseURL!)
+      await route.fulfill({ response: await page.request.get(url) })
+    })
+    const server = await openPreview(page, origin, { target: new URL(asset, origin).href })
     server.version = 'B'
     await expect(preview(page)).toHaveText('B')
   })

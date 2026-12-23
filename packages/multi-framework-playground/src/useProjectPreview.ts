@@ -1,10 +1,10 @@
 import { computed, onMounted, onUnmounted, reactive, shallowRef, watch } from 'vue'
 import type { compileExample } from './compile'
-import { importMapFile, readImportMapEntries } from './import-map'
+import { importMapFile } from './import-map'
 import { makeProjectLink, projectHashPrefix, readProjectSnapshot, type PlaygroundProject } from './project-link.mjs'
 import { previewDocument, previewErrorType, previewReadyType } from './preview'
 import { compilationProblems, type Problem } from './problems'
-import { bundledModuleURLs, bundledRuntimeAssets, isBundledModule } from './runtime-presets'
+import { bundledModuleURLs, bundledRuntimeAssets } from './runtime-presets'
 import { starterLinks } from './starter-links'
 import { resolvePreviewImports } from './preview-dependencies'
 import { preparePreviewModuleGraph } from './preview-module-graph'
@@ -40,18 +40,15 @@ function samePreview(previous: PreviewOutput, next: PreviewOutput) {
   )
 }
 
-function workspacePaths(source: string | undefined) {
-  try {
-    const paths = Object.values(readImportMapEntries(source)).flatMap((url) => {
-      if (typeof url !== 'string' || !isBundledModule(url)) return []
-      const path = url.slice(2)
-      return Object.hasOwn(bundledRuntimeAssets, path) ? [] : [path]
-    })
-    // Watch the selected assets, independent of import-map formatting, order and aliases.
-    return [...new Set(paths)].sort().join('\n')
-  } catch {
-    return '' // The editor reports invalid import maps during compilation.
-  }
+function workspacePaths(output: PreviewOutput, bundled: Set<string>) {
+  // Use the same resolved URLs as the script and stylesheet loaders, including same-origin HTTPS mappings.
+  const base = new URL('.', location.href).href
+  const paths = [...Object.values(output.imports), ...output.stylesheets].flatMap((url) => {
+    if (!bundled.has(url)) return []
+    const path = url.slice(base.length)
+    return Object.hasOwn(bundledRuntimeAssets, path) ? [] : [path]
+  })
+  return [...new Set(paths)].sort().join('\n')
 }
 
 type WorkspaceVersion = ReadonlyMap<string, string>
@@ -115,6 +112,7 @@ export function useProjectPreview(onOpenProject: () => void) {
   let revision = 0
   let compiledRevision = -1
   let frameReady = false
+  const watchedPaths = shallowRef('')
   let workspaceVersion: WorkspaceVersion | undefined
   let failedWorkspaceVersion: WorkspaceVersion | undefined
   let moduleRevision = -1
@@ -159,6 +157,7 @@ export function useProjectPreview(onOpenProject: () => void) {
       const result = await compileExample({ ...project, files: { ...project.files } }, location.href)
       if (current !== revision) return
       buildProblems.value = []
+      if (__PLAYGROUND_WATCH__) watchedPaths.value = workspacePaths(result, bundled)
       // A poll can finish while modules are loading. Keep the pre-fetch version with this frame.
       const version = workspaceVersion
       moduleRevision = current
@@ -280,6 +279,7 @@ export function useProjectPreview(onOpenProject: () => void) {
     if (hash === activeHash) return
     activeHash = hash
     checkpoint = undefined
+    watchedPaths.value = ''
     moduleRetry = undefined
     previewModuleLookup?.abort.abort()
     previewModuleLookup = undefined
@@ -410,12 +410,14 @@ export function useProjectPreview(onOpenProject: () => void) {
     }
 
     watch(
-      () => workspacePaths(draft.value?.files[importMapFile]),
+      watchedPaths,
       (paths, _, cleanup) => {
         workspaceVersion = undefined
         moduleRetry = undefined
         if (paths) cleanup(watchWorkspaceAssets(paths.split('\n'), observeWorkspace))
       },
+      // Invalidate the old snapshot before compile starts loading a different set of assets.
+      { flush: 'sync' },
     )
   }
 
