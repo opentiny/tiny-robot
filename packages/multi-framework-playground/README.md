@@ -72,7 +72,9 @@ pnpm dev:docs
 
 ### 使用工作区源码
 
-在仓库根目录设置 `PLAYGROUND_USE_WORKSPACE=true`，按需运行以下任一命令。默认构建省略工作区的 Vue 组件库、Chat、Kit、SVGs 和 Vanilla 产物。
+[PR 文档构建](../../.github/workflows/pr-ci-docs.yml)为 Surge 预览站启用工作区模式。从预览站的示例打开 Playground，即可验证该次 CI 构建的 TinyRobot 代码。正式文档默认使用 CDN 上的 Vue 发布包，省略工作区的 Vue 组件库、Chat、Kit、SVGs 和 Vanilla 产物。
+
+在本机使用工作区源码时，在仓库根目录按需运行以下任一命令。
 
 ```sh
 # 启动文档或独立 Playground
