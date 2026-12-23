@@ -7,8 +7,8 @@ const component = '@opentiny/tiny-robot'
 const asset = workspaceImports[component]
 const preview = (page: Page) => page.getByTitle('Playground 预览').contentFrame().locator('#app')
 
-async function openPreview(page: Page, baseURL: string, polling = true) {
-  const server = { version: 'A', polling, offline: false, stalled: false }
+async function openPreview(page: Page, baseURL: string, { polling = true, stalled = false, alias = component } = {}) {
+  const server = { version: 'A', polling, offline: false, stalled }
   await page.route('**/workspace-updates', (route) =>
     server.polling ? route.fulfill({ json: { [asset.slice(2)]: server.version } }) : route.fulfill({ status: 503 }),
   )
@@ -18,7 +18,7 @@ async function openPreview(page: Page, baseURL: string, polling = true) {
       : route.fulfill({
           contentType: 'text/javascript',
           body: server.stalled
-            ? 'export const version = await new Promise(() => {})'
+            ? `document.querySelector('#app').textContent = '启动中'; export const version = await new Promise(() => {})`
             : `export const version = '${server.version}'`,
         }),
   )
@@ -28,16 +28,30 @@ async function openPreview(page: Page, baseURL: string, polling = true) {
       entry: 'main.ts',
       componentExport: false,
       files: {
-        'main.ts': `import { version } from '${component}'; document.querySelector('#app').textContent = version`,
+        'main.ts': `import { version } from '${alias}'; document.querySelector('#app').textContent = version`,
       },
-      importMap: { imports: { [component]: asset } },
+      importMap: { imports: { [alias]: asset } },
     }),
   )
-  await expect(preview(page)).toHaveText('A')
+  await expect(preview(page)).toHaveText(stalled ? '启动中' : 'A')
   return server
 }
 
 if (process.env.PLAYGROUND_USE_WORKSPACE === 'true' && process.env.PLAYGROUND_TEST_MODE !== 'production') {
+  test('通过自定义别名导入的工作区模块可自动更新', async ({ page, baseURL }) => {
+    const server = await openPreview(page, baseURL!, { alias: 'robot' })
+    server.version = 'B'
+    await expect(preview(page)).toHaveText('B')
+  })
+
+  test('初始预览和轮询同时受阻时，首次成功轮询能加载修复版本', async ({ page, baseURL }) => {
+    const server = await openPreview(page, baseURL!, { polling: false, stalled: true })
+    server.version = 'B'
+    server.stalled = false
+    server.polling = true
+    await expect(preview(page)).toHaveText('B')
+  })
+
   test('只改导入映射的格式仍会加载工作区更新并保留编辑', async ({ page, baseURL }) => {
     const server = await openPreview(page, baseURL!)
     const project = await readProjectSnapshot(new URL(page.url()).hash)
@@ -71,7 +85,7 @@ if (process.env.PLAYGROUND_USE_WORKSPACE === 'true' && process.env.PLAYGROUND_TE
   })
 
   test('首次成功轮询前发布的工作区更新也能生效', async ({ page, baseURL }) => {
-    const server = await openPreview(page, baseURL!, false)
+    const server = await openPreview(page, baseURL!, { polling: false })
     server.version = 'B'
     server.polling = true
     await expect(preview(page)).toHaveText('B')

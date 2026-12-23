@@ -4,7 +4,7 @@ import { importMapFile, readImportMapEntries } from './import-map'
 import { makeProjectLink, projectHashPrefix, readProjectSnapshot, type PlaygroundProject } from './project-link.mjs'
 import { previewDocument, previewErrorType, previewReadyType } from './preview'
 import { compilationProblems, type Problem } from './problems'
-import { bundledModuleURLs, isBundledModule } from './runtime-presets'
+import { bundledModuleURLs, bundledRuntimeAssets, isBundledModule } from './runtime-presets'
 import { starterLinks } from './starter-links'
 import { resolvePreviewImports } from './preview-dependencies'
 import { preparePreviewModuleGraph } from './preview-module-graph'
@@ -42,9 +42,11 @@ function samePreview(previous: PreviewOutput, next: PreviewOutput) {
 
 function workspacePaths(source: string | undefined) {
   try {
-    const paths = Object.entries(readImportMapEntries(source)).flatMap(([name, url]) =>
-      name.startsWith('@opentiny/tiny-robot') && typeof url === 'string' && isBundledModule(url) ? [url.slice(2)] : [],
-    )
+    const paths = Object.values(readImportMapEntries(source)).flatMap((url) => {
+      if (typeof url !== 'string' || !isBundledModule(url)) return []
+      const path = url.slice(2)
+      return Object.hasOwn(bundledRuntimeAssets, path) ? [] : [path]
+    })
     // Watch the selected assets, independent of import-map formatting, order and aliases.
     return [...new Set(paths)].sort().join('\n')
   } catch {
@@ -106,6 +108,8 @@ export function useProjectPreview(onOpenProject: () => void) {
   let frameReady = false
   let workspaceVersion: string | undefined
   let failedWorkspaceVersion: string | undefined
+  let moduleRevision = -1
+  let moduleRetry: { after: number; nextDelay: number } | undefined
   const validation = shallowRef<'pending' | 'ready' | 'failed'>('pending')
 
   let activeHash: string | undefined
@@ -148,6 +152,7 @@ export function useProjectPreview(onOpenProject: () => void) {
       buildProblems.value = []
       // A poll can finish while modules are loading. Keep the pre-fetch version with this frame.
       const version = workspaceVersion
+      moduleRevision = current
       if (frame.value && frame.value.workspaceVersion === version && samePreview(frame.value.output, result)) {
         compiledRevision = current
         updatePreviewValidation()
@@ -157,6 +162,7 @@ export function useProjectPreview(onOpenProject: () => void) {
       const runtime = await resolvePreviewImports(result, location.href, abort.signal)
       fetchingModules = false
       if (current !== revision) return
+      moduleRetry = undefined
       const lookup = lookupPreviewModules(result)
       const [imports, styles] = await Promise.all([
         lookup.graph.restore(runtime, abort.signal),
@@ -186,7 +192,11 @@ export function useProjectPreview(onOpenProject: () => void) {
       if (current === revision) {
         buildProblems.value = compilationProblems(cause, project.files)
         runtimeProblem.value = undefined
-        // Retry transient module failures on the next poll, but don't loop on broken drafts.
+        if (__PLAYGROUND_WATCH__ && fetchingModules) {
+          // Retry once on the next poll, then back off while the same build is unavailable.
+          const delay = moduleRetry?.nextDelay ?? 0
+          moduleRetry = { after: performance.now() + delay, nextDelay: delay ? Math.min(delay * 2, 30_000) : 2_000 }
+        }
         failPreview(fetchingModules ? undefined : workspaceVersion)
       }
     }
@@ -247,6 +257,7 @@ export function useProjectPreview(onOpenProject: () => void) {
     if (hash === activeHash) return
     activeHash = hash
     checkpoint = undefined
+    moduleRetry = undefined
     previewModuleLookup?.abort.abort()
     previewModuleLookup = undefined
     abort.abort()
@@ -364,20 +375,22 @@ export function useProjectPreview(onOpenProject: () => void) {
     function observeWorkspace(version: string) {
       const previous = workspaceVersion
       workspaceVersion = version
+      if (previous !== version) moduleRetry = undefined
       if (!draft.value) return
       if (validation.value === 'pending') {
-        // A newer build can supersede a stalled preview. Never cancel a slow load for the same build.
-        if (previous && previous !== version) scheduleCompile(draft.value)
+        // Once loading has started, even the first known version can supersede an unversioned attempt.
+        if (moduleRevision === revision && previous !== version) scheduleCompile(draft.value)
         return
       }
       const current = validation.value === 'ready' ? frame.value?.workspaceVersion : failedWorkspaceVersion
-      if (current !== version) scheduleCompile(draft.value)
+      if (current !== version && (!moduleRetry || performance.now() >= moduleRetry.after)) scheduleCompile(draft.value)
     }
 
     watch(
       () => workspacePaths(draft.value?.files[importMapFile]),
       (paths, _, cleanup) => {
         workspaceVersion = undefined
+        moduleRetry = undefined
         if (paths) cleanup(watchWorkspaceAssets(paths.split('\n'), observeWorkspace))
       },
     )
