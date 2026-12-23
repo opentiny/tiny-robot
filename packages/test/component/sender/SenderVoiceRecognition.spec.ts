@@ -440,6 +440,24 @@ test('review-2: synchronous input edits survive subsequent replacement finals', 
   await expect(component.getByTestId('voice-events')).toHaveText('["start","final:第一句","final:第二句"]')
 })
 
+for (const autoReplace of [false, true]) {
+  test(`keeps edits made during recognition in mode ${autoReplace}`, async ({ mount, page }) => {
+    await installRecognition(page)
+    const component = await mount(SenderActionsFixture, {
+      props: { nativeSpeechConfig: config, autoReplace, initialValue: '草稿' },
+    })
+    const editor = component.locator('[contenteditable=true]')
+    await voiceButton(component).click()
+    await editor.press('End')
+    await editor.pressSequentially('x')
+    await expect(editor).toHaveText('草稿x')
+    await page.evaluate(() => window.senderSpeechMock!.instances[0].result(0, ['语音', true]))
+    await expect(component.getByTestId('voice-events')).toHaveText('["start","final:语音"]')
+    await expect(editor).toHaveText('草稿x')
+    await expect(component.getByTestId('model-value')).toHaveText('草稿x')
+  })
+}
+
 test('review-2: stopped append results cannot modify a successor draft', async ({ mount, page }) => {
   await installRecognition(page)
   const component = await mount(SenderActionsFixture, { props: { nativeSpeechConfig: config } })

@@ -40,6 +40,7 @@ ActionButton 支持 icon，DefaultActionButtons 支持 prepend。VoiceButton 的
 
 - 迁移前 Vue 的拒绝回写行为由 SenderActions CT 记录。宿主值保留「保留稿」，编辑区清空并获焦，宿主依次收到一次空字符串更新和一次 clear。三框架在拒绝回写时的编辑区行为留待迁移契约确定。
 - autoInsert 默认 true。默认插入保留草稿，自定义处理器的非空片段带尾随空格。autoReplace=true 在会话开始时取值，首个非空 final 覆盖全文，后续 final 按本轮累计文本写回。空 final 和 interim 不写回。autoInsert=false 只发事件。
+- 录音会话中编辑区文档被其他操作修改后，本轮后续 final 在插入和替换模式下均不再自动写入，仍发出 speech-final。新会话重新记录编辑区文档。见 SenderVoiceRecognition CT。
 - 语音处理器与回调按实例归属。新会话和错误清空累计文本，卸载清理延迟任务、原生监听和活跃录制。宿主管理自定义处理器的外部资源。
 
 ## 7. Verification & References

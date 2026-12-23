@@ -87,6 +87,7 @@ const loading = ref(props.loading)
 const disabled = ref(props.disabled)
 const defaultActions = ref<DefaultActions | undefined>(props.defaultActions)
 const submitCount = ref(0)
+const submittedText = ref('')
 const clearCount = ref(0)
 const modelEvents = ref<(['update:modelValue', string] | ['clear'])[]>([])
 const cancelCount = ref(0)
@@ -165,8 +166,9 @@ const onVoiceButtonClick = (_isRecording: boolean, preventDefault: () => void) =
   if (voiceIntercepted.value) preventDefault()
 }
 
-const handleSubmit = (..._args: [string, StructuredData?, SenderSubmitExtra?]) => {
+const handleSubmit = (text: string, ..._args: [StructuredData?, SenderSubmitExtra?]) => {
   submitCount.value += 1
+  submittedText.value = text
 }
 
 function updateModel(text: string) {
@@ -264,6 +266,7 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick,
       </button>
     </div>
     <output data-testid="submit-count">{{ submitCount }}</output>
+    <output data-testid="submitted-text">{{ submittedText }}</output>
     <output data-testid="clear-count">{{ clearCount }}</output>
     <output data-testid="cancel-count">{{ cancelCount }}</output>
     <output data-testid="selected-files">{{ JSON.stringify(selectedFiles) }}</output>
