@@ -3,10 +3,8 @@ import { watch } from 'node:fs'
 import { buildWorkspace, prepareComponentAssets, root } from './workspace-assets.mjs'
 
 function assetVersions(assets) {
-  return JSON.stringify(
-    Object.fromEntries(
-      Array.from(assets, ([name, source]) => [name, createHash('sha256').update(source).digest('hex').slice(0, 16)]),
-    ),
+  return Object.fromEntries(
+    Array.from(assets, ([name, source]) => [name, createHash('sha256').update(source).digest('hex').slice(0, 16)]),
   )
 }
 
@@ -25,10 +23,11 @@ export function workspaceUpdates({ docs, initialAssets = undefined }) {
         const file = path.slice(base.length)
         if (file === 'workspace-updates') {
           response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-          response.end(versions)
+          response.end(JSON.stringify(versions))
           return
         }
         if (!assets.has(file)) return next()
+        response.setHeader('ETag', `"${versions[file]}"`)
         response.setHeader('Cache-Control', 'no-store')
         response.setHeader('Content-Type', file.endsWith('.css') ? 'text/css' : 'text/javascript; charset=utf-8')
         response.end(assets.get(file))

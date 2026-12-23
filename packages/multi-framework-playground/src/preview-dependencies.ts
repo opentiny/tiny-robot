@@ -5,7 +5,7 @@ import { bundledModuleURLs } from './runtime-presets'
 export async function resolvePreviewImports(
   output: Awaited<ReturnType<typeof compileExample>>,
   base: string,
-  signal: AbortSignal,
+  load: (url: string) => Promise<Response>,
 ) {
   const { imports } = output
   const presetURLs = bundledModuleURLs(base)
@@ -16,7 +16,7 @@ export async function resolvePreviewImports(
     if (!presetURLs.has(url) || url.endsWith('.css')) return url
     let module = embedded.get(url)
     if (!module) {
-      module = fetch(url, { signal }).then(async (response) => {
+      module = load(url).then(async (response) => {
         if (!response.ok) throw new ImportMapError(`无法加载运行模块（${response.status}）：${url}`)
         return dataURL(await response.text())
       })

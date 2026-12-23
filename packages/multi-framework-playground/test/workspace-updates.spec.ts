@@ -17,6 +17,7 @@ async function openPreview(page: Page, baseURL: string, { polling = true, stalle
       ? route.fulfill({ status: 503 })
       : route.fulfill({
           contentType: 'text/javascript',
+          headers: { ETag: `"${server.version}"` },
           body: server.stalled
             ? `document.querySelector('#app').textContent = '启动中'; export const version = await new Promise(() => {})`
             : `export const version = '${server.version}'`,
@@ -52,6 +53,30 @@ if (process.env.PLAYGROUND_USE_WORKSPACE === 'true' && process.env.PLAYGROUND_TE
     await expect(preview(page)).toHaveText('B')
   })
 
+  test('单次版本请求挂起后仍可加载后续更新', async ({ page, baseURL }) => {
+    const server = await openPreview(page, baseURL!)
+    await page.route('**/workspace-updates', () => {}, { times: 1 })
+    await page.waitForRequest('**/workspace-updates')
+    server.version = 'B'
+    await expect(preview(page)).toHaveText('B', { timeout: 10_000 })
+  })
+
+  test('下载途中短暂切换构建后，预览恢复到轮询确认的版本', async ({ page, baseURL }) => {
+    const server = await openPreview(page, baseURL!)
+    await page.route(
+      '**/' + asset.slice(2),
+      (route) =>
+        route.fulfill({
+          contentType: 'text/javascript',
+          headers: { ETag: '"C"' },
+          body: "export const version = 'C'",
+        }),
+      { times: 1 },
+    )
+    server.version = 'B'
+    await expect(preview(page)).toHaveText('B', { timeout: 10_000 })
+  })
+
   test('只改导入映射的格式仍会加载工作区更新并保留编辑', async ({ page, baseURL }) => {
     const server = await openPreview(page, baseURL!)
     const project = await readProjectSnapshot(new URL(page.url()).hash)
@@ -73,7 +98,7 @@ if (process.env.PLAYGROUND_USE_WORKSPACE === 'true' && process.env.PLAYGROUND_TE
     await page.route('**/' + path, (route) =>
       offline
         ? route.fulfill({ status: 503 })
-        : route.fulfill({ contentType: 'text/css', body: '#app { color: navy }' }),
+        : route.fulfill({ contentType: 'text/css', headers: { ETag: '"A"' }, body: '#app { color: navy }' }),
     )
     await page.goto(
       await createPlaygroundUrl(baseURL!, {

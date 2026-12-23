@@ -54,17 +54,26 @@ function workspacePaths(source: string | undefined) {
   }
 }
 
+type WorkspaceVersion = ReadonlyMap<string, string>
+
 // Short checks leave HTTP connections available when many demo tabs share the dev server.
-function watchWorkspaceAssets(paths: string[], observe: (version: string) => void) {
+function watchWorkspaceAssets(paths: string[], observe: (version: WorkspaceVersion) => void) {
   const controller = new AbortController()
+  const assets = paths.map((path) => ({ path, url: new URL(path, location.href).href }))
+  let current: WorkspaceVersion | undefined
   let timer: number
   async function checkUpdates() {
     try {
-      const response = await fetch('./workspace-updates', { signal: controller.signal })
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(4_000)])
+      const response = await fetch('./workspace-updates', { signal })
       if (!response.ok) return
       const versions: Record<string, string> = await response.json()
-      if (controller.signal.aborted) return
-      observe(JSON.stringify(paths.map((path) => versions[path])))
+      if (signal.aborted) return
+      // Keep the same identity across polls until a watched asset changes.
+      if (!current || assets.some(({ path, url }) => current?.get(url) !== versions[path])) {
+        current = new Map(assets.map(({ path, url }) => [url, versions[path]]))
+      }
+      observe(current)
     } catch {
       // The dev server may be restarting. Compare with the last successful check.
     } finally {
@@ -89,7 +98,7 @@ export function useProjectPreview(onOpenProject: () => void) {
     revision: number
     output: PreviewOutput
     statusKey: string
-    workspaceVersion?: string
+    workspaceVersion?: WorkspaceVersion
   }>()
   const previewFrame = shallowRef<HTMLIFrameElement>()
   const buildProblems = shallowRef<Problem[]>([])
@@ -106,8 +115,8 @@ export function useProjectPreview(onOpenProject: () => void) {
   let revision = 0
   let compiledRevision = -1
   let frameReady = false
-  let workspaceVersion: string | undefined
-  let failedWorkspaceVersion: string | undefined
+  let workspaceVersion: WorkspaceVersion | undefined
+  let failedWorkspaceVersion: WorkspaceVersion | undefined
   let moduleRevision = -1
   let moduleRetry: { after: number; nextDelay: number } | undefined
   const validation = shallowRef<'pending' | 'ready' | 'failed'>('pending')
@@ -159,10 +168,20 @@ export function useProjectPreview(onOpenProject: () => void) {
         return
       }
       fetchingModules = true
+      const { signal } = abort
+      async function loadBundle(url: string) {
+        if (!__PLAYGROUND_WATCH__) return fetch(url, { signal })
+        const response = await fetch(url, { signal, redirect: 'error' })
+        // A rebuild can finish and revert between two polls. Verify each file against the same snapshot.
+        if (response.ok && version?.has(url) && response.headers.get('ETag') !== `"${version.get(url)}"`) {
+          throw new Error('工作区构建已切换，正在重新加载预览。')
+        }
+        return response
+      }
       const localStyles = __PLAYGROUND_WATCH__ ? result.stylesheets.filter((url) => bundled.has(url)) : []
       const [runtime, css] = await Promise.all([
-        resolvePreviewImports(result, location.href, abort.signal),
-        localStyles.length ? loadWorkspaceStyles(result.css, localStyles, abort.signal) : result.css,
+        resolvePreviewImports(result, location.href, loadBundle),
+        localStyles.length ? loadWorkspaceStyles(result.css, localStyles, loadBundle) : result.css,
       ])
       fetchingModules = false
       if (current !== revision) return
@@ -206,7 +225,7 @@ export function useProjectPreview(onOpenProject: () => void) {
     }
   }
 
-  function failPreview(version: string | undefined) {
+  function failPreview(version: WorkspaceVersion | undefined) {
     failedWorkspaceVersion = version
     validation.value = 'failed'
     frameReady = false
@@ -376,7 +395,7 @@ export function useProjectPreview(onOpenProject: () => void) {
   }
 
   if (__PLAYGROUND_WATCH__) {
-    function observeWorkspace(version: string) {
+    function observeWorkspace(version: WorkspaceVersion) {
       const previous = workspaceVersion
       workspaceVersion = version
       if (previous !== version) moduleRetry = undefined
