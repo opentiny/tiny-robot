@@ -4,7 +4,7 @@
 
 <MultiFrameworkSwitcher />
 
-<MultiFrameworkExamplePreview example="multi-framework-counter" title="计数器">
+<MultiFrameworkExamplePreview example="counter-basic" title="计数器">
 
 <template #vue>
 

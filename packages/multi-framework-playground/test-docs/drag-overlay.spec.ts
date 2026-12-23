@@ -14,7 +14,10 @@ test('DragOverlay 文档示例可切换框架并处理文件拖放', async ({ pa
   ]) {
     await test.step(label, async () => {
       await switcher.getByRole('button', { name: label, exact: true }).click()
-      await expect(iframe).toHaveAttribute('src', new RegExp('framework=' + label.toLowerCase()))
+      await expect(iframe).toHaveAttribute(
+        'src',
+        new RegExp('/demos/drag-overlay-basic/\\?framework=' + label.toLowerCase()),
+      )
       await example.getByRole('button', { name: '查看代码', exact: true }).click()
       await expect(example.locator('.example-source')).toContainText(source)
       await example.getByRole('button', { name: '收起代码', exact: true }).click()

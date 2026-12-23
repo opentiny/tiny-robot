@@ -63,6 +63,40 @@ for (const [framework, label, component] of [
   })
 }
 
+test('独立预览的片段链接保留当前示例、框架和交互状态', async ({ page }) => {
+  await page.goto('demos/counter-basic/?framework=vue')
+  const button = page.getByRole('button', { name: '点击次数：0' })
+  await button.click()
+  await page.evaluate(() => {
+    const target = document.createElement('section')
+    target.id = 'preview-section'
+    for (const [text, href] of [
+      ['跳到章节', '#preview-section'],
+      ['返回顶部', '#'],
+      ['无效编码片段', '#%zz'],
+      ['已处理的链接', '#handled'],
+    ] as const) {
+      const anchor = document.createElement('a')
+      anchor.setAttribute('href', href)
+      anchor.textContent = text
+      if (href === '#handled') anchor.addEventListener('click', (event) => event.preventDefault())
+      target.append(anchor, ' ')
+    }
+    document.querySelector('#app')!.append(target)
+  })
+
+  const preview = page.url()
+  await page.getByRole('link', { name: '跳到章节' }).click()
+  await expect(page).toHaveURL(preview + '#preview-section')
+  await page.getByRole('link', { name: '已处理的链接' }).click()
+  await expect(page).toHaveURL(preview + '#preview-section')
+  await page.getByRole('link', { name: '无效编码片段' }).click()
+  await expect(page).toHaveURL(preview + '#%zz')
+  await page.getByRole('link', { name: '返回顶部' }).click()
+  await expect(page).toHaveURL(preview + '#')
+  await expect(page.getByRole('button', { name: '点击次数：1' })).toBeVisible()
+})
+
 test('文档 Playground 仅放行示例所需的 API 路径', async ({ page, baseURL }) => {
   const docs = new URL(baseURL!)
   await page.goto(

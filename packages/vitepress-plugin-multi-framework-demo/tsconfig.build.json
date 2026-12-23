@@ -14,6 +14,7 @@
   "include": [
     "src/index.ts",
     "src/client.ts",
+    "src/preview-load-queue.ts",
     "src/registry.ts",
     "src/build/*.ts",
     "src/vue.d.ts",

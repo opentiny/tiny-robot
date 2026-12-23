@@ -71,7 +71,9 @@ const alias = [
 
 const demos = multiFrameworkDemo({
   examplesDir: fileURLToPath(new URL('../demos/multi-framework', import.meta.url)),
-  registry: fileURLToPath(new URL('../demos/multi-framework/registry.ts', import.meta.url)),
+  previewPath: 'demos',
+  vueExamplesDir: demoDirectory,
+  previewSetup: fileURLToPath(new URL('../demos/multi-framework/preview-setup.ts', import.meta.url)),
   playground: {
     path: playgroundPath,
     examples: ['counter-basic'],
