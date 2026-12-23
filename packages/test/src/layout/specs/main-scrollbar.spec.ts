@@ -1,4 +1,5 @@
 import { expect, test } from '../helpers'
+import { cancelHandleDrag, startHandleDrag } from '../../../multi-framework/helpers/layout'
 
 test.describe('Layout 组件测试 - Main Scrollbar', () => {
   test('Props: scrollTarget - 应解析真实滚动宿主', async ({ layout }) => {
@@ -96,4 +97,73 @@ test.describe('Layout 组件测试 - Main Scrollbar', () => {
       })
       .toBe(true)
   })
+})
+
+test('LF-05 replacing the active host mid-drag cancels interaction and restores native scrolling on unmount', async ({
+  layout,
+  page,
+}) => {
+  await layout.scrollTarget.hover()
+  const thumb = layout.scrollbarThumb
+  const originalBody = await page
+    .locator('body')
+    .evaluate((node) => ({ cursor: node.style.cursor, userSelect: node.style.userSelect }))
+  const origin = await startHandleDrag(page, thumb)
+  await page.mouse.move(origin.x, origin.y + 30, { steps: 4 })
+  await expect(page.locator('body')).toHaveCSS('user-select', 'none')
+  await page.getByTestId('replace-scroll-host-btn').evaluate((node) => (node as HTMLButtonElement).click())
+  const replacement = page.getByTestId('layout-alternate-scroll-target')
+  await expect(replacement).toBeVisible()
+  await expect
+    .poll(() =>
+      page.locator('body').evaluate((node) => ({ cursor: node.style.cursor, userSelect: node.style.userSelect })),
+    )
+    .toEqual(originalBody)
+  await page.mouse.up()
+  await replacement.evaluate((node) => {
+    node.scrollTop = 400
+  })
+  await expect
+    .poll(() => thumb.evaluate((node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).m42))
+    .toBeGreaterThan(0)
+  const offset = await thumb.evaluate((node) => getComputedStyle(node).transform)
+  await layout.scrollTarget.evaluate((node) => {
+    node.scrollTop = 0
+  })
+  await expect(thumb).toHaveCSS('transform', offset)
+  await replacement.hover()
+  const next = await startHandleDrag(page, thumb)
+  await page.mouse.move(next.x, next.y + 30, { steps: 4 })
+  await expect.poll(() => replacement.evaluate((node) => node.scrollTop)).toBeGreaterThan(400)
+  await cancelHandleDrag(thumb)
+  try {
+    await expect
+      .poll(() =>
+        page.locator('body').evaluate((node) => ({ cursor: node.style.cursor, userSelect: node.style.userSelect })),
+      )
+      .toEqual(originalBody)
+    const stopped = await replacement.evaluate((node) => node.scrollTop)
+    await page.mouse.move(next.x, next.y + 50)
+    expect(await replacement.evaluate((node) => node.scrollTop)).toBe(stopped)
+  } finally {
+    await page.mouse.up()
+  }
+  await replacement.hover()
+  await startHandleDrag(page, thumb)
+  await page.getByTestId('toggle-proxy-scrollbar-btn').evaluate((node) => (node as HTMLButtonElement).click())
+  await expect(thumb).toHaveCount(0)
+  await expect
+    .poll(() =>
+      page.locator('body').evaluate((node) => ({ cursor: node.style.cursor, userSelect: node.style.userSelect })),
+    )
+    .toEqual(originalBody)
+  await page.mouse.up()
+  await expect(replacement).toHaveCSS('scrollbar-width', 'auto')
+  await replacement.hover()
+  const before = await replacement.evaluate((node) => node.scrollTop)
+  await page.mouse.wheel(0, 120)
+  await expect.poll(() => replacement.evaluate((node) => node.scrollTop)).toBeGreaterThan(before)
+  await page.getByTestId('toggle-proxy-scrollbar-btn').click()
+  await replacement.hover()
+  await expect(thumb).toHaveCount(1)
 })

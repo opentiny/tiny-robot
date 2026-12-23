@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { TrLayout } from '@opentiny/tiny-robot'
-import type { LayoutFloatingOptions, LayoutFloatingState } from '@opentiny/tiny-robot'
+import type { LayoutFloatingOptions, LayoutFloatingState, LayoutProps } from '@opentiny/tiny-robot'
 
 type LayoutMainScrollHost = HTMLElement | { $el: Element | null } | null | undefined
 
@@ -20,7 +20,7 @@ const floatingOptions: LayoutFloatingOptions = {
   resizable: false,
 }
 
-const floatingLayoutProps: Record<string, unknown> = {
+const floatingLayoutProps: LayoutProps = {
   mode: 'floating',
   floatingState,
   floatingOptions,
@@ -33,6 +33,7 @@ const scrollItems = Array.from({ length: 80 }, (_, index) => `css var item ${ind
   <div class="layout-css-vars">
     <div class="layout-css-vars__host layout-css-vars__host--wide">
       <TrLayout
+        mode="normal"
         data-testid="css-vars-normal-surface"
         class="layout-css-vars__layout layout-css-vars__layout--normal"
         :left-aside="{ mode: 'dock', open: true, expandedWidth: 220 }"
@@ -62,6 +63,7 @@ const scrollItems = Array.from({ length: 80 }, (_, index) => `css var item ${ind
 
     <div class="layout-css-vars__host layout-css-vars__host--narrow">
       <TrLayout
+        mode="normal"
         data-testid="css-vars-main-min-surface"
         class="layout-css-vars__layout layout-css-vars__layout--main-min"
         :left-aside="{ mode: 'dock', open: true, expandedWidth: 220 }"
@@ -83,6 +85,7 @@ const scrollItems = Array.from({ length: 80 }, (_, index) => `css var item ${ind
 
     <div class="layout-css-vars__host layout-css-vars__host--drawer">
       <TrLayout
+        mode="normal"
         data-testid="css-vars-right-drawer-surface"
         class="layout-css-vars__layout layout-css-vars__layout--drawer layout-css-vars__layout--right-drawer"
         :left-aside="{ mode: 'dock', open: true, expandedWidth: 312 }"
@@ -104,6 +107,7 @@ const scrollItems = Array.from({ length: 80 }, (_, index) => `css var item ${ind
 
     <div class="layout-css-vars__host layout-css-vars__host--drawer">
       <TrLayout
+        mode="normal"
         data-testid="css-vars-left-drawer-surface"
         class="layout-css-vars__layout layout-css-vars__layout--drawer layout-css-vars__layout--left-drawer"
         :left-aside="{ mode: 'drawer', open: true }"
@@ -125,6 +129,7 @@ const scrollItems = Array.from({ length: 80 }, (_, index) => `css var item ${ind
 
     <div class="layout-css-vars__host layout-css-vars__host--wide">
       <TrLayout
+        mode="normal"
         data-testid="css-vars-legacy-surface"
         class="layout-css-vars__layout layout-css-vars__layout--legacy"
         :left-aside="{ mode: 'dock', open: true, expandedWidth: 280 }"
@@ -164,6 +169,7 @@ const scrollItems = Array.from({ length: 80 }, (_, index) => `css var item ${ind
 
     <div class="layout-css-vars__host layout-css-vars__host--scrollbar">
       <TrLayout
+        mode="normal"
         data-testid="css-vars-scrollbar-surface"
         class="layout-css-vars__layout layout-css-vars__layout--scrollbar"
       >

@@ -138,6 +138,7 @@ function updateDrawerRightOpen(detail: LayoutAsideOpenValue) {
       <h3>Blocked Controlled Aside</h3>
       <div class="aside-state-fixtures__host">
         <TrLayout
+          mode="normal"
           class="aside-state-fixtures__layout"
           :style="baseLayoutStyle"
           :left-aside="blockedLeftAside"
@@ -162,6 +163,7 @@ function updateDrawerRightOpen(detail: LayoutAsideOpenValue) {
       <h3>Uncontrolled Aside</h3>
       <div class="aside-state-fixtures__host">
         <TrLayout
+          mode="normal"
           class="aside-state-fixtures__layout"
           :style="baseLayoutStyle"
           :left-aside="uncontrolledLeftAside"
@@ -192,6 +194,7 @@ function updateDrawerRightOpen(detail: LayoutAsideOpenValue) {
       <h3>Drawer Width Aside</h3>
       <div class="aside-state-fixtures__host">
         <TrLayout
+          mode="normal"
           class="aside-state-fixtures__layout"
           :style="drawerLayoutStyle"
           :left-aside="drawerLeftAside"
@@ -229,6 +232,7 @@ function updateDrawerRightOpen(detail: LayoutAsideOpenValue) {
       <h3>Undefined Controlled Keys Aside</h3>
       <div class="aside-state-fixtures__host">
         <TrLayout
+          mode="normal"
           class="aside-state-fixtures__layout"
           :style="baseLayoutStyle"
           :left-aside="undefinedLeftAside"
