@@ -153,7 +153,9 @@ pnpm -F @opentiny/tiny-robot-multi-framework-playground exec playwright test --c
 
 静态检查遍历[已接入的多框架示例](../../docs/.vitepress/plugins/demo-playground.mjs)，核对三端项目快照、入口导出、源码文件、导入映射和本地构建资源。新增示例加入该清单后会自动参与检查。
 
-浏览器默认验证 Counter、Anchor 和 ModelSelector 的三端基础示例，并覆盖框架联动、编辑分享、旧链接和消息交互等场景。将 `PLAYGROUND_FULL_EXAMPLES=1` 加在最后一条命令前，可额外运行 Anchor 搜索和 ModelSelector 各变体的三端交互测试。已有文档服务时，可为浏览器测试指定 `PLAYGROUND_DOCS_URL=http://127.0.0.1:5173/`。
+浏览器默认验证 Counter、Anchor 和 ModelSelector 的三端基础示例、框架联动、编辑分享和旧链接恢复。消息示例使用 useMessage Basic 和 Chat 快速开始验证多文件加载与沙箱回复，同时检查依赖浏览器持久化的示例隐藏 Playground 入口。
+
+在最后一条命令前加上 `PLAYGROUND_FULL_EXAMPLES=1`，可额外运行标有 `@full-example` 的用例，包括 Anchor 搜索、ModelSelector 各变体、其余 useMessage 和 Chat 示例以及 AIClient 兼容示例。已有文档服务时，可为浏览器测试指定 `PLAYGROUND_DOCS_URL=http://127.0.0.1:5173/`。
 
 默认 CDN 构建使用 `PLAYGROUND_USE_WORKSPACE=false`，Vue 组件测试通过本地模块模拟 CDN 响应。可设置 `PLAYGROUND_LIVE_CDN=1` 验证线上依赖。在可访问 npm CDN 的环境中，设置 `QUICK_ASSIST_PLAYGROUND_CDN=1` 还可验证 Monaco 选区解释。
 

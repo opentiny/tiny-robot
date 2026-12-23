@@ -12,7 +12,8 @@ test.beforeAll(async () => {
 })
 
 for (const name of ['Basic', 'NonStreaming', 'RequestState', 'ErrorHandling', 'OnBeforeRequest', 'CustomChunk']) {
-  test(`useMessage ${name} 从文档打开后能收到模拟回复`, async ({ page, context, baseURL }) => {
+  const coverage = name === 'Basic' ? {} : { tag: '@full-example' }
+  test(`useMessage ${name} 从文档打开后能收到模拟回复`, coverage, async ({ page, context, baseURL }) => {
     await routeWorkspaceModules(context, baseURL!, modules)
     await page.goto('tools/message.html')
     const demo = page.locator(`[data-demo="tools/message/${name}.vue"]`)

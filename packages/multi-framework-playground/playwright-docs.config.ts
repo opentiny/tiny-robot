@@ -8,6 +8,7 @@ const previewCommand = process.env.CI ? 'pnpm -F docs exec vite preview' : 'pnpm
 
 export default defineConfig({
   testDir: './test-docs',
+  grepInvert: process.env.PLAYGROUND_FULL_EXAMPLES === '1' ? undefined : /@full-example\b/,
   timeout: 60_000,
   expect: { timeout: 15_000 },
   use: { baseURL, browserName: 'chromium' },
