@@ -82,7 +82,7 @@ npm install markdown-it dompurify
 
 Bubble 组件支持渲染图片内容。当 `content` 为数组且包含 `type: 'image_url'` 的内容项时，会自动使用 Image 渲染器。
 
-图文混合时，可以通过 `contentRenderMode` 控制渲染方式：
+单条消息图文混合时，可以通过 `contentRenderMode` 控制渲染方式：
 
 - `'single'` 模式：文本和图片在同一个 box 中渲染
 - `'split'` 模式：每个内容项（文本或图片）单独一个 box
@@ -94,11 +94,13 @@ Bubble 组件支持渲染图片内容。当 `content` 为数组且包含 `type: 
 通过 `contentRenderMode` 设置内容渲染模式：
 
 - `'single'`（默认）：所有内容在一个 box 中渲染
-- `'split'`：当 `content` 为数组时，每个内容项单独一个 box
+- `'split'`：仅当气泡内只有一条消息且内容为非空数组时，每项单独渲染一个 box 和一个 `content-footer`。组内有多条消息时，整组共用一个 box 和一个 `content-footer`。
 
 <demo vue="../../demos/bubble/content-render-mode.vue" title="内容渲染模式" description="对比 single 与 split 模式处理数组内容时的布局差异。" />
 
-> **注意**：`'single'` 模式会将所有内容在一个 box 中渲染（默认）。`'split'` 模式会在 `content` 为数组时，将每个内容项单独一个 box 渲染。
+两种模式下，`loading` 为 `true` 时，同一条消息中匹配内置 Loading 的内容项共用一个加载图标。优先级更高的自定义渲染器仍按原索引逐项渲染。按数组项分框时，切换加载状态会保留各项的分框和 `content-footer`，加载期间隐藏空的默认分框。
+
+加载结束后，正文按数组顺序展示。内置 Reasoning 只在第一项（索引 0）匹配时，在正文前显示一次 `reasoning_content`。如果优先级更高的自定义渲染器接管第一项，内置 Reasoning 不会在后续项补充显示。
 
 #### 内容解析器
 
@@ -352,6 +354,8 @@ defineProps<BubbleContentRendererProps>()
 - 内部递归渲染时传入 `renderer.attributes`，保证 `BubbleProvider` / match 注入的 attributes 不丢失
 - 多根节点组件需要 `inheritAttrs: false`，并把 `$attrs` 显式绑定到当前渲染器真正代表的 DOM 节点上
 
+对于多项内容，内置 Reasoning 只会在首项匹配时移除 `reasoning_content`，再为该项正文重新选择渲染器。后续项直接用原消息匹配，`find` 和 `contentAttributes` 仍能读到 `message.reasoning_content`。为所有文本项配置正文渲染器时，可使用 `priority: 1` 和 `find: (_, content) => content.type === 'text'`，让首项先显示思考详情，后续项也能匹配正文渲染器。
+
 下方示例中，`contentAttributes` 使用函数形式，并根据 `message.reasoning_content` 分发不同属性；match 的 `attributes` 会落到自定义推理块上，递归渲染普通 `content` 时会重新计算并传递新的 `contentAttributes`。
 
 <demo vue="../../demos/bubble/custom-composite-renderer.vue" :vueFiles="['../../demos/bubble/custom-composite-renderer.vue', '../../demos/bubble/RecursiveReasoningRenderer.vue']" title="复合内容渲染器" description="拆分推理字段并递归渲染剩余内容，同时保留 Provider 注入的 attributes。" />
@@ -510,7 +514,13 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 
 对 Kit 管理的工具调用，合成表单会等待 `state.askUserRuntime.toolCallId` 对应的 `state.toolCall` 状态进入 `awaiting-approval` 后再显示；Kit 已附加表单但调用尚未就绪时，表单保持禁用。独立使用 Bubble 时，也可以直接传入 `AskUserContent`。
 
-表单状态由应用维护，需监听 Bubble 发出的 `state-change`，将新状态写回消息的 `state`。单个表单的状态保存在 `state.askUser` 中，类型为 `AskUserState`；多个表单则使用按交互 ID 索引的 `AskUserStateMap`。
+在 `BubbleList` 中，表单可交互前就应为每条消息提供稳定且唯一的 `message.id`。独立使用 `Bubble` 时，`id` 可选。如果使用，请从首次渲染起保持不变。表单显示后再补充、更换或移除 ID，或让原本唯一的 ID 变为重复值，都可能使表单重新挂载并丢失本地草稿。即使指定了交互 ID，也不能避免这种情况。
+
+不同消息可以复用同一个交互 ID，同一条消息中的多个表单应使用不同的交互 ID。
+
+表单和分组结构保持不变时，组内重排、替换同组其他消息或移动整个分组都会保留原消息的本地草稿。拆分或合并分组可能重新挂载表单，即使消息 ID 不变，也可能丢失本地草稿。
+
+输入文字只更新本地草稿，不会触发 `state-change`。切换步骤或提交时，应用需监听 `state-change` 并将事件中的状态写回消息的 `state`。单个表单的状态保存在 `state.askUser` 中，类型为 `AskUserState`；多个表单则使用按交互 ID 索引的 `AskUserStateMap`。
 
 表单处于 `error` 状态时，输入和步骤导航会锁定，需通过“重试”恢复；设置 `retryable: false` 后不提供重试入口。
 
@@ -592,7 +602,7 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 | `avatar`                    | 气泡头像的 Vue 节点或组件                                             | `VNode \| Component`                                          | —                              | 否   |
 | `placement`                 | 气泡在容器起始侧或结束侧对齐                                          | `'start' \| 'end'`                                            | `'start'`                      | 否   |
 | `shape`                     | 气泡外形                                                              | `'corner' \| 'rounded' \| 'none'`                             | `'corner'`                     | 否   |
-| `content-render-mode`       | `single` 把内容放入一个 box；`split` 为数组中的每个内容项创建独立 box | `'single' \| 'split'`                                         | `'single'`                     | 否   |
+| `content-render-mode`       | `single` 共用一个 box，`split` 仅对单条消息的数组内容逐项分框 | `'single' \| 'split'`                                         | `'single'`                     | 否   |
 | `content-resolver`          | 在选择渲染器前解析消息内容                                            | `(message: BubbleMessage) => ChatMessageContent \| undefined` | `(message) => message.content` | 否   |
 | `fallback-box-renderer`     | 没有匹配规则时使用的 box 渲染器                                       | `Component<BubbleBoxRendererProps>`                           | 内置默认渲染器                 | 否   |
 | `fallback-content-renderer` | 没有匹配规则时使用的内容渲染器                                        | `Component<BubbleContentRendererProps>`                       | 内置默认渲染器                 | 否   |
