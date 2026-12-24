@@ -37,16 +37,11 @@ function unionRect(root: Document, rects: DOMRectReadOnly[]): DOMRectReadOnly {
   }
 }
 
-// A DOM Range can span text omitted from Selection.toString(). Resolve auto
-// through ancestors, stopping at explicit overrides such as user-select: text.
+// Chromium can select an explicit user-select: auto descendant of a
+// user-select: none element. Use the text parent's own computed value.
 function isUnselectable(node: Node): boolean {
-  const view = node.ownerDocument?.defaultView
-  if (!view) return false
-  for (let element = node.parentElement; element; element = element.parentElement) {
-    const { userSelect } = view.getComputedStyle(element)
-    if (userSelect !== 'auto') return userSelect === 'none'
-  }
-  return false
+  const parent = node.parentElement
+  return !!parent && parent.ownerDocument.defaultView?.getComputedStyle(parent).userSelect === 'none'
 }
 
 /** Merge text fragments on each visual line, excluding enclosing element boxes. */
