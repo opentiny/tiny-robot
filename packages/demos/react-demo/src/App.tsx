@@ -113,9 +113,9 @@ export function App() {
                       borderRadius: 8,
                     }}
                   >
-                    <strong>Scoped {mode === 'light' ? 'Light' : 'Dark'} Provider</strong>
+                    <strong>{mode === 'light' ? 'Scoped Light Provider' : 'Scoped Dark Provider'}</strong>
                     <p style={{ margin: '4px 0 0', color: 'var(--tr-text-secondary)' }}>
-                      局部{mode === 'light' ? '亮' : '暗'}色主题容器（独立于页面全局主题）
+                      {`局部${mode === 'light' ? '亮' : '暗'}色主题容器（独立于页面全局主题）`}
                     </p>
                   </div>
                 </ThemeProvider>
