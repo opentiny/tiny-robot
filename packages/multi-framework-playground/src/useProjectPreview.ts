@@ -1,13 +1,16 @@
-import { computed, onMounted, onUnmounted, reactive, shallowRef } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, shallowRef, watch } from 'vue'
 import type { compileExample } from './compile'
 import { importMapFile } from './import-map'
 import { makeProjectLink, projectHashPrefix, readProjectSnapshot, type PlaygroundProject } from './project-link.mjs'
 import { previewDocument, previewErrorType, previewReadyType } from './preview'
 import { compilationProblems, type Problem } from './problems'
+import { bundledModuleURLs, bundledRuntimeAssets } from './runtime-presets'
 import { starterLinks } from './starter-links'
 import { resolvePreviewImports } from './preview-dependencies'
 import { preparePreviewModuleGraph } from './preview-module-graph'
-import { restorePreviewStyles, discoverPreviewStyles } from './preview-styles'
+import { restorePreviewStyles, discoverPreviewStyles, loadWorkspaceStyles } from './preview-styles'
+
+declare const __PLAYGROUND_WATCH__: boolean
 
 export type Draft = PlaygroundProject & { file: string }
 type PreviewOutput = Awaited<ReturnType<typeof compileExample>>
@@ -37,11 +40,63 @@ function samePreview(previous: PreviewOutput, next: PreviewOutput) {
   )
 }
 
+function workspacePaths(output: PreviewOutput, bundled: Set<string>) {
+  // Use the same resolved URLs as the script and stylesheet loaders, including same-origin HTTPS mappings.
+  const base = new URL('.', location.href).href
+  const paths = [...Object.values(output.imports), ...output.stylesheets].flatMap((url) => {
+    if (!bundled.has(url)) return []
+    const path = url.slice(base.length)
+    return Object.hasOwn(bundledRuntimeAssets, path) ? [] : [path]
+  })
+  return [...new Set(paths)].sort().join('\n')
+}
+
+type WorkspaceVersion = ReadonlyMap<string, string>
+
+// Short checks leave HTTP connections available when many demo tabs share the dev server.
+function watchWorkspaceAssets(paths: string[], observe: (version: WorkspaceVersion) => void) {
+  const controller = new AbortController()
+  const assets = paths.map((path) => ({ path, url: new URL(path, location.href).href }))
+  let current: WorkspaceVersion | undefined
+  let timer: number
+  async function checkUpdates() {
+    try {
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(4_000)])
+      const response = await fetch('./workspace-updates', { signal })
+      if (!response.ok) return
+      const versions: Record<string, string> = await response.json()
+      if (signal.aborted) return
+      // Keep the same identity across polls until a watched asset changes.
+      if (!current || assets.some(({ path, url }) => current?.get(url) !== versions[path])) {
+        current = new Map(assets.map(({ path, url }) => [url, versions[path]]))
+      }
+      observe(current)
+    } catch {
+      // The dev server may be restarting. Compare with the last successful check.
+    } finally {
+      if (!controller.signal.aborted) timer = window.setTimeout(checkUpdates, 1200)
+    }
+  }
+  void checkUpdates()
+  return () => {
+    controller.abort()
+    clearTimeout(timer)
+  }
+}
+
 export function useProjectPreview(onOpenProject: () => void) {
+  const bundled = bundledModuleURLs(location.href)
+  const remoteStyles = (output: PreviewOutput) => output.stylesheets.filter((url) => !bundled.has(url))
   const saved = shallowRef<PlaygroundProject>()
   const draft = shallowRef<Draft>()
   const dirty = computed(() => !!draft.value && (!saved.value || !sameProjectContent(draft.value, saved.value)))
-  const frame = shallowRef<{ document: string; revision: number; output: PreviewOutput; statusKey: string }>()
+  const frame = shallowRef<{
+    document: string
+    revision: number
+    output: PreviewOutput
+    statusKey: string
+    workspaceVersion?: WorkspaceVersion
+  }>()
   const previewFrame = shallowRef<HTMLIFrameElement>()
   const buildProblems = shallowRef<Problem[]>([])
   const runtimeProblem = shallowRef<Problem>()
@@ -57,6 +112,11 @@ export function useProjectPreview(onOpenProject: () => void) {
   let revision = 0
   let compiledRevision = -1
   let frameReady = false
+  const watchedPaths = shallowRef('')
+  let workspaceVersion: WorkspaceVersion | undefined
+  let failedWorkspaceVersion: WorkspaceVersion | undefined
+  let moduleRevision = -1
+  let moduleRetry: { after: number; nextDelay: number } | undefined
   const validation = shallowRef<'pending' | 'ready' | 'failed'>('pending')
 
   let activeHash: string | undefined
@@ -90,23 +150,45 @@ export function useProjectPreview(onOpenProject: () => void) {
   }
 
   async function compile(current: number, project: Draft) {
+    let fetchingModules = false
     try {
       const { compileExample } = await import('./compile')
       if (current !== revision) return
       const result = await compileExample({ ...project, files: { ...project.files } }, location.href)
       if (current !== revision) return
       buildProblems.value = []
-      if (frame.value && samePreview(frame.value.output, result)) {
+      if (__PLAYGROUND_WATCH__) watchedPaths.value = workspacePaths(result, bundled)
+      // A poll can finish while modules are loading. Keep the pre-fetch version with this frame.
+      const version = workspaceVersion
+      moduleRevision = current
+      if (frame.value && frame.value.workspaceVersion === version && samePreview(frame.value.output, result)) {
         compiledRevision = current
         updatePreviewValidation()
         return
       }
-      const runtime = await resolvePreviewImports(result, location.href, abort.signal)
+      fetchingModules = true
+      const { signal } = abort
+      async function loadBundle(url: string) {
+        if (!__PLAYGROUND_WATCH__) return fetch(url, { signal })
+        const response = await fetch(url, { signal, redirect: 'error' })
+        // A rebuild can finish and revert between two polls. Verify each file against the same snapshot.
+        if (response.ok && version?.has(url) && response.headers.get('ETag') !== `"${version.get(url)}"`) {
+          throw new Error('工作区构建已切换，正在重新加载预览。')
+        }
+        return response
+      }
+      const localStyles = __PLAYGROUND_WATCH__ ? result.stylesheets.filter((url) => bundled.has(url)) : []
+      const [runtime, css] = await Promise.all([
+        resolvePreviewImports(result, location.href, loadBundle),
+        localStyles.length ? loadWorkspaceStyles(result.css, localStyles, loadBundle) : result.css,
+      ])
+      fetchingModules = false
       if (current !== revision) return
+      moduleRetry = undefined
       const lookup = lookupPreviewModules(result)
       const [imports, styles] = await Promise.all([
         lookup.graph.restore(runtime, abort.signal),
-        restorePreviewStyles(result.css, result.stylesheets),
+        restorePreviewStyles(css, remoteStyles(result)),
       ])
       if (current !== revision) return
       compiledRevision = current
@@ -121,22 +203,29 @@ export function useProjectPreview(onOpenProject: () => void) {
           location.origin,
           statusKey,
           lookup.graph.paths,
-          styles.restored,
+          styles.restored || localStyles.length > 0,
         ),
         revision: current,
         output: result,
+        workspaceVersion: version,
       }
       runtimeProblem.value = undefined
     } catch (cause) {
       if (current === revision) {
         buildProblems.value = compilationProblems(cause, project.files)
         runtimeProblem.value = undefined
-        failPreview()
+        if (__PLAYGROUND_WATCH__ && fetchingModules) {
+          // Retry once on the next poll, then back off while the same build is unavailable.
+          const delay = moduleRetry?.nextDelay ?? 0
+          moduleRetry = { after: performance.now() + delay, nextDelay: delay ? Math.min(delay * 2, 30_000) : 2_000 }
+        }
+        failPreview(fetchingModules ? undefined : workspaceVersion)
       }
     }
   }
 
-  function failPreview() {
+  function failPreview(version: WorkspaceVersion | undefined) {
+    failedWorkspaceVersion = version
     validation.value = 'failed'
     frameReady = false
     frame.value = undefined
@@ -145,7 +234,7 @@ export function useProjectPreview(onOpenProject: () => void) {
   function updatePreviewValidation() {
     if (compiledRevision !== revision) return
     if (runtimeProblem.value) {
-      failPreview()
+      failPreview(frame.value?.workspaceVersion)
     } else if (frameReady) {
       validation.value = 'ready'
       autosave()
@@ -162,7 +251,7 @@ export function useProjectPreview(onOpenProject: () => void) {
       updatePreviewValidation()
       discoverPreviewModules()
       if (frame.value?.output.stylesheets.length) {
-        void discoverPreviewStyles(frame.value.output.stylesheets, abort.signal)
+        void discoverPreviewStyles(remoteStyles(frame.value.output), abort.signal)
       }
       return
     }
@@ -190,6 +279,8 @@ export function useProjectPreview(onOpenProject: () => void) {
     if (hash === activeHash) return
     activeHash = hash
     checkpoint = undefined
+    watchedPaths.value = ''
+    moduleRetry = undefined
     previewModuleLookup?.abort.abort()
     previewModuleLookup = undefined
     abort.abort()
@@ -301,6 +392,33 @@ export function useProjectPreview(onOpenProject: () => void) {
       if (link) return { link, isCurrent: () => canPersist(edited, current) }
       return
     }
+  }
+
+  if (__PLAYGROUND_WATCH__) {
+    function observeWorkspace(version: WorkspaceVersion) {
+      const previous = workspaceVersion
+      workspaceVersion = version
+      if (previous !== version) moduleRetry = undefined
+      if (!draft.value) return
+      if (validation.value === 'pending') {
+        // Once loading has started, even the first known version can supersede an unversioned attempt.
+        if (moduleRevision === revision && previous !== version) scheduleCompile(draft.value)
+        return
+      }
+      const current = validation.value === 'ready' ? frame.value?.workspaceVersion : failedWorkspaceVersion
+      if (current !== version && (!moduleRetry || performance.now() >= moduleRetry.after)) scheduleCompile(draft.value)
+    }
+
+    watch(
+      watchedPaths,
+      (paths, _, cleanup) => {
+        workspaceVersion = undefined
+        moduleRetry = undefined
+        if (paths) cleanup(watchWorkspaceAssets(paths.split('\n'), observeWorkspace))
+      },
+      // Invalidate the old snapshot before compile starts loading a different set of assets.
+      { flush: 'sync' },
+    )
   }
 
   onMounted(() => {

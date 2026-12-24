@@ -1,22 +1,22 @@
 import { ImportMapError } from './import-map'
 import type { compileExample } from './compile'
-import { bundledRuntimeAssets } from './runtime-presets'
+import { bundledModuleURLs } from './runtime-presets'
 
 export async function resolvePreviewImports(
   output: Awaited<ReturnType<typeof compileExample>>,
   base: string,
-  signal: AbortSignal,
+  load: (url: string) => Promise<Response>,
 ) {
   const { imports } = output
-  const presetURLs = new Set(Object.keys(bundledRuntimeAssets).map((asset) => new URL(asset, base).href))
+  const presetURLs = bundledModuleURLs(base)
   const embedded = new Map<string, Promise<string>>()
   const dataURL = (source: string) => 'data:text/javascript;charset=utf-8,' + encodeURIComponent(source)
 
   function resolve(url: string) {
-    if (!presetURLs.has(url)) return url
+    if (!presetURLs.has(url) || url.endsWith('.css')) return url
     let module = embedded.get(url)
     if (!module) {
-      module = fetch(url, { signal }).then(async (response) => {
+      module = load(url).then(async (response) => {
         if (!response.ok) throw new ImportMapError(`无法加载运行模块（${response.status}）：${url}`)
         return dataURL(await response.text())
       })

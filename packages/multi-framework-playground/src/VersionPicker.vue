@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, shallowRef, useId } from 'vue'
 
 const props = defineProps<{
-  defaultChoice: { id: string; label: string }
+  choices: { id: string; label: string }[]
   loadVersions: () => Promise<string[]>
   label: string
   current: { id: string; label: string }
@@ -24,7 +24,7 @@ const loading = shallowRef(false)
 const failed = shallowRef(false)
 const versions = shallowRef<string[]>()
 const term = computed(() => query.value.trim().toLowerCase())
-const showDefault = computed(() => props.defaultChoice.label.toLowerCase().includes(term.value))
+const matchingChoices = computed(() => props.choices.filter(({ label }) => label.toLowerCase().includes(term.value)))
 const matchingVersions = computed(() =>
   (versions.value ?? []).filter((version) => version.toLowerCase().includes(term.value)),
 )
@@ -120,7 +120,7 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOnOutside))
       >
         <span :id="valueId">{{ current.label }}</span>
         <!-- Lucide ChevronDown. See public/LICENSE.lucide. -->
-        <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+        <svg v-if="!disabled" aria-hidden="true" focusable="false" viewBox="0 0 24 24">
           <path d="m6 9 6 6 6-6" />
         </svg>
       </button>
@@ -138,19 +138,20 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOnOutside))
         />
         <div ref="list" class="runtime-list">
           <button
-            v-if="showDefault"
+            v-for="choice in matchingChoices"
+            :key="choice.id"
             type="button"
-            :aria-current="current.id === defaultChoice.id ? 'true' : undefined"
-            @click="select(defaultChoice.id)"
+            :aria-current="current.id === choice.id ? 'true' : undefined"
+            @click="select(choice.id)"
           >
-            {{ defaultChoice.label }}
+            {{ choice.label }}
           </button>
           <p v-if="loading" role="status">正在加载版本…</p>
           <div v-else-if="failed" class="runtime-retry">
             <p role="status">无法加载版本</p>
             <button type="button" @click="retry">重试</button>
           </div>
-          <p v-else-if="!showDefault && !matchingVersions.length" role="status">无匹配版本</p>
+          <p v-else-if="!matchingChoices.length && !matchingVersions.length" role="status">无匹配版本</p>
           <p v-else-if="!versions?.length" role="status">暂无可用版本</p>
           <button
             v-for="version in matchingVersions"
@@ -197,7 +198,8 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOnOutside))
 }
 .runtime-trigger:disabled {
   cursor: default;
-  opacity: 0.6;
+  color: var(--muted);
+  background: var(--sidebar);
 }
 .runtime-trigger span {
   overflow: hidden;
@@ -278,6 +280,16 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOnOutside))
 }
 .runtime-retry button {
   color: var(--selection-text);
+}
+@media (max-width: 540px) {
+  .runtime-field {
+    justify-content: space-between;
+  }
+  .runtime-trigger {
+    inline-size: clamp(112px, 39vw, 150px);
+    gap: 4px;
+    padding-inline: 6px;
+  }
 }
 @media (pointer: coarse) {
   .runtime-search {

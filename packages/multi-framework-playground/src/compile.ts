@@ -68,10 +68,15 @@ export async function compileExample(
         contents: sources.get(path),
         loader: 'text',
       }))
-      onResolve({ filter: /.*/ }, ({ path, importer, kind }) => {
+      onResolve({ filter: /.*/ }, ({ path, importer, kind, namespace }) => {
         if (kind === 'url-token' && /^(?:#|data:)/i.test(path)) return { path, external: true }
 
         const url = resolveImport(path)
+        if (kind === 'import-rule') {
+          // external-style is generated exclusively from a validated import-map URL.
+          if (namespace === 'external-style') return { path, external: true }
+          if (url && new URL(url).pathname.endsWith('.css')) return { path: url, external: true }
+        }
         if (kind === 'import-statement' && url && new URL(url).pathname.endsWith('.css')) {
           return { path: url, namespace: 'external-style' }
         }

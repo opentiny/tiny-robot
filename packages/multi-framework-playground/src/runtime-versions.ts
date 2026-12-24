@@ -40,7 +40,7 @@ function onlineImports(
   imports: Record<string, unknown>,
 ): Record<string, string> {
   if (framework === 'vue') return { vue: `${jsDelivr}vue@${version}/dist/vue.esm-browser.prod.js` }
-  return framework === 'react' ? reactImports(version) : angularImports(version, imports)
+  return framework === 'react' ? reactImports(version, imports) : angularImports(version, imports)
 }
 
 export function bundledRuntimeLabel(framework: Framework) {
@@ -66,6 +66,9 @@ export function changeRuntime(framework: Framework, imports: Record<string, unkn
   // Extra Angular packages need to share the CDN copy of @angular/core at the default version too.
   const useLocal = bundled && !(framework === 'angular' && hasOptionalAngularModules(imports))
   const selected = useLocal ? { ...preset.imports } : onlineImports(framework, version, imports)
+  if (framework === 'react' && useLocal && Object.hasOwn(imports, 'react-dom')) {
+    selected['react-dom'] = preset.imports.react
+  }
   if (framework === 'angular' && useLocal) {
     for (const name of ['@angular/common', '@angular/common/http']) {
       if (Object.hasOwn(imports, name)) selected[name] = preset.imports['@angular/core']

@@ -1,5 +1,5 @@
 import { makeProjectLink } from '../src/project-link.mjs'
-import { tinyRobotImports } from './dependency-presets.mjs'
+import { tinyRobotImports, workspaceImports } from './dependency-presets.mjs'
 import { availablePath } from './file-path.mjs'
 import { createPlaygroundProject } from './project-url.mjs'
 
@@ -8,11 +8,19 @@ const esm = 'https://esm.sh/'
 const monaco = esm + 'monaco-editor@0.57.0'
 
 /**
- * @param {{ entry: string, files: Record<string, string>, title?: string, tinyRobotVersion?: string, imports?: Record<string, string>, stylesheet?: string | false }} options
+ * @param {{ entry: string, files: Record<string, string>, title?: string, workspace?: boolean, tinyRobotVersion?: string, imports?: Record<string, string>, stylesheet?: string | false }} options
  */
-export function createVueDemoProject({ entry, files, title, tinyRobotVersion = 'latest', imports = {}, stylesheet }) {
+export function createVueDemoProject({
+  entry,
+  files,
+  title,
+  workspace = false,
+  tinyRobotVersion = 'latest',
+  imports = {},
+  stylesheet,
+}) {
   const dependencies = {
-    ...tinyRobotImports(tinyRobotVersion),
+    ...(workspace ? workspaceImports : tinyRobotImports(tinyRobotVersion)),
     '@opentiny/next-sdk': esm + '@opentiny/next-sdk@0.4.11?bundle',
     '@vueuse/core': esm + '@vueuse/core@13.9.0?external=vue&target=es2022',
     'recorder-core': esm + 'recorder-core@1.3.25011100',
@@ -38,7 +46,7 @@ export function createVueDemoProject({ entry, files, title, tinyRobotVersion = '
         : stylesheet === false
           ? []
           : [
-              `@import "${dependencies['@opentiny/tiny-robot/dist/style.css']}" layer(base);`,
+              `@import "${workspace ? '@opentiny/tiny-robot/dist/style.css' : dependencies['@opentiny/tiny-robot/dist/style.css']}" layer(base);`,
               `@import "${cdn}@opentiny/vue-theme@3.22.0/index.min.css" layer(base);`,
             ]
     if (usesMonaco) rules.push(`@import "${monaco}/es2022/editor/editor.api.css";`)
