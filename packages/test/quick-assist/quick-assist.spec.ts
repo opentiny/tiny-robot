@@ -241,29 +241,32 @@ for (const placement of [
   })
 }
 
-for (const userSelect of ['', 'auto', 'text'] as const) {
-  const title = userSelect
-    ? `bottom-end includes selected button text with explicit user-select: ${userSelect}`
-    : 'bottom-end ignores unselectable button text inside the selection range'
-  test(title, async ({ page }) => {
+for (const userSelect of ['', 'auto', 'text', 'none'] as const) {
+  test(`bottom-end follows selected text inside user-select: none with child ${userSelect || 'unset'}`, async ({
+    page,
+  }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    const line = await page.locator('#mixed').evaluate((element, userSelect) => {
+    await page.locator('#mixed').evaluate((element, value) => {
       element.innerHTML =
-        '云日志监控提供一站式日志采集<br><button style="user-select:none"><span>接入日志</span></button>'
+        '云日志监控提供一站式日志采集<br><button style="-webkit-user-select:none;user-select:none"><span>接入日志</span></button>'
       const label = element.querySelector('span')!
-      if (userSelect) label.style.userSelect = userSelect
-      const range = document.createRange()
-      range.selectNodeContents(userSelect ? label.firstChild! : element.firstChild!)
-      return range.getBoundingClientRect().toJSON()
+      label.style.setProperty('-webkit-user-select', value)
+      label.style.userSelect = value
     }, userSelect)
     await select(page, '#mixed')
-    const selection = await page.evaluate(() => {
-      const selected = window.getSelection()!
-      return { text: selected.toString().trim(), range: selected.getRangeAt(0).toString() }
+    const { text, rangeText, line } = await page.locator('#mixed').evaluate((element) => {
+      const selection = window.getSelection()!
+      const text = selection.toString().trim()
+      // Engines differ on whether an explicit auto overrides the button's none.
+      const last = text.includes('接入日志') ? element.querySelector('span')! : element
+      const range = document.createRange()
+      range.selectNodeContents(last.firstChild!)
+      return { text, rangeText: selection.getRangeAt(0).toString(), line: range.getBoundingClientRect().toJSON() }
     })
-    if (userSelect) expect(selection.text).toContain('接入日志')
-    else expect(selection.text).toBe('云日志监控提供一站式日志采集')
-    expect(selection.range).toContain('接入日志')
+    expect(rangeText).toContain('接入日志')
+    expect(text).toContain('云日志监控提供一站式日志采集')
+    if (userSelect === 'text') expect(text).toContain('接入日志')
+    if (!userSelect || userSelect === 'none') expect(text).not.toContain('接入日志')
     const helpButton = page.getByRole('button', { name: '智能帮助', exact: true })
     await expect(helpButton).toBeVisible()
     const box = await helpButton.boundingBox()

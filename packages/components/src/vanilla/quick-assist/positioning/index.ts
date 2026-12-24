@@ -37,11 +37,40 @@ function unionRect(root: Document, rects: DOMRectReadOnly[]): DOMRectReadOnly {
   }
 }
 
-// Chromium can select an explicit user-select: auto descendant of a
-// user-select: none element. Use the text parent's own computed value.
+const inheritsUserSelect = new WeakMap<Document, boolean>()
+
+function userSelectOf(element: Element): string | undefined {
+  const style = element.ownerDocument.defaultView?.getComputedStyle(element)
+  return style?.userSelect || style?.getPropertyValue('-webkit-user-select')
+}
+
+// Some engines compute an unset child's user-select as none under none.
+// Others report auto, so only those engines need to walk the ancestors.
+function inheritsNone(doc: Document): boolean {
+  const cached = inheritsUserSelect.get(doc)
+  if (cached !== undefined) return cached
+
+  const host = doc.createElement('div')
+  host.hidden = true
+  host.style.setProperty('-webkit-user-select', 'none', 'important')
+  host.style.setProperty('user-select', 'none', 'important')
+  const child = host.attachShadow({ mode: 'closed' }).appendChild(doc.createElement('span'))
+  doc.documentElement.appendChild(host)
+  try {
+    const inherits = userSelectOf(child) === 'none'
+    inheritsUserSelect.set(doc, inherits)
+    return inherits
+  } finally {
+    host.remove()
+  }
+}
+
 function isUnselectable(node: Node): boolean {
-  const parent = node.parentElement
-  return !!parent && parent.ownerDocument.defaultView?.getComputedStyle(parent).userSelect === 'none'
+  for (let element = node.parentElement; element; element = element.parentElement) {
+    const value = userSelectOf(element)
+    if (value !== 'auto' || inheritsNone(element.ownerDocument)) return value === 'none'
+  }
+  return false
 }
 
 /** Merge text fragments on each visual line, excluding enclosing element boxes. */
