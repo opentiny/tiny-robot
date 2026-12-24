@@ -213,7 +213,6 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     themes: ['light', 'dark'],
     viewports: ['mobile'],
     frameworks: ['vue'],
-    pendingBaseline: true,
     assertFullViewportSelectors: ['[data-type="markdown"] pre'],
     assertVisibleText: ['toHaveScreenshot'],
   },
@@ -242,7 +241,6 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     themes: ['light', 'dark'],
     viewports: ['desktop', 'mobile'],
     frameworks: ['vue'],
-    pendingBaseline: true,
     assertVisibleSelectors: [
       '[data-placement="end"] img[alt="User"]',
       '[data-placement="start"] img[alt="AI"]',
@@ -257,7 +255,6 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     themes: ['light', 'dark'],
     viewports: ['desktop', 'mobile'],
     frameworks: ['vue'],
-    pendingBaseline: true,
     assertVisibleText: ['已思考', '整理本周日程，核对会议时间。', '周三下午可以安排会议。'],
   },
   {
@@ -267,7 +264,6 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     themes: ['light', 'dark'],
     viewports: ['desktop', 'mobile'],
     frameworks: ['vue'],
-    pendingBaseline: true,
     assertVisibleText: ['是否允许检查样式包？', '等待确认', '允许', '拒绝', '@opentiny/tiny-robot-styles'],
   },
   {
@@ -277,7 +273,6 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     themes: ['light', 'dark'],
     viewports: ['desktop', 'mobile'],
     frameworks: ['vue'],
-    pendingBaseline: true,
     assertVisibleText: ['请选择会议时间', '周三下午', '周四上午', '提交'],
   },
   {
