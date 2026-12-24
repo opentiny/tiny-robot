@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { applyThemeToTarget, subscribeToSystemColorMode } from '../src/dom'
+import { applyThemeToTarget, readSystemColorMode, subscribeToSystemColorMode } from '../src/dom'
 import type { ResolvedColorMode } from '../src'
 
 it('applies the selected theme to the requested target', () => {
@@ -10,6 +10,11 @@ it('applies the selected theme to the requested target', () => {
 
   applyThemeToTarget(document, '#nested', 'forest', 'dark')
   expect(Object.fromEntries(attrs)).toEqual({ 'data-tr-theme': 'forest', 'data-tr-color-mode': 'dark' })
+})
+
+it('reads the current system mode before subscribing and falls back to light without a window', () => {
+  expect(readSystemColorMode({ matchMedia: () => ({ matches: true }) as MediaQueryList })).toBe('dark')
+  expect(readSystemColorMode(null)).toBe('light')
 })
 
 it('reports system changes for the lifetime of the subscription', () => {

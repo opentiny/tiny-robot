@@ -62,5 +62,8 @@ test('IC-03 inherits the custom background while hover follows the nested color 
     await expect(edit).toHaveCSS('background-color', 'rgb(18, 52, 86)')
     await edit.hover()
     await expect(edit).toHaveCSS('background-color', hover)
+    const override = await page.addStyleTag({ content: 'body { --tr-icon-button-hover-bg: red }' })
+    await expect(edit).toHaveCSS('background-color', 'rgb(255, 0, 0)')
+    await override.evaluate((style) => style.remove())
   }
 })

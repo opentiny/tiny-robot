@@ -38,7 +38,7 @@ React 和 Angular 的共享样式将 `svgSize` 应用于按钮的直接子元素
 
 普通背景 `--tr-icon-button-bg` 沿 DOM 继承。嵌套区域需要透明背景时，可在该区域显式设置 `--tr-icon-button-bg: transparent`。
 
-悬停背景 `--tr-icon-button-hover-bg` 默认在 `:root`、`[data-tr-theme]` 和 `[data-tr-color-mode]` 上取该元素的 `--tr-container-bg-hover` 值。普通后代元素继承已解析的悬停色。要在普通容器内单独调整按钮悬停色，直接覆盖 `--tr-icon-button-hover-bg`。
+悬停时优先使用按钮或祖先显式设置的 `--tr-icon-button-hover-bg`，嵌套主题继续继承该值。未指定时，默认悬停色取自最近的 `:root`、`[data-tr-theme]` 或 `[data-tr-color-mode]` 上的 `--tr-container-bg-hover`。普通容器可通过 `--tr-icon-button-hover-bg` 单独调整按钮悬停色。
 
 ## 验收
 

@@ -1,6 +1,6 @@
 import React from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { IconButton } from '@opentiny/tiny-robot-react/icon-button'
 import { ThemeProvider, useTheme } from '@opentiny/tiny-robot-react/theme-provider'
 
@@ -217,4 +217,35 @@ it('keeps suspended theme changes out of urgent color updates until the transiti
   })
   check('detail', 'forest')
   expect(changes).toEqual(['forest'])
+})
+
+it.each([
+  ['auto', 'light'],
+  ['light', 'dark'],
+  ['dark', 'light'],
+])('toggles the initial %s preference against a dark system in a child layout effect', (initial, expected) => {
+  const query = Object.assign(new EventTarget(), { matches: true })
+  vi.stubGlobal('matchMedia', () => query)
+  function Consumer() {
+    const { toggleColorMode } = useTheme()!
+    React.useLayoutEffect(() => toggleColorMode(), [])
+    return <ToggleTheme />
+  }
+  try {
+    localStorage.setItem('first-toggle', JSON.stringify({ colorMode: initial }))
+    const tree = (initialize: boolean) => (
+      <ThemeProvider storage={localStorage} storageKey="first-toggle">
+        {initialize ? <Consumer /> : <ToggleTheme />}
+      </ThemeProvider>
+    )
+    const { unmount } = render(tree(true))
+    expect(screen.getByRole('button').getAttribute('aria-label')).toBe(expected)
+    expect(document.documentElement.dataset.trColorMode).toBe(expected)
+    expect(JSON.parse(localStorage.getItem('first-toggle')!)).toEqual({ colorMode: expected })
+    unmount()
+    render(tree(false))
+    expect(screen.getByRole('button').getAttribute('aria-label')).toBe(expected)
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

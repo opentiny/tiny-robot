@@ -11,7 +11,7 @@ import {
   type ThemeData,
   type ThemeProviderOptions,
 } from '@opentiny/tiny-robot-core/theme-provider'
-import { applyThemeToTarget, subscribeToSystemColorMode } from '@opentiny/tiny-robot-core/dom'
+import { applyThemeToTarget, readSystemColorMode, subscribeToSystemColorMode } from '@opentiny/tiny-robot-core/dom'
 import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect'
 
 export interface ThemeProviderProps extends ThemeProviderOptions {
@@ -46,7 +46,15 @@ export function ThemeProvider({
   onThemeChange,
   onColorModeChange,
 }: ThemeProviderProps) {
-  const [initial] = useState(() => ({ defaultTheme, defaultColorMode, storage, storageKey }))
+  const [initial] = useState(() => {
+    // A child layout effect may toggle before the provider's own layout effect.
+    let stored: Partial<ThemeData> | undefined
+    return {
+      defaultTheme,
+      defaultColorMode,
+      readStored: () => (stored ??= readThemeData(storage, storageKey)),
+    }
+  })
   const [local, setLocal] = useState<Partial<ThemeData> & { ready: boolean }>({ ready: false })
   const [systemColorMode, setSystemColorMode] = useState<ResolvedColorMode>('light')
   const previous = useRef<ThemeData>()
@@ -56,7 +64,7 @@ export function ThemeProvider({
 
   useIsomorphicLayoutEffect(() => {
     if (!previous.current) {
-      const stored = readThemeData(initial.storage, initial.storageKey)
+      const stored = initial.readStored()
       const defaults = {
         theme: stored.theme ?? initial.defaultTheme,
         colorMode: stored.colorMode ?? initial.defaultColorMode,
@@ -103,13 +111,15 @@ export function ThemeProvider({
   }
 
   function toggleColorMode() {
+    const system = ready ? systemColorMode : readSystemColorMode(typeof window === 'undefined' ? null : window)
     if (controlledMode !== undefined) {
-      onColorModeChange?.(oppositeColorMode(resolvedColorMode))
+      onColorModeChange?.(oppositeColorMode(resolveColorMode(controlledMode, system)))
       return
     }
+    const fallback = ready ? colorMode : (initial.readStored().colorMode ?? initial.defaultColorMode)
     setLocal((current) => ({
       ...current,
-      colorMode: oppositeColorMode(resolveColorMode(current.colorMode ?? colorMode, systemColorMode)),
+      colorMode: oppositeColorMode(resolveColorMode(current.colorMode ?? fallback, system)),
     }))
   }
 

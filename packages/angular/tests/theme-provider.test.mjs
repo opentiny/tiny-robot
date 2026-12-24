@@ -76,10 +76,21 @@ test('persists projected ngOnInit changes alongside restored fields in Zoneless 
   const dom = new JSDOM('<app-theme-test></app-theme-test>', { url: 'https://example.test' })
   globalThis.window = dom.window
   globalThis.document = dom.window.document
+  const query = new dom.window.EventTarget()
+  query.matches = true
+  dom.window.matchMedia = () => query
   const storage = dom.window.localStorage
   storage.setItem('bound', '{"theme":"forest","colorMode":"light"}')
   storage.setItem('declined', '{"theme":"forest","colorMode":"auto"}')
   storage.setItem('init', '{"theme":"forest"}')
+
+  class InitialToggle {
+    theme = useTheme()
+    ngOnInit() {
+      this.theme.toggleColorMode()
+    }
+  }
+  Component({ selector: 'app-initial-toggle', template: '' })(InitialToggle)
 
   class Consumer {
     theme = useTheme()
@@ -96,8 +107,13 @@ test('persists projected ngOnInit changes alongside restored fields in Zoneless 
   }
   Component({
     selector: 'app-theme-test',
-    imports: [TrThemeProviderComponent, Consumer],
+    imports: [TrThemeProviderComponent, Consumer, InitialToggle],
     template: `
+      <section id="auto">
+        <tr-theme-provider targetElement="#auto" [storage]="storage" storageKey="auto">
+          <app-initial-toggle />
+        </tr-theme-provider>
+      </section>
       <section id="bound">
         @if (initialize) {
           <tr-theme-provider [(colorMode)]="colorMode" targetElement="#bound" [storage]="storage" storageKey="bound">
@@ -123,6 +139,8 @@ test('persists projected ngOnInit changes alongside restored fields in Zoneless 
   const app = await bootstrapApplication(App, { providers: [provideZonelessChangeDetection()] })
   try {
     const check = () => {
+      assert.equal(document.querySelector('#auto').dataset.trColorMode, 'light')
+      assert.deepEqual(JSON.parse(storage.getItem('auto')), { colorMode: 'light' })
       assert.equal(document.querySelector('#bound').dataset.trColorMode, 'dark')
       assert.equal(document.querySelector('#bound').dataset.trTheme, 'forest')
       assert.deepEqual(JSON.parse(storage.getItem('bound')), { theme: 'forest', colorMode: 'dark' })

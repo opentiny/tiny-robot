@@ -24,7 +24,7 @@ import {
   type ThemeData,
   type ThemeStorage,
 } from '@opentiny/tiny-robot-core/theme-provider'
-import { applyThemeToTarget, subscribeToSystemColorMode } from '@opentiny/tiny-robot-core/dom'
+import { applyThemeToTarget, readSystemColorMode, subscribeToSystemColorMode } from '@opentiny/tiny-robot-core/dom'
 
 @Component({
   selector: 'tr-theme-provider',
@@ -43,6 +43,8 @@ export class TrThemeProviderComponent implements OnInit {
   readonly themeChange = output<string>()
   readonly colorModeChange = output<ColorMode>()
 
+  private readonly document = inject(DOCUMENT)
+  private readonly stored = computed(() => readThemeData(this.storage(), this.storageKey()))
   private initialInputs: Partial<ThemeData> = {}
   private readonly initial = signal<ThemeData | null>(null)
   private readonly local = signal<Partial<ThemeData>>({})
@@ -57,12 +59,11 @@ export class TrThemeProviderComponent implements OnInit {
   readonly resolvedColorMode = computed(() => resolveColorMode(this.currentColorMode(), this.systemColorMode()))
 
   constructor() {
-    const document = inject(DOCUMENT)
     const destroyRef = inject(DestroyRef)
     let previous: ThemeData | undefined
 
     afterNextRender(() => {
-      const stored = readThemeData(this.storage(), this.storageKey())
+      const stored = this.stored()
       const defaults = {
         theme: stored.theme ?? this.defaultTheme(),
         colorMode: stored.colorMode ?? this.defaultColorMode(),
@@ -72,7 +73,7 @@ export class TrThemeProviderComponent implements OnInit {
         colorMode: this.initialInputs.colorMode ?? defaults.colorMode,
       }
       this.initial.set(defaults)
-      destroyRef.onDestroy(subscribeToSystemColorMode(document.defaultView, (mode) => this.systemMode.set(mode)))
+      destroyRef.onDestroy(subscribeToSystemColorMode(this.document.defaultView, (mode) => this.systemMode.set(mode)))
     })
 
     afterRenderEffect({
@@ -80,7 +81,7 @@ export class TrThemeProviderComponent implements OnInit {
         if (!this.initial()) return
 
         const current = { theme: this.currentTheme(), colorMode: this.currentColorMode() }
-        applyThemeToTarget(document, this.targetElement(), current.theme, this.resolvedColorMode())
+        applyThemeToTarget(this.document, this.targetElement(), current.theme, this.resolvedColorMode())
         persistThemeChanges(this.storage(), this.storageKey(), previous, current)
         previous = current
       },
@@ -109,7 +110,12 @@ export class TrThemeProviderComponent implements OnInit {
   }
 
   toggleColorMode(): void {
-    this.setColorMode(oppositeColorMode(this.resolvedColorMode()))
+    if (this.initial()) {
+      this.setColorMode(oppositeColorMode(this.resolvedColorMode()))
+      return
+    }
+    const mode = this.colorMode() ?? this.local().colorMode ?? this.stored().colorMode ?? this.defaultColorMode()
+    this.setColorMode(oppositeColorMode(resolveColorMode(mode, readSystemColorMode(this.document.defaultView))))
   }
 }
 
