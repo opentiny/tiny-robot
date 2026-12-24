@@ -154,10 +154,10 @@ export function createTemplateTestHelper(page: Page) {
      * 聚焦到模板块内容开头
      */
     async focusTemplateStart(index: number) {
-      // 等待模板插入后的异步聚焦完成，避免它覆盖块首选区。
+      // 插入后总是异步聚焦第一个块，等待完成后再定位到目标块。
       await expect
         .poll(() =>
-          this.getTemplateContent(index).evaluate((content) => {
+          this.getTemplateContent(0).evaluate((content) => {
             const selection = window.getSelection()
             return selection?.isCollapsed && content.contains(selection.anchorNode)
           }),
