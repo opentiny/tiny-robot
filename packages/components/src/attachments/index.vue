@@ -58,7 +58,19 @@ function handleAction(payload: { action: ActionButton; file: Attachment }) {
 const wrapClass = computed(() => (props.wrap ? 'wrap' : 'no-wrap'))
 
 const registerSenderContent = useSenderContentRegistration()
-const unregisterSenderContent = registerSenderContent?.('attachments', fileList)
+const senderFileList = computed(() =>
+  fileList.value.map(({ id, name, url, rawFile, status, message, fileType, size }) => ({
+    id,
+    name,
+    url,
+    rawFile,
+    status,
+    message,
+    fileType,
+    size,
+  })),
+)
+const unregisterSenderContent = registerSenderContent?.('attachments', senderFileList)
 
 onBeforeUnmount(() => {
   unregisterSenderContent?.()

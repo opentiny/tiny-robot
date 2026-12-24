@@ -95,6 +95,13 @@ describe('attachments', () => {
     expect(getAttachmentVariant([...images, { url: '/report.pdf' }])).toBe('card')
     expect(getAttachmentPreview(images, images[1])).toEqual({ images: images.slice(0, 2), index: 1 })
     expect(getAttachmentPreview(images, images[2])).toBeUndefined()
+
+    const withoutIds = [
+      { url: '/first.png', fileType: 'image' as const },
+      { url: '/second.png', fileType: 'image' as const },
+    ]
+    expect(getAttachmentPreview(withoutIds, withoutIds[1])).toEqual({ images: withoutIds, index: 1 })
+    expect(getAttachmentPreview(withoutIds, { ...withoutIds[1] })).toBeUndefined()
   })
 
   it('cancels pending downloads and releases only component URLs', () => {

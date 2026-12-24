@@ -168,7 +168,13 @@ export function getAttachmentVariant(
 export function getAttachmentPreview<T extends Attachment>(items: readonly T[], selected: Attachment) {
   // 过滤出所有图片类型且非错误状态的文件
   const images = items.filter((item) => item.fileType === 'image' && (item.status ?? 'success') === 'success')
-  const index = images.findIndex((item) => item.id === selected.id)
+  const identityIndex = images.findIndex((item) => item === selected)
+  const index =
+    identityIndex >= 0
+      ? identityIndex
+      : selected.id === undefined
+        ? -1
+        : images.findIndex((item) => item.id === selected.id)
   return index < 0 ? undefined : { images, index }
 }
 

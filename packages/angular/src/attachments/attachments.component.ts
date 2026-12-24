@@ -286,6 +286,7 @@ export class TrAttachmentsComponent {
   )
   protected readonly picture = computed(() => getAttachmentVariant(this.files(), this.variant()) === 'picture')
   protected readonly activePreview = signal<{ images: Attachment[]; index: number } | undefined>(undefined)
+  private disposed = false
   protected readonly formatSize = formatFileSize
   protected readonly isRawIcon = isRawSvgIconDescriptor
   protected readonly icons = {
@@ -298,7 +299,10 @@ export class TrAttachmentsComponent {
   }
 
   constructor() {
-    inject(DestroyRef).onDestroy(this.downloader.dispose)
+    inject(DestroyRef).onDestroy(() => {
+      this.disposed = true
+      this.downloader.dispose()
+    })
   }
 
   protected cardClass(file: NormalizedAttachment) {
@@ -345,7 +349,7 @@ export class TrAttachmentsComponent {
     action.handler?.(file)
     if (action.type === 'download') {
       this.download.emit({ event, file })
-      this.downloader.download(event, file)
+      if (!this.disposed) this.downloader.download(event, file)
     } else if (action.type === 'preview') {
       this.showPreview(event, file)
     } else {
