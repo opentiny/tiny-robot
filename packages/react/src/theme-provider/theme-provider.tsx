@@ -47,7 +47,9 @@ export function ThemeProvider({
   onColorModeChange,
 }: ThemeProviderProps) {
   const [initial] = useState(() => ({ defaultTheme, defaultColorMode, storage, storageKey }))
-  const [local, setLocal] = useState<ThemeData | null>(null)
+  const [local, setLocal] = useState<Partial<ThemeData> | null>(null)
+  // Child layout effects and batched commands can run before React commits the next render.
+  const pending = useRef<Partial<ThemeData>>({})
   const [systemColorMode, setSystemColorMode] = useState<ResolvedColorMode>('light')
   const previous = useRef<ThemeData>()
   const theme = controlledTheme ?? local?.theme ?? initial.defaultTheme
@@ -55,13 +57,19 @@ export function ThemeProvider({
   const resolvedColorMode = resolveColorMode(colorMode, systemColorMode)
 
   useIsomorphicLayoutEffect(() => {
-    const stored = readThemeData(initial.storage, initial.storageKey)
-    setLocal({
-      theme: stored.theme ?? initial.defaultTheme,
-      colorMode: stored.colorMode ?? initial.defaultColorMode,
-    })
-    return subscribeToSystemColorMode(window, setSystemColorMode)
-  }, [initial])
+    if (!previous.current) {
+      const stored = readThemeData(initial.storage, initial.storageKey)
+      const defaults = {
+        theme: stored.theme ?? initial.defaultTheme,
+        colorMode: stored.colorMode ?? initial.defaultColorMode,
+      }
+      previous.current = { theme: controlledTheme ?? defaults.theme, colorMode: controlledMode ?? defaults.colorMode }
+      pending.current = { ...defaults, ...pending.current }
+      setLocal(pending.current)
+    }
+  }, [initial, controlledTheme, controlledMode])
+
+  useIsomorphicLayoutEffect(() => subscribeToSystemColorMode(window, setSystemColorMode), [])
 
   const ready = local !== null
   useIsomorphicLayoutEffect(() => {
@@ -76,16 +84,28 @@ export function ThemeProvider({
     previous.current = current
   }, [ready, storage, storageKey, theme, colorMode])
 
+  function updateLocal(patch: Partial<ThemeData>) {
+    pending.current = { ...pending.current, ...patch }
+    if (previous.current) setLocal(pending.current)
+  }
+
   function setTheme(value: string) {
-    if (value === theme) return
-    if (controlledTheme === undefined) setLocal((current) => ({ colorMode, ...current, theme: value }))
-    onThemeChange?.(value)
+    const current = controlledTheme ?? pending.current.theme
+    if (value === current) return
+    if (controlledTheme === undefined) updateLocal({ theme: value })
+    if (value !== (current ?? initial.defaultTheme)) onThemeChange?.(value)
   }
 
   function setColorMode(value: ColorMode) {
-    if (value === colorMode) return
-    if (controlledMode === undefined) setLocal((current) => ({ theme, ...current, colorMode: value }))
-    onColorModeChange?.(value)
+    const current = controlledMode ?? pending.current.colorMode
+    if (value === current) return
+    if (controlledMode === undefined) updateLocal({ colorMode: value })
+    if (value !== (current ?? initial.defaultColorMode)) onColorModeChange?.(value)
+  }
+
+  function toggleColorMode() {
+    const current = controlledMode ?? pending.current.colorMode ?? initial.defaultColorMode
+    setColorMode(oppositeColorMode(resolveColorMode(current, systemColorMode)))
   }
 
   return (
@@ -97,7 +117,7 @@ export function ThemeProvider({
         systemColorMode,
         setTheme,
         setColorMode,
-        toggleColorMode: () => setColorMode(oppositeColorMode(resolvedColorMode)),
+        toggleColorMode,
       }}
     >
       {children}

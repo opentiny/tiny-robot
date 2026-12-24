@@ -42,10 +42,15 @@ export class TrThemeProviderComponent {
   readonly themeChange = output<string>()
   readonly colorModeChange = output<ColorMode>()
 
-  private readonly local = signal<ThemeData | null>(null)
+  private readonly initial = signal<ThemeData | null>(null)
+  private readonly local = signal<Partial<ThemeData>>({})
   private readonly systemMode = signal<ResolvedColorMode>('light')
-  readonly currentTheme = computed(() => this.theme() ?? this.local()?.theme ?? this.defaultTheme())
-  readonly currentColorMode = computed(() => this.colorMode() ?? this.local()?.colorMode ?? this.defaultColorMode())
+  readonly currentTheme = computed(
+    () => this.theme() ?? this.local().theme ?? this.initial()?.theme ?? this.defaultTheme(),
+  )
+  readonly currentColorMode = computed(
+    () => this.colorMode() ?? this.local().colorMode ?? this.initial()?.colorMode ?? this.defaultColorMode(),
+  )
   readonly systemColorMode = this.systemMode.asReadonly()
   readonly resolvedColorMode = computed(() => resolveColorMode(this.currentColorMode(), this.systemColorMode()))
 
@@ -56,16 +61,18 @@ export class TrThemeProviderComponent {
 
     afterNextRender(() => {
       const stored = readThemeData(this.storage(), this.storageKey())
-      this.local.set({
+      const defaults = {
         theme: stored.theme ?? this.defaultTheme(),
         colorMode: stored.colorMode ?? this.defaultColorMode(),
-      })
+      }
+      previous = { theme: this.theme() ?? defaults.theme, colorMode: this.colorMode() ?? defaults.colorMode }
+      this.initial.set(defaults)
       destroyRef.onDestroy(subscribeToSystemColorMode(document.defaultView, (mode) => this.systemMode.set(mode)))
     })
 
     afterRenderEffect({
       write: () => {
-        if (!this.local()) return
+        if (!this.initial()) return
 
         const current = { theme: this.currentTheme(), colorMode: this.currentColorMode() }
         applyThemeToTarget(document, this.targetElement(), current.theme, this.resolvedColorMode())
@@ -76,19 +83,19 @@ export class TrThemeProviderComponent {
   }
 
   setTheme(value: string): void {
-    if (value === this.currentTheme()) return
-    if (this.theme() === undefined) {
-      this.local.update((current) => ({ colorMode: this.currentColorMode(), ...current, theme: value }))
+    const current = this.currentTheme()
+    if (this.theme() === undefined && value !== this.local().theme) {
+      this.local.update((local) => ({ ...local, theme: value }))
     }
-    this.themeChange.emit(value)
+    if (value !== current) this.themeChange.emit(value)
   }
 
   setColorMode(value: ColorMode): void {
-    if (value === this.currentColorMode()) return
-    if (this.colorMode() === undefined) {
-      this.local.update((current) => ({ theme: this.currentTheme(), ...current, colorMode: value }))
+    const current = this.currentColorMode()
+    if (this.colorMode() === undefined && value !== this.local().colorMode) {
+      this.local.update((local) => ({ ...local, colorMode: value }))
     }
-    this.colorModeChange.emit(value)
+    if (value !== current) this.colorModeChange.emit(value)
   }
 
   toggleColorMode(): void {

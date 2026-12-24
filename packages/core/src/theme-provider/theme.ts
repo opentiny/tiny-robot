@@ -51,7 +51,12 @@ export function readThemeData(storage: ThemeStorage | undefined, key: string): P
 }
 
 export function writeThemeData(storage: ThemeStorage | undefined, key: string, patch: Partial<ThemeData>): void {
-  if (storage) storage.setItem(key, JSON.stringify({ ...readStorageRecord(storage, key), ...patch }))
+  if (!storage) return
+  try {
+    storage.setItem(key, JSON.stringify({ ...readStorageRecord(storage, key), ...patch }))
+  } catch {
+    // Persistence is optional. A full or blocked store must not interrupt theme updates.
+  }
 }
 
 export function persistThemeChanges(

@@ -1,8 +1,10 @@
 import React from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
-import { expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, expect, it } from 'vitest'
 import { IconButton } from '@opentiny/tiny-robot-react/icon-button'
 import { ThemeProvider, useTheme } from '@opentiny/tiny-robot-react/theme-provider'
+
+afterEach(cleanup)
 
 function ToggleTheme() {
   const theme = useTheme()!
@@ -39,4 +41,121 @@ it('keeps the committed color mode when the parent declines an update in StrictM
   rerender(tree('dark'))
   expect(screen.getByRole('button').getAttribute('aria-label')).toBe('dark')
   expect(changes.map((value) => JSON.parse(value))).toEqual([{ colorMode: 'dark' }])
+})
+
+it('keeps the selected mode when Suspense reconnects layout effects', () => {
+  const pending = new Promise(() => {})
+  function Content({ hidden }: { hidden: boolean }) {
+    if (hidden) throw pending
+    return <ToggleTheme />
+  }
+  const tree = (hidden: boolean) => (
+    <React.StrictMode>
+      <React.Suspense fallback="Loading">
+        <ThemeProvider defaultColorMode="light">
+          <Content hidden={hidden} />
+        </ThemeProvider>
+      </React.Suspense>
+    </React.StrictMode>
+  )
+  const { rerender } = render(tree(false))
+  fireEvent.click(screen.getByRole('button', { name: 'light' }))
+  rerender(tree(true))
+  expect(screen.getByText('Loading')).toBeTruthy()
+  rerender(tree(false))
+  expect(screen.getByRole('button').getAttribute('aria-label')).toBe('dark')
+  expect(document.documentElement.dataset.trColorMode).toBe('dark')
+})
+
+it('combines child layout updates with stored fields on mount', () => {
+  function Consumer() {
+    const { setColorMode, theme, colorMode } = useTheme()!
+    React.useLayoutEffect(() => setColorMode('dark'), [])
+    return (
+      <output>
+        {theme}/{colorMode}
+      </output>
+    )
+  }
+  localStorage.setItem('mount', '{"theme":"forest"}')
+  render(
+    <ThemeProvider defaultColorMode="light" storage={localStorage} storageKey="mount">
+      <Consumer />
+    </ThemeProvider>,
+  )
+  expect(screen.getByRole('status').textContent).toBe('forest/dark')
+  expect(document.documentElement.dataset.trColorMode).toBe('dark')
+  expect(JSON.parse(localStorage.getItem('mount')!)).toEqual({ theme: 'forest', colorMode: 'dark' })
+})
+
+it('applies batched uncontrolled commands in order and restores the committed values', () => {
+  function Consumer() {
+    const { theme, colorMode, setTheme, setColorMode, toggleColorMode } = useTheme()!
+    return (
+      <>
+        <output>
+          {theme}/{colorMode}
+        </output>
+        <button
+          onClick={() => {
+            setTheme('forest')
+            setTheme('ocean')
+            setColorMode('dark')
+            setColorMode('light')
+          }}
+        >
+          Restore
+        </button>
+        <button
+          onClick={() => {
+            toggleColorMode()
+            toggleColorMode()
+          }}
+        >
+          Toggle twice
+        </button>
+      </>
+    )
+  }
+  localStorage.setItem('batch', '{"theme":"ocean","colorMode":"light"}')
+  const tree = (
+    <React.StrictMode>
+      <ThemeProvider storage={localStorage} storageKey="batch">
+        <Consumer />
+      </ThemeProvider>
+    </React.StrictMode>
+  )
+  const { unmount } = render(tree)
+  for (const name of ['Restore', 'Toggle twice']) {
+    fireEvent.click(screen.getByRole('button', { name }))
+    expect(screen.getByRole('status').textContent).toBe('ocean/light')
+    expect(document.documentElement.dataset.trColorMode).toBe('light')
+    expect(document.documentElement.dataset.trTheme).toBe('ocean')
+  }
+  unmount()
+  render(tree)
+  expect(screen.getByRole('status').textContent).toBe('ocean/light')
+})
+
+it('keeps working during a storage quota error and persists subsequent changes', () => {
+  let full = true
+  const storage = {
+    getItem: (key: string) => localStorage.getItem(key),
+    setItem(key: string, value: string) {
+      if (full) throw new DOMException('Storage full', 'QuotaExceededError')
+      localStorage.setItem(key, value)
+    },
+  }
+  render(
+    <ThemeProvider defaultColorMode="light" storage={storage} storageKey="quota">
+      <ToggleTheme />
+    </ThemeProvider>,
+  )
+  for (const mode of ['dark', 'light', 'dark']) {
+    fireEvent.click(screen.getByRole('button'))
+    expect(screen.getByRole('button').getAttribute('aria-label')).toBe(mode)
+    expect(document.documentElement.dataset.trColorMode).toBe(mode)
+    if (mode === 'light') full = false
+  }
+  expect(JSON.parse(localStorage.getItem('quota')!)).toEqual({ colorMode: 'dark' })
 })
