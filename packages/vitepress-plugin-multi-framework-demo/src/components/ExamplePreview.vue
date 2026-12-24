@@ -6,6 +6,7 @@ import { frameworks, type Framework } from '../frameworks'
 import { previewPagePath } from '../preview-page'
 import { demoPreviewLoadQueue } from '../preview-load-queue'
 import { previewStatusMessage } from '../preview/status'
+import PlaygroundIcon from './PlaygroundIcon.vue'
 import playground from 'virtual:multi-framework-demo-playground'
 
 declare const __MULTI_FRAMEWORK_DEMO_PREVIEW_PATH__: string
@@ -400,19 +401,7 @@ onUnmounted(() => {
         aria-label="在新标签页打开 Playground"
         title="在新标签页打开 Playground"
       >
-        <svg
-          aria-hidden="true"
-          focusable="false"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <rect x="3" y="3" width="18" height="18" rx="2" />
-          <path d="m9 8 7 4-7 4Z" />
-        </svg>
+        <PlaygroundIcon />
       </a>
     </div>
 
@@ -432,9 +421,10 @@ onUnmounted(() => {
 
 .example-description {
   margin: 0;
-  padding: 12px 16px;
+  padding: 6px 16px;
   border-top: 1px solid var(--vp-c-divider);
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 20px;
 }
 
 .preview-viewport {
@@ -554,42 +544,44 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 3px 8px;
-  border-top: 1px solid var(--vp-c-divider);
+  gap: 4px;
+  padding: 2px 8px;
+  border-top: 1px dashed var(--vp-c-divider);
+}
 
-  > .example-action,
-  > :deep(:is(button, a)) {
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+.example-actions > :deep(:is(button, a)) {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--vp-c-text-2);
+  text-decoration: none;
+
+  @media (pointer: coarse) {
     width: 36px;
     height: 36px;
-    border-radius: 6px;
-    color: var(--vp-c-text-2);
-    text-decoration: none;
+  }
 
-    &:hover {
-      background: var(--vp-c-default-soft);
-      color: var(--vp-c-text-1);
-    }
+  &:hover,
+  &[aria-expanded='true'] {
+    background: var(--vp-c-default-soft);
+    color: var(--vp-c-text-1);
+  }
 
-    &:focus-visible {
-      outline: 2px solid var(--vp-c-brand-1);
-      outline-offset: -2px;
-    }
-
-    &[aria-expanded='true'] {
-      background: var(--vp-c-default-soft);
-      color: var(--vp-c-text-1);
-    }
+  &:focus-visible {
+    outline: 2px solid var(--vp-c-brand-1);
+    outline-offset: -2px;
   }
 }
 
-.example-actions svg {
-  width: 18px;
-  height: 18px;
+.example-actions :deep(svg) {
+  display: block;
+  width: 16px;
+  height: 16px;
 }
 
 .example-source {

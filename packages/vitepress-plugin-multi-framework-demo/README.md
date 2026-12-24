@@ -311,6 +311,8 @@ Angular 组件在 `styles` 中内联 CSS 时，相对资源路径以组件文件
 
 `MultiFrameworkSwitcher` 默认使用按钮组（`variant="buttons"`）。空间较窄的页面可使用原生下拉框（`variant="select"`）。两种样式都可放在 Markdown 或侧栏中，并用 URL 的 `framework` 参数记录选择。
 
+切换器放在文档正文中时，标签恰好为 `Vue`、`React` 和 `Angular` 的 VitePress `code-group` 会同步显示所选框架。点击任一组的框架标签也会切换同页的预览和其他框架代码组。示例源码区的文件标签独立切换。
+
 在上面的 Markdown 示例中，把开始标签改为 `<MultiFrameworkSwitcher variant="select" v-slot="{ framework }">` 即可切换成下拉框。
 
 语义变量默认引用 VitePress 主题。可在站点主题样式的 `:root` 或包裹切换器的容器上覆盖它们。

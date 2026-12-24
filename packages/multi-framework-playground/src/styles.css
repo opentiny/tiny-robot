@@ -74,6 +74,9 @@ p {
   flex: none;
 }
 @media (max-width: 400px) {
+  .context {
+    padding-inline: 8px;
+  }
   .context-title {
     flex-wrap: nowrap;
     max-inline-size: 100%;
