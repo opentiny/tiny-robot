@@ -46,17 +46,39 @@ export async function expectStrictScreenshot(target: Page | Locator, info: TestI
 
   // Fast path for matching screenshots. Otherwise wait for consecutive stable renders.
   if (mode !== 'all' && expected && samePixels(expected, actual)) return
-  await expect
-    .poll(
-      async () => {
-        const previous = actual
-        bytes = await capture()
-        actual = PNG.sync.read(bytes)
-        return samePixels(previous, actual)
-      },
-      { message: `Unstable screenshot: ${component}/${name}` },
-    )
-    .toBe(true)
+
+  async function attachComparison(diff?: Buffer) {
+    for (const [label, body] of [
+      ['expected', baseline],
+      ['actual', bytes],
+      ['diff', diff],
+    ] as const) {
+      if (body) await info.attach(`${name.slice(0, -4)}-${label}.png`, { body, contentType: 'image/png' })
+    }
+  }
+
+  try {
+    await expect
+      .poll(
+        async () => {
+          const previous = actual
+          const next = await capture()
+          actual = PNG.sync.read(next)
+          bytes = next
+          return samePixels(previous, actual)
+        },
+        { message: `Unstable screenshot: ${component}/${name}` },
+      )
+      .toBe(true)
+  } catch (error) {
+    try {
+      await attachComparison(expected && compareScreenshots(expected, actual)?.diff)
+    } catch (attachmentError) {
+      // Keep the original stabilization failure if the reporter cannot store the images.
+      console.warn('Unable to attach screenshot diagnostics', attachmentError)
+    }
+    throw error
+  }
 
   const difference = expected && compareScreenshots(expected, actual)
   if (mode !== 'all' && expected && !difference) return
@@ -69,12 +91,6 @@ export async function expectStrictScreenshot(target: Page | Locator, info: TestI
     return
   }
 
-  for (const [label, body] of [
-    ['expected', baseline],
-    ['actual', bytes],
-    ['diff', difference?.diff],
-  ] as const) {
-    if (body) await info.attach(`${name.slice(0, -4)}-${label}.png`, { body, contentType: 'image/png' })
-  }
+  await attachComparison(difference?.diff)
   throw new Error(`${component}/${name}: ${difference?.message ?? 'Missing baseline'}`)
 }
