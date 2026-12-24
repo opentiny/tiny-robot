@@ -10,6 +10,7 @@ import {
   type VisualTheme,
   type VisualViewport,
 } from '../scenarios'
+import { expectStrictScreenshot } from './strictScreenshot'
 
 const FIXED_TIMESTAMP = new Date('2026-01-01T12:00:00Z')
 const PLACEHOLDER_EXTERNAL_SVG =
@@ -184,11 +185,8 @@ export async function runVisualScenario(
     info.annotations.push({ type: 'pending-baseline', description: snapshotName })
     return
   }
-  if (entry.captureTarget === 'page') {
-    await expect(page).toHaveScreenshot([entry.component, snapshotName])
-  } else {
-    await expect(page.getByTestId('visual-root')).toHaveScreenshot([entry.component, snapshotName])
-  }
+  const target = entry.captureTarget === 'page' ? page : page.getByTestId('visual-root')
+  await expectStrictScreenshot(target, info, entry.component, snapshotName)
 }
 
 export function registerVisualGroup(group: VisualGroup): void {

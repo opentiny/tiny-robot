@@ -12,6 +12,7 @@
 | DEC-0004 | [建立 L1–L5 跨框架测试分层，强制黑盒契约与公开包入口验证](./0004-layered-cross-framework-testing-and-public-entry-guards.md)                 | Accepted | core, styles, components, react, angular, test | 2026-12-07 | —        |
 | DEC-0005 | [通过同源独立页面提供文档示例预览](./0005-standalone-demo-preview-pages.md) | Proposed | docs, vitepress-plugin-multi-framework-demo | 2026-12-18 | — |
 | DEC-0006 | [移除临时兼容组件 SenderCompat 并将其移出 Vue 迁移基线](./0006-remove-sender-compat-from-vue-baseline.md)                                    | Accepted | components, test                               | 2026-12-18 | —        |
+| DEC-0007 | [视觉基线计入抗锯齿像素并固定 TinyVue 版本](./0007-strict-visual-baselines.md) | Proposed | test, components, docs | 2026-12-24 | — |
 
 > 新增决策或变更状态时，请同步更新上表。索引表中的“日期”列必须与对应 ADR 的 YAML `date` 一致（统一记录决策确立/拍板日期）；“替代关系”列在发生替代时双向填写（旧行填 `被 DEC-XXXX 替代`，新行填 `替代 DEC-YYYY`，链式替代同时保留两者如 `替代 DEC-0001 / 被 DEC-0003 替代`，无替代关系填 `—`）。默认优先阅读与当前改动范围相关且状态为 `Accepted` 的决策。
 

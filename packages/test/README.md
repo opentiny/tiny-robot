@@ -5,7 +5,7 @@
 - **E2E 集成测试**（`pnpm test:e2e`，配置：`playwright.config.ts`）：覆盖 Vue 测试应用、Vanilla QuickAssist 与 Vanilla Theme。
 - **Vue 组件测试（CT）**（`pnpm test:ct`，配置：`playwright-ct.config.ts`）：基于 `@playwright/experimental-ct-vue` 验证 `@opentiny/tiny-robot` 组件行为。
 - **跨框架共享行为契约测试**（`pnpm test:multi-framework`，配置：`playwright-multi-framework.config.ts`）：用 `multi-framework/**/*.spec.ts` 中**同一份**黑盒 Playwright 契约验证 `demo-vue`（`:4101`）、`demo-react`（`:4102`）与 `demo-angular`（`:4103`）中已注册场景的行为。
-- **跨框架视觉回归基线测试**（`pnpm test:visual` / 根目录 `pnpm test:visual:docker`，配置：`playwright-visual.config.ts`）：在固定 Linux AMD64 Docker 容器中以 `toHaveScreenshot()` 校验全量组件核心态、`light`/`dark` 主题与桌面/窄屏视口像素基线。
+- **跨框架视觉回归基线测试**（`pnpm test:visual` / 根目录 `pnpm test:visual:docker`，配置：`playwright-visual.config.ts`）：在固定 Linux AMD64 Docker 容器中通过[严格截图比较器](./visual/helpers/strictScreenshot.ts)校验全量组件核心态、`light`/`dark` 主题与桌面/窄屏视口像素基线。
 
 > 跨框架分层测试规范、薄宿主契约、模板与评审清单请参阅 [TinyRobot 跨框架组件测试规范](../../.agents/skills/multi-framework-component-dev/references/testing-standard.md)。
 
@@ -69,6 +69,8 @@ pnpm test:visual
 > ```
 >
 > 正式 PNG 基线（`packages/test/visual/baselines/`）仅允许通过 GitHub Actions 受控工作流 `.github/workflows/visual-update.yml` 生成并经维护者审核后提交。
+
+视觉测试使用 `pixelmatch` 的 `threshold: 0`、`includeAA: true`，保留浏览器的抗锯齿渲染并计入边缘像素。尺寸不符或存在任一差异像素即失败。首张截图与基线不同时会等待连续两帧稳定，再比较并在失败报告中附上基线图、实际图和差异图。升级 TinyVue 时同步更新组件、文档和测试包的精确版本以及工作区的 `@opentiny/vue-theme` 覆盖版本，并在容器内核对视觉差异。
 
 VIS-03（`attachments/no-wrap-end`）在只读模式下先验收亮暗窄屏的横滚末端状态。候选图使用 `visual-update.yml`，指定受信任提交、项目 `vue`、模式 `all` 和过滤器 `attachments/no-wrap-end`。正式图纳入仓库后移除场景的 `pendingBaseline` 标记。
 
