@@ -269,14 +269,6 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
   },
   {
     group: 'chat-core',
-    component: 'sender-compat',
-    scenario: 'default',
-    themes: ['light', 'dark'],
-    viewports: ['desktop', 'mobile'],
-    frameworks: ['vue'],
-  },
-  {
-    group: 'chat-core',
     component: 'attachments',
     scenario: 'files-and-status',
     themes: ['light', 'dark'],

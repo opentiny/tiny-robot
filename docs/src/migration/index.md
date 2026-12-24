@@ -12,6 +12,5 @@ outline: false
 ## v0.4：从 v0.3.x 升级
 
 - [Bubble](./v0.4/bubble)：`BubbleList.items` 改为 `messages`，自定义渲染器改用匹配规则。
-- [Sender / SenderCompat](./v0.4/sender)：`Sender` API 重构；可先用 `SenderCompat` 过渡，或直接迁移按钮、插槽和扩展配置。
 - [useMessage](./v0.4/use-message)：用 `responseProvider` 替代 `client`，并区分请求状态与处理状态。
 - [useConversation](./v0.4/use-conversation)：用 `useMessageOptions` 替代 `client`，按会话管理消息并拆分存储接口。
