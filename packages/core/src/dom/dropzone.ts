@@ -19,8 +19,17 @@ export interface DropzoneBinding extends DropzoneOptions {
   onDraggingChange: (dragging: boolean, element: HTMLElement | null) => void
 }
 
+function resolveBinding(binding: DropzoneBinding) {
+  return {
+    ...resolveDropzoneOptions(binding),
+    onDrop: binding.onDrop,
+    onError: binding.onError,
+    onDraggingChange: binding.onDraggingChange,
+  }
+}
+
 export function bindDropzone(target: HTMLElement, binding: DropzoneBinding) {
-  let options = { ...binding, ...resolveDropzoneOptions(binding) }
+  let options = resolveBinding(binding)
   let dragCounter = 0
   let destroyed = false
 
@@ -92,7 +101,7 @@ export function bindDropzone(target: HTMLElement, binding: DropzoneBinding) {
   return {
     update(binding: DropzoneBinding) {
       if (destroyed) return
-      options = { ...binding, ...resolveDropzoneOptions(binding) }
+      options = resolveBinding(binding)
       if (options.disabled && dragCounter > 0) finishDrag()
     },
     destroy() {

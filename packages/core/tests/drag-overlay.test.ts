@@ -98,6 +98,38 @@ describe('drag DOM', () => {
     zone.destroy()
   })
 
+  it.each(['initial binding', 'updated binding'])('preserves prototype callbacks on %s', (phase) => {
+    const target = new EventTarget() as HTMLElement
+    const report = vi.fn()
+    class Binding {
+      accept = '.txt'
+      onDrop(files: File[]) {
+        report('drop', files)
+      }
+      onError(error: { files: File[] }) {
+        report('error', error.files)
+      }
+      onDraggingChange(dragging: boolean, element: HTMLElement | null) {
+        report(dragging, element)
+      }
+    }
+    const binding = new Binding()
+    const previous = { onDrop: vi.fn(), onError: vi.fn(), onDraggingChange: vi.fn() }
+    const zone = bindDropzone(target, phase === 'initial binding' ? binding : previous)
+    if (phase === 'updated binding') zone.update(binding)
+
+    target.dispatchEvent(new Event('dragenter'))
+    drop(target, [image, text])
+    zone.destroy()
+
+    expect(report.mock.calls).toEqual([
+      [true, target],
+      [false, null],
+      ['error', [image]],
+      ['drop', [text]],
+    ])
+  })
+
   it('settles an active target once with the latest binding and isolates a second target', () => {
     const target = new EventTarget() as HTMLElement
     const other = new EventTarget() as HTMLElement
