@@ -937,4 +937,6 @@ Context 动作与同名 Expose 方法具有相同行为；它们会修改编辑�
 
 ## 弃用说明
 
+临时兼容组件 `SenderCompat` 已移除。从 `@opentiny/tiny-robot` 导入 `Sender` 或 `TrSender`，用 `v-model` 绑定输入，用 `@submit` 处理提交。示例见[基础消息提交](#用法示例)。语音输入和文件选择分别使用 `VoiceButton` 和 `UploadButton`。
+
 `has-external-content` 在 v1.0 中仍保留兼容，但不推荐新代码继续使用。它只能让空文本进入可提交状态，不会生成 `externalPayloads`；请改用 `useSenderContentRegistration`，或将 `TrAttachments` 放在 `TrSender` 内自动注册附件内容。
