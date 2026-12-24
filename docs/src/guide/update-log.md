@@ -4,6 +4,15 @@ TinyRobot 遵循语义化版本规范，每个版本的更新内容如下。
 
 在此页面上，您可以查看最新的更新日志。如需查看完整的变更历史，请访问 [GitHub Release](https://github.com/opentiny/tiny-robot/releases)。
 
+## v0.5.3
+
+`2026-12-24`
+
+### 🐛 问题修复
+
+- **QuickAssist**：修复划词范围跨过不可选文本时「智能帮助」按钮位置偏移的问题，按钮现在按实际选中的文本定位。 by @hexqi in [#606](https://github.com/opentiny/tiny-robot/pull/606)
+- **CI/CD**：恢复推送 `v0.5.x` 标签时的自动发布流程，改用 npm Trusted Publishing 发布。 by @hexqi in [#513](https://github.com/opentiny/tiny-robot/pull/513)
+
 ## v0.5.2
 
 `2026-11-20`
