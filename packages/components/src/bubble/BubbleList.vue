@@ -4,7 +4,7 @@ import { useAutoScroll } from '../shared/composables'
 import BubbleItem from './BubbleItem.vue'
 import { resolveBubbleMessageContent, setupBubbleStore, useCopyCleanup } from './composables'
 import { BUBBLE_LIST_CONTEXT_KEY } from './constants'
-import { getBubbleMessageGroups, getBubbleMessageKey } from './messageGroups'
+import { createBubbleMessageKeyResolver, getBubbleMessageGroups } from './messageGroups'
 import type { BubbleEvent, BubbleListProps, BubbleListSlots, BubbleMessageGroup } from './index.type'
 
 const props = withDefaults(defineProps<BubbleListProps>(), {
@@ -66,27 +66,17 @@ useCopyCleanup(scrollContainerRef)
 let previousGroupKeys = new Map<string, symbol>()
 const messageGroups = computed(() => {
   const groups = getBubbleMessageGroups(props.messages, props.groupStrategy, props.dividerRole, props.roleConfigs)
-  // 重复标识无法确定消息归属，避免多组轮流复用同一个 key。
-  const seen = new Set<string>()
-  const duplicates = new Set<string>()
-  const groupKeys = groups.map(({ messages }) => messages.map(getBubbleMessageKey))
-  for (const keys of groupKeys) {
-    for (const key of keys) {
-      if (!key) continue
-      if (seen.has(key)) duplicates.add(key)
-      seen.add(key)
-    }
-  }
+  const messageKey = createBubbleMessageKeyResolver(groups.flatMap((group) => group.messages))
   const nextKeys = new Map<string, symbol>()
   const used = new Set<symbol>()
   const keyedGroups = groups.map((group, index) => {
-    const keys = groupKeys[index].filter((key): key is string => key !== undefined && !duplicates.has(key))
+    const keys = group.messages.map(messageKey).filter((key): key is string => key !== undefined)
     if (!keys.length) return { group, key: index }
 
     const retained = keys.map((key) => previousGroupKeys.get(key)).find((key) => key && !used.has(key))
     const key = retained ?? Symbol()
     used.add(key)
-    for (const messageKey of keys) nextKeys.set(messageKey, key)
+    for (const id of keys) nextKeys.set(id, key)
     return { group, key }
   })
   previousGroupKeys = nextKeys

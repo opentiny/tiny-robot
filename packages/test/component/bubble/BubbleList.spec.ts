@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
 import type { Locator } from '@playwright/test'
+import BubbleList from '../../../components/src/bubble/BubbleList.vue'
 import BubbleListFixture from './BubbleList.fixture.vue'
 
 const distanceToBottom = (scroller: Locator) =>
@@ -27,6 +28,17 @@ const waitForStableScroll = (scroller: Locator) =>
   )
 
 test.describe('BubbleList', () => {
+  test('renders each message once after reordering around duplicate IDs', async ({ mount }) => {
+    const messages = ['A', 'B', 'C', 'D'].map((content, index) => ({
+      role: 'assistant',
+      id: index === 1 || index === 2 ? 'duplicate' : content,
+      content,
+    }))
+    const list = await mount(BubbleList, { props: { messages } })
+    await list.update({ props: { messages: [messages[3], messages[1], messages[2], messages[0]] } })
+    await expect(list.locator('[data-type="text"]')).toHaveText(['D', 'B', 'C', 'A'])
+  })
+
   test('groups messages by the default divider strategy', async ({ mount }) => {
     const component = await mount(BubbleListFixture)
     const list = component.getByTestId('divider-list')

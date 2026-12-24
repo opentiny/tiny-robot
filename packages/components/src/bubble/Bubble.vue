@@ -14,7 +14,7 @@ import {
   resolveBubbleMessageContent,
 } from './composables'
 import { BUBBLE_LIST_CONTEXT_KEY } from './constants'
-import { getBubbleMessageKey } from './messageGroups'
+import { createBubbleMessageKeyResolver } from './messageGroups'
 import type { BubbleEvent, BubbleMessage, BubbleMessageGroup, BubbleProps, BubbleSlots } from './index.type'
 
 const props = withDefaults(defineProps<BubbleProps>(), {
@@ -50,6 +50,7 @@ const messages = computed(() => {
   return [{ role, content, reasoning_content, tool_calls, tool_call_id, name, id, loading, state }]
 })
 
+const messageKey = computed(() => createBubbleMessageKeyResolver(messages.value))
 const messageParts = computed(() =>
   messages.value.map((message) => {
     const content = contentResolver(message)
@@ -131,7 +132,7 @@ if (!isInBubbleList) {
           <BubbleBoxWrapper :role="props.role" :placement="props.placement" :shape="props.shape" :messages="messages">
             <template
               v-for="({ message, count, loadingGroup }, msgIndex) in messageParts"
-              :key="getBubbleMessageKey(message) ?? msgIndex"
+              :key="messageKey(message) ?? msgIndex"
             >
               <BubbleContentWrapper
                 v-for="(_, contentIndex) in count"
