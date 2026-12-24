@@ -30,6 +30,7 @@ const writeBack = ({ messageIndex, key, value }: { messageIndex: number; key: st
 <template>
   <main>
     <button @click="messages.reverse()">Reverse trips</button>
+    <button @click="messages[0] = { id: 'West', role: 'assistant', content: 'West' }">Replace first trip</button>
     <BubbleList
       :messages="messages"
       :divider-role="separateGroups ? 'assistant' : 'user'"

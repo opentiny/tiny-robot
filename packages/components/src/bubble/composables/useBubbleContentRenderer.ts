@@ -11,6 +11,7 @@ import type {
   BubbleContentAttributesConfig,
   BubbleContentRendererMatch,
   BubbleMessage,
+  ChatMessageContent,
 } from '../index.type'
 import { defaultContentRendererMatches, defaultFallbackContentRenderer } from '../renderers/defaultRenderers'
 import { useContentResolver } from './useContentResolver'
@@ -45,22 +46,34 @@ export function setupBubblePropContentRenderer(renderers: {
   }
 }
 
+export type ResolvedContentRenderer = {
+  renderer: Component
+  attributes?: BubbleAttributes
+}
+
 export function useBubbleContentRenderer(
   message: MaybeRefOrGetter<BubbleMessage>,
   contentIndex: number,
-): ComputedRef<{
-  renderer: Component
-  attributes?: BubbleAttributes
-}> {
+): ComputedRef<ResolvedContentRenderer> {
+  const resolveRenderer = useBubbleContentRendererResolver()
+  const contentResolver = useContentResolver()
+  return computed(() => {
+    const msg = toValue(message)
+    return resolveRenderer(msg, contentIndex, contentResolver(msg))
+  })
+}
+
+export function useBubbleContentRendererResolver() {
   const contentRendererMatches = inject(BUBBLE_CONTENT_RENDERER_MATCHES_KEY, defaultContentRendererMatches)
   const contentAttributes = inject(BUBBLE_CONTENT_ATTRIBUTES_KEY, undefined)
   const fallbackContentRenderer = inject(BUBBLE_CONTENT_FALLBACK_RENDERER_KEY, undefined)
   const propFallbackContentRenderer = inject(BUBBLE_CONTENT_PROP_FALLBACK_RENDERER_KEY, undefined)
-  const contentResolver = useContentResolver()
 
-  return computed(() => {
-    const msg = toValue(message)
-    const resolvedContent = contentResolver(msg)
+  return (
+    msg: BubbleMessage,
+    contentIndex: number,
+    resolvedContent: ChatMessageContent | undefined,
+  ): ResolvedContentRenderer => {
     const content = Array.isArray(resolvedContent)
       ? (resolvedContent.at(contentIndex ?? 0) ?? { type: 'text', text: '' })
       : { type: 'text', text: resolvedContent || '' }
@@ -90,5 +103,5 @@ export function useBubbleContentRenderer(
         toValue(propFallbackContentRenderer) || toValue(fallbackContentRenderer) || defaultFallbackContentRenderer,
       attributes: resolvedProviderAttributes,
     }
-  })
+  }
 }

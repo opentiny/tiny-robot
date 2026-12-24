@@ -492,6 +492,22 @@ test.describe('AskUser message reordering', () => {
     })
   }
 
+  test('keeps the second draft when the group head is replaced', async ({ mount }) => {
+    const host = await mount(AskUserReorder, { props: { ids: 'distinct' } })
+    const south = host.locator('[data-type="ask-user"]').filter({ hasText: 'South' })
+    await south.getByRole('textbox').fill('Oslo')
+    await host.getByRole('button', { name: 'Replace first trip' }).click()
+
+    await expect(host.getByText('West')).toBeVisible()
+    await expect(south.getByRole('textbox')).toHaveValue('Oslo')
+    await south.getByRole('button', { name: '提交' }).click()
+    expect(JSON.parse(await host.getByTestId('trip-event').innerText())).toMatchObject({
+      name: 'ask-user:submit',
+      messageIndex: 1,
+      payload: { interactionId: 'question-South', answers: { city: 'Oslo' } },
+    })
+  })
+
   test('keeps written-back answers and submits the next step at the new index', async ({ mount }) => {
     const host = await mount(AskUserReorder, { props: { ids: 'distinct', multiStep: true } })
     const north = host.locator('[data-type="ask-user"]').filter({ hasText: 'North' })

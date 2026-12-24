@@ -62,16 +62,21 @@ watch(
 // 设置复制事件处理器，清理复制文本中的多余换行
 useCopyCleanup(scrollContainerRef)
 
-// 组内重排时保留原来作为 key 的消息，避免首条消息变化导致整组重新挂载。
-let previousGroupKeys = new Set<string>()
+// 每条消息都能找回上一轮的组。拆组时，一个旧组只能由一个新组复用。
+let previousGroupKeys = new Map<string, symbol>()
 const messageGroups = computed(() => {
   const groups = getBubbleMessageGroups(props.messages, props.groupStrategy, props.dividerRole, props.roleConfigs)
-  const nextKeys = new Set<string>()
+  const nextKeys = new Map<string, symbol>()
+  const used = new Set<symbol>()
   const keyedGroups = groups.map((group, index) => {
-    const keys = group.messages.map(getBubbleMessageKey)
-    const key = keys.find((key) => key && previousGroupKeys.has(key)) ?? keys[0]
-    if (key) nextKeys.add(key)
-    return { group, key: key ?? index }
+    const keys = group.messages.map(getBubbleMessageKey).filter((key): key is string => key !== undefined)
+    if (!keys.length) return { group, key: index }
+
+    const retained = keys.map((key) => previousGroupKeys.get(key)).find((key) => key && !used.has(key))
+    const key = retained ?? Symbol()
+    used.add(key)
+    for (const messageKey of keys) nextKeys.set(messageKey, key)
+    return { group, key }
   })
   previousGroupKeys = nextKeys
   return keyedGroups

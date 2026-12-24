@@ -98,7 +98,7 @@ Bubble 组件支持渲染图片内容。当 `content` 为数组且包含 `type: 
 
 <DocsDemo entry="bubble/content-render-mode.vue" title="内容渲染模式" description="对比 single 与 split 模式处理数组内容时的布局差异。" />
 
-两种模式下，内置渲染器都按消息显示加载和思考状态。`loading` 为 `true` 时只显示一个加载图标。加载结束后，`reasoning_content` 在第一项正文前显示一次，正文按数组顺序展示。
+两种模式下，`loading` 为 `true` 时，同一条消息中匹配内置 Loading 的内容项共用一个加载图标。优先级更高的自定义渲染器仍按原索引逐项渲染。加载结束后，内置 Reasoning 在第一项正文前显示一次 `reasoning_content`，正文按数组顺序展示。
 
 #### 内容解析器
 
@@ -523,7 +523,7 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 
 对 Kit 管理的工具调用，合成表单会等待 `state.askUserRuntime.toolCallId` 对应的 `state.toolCall` 状态进入 `awaiting-approval` 后再显示；Kit 已附加表单但调用尚未就绪时，表单保持禁用。独立使用 Bubble 时，也可以直接传入 `AskUserContent`。
 
-在 `BubbleList` 中，为每条消息提供稳定且唯一的 `message.id`。组内消息重排或整组移动时，未提交的输入会随原消息移动。不同消息可以复用同一个交互 ID，同一条消息中的多个表单应使用不同的交互 ID。
+在 `BubbleList` 中，为每条消息提供稳定且唯一的 `message.id`。在同一组内重排消息、替换其他消息或移动整个分组时，未提交的输入会保留在原消息中。不同消息可以复用同一个交互 ID，同一条消息中的多个表单应使用不同的交互 ID。
 
 表单状态由应用维护，需监听 Bubble 发出的 `state-change`，将新状态写回消息的 `state`。单个表单的状态保存在 `state.askUser` 中，类型为 `AskUserState`；多个表单则使用按交互 ID 索引的 `AskUserStateMap`。
 

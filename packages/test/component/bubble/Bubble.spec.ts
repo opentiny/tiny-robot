@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
+import BubbleLoadingOverrides from './BubbleLoadingOverrides.fixture.vue'
 import BubbleMultiPart from './BubbleMultiPart.fixture.vue'
 import BubbleFixture from './Bubble.fixture.vue'
 
@@ -183,6 +184,22 @@ test.describe('Bubble', () => {
 })
 
 for (const contentRenderMode of ['single', 'split'] as const) {
+  test(`preserves loading overrides and original content indexes in ${contentRenderMode} mode`, async ({ mount }) => {
+    const bubble = await mount(BubbleLoadingOverrides, { props: { contentRenderMode, loading: false } })
+    const last = bubble.getByRole('textbox', { name: 'Field 3' })
+    await last.fill('Oslo')
+
+    await bubble.update({ props: { contentRenderMode, loading: true } })
+    await expect(bubble.getByRole('textbox', { name: 'Field 0' })).toBeVisible()
+    await expect(last).toHaveValue('Oslo')
+    await expect(bubble.locator('[data-type="loading"]')).toHaveCount(1)
+    await expect(bubble.locator('[data-box-type="box"]')).toHaveCount(contentRenderMode === 'split' ? 3 : 1)
+
+    await bubble.update({ props: { contentRenderMode, loading: false } })
+    await expect(last).toHaveValue('Oslo')
+    await expect(bubble.locator('[data-type="text"]')).toHaveText(['A', 'B'])
+  })
+
   test(`renders loading and reasoning once for multi-part content in ${contentRenderMode} mode`, async ({ mount }) => {
     const bubble = await mount(BubbleMultiPart, { props: { contentRenderMode, loading: true } })
 

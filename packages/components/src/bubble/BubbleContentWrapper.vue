@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { setupBubbleEventFn, useBubbleContentRenderer } from './composables'
+import { setupBubbleEventFn, useBubbleContentRenderer, type ResolvedContentRenderer } from './composables'
 import type { BubbleContentRendererProps, BubbleEvent } from './index.type'
 
-const props = defineProps<BubbleContentRendererProps>()
+const props = defineProps<
+  BubbleContentRendererProps & {
+    loadingRenderer?: ResolvedContentRenderer
+  }
+>()
 
-const renderer = useBubbleContentRenderer(() => props.message, props.contentIndex)
+const contentRenderer = useBubbleContentRenderer(() => props.message, props.contentIndex)
+const renderer = computed(() => props.loadingRenderer ?? contentRenderer.value)
 const componentProps = computed(() => ({
   ...renderer.value.attributes,
   message: props.message,
