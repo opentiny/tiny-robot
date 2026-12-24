@@ -27,7 +27,7 @@
     "@opentiny/next-sdk": "0.4.11",
     "@opentiny/tiny-robot": "workspace:*",
     "@opentiny/tiny-robot-svgs": "workspace:*",
-    "@opentiny/vue": "^3.20.0",
+    "@opentiny/vue": "3.32.0",
     "vue": "^3.3.11"
   },
   "devDependencies": {
@@ -38,11 +38,15 @@
     "@tiptap/pm": "3.17.1",
     "@tiptap/vue-3": "3.17.1",
     "@types/node": "^22.13.17",
+    "@types/pixelmatch": "5.2.6",
+    "@types/pngjs": "6.0.5",
     "@vitejs/plugin-vue": "^4.5.2",
     "@vitejs/plugin-vue-jsx": "^4.1.2",
     "@vue/compiler-dom": "3.5.41",
     "codemirror": "^6.0.2",
     "monaco-editor": "^0.57.0",
+    "pixelmatch": "5.3.0",
+    "pngjs": "7.0.0",
     "typescript": "^5.2.2",
     "vite": "^5.0.8",
     "vue-tsc": "^2.2.8"
