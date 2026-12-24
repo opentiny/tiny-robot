@@ -48,6 +48,24 @@ export function openButtonDialog(dialog: HTMLDialogElement): () => void {
   trigger?.setAttribute('data-tr-dialog-trigger', '')
   dialog.showModal()
 
+  let lastFocused = getDeepActiveElement(dialog.ownerDocument)
+  function rememberFocus(event: FocusEvent) {
+    lastFocused = event.target as Element
+  }
+
+  const Observer = dialog.ownerDocument.defaultView?.MutationObserver
+  // A navigation button can lose focus before its disabled state is observed.
+  const observer =
+    Observer &&
+    new Observer(() => {
+      if (!dialog.open || !lastFocused?.matches('button:disabled')) return
+      const active = getDeepActiveElement(dialog.ownerDocument)
+      if (active !== lastFocused && active !== dialog && dialog.contains(active)) return
+      dialog.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+    })
+  observer?.observe(dialog, { subtree: true, attributeFilter: ['disabled'] })
+  dialog.addEventListener('focusin', rememberFocus)
+
   function wrapTab(event: KeyboardEvent) {
     if (event.key !== 'Tab' || event.defaultPrevented) return
 
@@ -63,6 +81,8 @@ export function openButtonDialog(dialog: HTMLDialogElement): () => void {
   dialog.addEventListener('keydown', wrapTab)
   return () => {
     dialog.removeEventListener('keydown', wrapTab)
+    dialog.removeEventListener('focusin', rememberFocus)
+    observer?.disconnect()
     if (dialog.open) dialog.close()
     trigger?.removeAttribute('data-tr-dialog-trigger')
   }

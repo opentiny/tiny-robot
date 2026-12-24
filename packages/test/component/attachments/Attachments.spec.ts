@@ -27,6 +27,7 @@ test('AT-01 retries the failed file, waits for host writeback, and downloads not
   await notes.hover()
   await notes.getByRole('link', { name: '下载' }).click()
   await expect(calls).toHaveText(JSON.stringify([failed, ['download', true, 'click', 'notes', 'success']]))
+  await expect(component.getByTestId('callback-files')).not.toContainText('hostMetadata')
 })
 
 test('AT-02 emits remove before update, syncs external clear, and disables removal', async ({ mount }) => {
@@ -44,6 +45,7 @@ test('AT-02 emits remove before update, syncs external clear, and disables remov
   await report.hover()
   await report.getByRole('button', { name: '移除文件' }).click()
   await expect(calls).toHaveText(expected)
+  await expect(component.getByTestId('callback-files')).not.toContainText('hostMetadata')
   await expect(cards).toHaveCount(1)
   await expect(notes).toBeVisible()
 

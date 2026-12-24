@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { JSDOM } from 'jsdom'
 import '@angular/compiler'
-import { Component, provideZonelessChangeDetection, signal } from '@angular/core'
+import { ChangeDetectorRef, Component, inject, provideZonelessChangeDetection, signal } from '@angular/core'
 import { bootstrapApplication } from '@angular/platform-browser'
 import { TrAttachmentsComponent } from '../dist/fesm2022/opentiny-tiny-robot-angular.mjs'
 
@@ -20,11 +20,17 @@ test('Attachments isolates native state, synchronizes inputs and cancels events 
     getComputedStyle: dom.window.getComputedStyle,
   })
   class Host {
+    changeDetector = inject(ChangeDetectorRef)
     items = signal([{ id: 'report', url: '/report.pdf', status: 'error', message: 'interrupted' }])
     calls = []
     prevent(event) {
       event.event.preventDefault()
       this.calls.push(event.file.id)
+    }
+    replacePreview({ file }) {
+      this.calls.push(file.url)
+      this.items.set([{ id: file.id, url: '/replacement.png' }])
+      this.changeDetector.detectChanges()
     }
   }
   Component({
@@ -34,7 +40,7 @@ test('Attachments isolates native state, synchronizes inputs and cancels events 
       <tr-attachments data-testid="first" [items]="items()" variant="card"
         (remove)="calls.push('remove')" (itemsChange)="calls.push('change')"
         (retry)="calls.push($event.message)" (download)="prevent($event)" (preview)="prevent($event)" />
-      <tr-attachments data-testid="second" [items]="items()" variant="card" />
+      <tr-attachments data-testid="second" [items]="items()" variant="card" (preview)="replacePreview($event)" />
     `,
   })(Host)
   let app
@@ -71,6 +77,9 @@ test('Attachments isolates native state, synchronizes inputs and cancels events 
       .click()
     await app.whenStable()
     assert.ok(second.querySelector('dialog'))
+    assert.equal(host.calls.at(-1), '/photo.png')
+    assert.ok(second.textContent.includes('replacement.png'))
+    assert.equal(second.querySelector('dialog img').getAttribute('src'), '/photo.png')
     host.items.set([])
     await app.whenStable()
     assert.equal(first.textContent.trim(), '')

@@ -167,7 +167,14 @@ function FileCard({
   onAction,
 }: FileCardProps) {
   const [downloader] = useState(createAttachmentDownloader)
-  useIsomorphicLayoutEffect(() => downloader.dispose, [downloader])
+  const mounted = useRef(false)
+  useIsomorphicLayoutEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      downloader.dispose()
+    }
+  }, [downloader])
   const { fileType, name, url, size, status, message } = file
   const success = status === 'success'
   const uploading = status === 'uploading'
@@ -177,7 +184,7 @@ function FileCard({
     action.handler?.(file)
     if (action.type === 'download') {
       onDownload(event.nativeEvent)
-      downloader.download(event.nativeEvent, file)
+      if (mounted.current) downloader.download(event.nativeEvent, file)
     } else if (action.type === 'preview') {
       onPreview(event.nativeEvent)
     } else {

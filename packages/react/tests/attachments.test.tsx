@@ -82,7 +82,7 @@ describe('Attachments native React adapter', () => {
     expect(calls).toEqual(['handler', 'action'])
   })
 
-  it('cancels native preview and download synchronously and cleans pending downloads on unmount', () => {
+  it.each([false, true])('honors download cancellation and unmount (inside callback: %s)', (unmountOnDownload) => {
     const rawFile = new File(['content'], 'local.txt')
     const create = vi.fn(() => 'blob:attachment')
     const revoke = vi.fn()
@@ -106,6 +106,7 @@ describe('Attachments native React adapter', () => {
             ]}
             onDownload={(event) => {
               if (prevent) event.preventDefault()
+              else if (unmountOnDownload) unmount()
             }}
             onPreview={(event) => event.preventDefault()}
           />
@@ -118,10 +119,15 @@ describe('Attachments native React adapter', () => {
       expect(create).not.toHaveBeenCalled()
       rerender(view(false))
       fireEvent.click(getAllByRole('link', { name: '下载' })[0])
-      expect(create).toHaveBeenCalledWith(rawFile)
-      unmount()
-      expect(cancel).toHaveBeenCalledWith(42)
-      expect(revoke).toHaveBeenCalledWith('blob:attachment')
+      if (unmountOnDownload) {
+        expect(create).not.toHaveBeenCalled()
+        expect(frame).not.toHaveBeenCalled()
+      } else {
+        expect(create).toHaveBeenCalledWith(rawFile)
+        unmount()
+        expect(cancel).toHaveBeenCalledWith(42)
+        expect(revoke).toHaveBeenCalledWith('blob:attachment')
+      }
       expect(document.querySelector('a[download]')).toBeNull()
     } finally {
       frame.mockRestore()

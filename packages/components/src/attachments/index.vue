@@ -60,19 +60,7 @@ function handleAction(payload: { action: ActionButton; file: Attachment }) {
 const wrapClass = computed(() => (props.wrap ? 'wrap' : 'no-wrap'))
 
 const registerSenderContent = useSenderContentRegistration()
-const senderFileList = computed(() =>
-  fileList.value.map(({ id, name, url, rawFile, status, message, fileType, size }) => ({
-    id,
-    name,
-    url,
-    rawFile,
-    status,
-    message,
-    fileType,
-    size,
-  })),
-)
-const unregisterSenderContent = registerSenderContent?.('attachments', senderFileList)
+const unregisterSenderContent = registerSenderContent?.('attachments', fileList)
 
 onBeforeUnmount(() => {
   unregisterSenderContent?.()
@@ -88,7 +76,13 @@ watch(
 watch(
   [() => props.items, () => props.fileMatchers],
   ([newItems, matchers]) => {
-    fileList.value = normalizeAttachments(newItems, matchers).filter((file) => !removedIds.has(file.id))
+    fileList.value = normalizeAttachments(newItems, matchers)
+      .filter((file) => !removedIds.has(file.id))
+      .map(({ id, name, url, rawFile, status, message, fileType, size }) => {
+        // Keep the legacy Vue payload shape for events and Sender registration.
+        const fields = { id, name, status, message, fileType, size }
+        return rawFile ? { ...fields, rawFile, url } : { ...fields, url: url! }
+      })
   },
   { deep: true, immediate: true },
 )

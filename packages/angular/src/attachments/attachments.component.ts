@@ -335,9 +335,9 @@ export class TrAttachmentsComponent {
   }
 
   protected showPreview(event: MouseEvent, file: Attachment) {
-    this.preview.emit({ event, file })
-    if (event.defaultPrevented) return
     const selected = getAttachmentPreview(this.files(), file)
+    this.preview.emit({ event, file })
+    if (event.defaultPrevented || this.disposed) return
     if (selected) this.activePreview.set(selected)
   }
 
