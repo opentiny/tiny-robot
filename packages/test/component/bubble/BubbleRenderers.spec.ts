@@ -114,38 +114,21 @@ test('shares an earlier result across public ToolRole, Tools and an externally c
   await expect(result).toBeVisible()
 })
 
-for (const contentRenderMode of ['single', 'split'] as const) {
-  test(`reveals the latest multipart answer and reasoning after loading in ${contentRenderMode} mode`, async ({
-    mount,
-  }) => {
-    const multipartProps = (loading: boolean) => ({
-      scene: 'multipart' as const,
-      message: {
-        role: 'assistant',
-        contentRenderMode,
-        loading,
-        reasoning_content: 'Compare routes',
-        content: (loading ? ['Draft A', 'Draft B'] : ['Take the train', 'Change at Central']).map((text) => ({
-          type: 'text',
-          text,
-        })),
-      },
-    })
-    const host = await mount(RendererFixture, { props: multipartProps(true) })
-    const loading = host.locator('[data-type="loading"]')
-    const reasoning = host.locator('[data-type="reasoning"]')
-    const answer = host.locator('[data-type="text"]')
-    await expect(loading.first()).toBeVisible()
-    await expect(reasoning).toHaveCount(0)
-    await expect(answer).toHaveCount(0)
+test('keeps reasoning context for later items even when a custom renderer takes the first item', async ({ mount }) => {
+  const host = await mount(RendererFixture, { props: { scene: 'multipart' } })
+  const reasoning = host.locator('[data-type="reasoning"]')
+  const later = host.locator('[data-part="with-context"]')
+  await expect(reasoning).toContainText('Compare routes')
+  await expect(host.getByText('Take the train')).toHaveAttribute('data-context', 'answer')
+  await expect(later).toHaveText('Change at Central')
+  await expect(later).toHaveAttribute('data-context', 'Compare routes')
 
-    await host.update({ props: multipartProps(false) })
-    await expect(loading).toHaveCount(0)
-    await expect(reasoning.first().getByText('Compare routes')).toBeVisible()
-    await expect(host.locator('[data-box-type="box"]')).toHaveCount(contentRenderMode === 'single' ? 1 : 2)
-    await expect(answer.filter({ visible: true })).toHaveText(['Take the train', 'Change at Central'])
-  })
-}
+  await host.update({ props: { scene: 'multipart', overrideFirst: true } })
+  await expect(host.locator('[data-part="custom-first"]')).toHaveText('Take the train')
+  await expect(reasoning).toHaveCount(0)
+  await expect(later).toHaveText('Change at Central')
+  await expect(later).toHaveAttribute('data-context', 'Compare routes')
+})
 
 test('recursively renders the remaining answer with its own provider attributes', async ({ mount }) => {
   const host = await mount(CompositeRendererDemo)

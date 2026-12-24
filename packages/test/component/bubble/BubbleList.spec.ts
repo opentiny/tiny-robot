@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
 import type { Locator } from '@playwright/test'
 import BubbleUpdates from './BubbleUpdates.fixture.vue'
+import BubbleListMessages from './BubbleListMessages.fixture.vue'
 import BubbleListFixture from './BubbleList.fixture.vue'
 
 const distanceToBottom = (scroller: Locator) =>
@@ -28,6 +29,34 @@ const waitForStableScroll = (scroller: Locator) =>
   )
 
 test.describe('BubbleList', () => {
+  test('renders each message once after reordering around duplicate IDs', async ({ mount }) => {
+    const messages = ['A', 'B', 'C', 'D'].map((content, index) => ({
+      role: 'assistant',
+      id: index === 1 || index === 2 ? 'duplicate' : content,
+      content,
+    }))
+    const list = await mount(BubbleListMessages, { props: { messages } })
+    await list.update({ props: { messages: [messages[3], messages[1], messages[2], messages[0]] } })
+    await expect(list.locator('[data-type="text"]')).toHaveText(['D', 'B', 'C', 'A'])
+  })
+
+  test('keeps one loading indicator per pending multipart message in a shared box', async ({ mount }) => {
+    const messages = ['North', 'South'].map((id) => ({
+      id,
+      role: 'assistant',
+      loading: true,
+      content: [id, 'route'].map((text) => ({ type: 'text', text })),
+    }))
+    const list = await mount(BubbleListMessages, { props: { messages } })
+    const box = list.locator('[data-box-type="box"]')
+    await expect(box).toHaveCount(1)
+    await expect(box.locator('[data-type="loading"]:visible')).toHaveCount(2)
+
+    await list.update({ props: { messages: [messages[0], { ...messages[1], loading: false }] } })
+    await expect(box.locator('[data-type="loading"]')).toBeVisible()
+    await expect(box.locator('[data-type="text"]')).toHaveText(['South', 'route'])
+  })
+
   test('groups messages by the default divider strategy', async ({ mount }) => {
     const component = await mount(BubbleListFixture)
     const list = component.getByTestId('divider-list')

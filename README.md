@@ -114,7 +114,7 @@ Replace `apiUrl` with your model service URL or a backend endpoint that forwards
 
 `@opentiny/tiny-robot` provides the basic components for AI chat interfaces, which you can combine to build your own pages:
 
-- Messages and input: `TrBubble`, `TrBubbleList`, `TrSender`, `TrSenderCompat`
+- Messages and input: `TrBubble`, `TrBubbleList`, `TrSender`
 - Page structure and extensions: `TrLayout`, `TrContainer`, `TrHistory`, `TrPrompts`, `TrAttachments`, `TrMcpServerPicker`
 
 #### Kit

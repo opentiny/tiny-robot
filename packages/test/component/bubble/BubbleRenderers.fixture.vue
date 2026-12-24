@@ -5,11 +5,30 @@ import {
   BubbleProvider,
   BubbleRenderers,
   type BubbleMessage,
-  type BubbleProps,
+  type BubbleContentRendererMatch,
 } from '@opentiny/tiny-robot'
 import { ref } from 'vue'
 
-defineProps<{ scene: 'image' | 'tools' | 'markdown' | 'reasoning' | 'multipart'; message?: BubbleProps }>()
+const props = defineProps<{
+  scene: 'image' | 'tools' | 'markdown' | 'reasoning' | 'multipart'
+  overrideFirst?: boolean
+}>()
+const multipartMatches: BubbleContentRendererMatch[] = [
+  {
+    priority: -2,
+    find: (_, _item, index) => Boolean(props.overrideFirst) && index === 0,
+    renderer: BubbleRenderers.Text,
+    attributes: { 'data-part': 'custom-first' },
+  },
+  {
+    priority: 1,
+    find: (message, item) => Boolean(message.reasoning_content) && item.type === 'text',
+    renderer: BubbleRenderers.Text,
+    attributes: { 'data-part': 'with-context' },
+  },
+]
+const partAttributes = (message: BubbleMessage) => ({ 'data-context': message.reasoning_content ?? 'answer' })
+
 const image = ref<string | { url: string }>('/missing-chart.svg')
 const markdown = ref('**Draft**')
 const calls: BubbleMessage = {
@@ -31,7 +50,20 @@ const change = ref()
 
 <template>
   <main>
-    <Bubble v-if="scene === 'multipart'" v-bind="message" />
+    <BubbleProvider
+      v-if="scene === 'multipart'"
+      :content-renderer-matches="multipartMatches"
+      :content-attributes="partAttributes"
+    >
+      <Bubble
+        role="assistant"
+        reasoning_content="Compare routes"
+        :content="[
+          { type: 'text', text: 'Take the train' },
+          { type: 'text', text: 'Change at Central' },
+        ]"
+      />
+    </BubbleProvider>
     <template v-else-if="scene === 'image'">
       <Bubble :content="[{ type: 'image_url', image_url: image, text: 'Sales chart' }]" />
       <button @click="image = { url: '/sales.svg' }">Replace chart</button>

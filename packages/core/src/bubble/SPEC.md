@@ -15,7 +15,7 @@ decisions: [DEC-0004]
 ## 2. 数据与公开契约
 
 - 从 `@opentiny/tiny-robot` 导入 `Bubble`、`BubbleList` 和 `BubbleProvider`，各组件都支持 `Tr` 前缀别名和 `install`。根入口还提供 `BubbleRenderers`、`BubbleRendererMatchPriority`、`getBubbleMessageGroups`、`useAutoScroll` 和[渲染器组合式函数](../../../components/src/bubble/index.ts)。
-- 消息由应用传入。`contentResolver` 将内容解析成字符串或内容项数组。空正文仍可显示加载、思考、工具或错误。加载结束后按当前消息重新匹配。
+- 消息由应用传入。`contentResolver` 将内容解析成字符串或内容项数组。空正文仍可显示加载、思考、工具或错误。加载期间，同一条消息中命中内置 Loading 的多项内容共用一个加载图标。同组的不同消息分别显示加载状态。加载结束后按当前消息重新匹配。
 - `single` 共用一个内容框。`split` 仅对单条消息的非空数组逐项分框。配置 `errorRenderer` 时，只要 `state.error` 既非 `undefined` 也非 `null`，就会在对应消息的全部内容之后显示一次错误，正文为空时也生效。未配置时不显示错误。
 - 列表默认用 `user` 分隔消息，每条分隔消息独立成组。`consecutive` 合并连续同角色，隐藏角色与可见角色分组隔离。自定义分组返回的 `messageIndexes` 与组内消息一一对应。角色配置通过 `roleConfigs` 传入。
 - 渲染器事件以 `bubble-event` 传出。有效的 `state:update` 还发出 `state-change`，携带 `key`、`value`。两类事件均保留 `contentIndex`，单气泡的 `messageIndex` 为 0，列表映射到原消息数组。缺失对应索引时不派发到其他消息。应用决定是否把变更写回 `message.state`。
@@ -27,9 +27,11 @@ decisions: [DEC-0004]
 ## 4. 交互与键盘
 
 - 思考详情默认展开，工具详情默认收起。用户切换时本地更新并发出状态，外部更新 `state.open` 或 `state.toolCall[id].open` 后同步。思考结束保留详情和最终回答。
+- 多段正文中，内置 Reasoning 只在首项匹配时展示一次思考详情，再用省略 `reasoning_content` 的消息重新匹配首项正文。自定义渲染器接管首项时，后续项不会再次显示思考详情。后续项的 `find` 和 `contentAttributes` 均能读取原消息的 `reasoning_content`。
 - 仅等待审批的工具提供允许、拒绝按钮，键盘可激活。事件 `tool-call:resume` 和 `tool-call:reject` 携带 `toolCallId`。同一列表或共享存储范围内，`tool` 消息的结果按 `tool_call_id` 关联，消息到达顺序不决定归属。工具结果不单独显示为正文。
 - 合法的 `ask_user` 内容展示为问题卡。默认解析器可从等待审批且符合协议的 `ask_user` 调用补出问题卡。已有问题卡时不重复生成，格式错误的调用仍显示在工具列表中。
-- AskUser 的草稿保存在卡片内，多个问题卡按交互标识隔离。进度按钮支持 Enter 和空格键切换，锁定后禁止跳转。输入法组合中的 Enter 不提交。提交时发出 `state:update` 和 `ask-user:submit`，应用写回提交状态后显示答案。未写回时保留可编辑草稿。
+- AskUser 的草稿保存在卡片内，同一消息中的问题卡使用不同的交互 ID。不同消息可复用交互 ID。在列表中，消息 ID 稳定且唯一、表单和分组结构不变时，组内重排或移动整个分组保留各自的草稿。提交事件携带重排后的消息索引。拆分或合并分组可能使表单重新挂载。
+- AskUser 的进度按钮支持 Enter 和空格键切换，锁定后禁止跳转。输入法组合中的 Enter 不提交。提交时发出 `state:update` 和 `ask-user:submit`，应用写回提交状态后显示答案。未写回时保留可编辑草稿。
 - Tab 可进入 Markdown 代码块并用方向键横滚。复制气泡内的选区时，连续换行合并为一个换行。
 
 ## 5. 插槽与上下文渲染器

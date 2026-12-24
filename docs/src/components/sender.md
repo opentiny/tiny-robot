@@ -935,8 +935,8 @@ Context 动作与同名 Expose 方法具有相同行为；它们会修改编辑�
 | `--tr-sender-template-select-scrollbar-thumb`       | 模板下拉菜单滚动条颜色     | 主题值    |
 | `--tr-sender-template-select-scrollbar-thumb-hover` | 模板下拉菜单滚动条悬停颜色 | 主题值    |
 
-## 迁移与弃用
+## 弃用说明
 
-从 v0.3.x 升级时，请查看 [v0.4 Sender 迁移指南](../migration/v0.4/sender)。指南分别说明通过 `SenderCompat` 快速过渡，以及直接迁移到当前 Sender API 的做法。
+临时兼容组件 `SenderCompat` 已移除。从 `@opentiny/tiny-robot` 导入 `Sender` 或 `TrSender`，用 `v-model` 绑定输入，用 `@submit` 处理提交。示例见[基础消息提交](#用法示例)。语音输入和文件选择分别使用 `VoiceButton` 和 `UploadButton`。
 
 `has-external-content` 在 v1.0 中仍保留兼容，但不推荐新代码继续使用。它只能让空文本进入可提交状态，不会生成 `externalPayloads`；请改用 `useSenderContentRegistration`，或将 `TrAttachments` 放在 `TrSender` 内自动注册附件内容。

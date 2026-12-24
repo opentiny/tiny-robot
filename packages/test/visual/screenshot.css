@@ -1,4 +1,4 @@
-/* Deterministic screenshot stabilization injected via Playwright toHaveScreenshot({ stylePath }) */
+/* Deterministic screenshot stabilization injected via Playwright screenshot({ style }) */
 *,
 *::before,
 *::after {
