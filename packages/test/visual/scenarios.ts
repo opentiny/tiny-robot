@@ -551,7 +551,6 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     themes: ['light', 'dark'],
     viewports: ['desktop', 'mobile'],
     frameworks: ['vue'],
-    pendingBaseline: true,
     prepare: prepareLayoutAsideToggleStates,
   },
   {
@@ -561,7 +560,6 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     themes: ['light', 'dark'],
     viewports: ['desktop', 'mobile'],
     frameworks: ['vue'],
-    pendingBaseline: true,
     prepare: prepareLayoutProxyScrollbarVisible,
   },
   {
@@ -571,7 +569,6 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     themes: ['light', 'dark'],
     viewports: ['desktop'],
     frameworks: ['vue'],
-    pendingBaseline: true,
     prepare: prepareLayoutProxyScrollbarDragging,
   },
   {
