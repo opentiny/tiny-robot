@@ -23,6 +23,21 @@ test('Zoneless DragOverlay switches targets and Dropzone settles disable and des
     alternate = signal(false)
     mounted = signal(true)
     calls = []
+    dropResults = []
+    fileRules = new (class {
+      get accept() {
+        return '.txt'
+      }
+
+      get disabled() {
+        return false
+      }
+    })()
+    disabledRules = new (class {
+      get disabled() {
+        return true
+      }
+    })()
   }
   Component({
     selector: 'app-drop',
@@ -31,6 +46,8 @@ test('Zoneless DragOverlay switches targets and Dropzone settles disable and des
       @if (mounted()) {
         <div id="first" [trDropzone]="{ disabled: disabled() }" (dropzoneDraggingChange)="calls.push(['first', $event])"></div>
       }
+      <div id="inherited-rules" [trDropzone]="fileRules" (dropzoneDrop)="dropResults.push(['drop', $event])" (dropzoneError)="dropResults.push(['error', $event])"></div>
+      <div id="inherited-disabled" [trDropzone]="disabledRules"></div>
       <div #second id="second" trDropzone (dropzoneDraggingChange)="calls.push(['second', $event])"></div>
       <div #next id="next"></div>
       <tr-drag-overlay [isDragging]="true" [dragTarget]="alternate() ? next : second">
@@ -44,6 +61,8 @@ test('Zoneless DragOverlay switches targets and Dropzone settles disable and des
     await app.whenStable()
     const host = app.components[0].instance
     const first = document.querySelector('#first')
+    const inheritedRules = document.querySelector('#inherited-rules')
+    const inheritedDisabled = document.querySelector('#inherited-disabled')
     const second = document.querySelector('#second')
     const next = document.querySelector('#next')
     const overlay = document.querySelector('tr-drag-overlay')
@@ -79,6 +98,24 @@ test('Zoneless DragOverlay switches targets and Dropzone settles disable and des
       ['first', start(first)],
       ['first', end],
     ])
+
+    const dropEvent = new window.Event('drop', { cancelable: true })
+    Object.defineProperty(dropEvent, 'dataTransfer', {
+      value: { files: [new window.File(['image'], 'image.png', { type: 'image/png' })] },
+    })
+    inheritedRules.dispatchEvent(dropEvent)
+    assert.equal(dropEvent.defaultPrevented, true)
+    assert.deepEqual(
+      host.dropResults.map(([type, value]) => [type, type === 'error' ? value.code : value]),
+      [['error', 'file-type-not-allowed']],
+    )
+    const ignoredDrop = new window.Event('drop', { cancelable: true })
+    Object.defineProperty(ignoredDrop, 'dataTransfer', {
+      value: { files: [new window.File(['text'], 'note.txt', { type: 'text/plain' })] },
+    })
+    inheritedDisabled.dispatchEvent(ignoredDrop)
+    assert.equal(ignoredDrop.defaultPrevented, false)
+    assert.equal(host.dropResults.length, 1)
   } finally {
     app.destroy()
     window.close()

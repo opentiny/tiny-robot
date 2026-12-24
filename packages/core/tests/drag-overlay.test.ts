@@ -33,6 +33,27 @@ describe('file rules', () => {
     expect(process([image], { accept: 'image/png', maxSize: 4 }).rejectionReason).toBeNull()
   })
 
+  it.each([
+    { maxFiles: 0, maxSize: 4 },
+    { maxFiles: NaN, maxSize: 4 },
+    { maxFiles: 3, maxSize: 0 },
+    { maxFiles: 3, maxSize: NaN },
+  ])('applies default limits in direct processFiles calls with %o', (limits) => {
+    const file = new File(['a'], 'ok.txt', { type: 'text/plain' })
+    const result = processFiles([file], { accept: '.txt', multiple: true, disabled: false, ...limits })
+    expect(result).toEqual({ acceptedFiles: [file], rejectedFiles: [], rejectionReason: null })
+    expect(result.acceptedFiles[0]).toBe(file)
+  })
+
+  it.each([
+    { maxFiles: -1, maxSize: 4, code: 'file-count-exceeded', message: '文件数量不能超过 -1 个' },
+    { maxFiles: 3, maxSize: -1, code: 'file-size-exceeded', message: '文件大小不能超过 -9.5367431640625e-7MB' },
+  ])('preserves negative limits in direct processFiles calls with %o', ({ maxFiles, maxSize, code, message }) => {
+    const result = processFiles([text], { accept: '.txt', multiple: true, disabled: false, maxFiles, maxSize })
+    expect(result).toEqual({ acceptedFiles: [], rejectedFiles: [text], rejectionReason: { code, message } })
+    expect(result.rejectedFiles[0]).toBe(text)
+  })
+
   it('preserves rejected order, mixed results and size priority', () => {
     expect(process([image, text, large], { accept: '.txt', maxSize: 4 })).toEqual({
       acceptedFiles: [text],
@@ -130,6 +151,30 @@ describe('drag DOM', () => {
     ])
   })
 
+  it.each(['drag end', 'rejection'])('delivers the current drop when the binding is destroyed from %s', (phase) => {
+    const target = new EventTarget() as HTMLElement
+    const report = vi.fn()
+    const zone = bindDropzone(target, {
+      accept: '.txt',
+      onDrop: (files) => report('drop', files),
+      onError: (error) => {
+        report('error', error.files)
+        if (phase === 'rejection') zone.destroy()
+      },
+      onDraggingChange: (dragging) => {
+        if (!dragging) {
+          report('end')
+          if (phase === 'drag end') zone.destroy()
+        }
+      },
+    })
+
+    target.dispatchEvent(new Event('dragenter'))
+    drop(target, [image, text])
+
+    expect(report.mock.calls).toEqual([['end'], ['error', [image]], ['drop', [text]]])
+  })
+
   it('settles an active target once with the latest binding and isolates a second target', () => {
     const target = new EventTarget() as HTMLElement
     const other = new EventTarget() as HTMLElement
@@ -208,6 +253,44 @@ describe('drag DOM', () => {
       view.dispatchEvent(new Event('resize'))
       callbacks.forEach((notify) => notify())
       expect(report).toHaveBeenCalledTimes(5)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('remeasures when any target attribute changes', () => {
+    const mutationCallbacks: Array<() => void> = []
+    const observe = vi.fn()
+    class MutationObserverOnly {
+      observe = observe
+      disconnect = vi.fn()
+
+      constructor(callback: () => void) {
+        mutationCallbacks.push(callback)
+      }
+    }
+    vi.stubGlobal('ResizeObserver', undefined)
+    vi.stubGlobal('MutationObserver', MutationObserverOnly)
+    try {
+      const target = {
+        ownerDocument: Object.assign(new EventTarget(), { defaultView: new EventTarget() }),
+        getRootNode: () => new EventTarget(),
+        getBoundingClientRect: vi.fn().mockReturnValue({ top: 1, left: 2, width: 3, height: 4 }),
+      } as unknown as HTMLElement
+      const report = vi.fn()
+      const release = observeDragOverlay(target, report)
+      expect(observe).toHaveBeenCalledWith(target, { attributes: true })
+      expect(report).toHaveBeenCalledTimes(1)
+      vi.mocked(target.getBoundingClientRect).mockReturnValue({ top: 1, left: 72, width: 3, height: 4 } as DOMRect)
+      mutationCallbacks[0]()
+      expect(report).toHaveBeenLastCalledWith({
+        position: 'fixed',
+        top: '1px',
+        left: '72px',
+        width: '3px',
+        height: '4px',
+      })
+      release()
     } finally {
       vi.unstubAllGlobals()
     }

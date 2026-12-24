@@ -73,7 +73,7 @@ export function processFiles<TFile extends DragOverlayFile>(
   rejectedFiles: TFile[]
   rejectionReason: RejectionReason | null
 } {
-  const { accept, multiple, maxSize, maxFiles } = options
+  const { accept, multiple, maxSize, maxFiles } = resolveDropzoneOptions(options)
   const acceptedFiles: TFile[] = []
   const rejectedFiles: TFile[] = []
 

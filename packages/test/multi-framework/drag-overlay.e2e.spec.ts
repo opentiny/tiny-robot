@@ -76,6 +76,27 @@ test('DO-01 follows a nested target on scroll, switches targets, and removes the
   await expectCalls(page, [started(), ended(), started(2)])
 })
 
+test('DO-03 follows target data-state changes without resize or scroll', async ({ page }) => {
+  await openScenario(page, 'drag-overlay', { theme: 'light' })
+  await page.addStyleTag({
+    content: '[data-testid="dropzone"][data-state="expanded"] { transform: translateX(70px); }',
+  })
+  const zone = page.getByTestId('dropzone')
+  const overlay = page.getByTestId('drop-overlay')
+  await zone.dispatchEvent('dragenter', { dataTransfer: await transferFiles(page, [ok]) })
+  await expectTargetGeometry(overlay, zone)
+  const original = await zone.boundingBox()
+  if (!original) throw new Error('Expected a measurable drop target')
+
+  await zone.evaluate((element) => element.setAttribute('data-state', 'expanded'))
+  await expect.poll(() => zone.boundingBox()).toEqual({ ...original, x: original.x + 70 })
+  await expectTargetGeometry(overlay, zone)
+
+  await zone.evaluate((element) => element.removeAttribute('data-state'))
+  await expect.poll(() => zone.boundingBox()).toEqual(original)
+  await expectTargetGeometry(overlay, zone)
+})
+
 test('DZ-01 reports one nested drag start and ends before rejecting and accepting files', async ({ page }) => {
   await openScenario(page, 'drag-overlay', { theme: 'light' })
   const zone = page.getByTestId('dropzone')

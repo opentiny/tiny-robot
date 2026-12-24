@@ -76,7 +76,6 @@ export function bindDropzone(target: HTMLElement, binding: DropzoneBinding) {
       e.preventDefault()
       finishDrag()
       const files = e.dataTransfer?.files
-      if (destroyed) return
       const { onDrop, onError } = options
       if (files && files.length > 0) {
         const fileArray = Array.from(files)
@@ -86,7 +85,7 @@ export function bindDropzone(target: HTMLElement, binding: DropzoneBinding) {
           onError({ files: rejectedFiles, ...rejectionReason })
         }
 
-        if (!destroyed && acceptedFiles.length > 0) {
+        if (acceptedFiles.length > 0) {
           onDrop(acceptedFiles)
         }
       }

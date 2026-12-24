@@ -23,7 +23,7 @@ export function observeDragOverlay(target: HTMLElement, onPosition: (position: D
   for (const host of scrollHosts) host.addEventListener('scroll', measure, { capture: true, passive: true })
   view?.addEventListener('resize', measure)
   resize?.observe(target)
-  mutation?.observe(target, { attributes: true, attributeFilter: ['class', 'style'] })
+  mutation?.observe(target, { attributes: true })
   measure()
 
   return () => {
