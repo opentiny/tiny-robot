@@ -98,7 +98,9 @@ Bubble 组件支持渲染图片内容。当 `content` 为数组且包含 `type: 
 
 <DocsDemo entry="bubble/content-render-mode.vue" title="内容渲染模式" description="对比 single 与 split 模式处理数组内容时的布局差异。" />
 
-两种模式下，`loading` 为 `true` 时，同一条消息中匹配内置 Loading 的内容项共用一个加载图标。优先级更高的自定义渲染器仍按原索引逐项渲染。加载结束后，内置 Reasoning 在第一项正文前显示一次 `reasoning_content`，正文按数组顺序展示。
+两种模式下，`loading` 为 `true` 时，同一条消息中匹配内置 Loading 的内容项共用一个加载图标。优先级更高的自定义渲染器仍按原索引逐项渲染。在 `split` 模式下，各项的分框和 `content-footer` 保持挂载，空的默认分框在加载期间隐藏。
+
+加载结束后，正文按数组顺序展示。内置 Reasoning 只在第一项（索引 0）匹配时，在正文前显示一次 `reasoning_content`。如果优先级更高的自定义渲染器接管第一项，内置 Reasoning 不会在后续项补充显示。
 
 #### 内容解析器
 

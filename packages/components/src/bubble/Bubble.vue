@@ -6,7 +6,7 @@ import {
   setupBubblePropBoxRenderer,
   setupBubblePropContentRenderer,
   setupBubbleStore,
-  useBubbleContentRendererResolver,
+  createLoadingGroup,
   useBubbleErrorRenderer,
   useBubbleMessageGroup,
   useContentResolver,
@@ -14,7 +14,6 @@ import {
   resolveBubbleMessageContent,
 } from './composables'
 import { BUBBLE_LIST_CONTEXT_KEY } from './constants'
-import Loading from './renderers/Loading.vue'
 import { getBubbleMessageKey } from './messageGroups'
 import type { BubbleEvent, BubbleMessage, BubbleMessageGroup, BubbleProps, BubbleSlots } from './index.type'
 
@@ -51,25 +50,17 @@ const messages = computed(() => {
   return [{ role, content, reasoning_content, tool_calls, tool_call_id, name, id, loading, state }]
 })
 
-const resolveRenderer = useBubbleContentRendererResolver()
 const messageParts = computed(() =>
   messages.value.map((message) => {
     const content = contentResolver(message)
     const count = Array.isArray(content) ? content.length : 0
-    const split = props.contentRenderMode === 'split' && messages.value.length === 1 && count > 0
-    let hasLoading = false
-    const parts = []
-    // 字符串和空数组也需要一个渲染位置，用于显示文本、加载状态或工具调用。
-    for (let index = 0; index < Math.max(1, count); index++) {
-      // 保留优先级高于 Loading 的自定义内容及原始索引，只合并实际命中的加载图标。
-      const loadingRenderer = message.loading && count > 1 ? resolveRenderer(message, index, content) : undefined
-      if (loadingRenderer?.renderer === Loading) {
-        if (hasLoading) continue
-        hasLoading = true
-      }
-      parts.push({ index, loadingRenderer })
+    return {
+      message,
+      // 字符串和空数组也需要一个渲染位置，用于显示文本、加载状态或工具调用。
+      count: Math.max(1, count),
+      split: props.contentRenderMode === 'split' && messages.value.length === 1 && count > 0,
+      loadingGroup: message.loading && count > 1 ? createLoadingGroup() : undefined,
     }
-    return { message, parts, split }
   }),
 )
 
@@ -111,9 +102,10 @@ if (!isInBubbleList) {
         <!-- 在 contentRenderMode 为 split 情况下，如果一个气泡内只有一条消息，且 content 为数组，对每个 content 数组的项都渲染一个 box -->
         <template v-if="messageParts[0]?.split">
           <BubbleBoxWrapper
-            v-for="{ index, loadingRenderer } in messageParts[0].parts"
+            v-for="(_, index) in messageParts[0].count"
             :key="index"
             class="tr-bubble__box"
+            :class="{ 'tr-bubble__box--loading': messageParts[0].loadingGroup }"
             :role="props.role"
             :placement="props.placement"
             :shape="props.shape"
@@ -122,7 +114,7 @@ if (!isInBubbleList) {
           >
             <BubbleContentWrapper
               :message="messages.at(0)!"
-              :loading-renderer="loadingRenderer"
+              :loading-group="messageParts[0].loadingGroup"
               :content-index="index"
               @state-change="emit('state-change', { ...$event, messageIndex: 0 })"
               @bubble-event="emit('bubble-event', { ...$event, messageIndex: 0 })"
@@ -138,12 +130,12 @@ if (!isInBubbleList) {
         <template v-else>
           <BubbleBoxWrapper :role="props.role" :placement="props.placement" :shape="props.shape" :messages="messages">
             <template
-              v-for="({ message, parts }, msgIndex) in messageParts"
+              v-for="({ message, count, loadingGroup }, msgIndex) in messageParts"
               :key="getBubbleMessageKey(message) ?? msgIndex"
             >
               <BubbleContentWrapper
-                v-for="{ index: contentIndex, loadingRenderer } in parts"
-                :loading-renderer="loadingRenderer"
+                v-for="(_, contentIndex) in count"
+                :loading-group="loadingGroup"
                 :key="`content-${contentIndex}`"
                 :message="message"
                 :content-index="contentIndex"

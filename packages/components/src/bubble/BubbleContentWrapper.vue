@@ -1,16 +1,31 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { setupBubbleEventFn, useBubbleContentRenderer, type ResolvedContentRenderer } from './composables'
+import { computed, watchEffect } from 'vue'
+import Loading from './renderers/Loading.vue'
+import { setupBubbleEventFn, useBubbleContentRenderer, type createLoadingGroup } from './composables'
 import type { BubbleContentRendererProps, BubbleEvent } from './index.type'
 
 const props = defineProps<
   BubbleContentRendererProps & {
-    loadingRenderer?: ResolvedContentRenderer
+    loadingGroup?: ReturnType<typeof createLoadingGroup>
   }
 >()
 
-const contentRenderer = useBubbleContentRenderer(() => props.message, props.contentIndex)
-const renderer = computed(() => props.loadingRenderer ?? contentRenderer.value)
+const renderer = useBubbleContentRenderer(() => props.message, props.contentIndex)
+// 自定义 Box 可以再提供 BubbleProvider，必须在内容项自身的上下文中完成匹配。
+const isLoading = computed(() => renderer.value.renderer === Loading)
+watchEffect(
+  (onCleanup) => {
+    const { loadingGroup, contentIndex } = props
+    if (!loadingGroup || !isLoading.value) return
+    loadingGroup.indexes.add(contentIndex)
+    onCleanup(() => loadingGroup.indexes.delete(contentIndex))
+  },
+  { flush: 'sync' },
+)
+const visible = computed(
+  () => !props.loadingGroup || !isLoading.value || props.loadingGroup.first.value === props.contentIndex,
+)
+
 const componentProps = computed(() => ({
   ...renderer.value.attributes,
   message: props.message,
@@ -52,5 +67,5 @@ setupBubbleEventFn(handleBubbleEvent)
 </script>
 
 <template>
-  <component :is="renderer.renderer" v-bind="componentProps"></component>
+  <component v-if="visible" :is="renderer.renderer" v-bind="componentProps"></component>
 </template>

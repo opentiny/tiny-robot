@@ -1,5 +1,5 @@
 import type { Component, ComputedRef, MaybeRefOrGetter } from 'vue'
-import { computed, inject, provide, toValue } from 'vue'
+import { computed, inject, provide, shallowReactive, toValue } from 'vue'
 import {
   BUBBLE_CONTENT_ATTRIBUTES_KEY,
   BUBBLE_CONTENT_FALLBACK_RENDERER_KEY,
@@ -11,7 +11,6 @@ import type {
   BubbleContentAttributesConfig,
   BubbleContentRendererMatch,
   BubbleMessage,
-  ChatMessageContent,
 } from '../index.type'
 import { defaultContentRendererMatches, defaultFallbackContentRenderer } from '../renderers/defaultRenderers'
 import { useContentResolver } from './useContentResolver'
@@ -46,34 +45,22 @@ export function setupBubblePropContentRenderer(renderers: {
   }
 }
 
-export type ResolvedContentRenderer = {
-  renderer: Component
-  attributes?: BubbleAttributes
-}
-
 export function useBubbleContentRenderer(
   message: MaybeRefOrGetter<BubbleMessage>,
   contentIndex: number,
-): ComputedRef<ResolvedContentRenderer> {
-  const resolveRenderer = useBubbleContentRendererResolver()
-  const contentResolver = useContentResolver()
-  return computed(() => {
-    const msg = toValue(message)
-    return resolveRenderer(msg, contentIndex, contentResolver(msg))
-  })
-}
-
-export function useBubbleContentRendererResolver() {
+): ComputedRef<{
+  renderer: Component
+  attributes?: BubbleAttributes
+}> {
   const contentRendererMatches = inject(BUBBLE_CONTENT_RENDERER_MATCHES_KEY, defaultContentRendererMatches)
   const contentAttributes = inject(BUBBLE_CONTENT_ATTRIBUTES_KEY, undefined)
   const fallbackContentRenderer = inject(BUBBLE_CONTENT_FALLBACK_RENDERER_KEY, undefined)
   const propFallbackContentRenderer = inject(BUBBLE_CONTENT_PROP_FALLBACK_RENDERER_KEY, undefined)
+  const contentResolver = useContentResolver()
 
-  return (
-    msg: BubbleMessage,
-    contentIndex: number,
-    resolvedContent: ChatMessageContent | undefined,
-  ): ResolvedContentRenderer => {
+  return computed(() => {
+    const msg = toValue(message)
+    const resolvedContent = contentResolver(msg)
     const content = Array.isArray(resolvedContent)
       ? (resolvedContent.at(contentIndex ?? 0) ?? { type: 'text', text: '' })
       : { type: 'text', text: resolvedContent || '' }
@@ -103,5 +90,16 @@ export function useBubbleContentRendererResolver() {
         toValue(propFallbackContentRenderer) || toValue(fallbackContentRenderer) || defaultFallbackContentRenderer,
       attributes: resolvedProviderAttributes,
     }
-  }
+  })
+}
+
+// 每条多项加载消息独立收集实际命中 Loading 的索引，按内容顺序选取第一个。
+export function createLoadingGroup() {
+  const indexes = shallowReactive(new Set<number>())
+  const first = computed(() => {
+    let min = Infinity
+    for (const index of indexes) min = Math.min(min, index)
+    return min
+  })
+  return { indexes, first }
 }

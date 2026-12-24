@@ -66,10 +66,21 @@ useCopyCleanup(scrollContainerRef)
 let previousGroupKeys = new Map<string, symbol>()
 const messageGroups = computed(() => {
   const groups = getBubbleMessageGroups(props.messages, props.groupStrategy, props.dividerRole, props.roleConfigs)
+  // 重复标识无法确定消息归属，避免多组轮流复用同一个 key。
+  const seen = new Set<string>()
+  const duplicates = new Set<string>()
+  const groupKeys = groups.map(({ messages }) => messages.map(getBubbleMessageKey))
+  for (const keys of groupKeys) {
+    for (const key of keys) {
+      if (!key) continue
+      if (seen.has(key)) duplicates.add(key)
+      seen.add(key)
+    }
+  }
   const nextKeys = new Map<string, symbol>()
   const used = new Set<symbol>()
   const keyedGroups = groups.map((group, index) => {
-    const keys = group.messages.map(getBubbleMessageKey).filter((key): key is string => key !== undefined)
+    const keys = groupKeys[index].filter((key): key is string => key !== undefined && !duplicates.has(key))
     if (!keys.length) return { group, key: index }
 
     const retained = keys.map((key) => previousGroupKeys.get(key)).find((key) => key && !used.has(key))
