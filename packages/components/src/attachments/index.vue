@@ -21,6 +21,7 @@ const emit = defineEmits<AttachmentListEmits>()
 
 // 文件列表管理
 const fileList = ref<Attachment[]>(props.items || [])
+const removedIds = new Set<Attachment['id']>()
 
 // 自动检测 listType
 const actualListType = computed(() => getAttachmentVariant(fileList.value, props.variant))
@@ -34,6 +35,7 @@ function handleRemove(file: Attachment) {
 
   const index = fileList.value.findIndex((item) => item.id === file.id)
   if (index !== -1) {
+    removedIds.add(file.id)
     fileList.value.splice(index, 1)
     emit('remove', file)
     emit('update:items', fileList.value)
@@ -78,9 +80,15 @@ onBeforeUnmount(() => {
 
 // 监听props.items变化
 watch(
+  () => props.items,
+  () => removedIds.clear(),
+  { deep: true, flush: 'sync' },
+)
+
+watch(
   [() => props.items, () => props.fileMatchers],
   ([newItems, matchers]) => {
-    fileList.value = normalizeAttachments(newItems, matchers)
+    fileList.value = normalizeAttachments(newItems, matchers).filter((file) => !removedIds.has(file.id))
   },
   { deep: true, immediate: true },
 )

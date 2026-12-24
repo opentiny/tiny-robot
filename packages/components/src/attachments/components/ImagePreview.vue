@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { IconArrowLeft, IconArrowRight, IconClose } from '@opentiny/tiny-robot-svgs'
+import { openButtonDialog } from '@opentiny/tiny-robot-core/dom'
 import type { Attachment } from '../index.type'
 
 type Image = Pick<Attachment, 'id' | 'name' | 'url'>
@@ -16,6 +17,13 @@ const emit = defineEmits(['close'])
 const currentIndex = defineModel<number>('currentIndex', { required: true })
 
 const currentImage = computed(() => props.images[currentIndex.value])
+const previewDialog = ref<HTMLDialogElement | null>(null)
+let disposeDialog: (() => void) | undefined
+
+onMounted(() => {
+  if (previewDialog.value) disposeDialog = openButtonDialog(previewDialog.value)
+})
+onBeforeUnmount(() => disposeDialog?.())
 
 // 切换图片
 const prevImage = () => {
@@ -41,11 +49,18 @@ function close() {
 </script>
 
 <template>
-  <div class="tr-image-preview" role="dialog" aria-label="图片预览" @click.self="close">
+  <dialog
+    ref="previewDialog"
+    class="tr-image-preview"
+    aria-label="图片预览"
+    @click.self="close"
+    @cancel.prevent="close"
+  >
     <button type="button" class="tr-image-preview__close" aria-label="关闭预览" @click="close"><IconClose /></button>
 
     <div class="tr-image-preview__main">
       <button
+        type="button"
         class="tr-image-preview__nav tr-image-preview__nav--left"
         aria-label="上一张"
         @click.stop="prevImage"
@@ -59,6 +74,7 @@ function close() {
       </div>
 
       <button
+        type="button"
         class="tr-image-preview__nav tr-image-preview__nav--right"
         aria-label="下一张"
         @click.stop="nextImage"
@@ -81,5 +97,5 @@ function close() {
         </div>
       </div>
     </div>
-  </div>
+  </dialog>
 </template>

@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react'
+import { useRef, useState, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react'
 import {
   DEFAULT_ATTACHMENT_ACTIONS,
   formatFileSize,
@@ -12,7 +12,7 @@ import {
   type DisplayVariant,
   type NormalizedAttachment,
 } from '@opentiny/tiny-robot-core/attachments'
-import { createAttachmentDownloader } from '@opentiny/tiny-robot-core/dom'
+import { createAttachmentDownloader, openButtonDialog } from '@opentiny/tiny-robot-core/dom'
 import {
   IconArrowLeft,
   IconArrowRight,
@@ -314,13 +314,22 @@ function ImagePreview({
   close: () => void
 }) {
   const current = images[index]
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  useIsomorphicLayoutEffect(() => {
+    if (dialogRef.current) return openButtonDialog(dialogRef.current)
+  }, [])
+
   return (
-    <div
+    <dialog
+      ref={dialogRef}
       className="tr-image-preview"
-      role="dialog"
       aria-label="图片预览"
       onClick={(event) => {
         if (event.target === event.currentTarget) close()
+      }}
+      onCancel={(event) => {
+        event.preventDefault()
+        close()
       }}
     >
       <button type="button" className="tr-image-preview__close" aria-label="关闭预览" onClick={close}>
@@ -362,6 +371,6 @@ function ImagePreview({
           ))}
         </div>
       </div>
-    </div>
+    </dialog>
   )
 }

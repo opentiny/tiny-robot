@@ -69,7 +69,7 @@ export function detectFileType(source: AttachmentFile | string, matchers: readon
  * 自定义匹配器优先级高于默认匹配器
  */
 function matchFileType(sources: readonly (AttachmentFile | string)[], matchers: readonly AttachmentMatcher[]) {
-  return matchers.find(({ matcher }) => sources.some(matcher))?.type
+  return matchers.find((entry) => sources.some((source) => entry.matcher(source)))?.type
 }
 
 /**

@@ -76,6 +76,20 @@ describe('attachments', () => {
     expect([24, 245760, 3 * 1024 ** 2].map(formatFileSize)).toEqual(['24 B', '240.00 KB', '3.00 MB'])
   })
 
+  it('keeps the matcher object as the receiver for URL and native file candidates', () => {
+    const matchers = [
+      {
+        type: 'custom',
+        matcher(source: string | File) {
+          const name = typeof source === 'string' ? source : source.name
+          return name.endsWith('.' + this.type)
+        },
+      },
+    ]
+    const items = [{ url: '/a.custom' }, { rawFile: new File([], 'b.custom') }]
+    expect(normalizeAttachments(items, matchers).map(({ fileType }) => fileType)).toEqual(['custom', 'custom'])
+  })
+
   it('selects overriden icons, variants and successful images', () => {
     const defaults = { pdf: 'pdf', other: 'other' }
     const matchers = [{ type: 'pdf', icon: 'matcher', matcher: () => true }]

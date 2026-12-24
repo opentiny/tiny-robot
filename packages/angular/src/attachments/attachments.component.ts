@@ -3,13 +3,16 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   TemplateRef,
+  afterRenderEffect,
   computed,
   inject,
   input,
   linkedSignal,
   output,
   signal,
+  viewChild,
 } from '@angular/core'
 import {
   DEFAULT_ATTACHMENT_ACTIONS,
@@ -24,7 +27,7 @@ import {
   type DisplayVariant,
   type NormalizedAttachment,
 } from '@opentiny/tiny-robot-core/attachments'
-import { createAttachmentDownloader } from '@opentiny/tiny-robot-core/dom'
+import { createAttachmentDownloader, openButtonDialog } from '@opentiny/tiny-robot-core/dom'
 import {
   IconArrowLeft,
   IconArrowRight,
@@ -205,18 +208,14 @@ const defaultIcons = {
         </div>
       }
       @if (activePreview(); as current) {
-        <div
+        <dialog
+          #previewDialog
           class="tr-image-preview"
-          role="dialog"
           aria-label="图片预览"
-          (click)="$event.target === $event.currentTarget && activePreview.set(undefined)"
+          (click)="$event.target === $event.currentTarget && closePreview()"
+          (cancel)="$event.preventDefault(); closePreview()"
         >
-          <button
-            type="button"
-            class="tr-image-preview__close"
-            aria-label="关闭预览"
-            (click)="activePreview.set(undefined)"
-          >
+          <button type="button" class="tr-image-preview__close" aria-label="关闭预览" (click)="closePreview()">
             <svg [trSvgIcon]="icons.close"></svg>
           </button>
           <div class="tr-image-preview__main">
@@ -259,7 +258,7 @@ const defaultIcons = {
               }
             </div>
           </div>
-        </div>
+        </dialog>
       }
     </div>
   `,
@@ -281,6 +280,7 @@ export class TrAttachmentsComponent {
 
   private readonly removed = linkedSignal({ source: this.items, computation: () => new Set<string>() })
   private readonly downloader = createAttachmentDownloader()
+  private readonly previewDialog = viewChild<ElementRef<HTMLDialogElement>>('previewDialog')
   protected readonly files = computed(() =>
     normalizeAttachments(this.items(), this.fileMatchers()).filter((file) => !this.removed().has(file.id)),
   )
@@ -302,6 +302,12 @@ export class TrAttachmentsComponent {
     inject(DestroyRef).onDestroy(() => {
       this.disposed = true
       this.downloader.dispose()
+    })
+    afterRenderEffect({
+      write: (cleanup) => {
+        const dialog = this.previewDialog()?.nativeElement
+        if (dialog) cleanup(openButtonDialog(dialog))
+      },
     })
   }
 
@@ -342,6 +348,12 @@ export class TrAttachmentsComponent {
 
   protected selectImage(index: number) {
     this.activePreview.update((current) => current && { ...current, index })
+  }
+
+  protected closePreview() {
+    const dialog = this.previewDialog()?.nativeElement
+    if (dialog?.open) dialog.close()
+    this.activePreview.set(undefined)
   }
 
   protected runAction(event: MouseEvent, action: AttachmentAction, file: Attachment) {

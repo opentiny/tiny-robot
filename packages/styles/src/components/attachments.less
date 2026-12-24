@@ -307,7 +307,7 @@
         }
 
         // 悬浮时切换显示
-        &:is(.tr-file-card:hover *) {
+        &:is(.tr-file-card:hover *, :has(.tr-file-card__actions :is([data-tr-dialog-trigger], :focus-within))) {
           .tr-file-card__status-info {
             display: none;
           }
@@ -423,15 +423,27 @@
 
   .tr-image-preview {
     position: fixed;
-    top: 0;
-    left: 0;
+    inset: 0;
     width: 100%;
     height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
     background-color: rgba(0, 0, 0, 0.4);
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 10000;
+
+    &:not([open]) {
+      display: none;
+    }
+
+    &::backdrop {
+      background: transparent;
+    }
 
     &__main {
       display: flex;

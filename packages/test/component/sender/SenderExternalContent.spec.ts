@@ -127,4 +127,38 @@ test.describe('Sender external content registration', () => {
     await expect(sender.locator('.tr-sender-submit-button')).toHaveCount(0)
     await expect(component.getByTestId('submit-count')).toHaveText('1')
   })
+
+  test('EXT-10 keeps pending attachment removal when only the matcher changes', async ({ mount }) => {
+    const component = await mount(SenderContentRegistrationFixture)
+    await component.getByTestId('toggle-registration-a').click()
+    const sender = component.getByTestId('sender-root')
+    const publish = component.getByRole('button', { name: 'Publish attachment pair' })
+    await publish.click()
+    await sender.getByText('remove.txt', { exact: true }).hover()
+    await sender.getByRole('button', { name: '移除文件' }).first().click()
+    await expect(sender.getByText('remove.txt', { exact: true })).toHaveCount(0)
+    await component.getByRole('button', { name: 'Change matcher' }).click()
+    await expect(sender.getByText('SUMMARY', { exact: true })).toHaveCount(1)
+    await sender.locator('.tr-sender-submit-button').click()
+    const [, , extra] = JSON.parse((await component.getByTestId('last-submit').textContent())!)
+    expect(extra.externalPayloads).toEqual([
+      {
+        source: 'attachments',
+        payload: [
+          {
+            id: 'attachment-1',
+            name: 'summary.txt',
+            url: '/summary.txt',
+            status: 'success',
+            message: '',
+            fileType: 'summary',
+          },
+        ],
+      },
+    ])
+
+    await publish.click()
+    await expect(sender.getByText('remove.txt', { exact: true })).toBeVisible()
+    await expect(component.getByTestId('attachment-updates')).toHaveText('1')
+  })
 })
