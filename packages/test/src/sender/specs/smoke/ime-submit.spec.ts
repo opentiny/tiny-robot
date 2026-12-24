@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { pressComposingKey } from '../../../../helpers/ime'
+import { dispatchCompositionEvent, pressComposingKey } from '../../../../helpers/ime'
 import { createSenderTestHelper } from '../../helpers'
 
 test('SE-01 composing Enter keeps the draft and ordinary Enter submits it once', async ({ page }) => {
@@ -11,13 +11,15 @@ test('SE-01 composing Enter keeps the draft and ordinary Enter submits it once',
   const editor = helper.getEditor()
   const receipt = page.getByTestId('submit-detail-display')
   await editor.focus()
-  await editor.dispatchEvent('compositionstart', { data: '你好' })
+  await dispatchCompositionEvent(editor, 'compositionstart', '你好')
   await page.keyboard.insertText('你好')
   await pressComposingKey(editor, 'Enter')
   await expect(editor).toHaveText('你好')
   await expect(receipt).toHaveAttribute('data-submit-count', '0')
 
-  await editor.dispatchEvent('compositionend', { data: '你好' })
+  await dispatchCompositionEvent(editor, 'compositionend', '你好')
+  await expect(receipt).toHaveAttribute('data-submit-count', '0')
+  await expect(editor).toHaveText('你好')
   await editor.press('Enter')
   await expect(receipt).toHaveAttribute('data-submit-count', '1')
   expect(await helper.getSubmitDetail()).toEqual({

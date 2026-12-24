@@ -1,5 +1,5 @@
 import { expect, test as base, type Locator, type Page } from '@playwright/test'
-import { pressComposingKey } from '../../helpers/ime'
+import { dispatchCompositionEvent, pressComposingKey } from '../../helpers/ime'
 
 export type ColorMode = 'light' | 'dark'
 
@@ -105,9 +105,9 @@ export async function pressKeyDuringImeComposition(
   composingText = 'ni',
 ): Promise<void> {
   await locator.focus()
-  await locator.dispatchEvent('compositionstart', { data: composingText })
+  await dispatchCompositionEvent(locator, 'compositionstart', composingText)
   await pressComposingKey(locator, key)
-  await locator.dispatchEvent('compositionend', { data: composingText })
+  await dispatchCompositionEvent(locator, 'compositionend', composingText)
 }
 
 /**

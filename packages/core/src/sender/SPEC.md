@@ -20,7 +20,7 @@ decisions: [DEC-0004]
 - 默认 single、normal、enter、enterkeyhint=send、占位文本「请输入内容...」、autoSize 为 1–5 行。默认无字数限制，clearable、showWordLimit、alwaysShowSubmit 和 hasExternalContent 默认关闭。stopText 省略时为图标停止态。
 - submit(text, structuredData?, extra?) 不清空正文。无外部载荷时实际发两个参数，有载荷时第三参数为 { externalPayloads: [{ source, payload }] }，payload 为 unknown。附件项的 source 为 attachments，payload 为附件数组。空白且无外部内容、超限、禁用、加载或禁用提交时不提交。
 - 旧用法 hasExternalContent 仅影响可提交状态。真实载荷由子组件通过 useSenderContentRegistration 注册，函数返回注销回调。见 SenderExternalContent。
-- 实例公开 submit、clear、cancel、focus、blur、setContent、getContent 和 editor。clear 先清空编辑器并恢复焦点，再发 clear。cancel 由宿主处理 loading 和草稿。
+- 实例公开 submit、clear、cancel、focus、blur、setContent、getContent 和 editor。有正文时 clear 清空编辑器并发出空值更新，请求聚焦后发出 clear，编辑器最终获焦。桌面 Chromium 中实际聚焦通过 requestAnimationFrame 延后完成，宿主 clear 回调执行时焦点仍可能位于清空按钮。cancel 由宿主处理 loading 和草稿。
 
 ## 3. DOM & ARIA Contract
 

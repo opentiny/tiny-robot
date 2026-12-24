@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { pressComposingKey } from '../helpers/ime'
+import { dispatchCompositionEvent, pressComposingKey } from '../helpers/ime'
 import { expect, openScenario, test } from './helpers/harness'
 
 function sender(page: Page, instance: 'A' | 'B') {
@@ -24,12 +24,14 @@ test('SE-01 submits Chinese only after composition ends', async ({ page }) => {
   await openScenario(page, 'sender')
   const { editor } = sender(page, 'A')
   await editor.focus()
-  await editor.dispatchEvent('compositionstart', { data: '你好' })
+  await dispatchCompositionEvent(editor, 'compositionstart', '你好')
   await page.keyboard.insertText('你好')
   await pressComposingKey(editor, 'Enter')
   await expect(editor).toHaveText('你好')
   await expect.poll(() => receipts(page)).toEqual([])
-  await editor.dispatchEvent('compositionend', { data: '你好' })
+  await dispatchCompositionEvent(editor, 'compositionend', '你好')
+  await expect.poll(() => receipts(page)).toEqual([])
+  await expect(editor).toHaveText('你好')
   await editor.press('Enter')
   await expect.poll(() => receipts(page)).toEqual([submit('A', '你好')])
 })

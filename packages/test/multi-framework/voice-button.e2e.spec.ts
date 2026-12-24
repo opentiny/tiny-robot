@@ -20,6 +20,10 @@ test('SA-07 recovers from denied microphone and preserves draft', async ({ page 
   await expect(overlay).toHaveCount(0)
   await expect(editor).toHaveText('保留稿语音')
   await expect(page.getByTestId('voice-events')).toHaveText('["start","error:not-allowed","start","final:语音","end"]')
+  await editor.press('Enter')
+  await expect
+    .poll(() => page.getByTestId('voice-events').textContent())
+    .toBe('["start","error:not-allowed","start","final:语音","end","submit:保留稿语音 "]')
 })
 
 test('SA-07 replaces draft with accumulated final fragments', async ({ page }) => {
@@ -33,7 +37,7 @@ test('SA-07 replaces draft with accumulated final fragments', async ({ page }) =
   await fragment.click()
   await region.getByRole('button', { name: 'End speech', exact: true }).click()
   await editor.press('Enter')
-  await expect(page.getByTestId('voice-events')).toHaveText(
-    '["start","final:语音","final:转写","end","submit:语音转写"]',
-  )
+  await expect
+    .poll(() => page.getByTestId('voice-events').textContent())
+    .toBe('["start","final:语音","final:转写","end","submit:语音转写"]')
 })

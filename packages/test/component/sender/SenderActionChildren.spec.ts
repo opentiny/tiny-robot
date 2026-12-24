@@ -82,7 +82,7 @@ test.describe('Sender action children', () => {
 
     await button.click()
     await component.getByTestId('emit-voice-final').click()
-    await expect(editor).toHaveText('语音结果 ')
+    await expect.poll(() => editor.textContent()).toBe('语音结果 ')
     await button.click()
     await expect(component.getByTestId('voice-events')).toHaveText('["start","final:语音结果","end"]')
     await component.getByTestId('toggle-auto-insert').click()
