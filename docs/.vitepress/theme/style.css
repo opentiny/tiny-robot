@@ -119,6 +119,7 @@ div:has(h1[id='bubble-气泡组件']) {
   table {
     overflow: auto;
   }
+}
 .chat-example-page .VPDocFooter {
   display: none;
 }
