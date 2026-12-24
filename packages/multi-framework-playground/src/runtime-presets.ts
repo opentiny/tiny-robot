@@ -32,7 +32,7 @@ function angularPackage(name: string) {
 
 export const frameworkModules: Record<Framework, Record<string, string>> = {
   vue: { vue: 'vue' },
-  react: { react: 'react', 'react-dom/client': 'react-dom', 'react/jsx-runtime': 'react' },
+  react: { react: 'react', 'react-dom': 'react-dom', 'react-dom/client': 'react-dom', 'react/jsx-runtime': 'react' },
   angular: Object.fromEntries(
     Object.keys({ ...angularEntries, ...optionalAngularEntries }).map((name) => [name, angularPackage(name)]),
   ),
@@ -53,9 +53,12 @@ export function angularImports(version: string, imports: Record<string, unknown>
   )
 }
 
-export function reactImports(version: string) {
+export function reactImports(version: string, imports: Record<string, unknown>) {
   return {
     react: `${esm}/react@${version}?target=es2022`,
+    ...(Object.hasOwn(imports, 'react-dom')
+      ? { 'react-dom': `${esm}/react-dom@${version}?external=react&target=es2022` }
+      : {}),
     'react-dom/client': `${esm}/react-dom@${version}/client?external=react&target=es2022`,
     'react/jsx-runtime': `${esm}/react@${version}/jsx-runtime?external=react&target=es2022`,
   }
@@ -73,5 +76,15 @@ export const angularPeers = {
 export const zoneTaskTracking = 'https://cdn.jsdelivr.net/npm/zone.js@0.15.1/fesm2015/task-tracking.js'
 
 declare const __PLAYGROUND_RUNTIME_ASSETS__: Record<string, { framework: Framework; version: string }>
+declare const __PLAYGROUND_MODULE_PATHS__: string[]
 
+const bundledModulePaths = new Set(__PLAYGROUND_MODULE_PATHS__)
 export const bundledRuntimeAssets = __PLAYGROUND_RUNTIME_ASSETS__
+
+export function isBundledModule(target: unknown) {
+  return typeof target === 'string' && target.startsWith('./') && bundledModulePaths.has(target.slice(2))
+}
+
+export function bundledModuleURLs(base: string) {
+  return new Set(Array.from(bundledModulePaths, (asset) => new URL(asset, base).href))
+}
