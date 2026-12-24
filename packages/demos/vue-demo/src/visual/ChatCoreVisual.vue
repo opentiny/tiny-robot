@@ -87,7 +87,9 @@ const bubbleRoles = {
       />
       <TrBubble
         v-else-if="scenario === 'approval'"
-        v-bind="MOCK_BUBBLE_TOOL_CALLS"
+        role="assistant"
+        content="是否允许检查样式包？"
+        :tool_calls="MOCK_BUBBLE_TOOL_CALLS.tool_calls"
         :state="{ toolCall: { call_styles_01: { status: 'awaiting-approval', open: true } } }"
       />
       <TrBubble

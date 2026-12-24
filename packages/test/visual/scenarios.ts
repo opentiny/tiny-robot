@@ -268,7 +268,7 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     viewports: ['desktop', 'mobile'],
     frameworks: ['vue'],
     pendingBaseline: true,
-    assertVisibleText: ['等待确认', '允许', '拒绝', '@opentiny/tiny-robot-styles'],
+    assertVisibleText: ['是否允许检查样式包？', '等待确认', '允许', '拒绝', '@opentiny/tiny-robot-styles'],
   },
   {
     group: 'chat-core',
