@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
+import AskUserReorder from './AskUserReorder.fixture.vue'
 import AskUserInvalidFixture from './AskUserInvalid.fixture.vue'
 import AskUserFixture from './AskUser.fixture.vue'
 import AskUserMultipleFixture from './AskUserMultiple.fixture.vue'
@@ -457,5 +458,70 @@ test.describe('AskUser renderer', () => {
 
     await expect(component.getByTestId('fallback-content-renderer')).toBeVisible()
     await expect(component.locator('[data-type="ask-user"]')).toHaveCount(0)
+  })
+})
+
+test.describe('AskUser message reordering', () => {
+  for (const [ids, interactionId, separateGroups] of [
+    ['shared', 'shared', false],
+    ['shared', 'shared', true],
+    ['distinct', 'question-South', false],
+    ['generated', 'ask-user-South-0', false],
+  ] as const) {
+    const scope = separateGroups ? 'across groups' : 'within a group'
+    test(`keeps drafts ${scope} with ${ids} interaction IDs`, async ({ mount }) => {
+      const host = await mount(AskUserReorder, { props: { ids, separateGroups } })
+      const cards = host.locator('[data-type="ask-user"]')
+      const north = cards.filter({ hasText: 'North' })
+      const south = cards.filter({ hasText: 'South' })
+      await north.getByRole('textbox').fill('London')
+      await south.getByRole('textbox').fill('Oslo')
+      await host.getByRole('button', { name: 'Reverse trips' }).click()
+
+      await expect(cards.first().getByRole('heading', { name: 'South' })).toBeVisible()
+      await expect.soft(south.getByRole('textbox')).toHaveValue('Oslo')
+      await expect.soft(north.getByRole('textbox')).toHaveValue('London')
+      await south.getByRole('button', { name: '提交' }).click()
+      expect(JSON.parse(await host.getByTestId('trip-event').innerText())).toMatchObject({
+        name: 'ask-user:submit',
+        messageIndex: 0,
+        contentIndex: 0,
+        payload: { interactionId, answers: { city: 'Oslo' } },
+      })
+      await expect(south.getByRole('region', { name: '提交结果' })).toContainText('Oslo')
+    })
+  }
+
+  test('keeps the second draft when the group head is replaced', async ({ mount }) => {
+    const host = await mount(AskUserReorder, { props: { ids: 'distinct' } })
+    const south = host.locator('[data-type="ask-user"]').filter({ hasText: 'South' })
+    await south.getByRole('textbox').fill('Oslo')
+    await host.getByRole('button', { name: 'Replace first trip' }).click()
+
+    await expect(host.getByText('West')).toBeVisible()
+    await expect(south.getByRole('textbox')).toHaveValue('Oslo')
+    await south.getByRole('button', { name: '提交' }).click()
+    expect(JSON.parse(await host.getByTestId('trip-event').innerText())).toMatchObject({
+      name: 'ask-user:submit',
+      messageIndex: 1,
+      payload: { interactionId: 'question-South', answers: { city: 'Oslo' } },
+    })
+  })
+
+  test('keeps written-back answers and submits the next step at the new index', async ({ mount }) => {
+    const host = await mount(AskUserReorder, { props: { ids: 'distinct', multiStep: true } })
+    const north = host.locator('[data-type="ask-user"]').filter({ hasText: 'North' })
+    await north.getByRole('textbox').fill('London')
+    await north.getByRole('button', { name: '下一步' }).click()
+    await host.getByRole('button', { name: 'Reverse trips' }).click()
+    await north.getByRole('textbox').fill('Monday')
+    await north.getByRole('button', { name: '提交' }).click()
+    expect(JSON.parse(await host.getByTestId('trip-event').innerText())).toMatchObject({
+      name: 'ask-user:submit',
+      messageIndex: 1,
+      contentIndex: 0,
+      payload: { interactionId: 'question-North', answers: { city: 'London', date: 'Monday' } },
+    })
+    await expect(north.getByRole('region', { name: '提交结果' })).toContainText('London')
   })
 })
