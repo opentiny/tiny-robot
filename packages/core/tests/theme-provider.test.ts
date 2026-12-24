@@ -38,4 +38,25 @@ describe('ThemeProvider Core', () => {
     expect(JSON.parse(storage.getItem('inner')!)).toEqual({ theme: 'forest', colorMode: 'light', retained: true })
     expect(readThemeData(storage, 'outer')).toEqual({ theme: 'ocean', colorMode: 'light' })
   })
+
+  it('preserves the entire record when an update cannot read it and merges after recovery', () => {
+    const original = { theme: 'forest', colorMode: 'light', retained: true }
+    const record = createStorage({ key: JSON.stringify(original) })
+    let offline = true
+    const storage = {
+      ...record,
+      getItem(key: string) {
+        if (offline) throw new Error('Temporarily unavailable')
+        return record.getItem(key)
+      },
+    }
+    const light = { theme: 'forest', colorMode: 'light' } as const
+    const dark = { ...light, colorMode: 'dark' } as const
+    expect(readThemeData(storage, 'key')).toEqual({})
+    persistThemeChanges(storage, 'key', light, dark)
+    expect(JSON.parse(record.getItem('key')!)).toEqual(original)
+    offline = false
+    persistThemeChanges(storage, 'key', dark, { ...light, colorMode: 'auto' })
+    expect(JSON.parse(record.getItem('key')!)).toEqual({ ...original, colorMode: 'auto' })
+  })
 })

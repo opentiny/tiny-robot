@@ -1,5 +1,5 @@
 import React from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { IconButton } from '@opentiny/tiny-robot-react/icon-button'
 import { ThemeProvider, useTheme } from '@opentiny/tiny-robot-react/theme-provider'
@@ -158,4 +158,63 @@ it('keeps working during a storage quota error and persists subsequent changes',
     if (mode === 'light') full = false
   }
   expect(JSON.parse(localStorage.getItem('quota')!)).toEqual({ colorMode: 'dark' })
+})
+
+it('keeps suspended theme changes out of urgent color updates until the transition commits', async () => {
+  const changes: string[] = []
+  let resume!: () => void
+  const pending = new Promise<void>((resolve) => {
+    resume = resolve
+  })
+  let loading = true
+  function Consumer() {
+    const [next, setNext] = React.useState(false)
+    const { theme, colorMode, setTheme, toggleColorMode } = useTheme()!
+    if (next && loading) throw pending
+    return (
+      <>
+        <button
+          onClick={() =>
+            React.startTransition(() => {
+              setNext(true)
+              setTheme('forest')
+            })
+          }
+        >
+          Next
+        </button>
+        <button onClick={toggleColorMode}>Toggle</button>
+        <output>
+          {next ? 'detail' : 'home'}/{theme}/{colorMode}
+        </output>
+      </>
+    )
+  }
+  localStorage.setItem('transition', '{"theme":"ocean","colorMode":"light"}')
+  render(
+    <React.StrictMode>
+      <React.Suspense fallback="Loading">
+        <ThemeProvider storage={localStorage} storageKey="transition" onThemeChange={(theme) => changes.push(theme)}>
+          <Consumer />
+        </ThemeProvider>
+      </React.Suspense>
+    </React.StrictMode>,
+  )
+  const check = (page: string, theme: string) => {
+    expect(screen.getByRole('status').textContent).toBe(`${page}/${theme}/dark`)
+    expect(document.documentElement.dataset.trTheme).toBe(theme)
+    expect(document.documentElement.dataset.trColorMode).toBe('dark')
+    expect(JSON.parse(localStorage.getItem('transition')!)).toEqual({ theme, colorMode: 'dark' })
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Toggle' }))
+  check('home', 'ocean')
+  expect(changes).toEqual([])
+  await act(async () => {
+    loading = false
+    resume()
+    await pending
+  })
+  check('detail', 'forest')
+  expect(changes).toEqual(['forest'])
 })

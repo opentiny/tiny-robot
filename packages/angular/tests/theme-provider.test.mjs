@@ -77,6 +77,8 @@ test('persists projected ngOnInit changes alongside restored fields in Zoneless 
   globalThis.window = dom.window
   globalThis.document = dom.window.document
   const storage = dom.window.localStorage
+  storage.setItem('bound', '{"theme":"forest","colorMode":"light"}')
+  storage.setItem('declined', '{"theme":"forest","colorMode":"auto"}')
   storage.setItem('init', '{"theme":"forest"}')
 
   class Consumer {
@@ -87,6 +89,7 @@ test('persists projected ngOnInit changes alongside restored fields in Zoneless 
   }
   Component({ selector: 'app-consumer', template: '' })(Consumer)
   class App {
+    colorMode = signal('light')
     storage = storage
     mounted = signal(true)
     initialize = true
@@ -95,6 +98,20 @@ test('persists projected ngOnInit changes alongside restored fields in Zoneless 
     selector: 'app-theme-test',
     imports: [TrThemeProviderComponent, Consumer],
     template: `
+      <section id="bound">
+        @if (initialize) {
+          <tr-theme-provider [(colorMode)]="colorMode" targetElement="#bound" [storage]="storage" storageKey="bound">
+            <app-consumer />
+          </tr-theme-provider>
+        } @else {
+          <tr-theme-provider targetElement="#bound" [storage]="storage" storageKey="bound" />
+        }
+      </section>
+      <section id="declined">
+        <tr-theme-provider colorMode="light" targetElement="#declined" [storage]="storage" storageKey="declined">
+          <app-consumer />
+        </tr-theme-provider>
+      </section>
       @if (mounted()) {
         <tr-theme-provider #provider [storage]="storage" storageKey="init" defaultColorMode="light">
           @if (initialize) { <app-consumer /> }
@@ -106,6 +123,11 @@ test('persists projected ngOnInit changes alongside restored fields in Zoneless 
   const app = await bootstrapApplication(App, { providers: [provideZonelessChangeDetection()] })
   try {
     const check = () => {
+      assert.equal(document.querySelector('#bound').dataset.trColorMode, 'dark')
+      assert.equal(document.querySelector('#bound').dataset.trTheme, 'forest')
+      assert.deepEqual(JSON.parse(storage.getItem('bound')), { theme: 'forest', colorMode: 'dark' })
+      assert.equal(document.querySelector('#declined').dataset.trColorMode, 'light')
+      assert.deepEqual(JSON.parse(storage.getItem('declined')), { theme: 'forest', colorMode: 'auto' })
       assert.equal(document.querySelector('output').textContent, 'forest/dark')
       assert.equal(document.documentElement.dataset.trTheme, 'forest')
       assert.equal(document.documentElement.dataset.trColorMode, 'dark')
@@ -114,6 +136,7 @@ test('persists projected ngOnInit changes alongside restored fields in Zoneless 
     await app.whenStable()
     check()
     const host = app.components[0].instance
+    assert.equal(host.colorMode(), 'dark')
     host.mounted.set(false)
     await app.whenStable()
     host.initialize = false

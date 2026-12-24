@@ -30,9 +30,9 @@ export function oppositeColorMode(mode: ResolvedColorMode): ResolvedColorMode {
   return mode === 'light' ? 'dark' : 'light'
 }
 
-function readStorageRecord(storage: ThemeStorage | undefined, key: string): Record<string, unknown> {
+function parseStorageRecord(raw: string | null): Record<string, unknown> {
   try {
-    const value: unknown = JSON.parse(storage?.getItem(key) ?? '{}')
+    const value: unknown = JSON.parse(raw ?? '{}')
     if (value && typeof value === 'object' && !Array.isArray(value)) {
       return value as Record<string, unknown>
     }
@@ -43,7 +43,13 @@ function readStorageRecord(storage: ThemeStorage | undefined, key: string): Reco
 }
 
 export function readThemeData(storage: ThemeStorage | undefined, key: string): Partial<ThemeData> {
-  const { theme, colorMode } = readStorageRecord(storage, key)
+  let raw: string | null
+  try {
+    raw = storage?.getItem(key) ?? null
+  } catch {
+    return {}
+  }
+  const { theme, colorMode } = parseStorageRecord(raw)
   const data: Partial<ThemeData> = {}
   if (typeof theme === 'string') data.theme = theme
   if (colorMode === 'auto' || colorMode === 'light' || colorMode === 'dark') data.colorMode = colorMode
@@ -53,7 +59,7 @@ export function readThemeData(storage: ThemeStorage | undefined, key: string): P
 export function writeThemeData(storage: ThemeStorage | undefined, key: string, patch: Partial<ThemeData>): void {
   if (!storage) return
   try {
-    storage.setItem(key, JSON.stringify({ ...readStorageRecord(storage, key), ...patch }))
+    storage.setItem(key, JSON.stringify({ ...parseStorageRecord(storage.getItem(key)), ...patch }))
   } catch {
     // Persistence is optional. A full or blocked store must not interrupt theme updates.
   }

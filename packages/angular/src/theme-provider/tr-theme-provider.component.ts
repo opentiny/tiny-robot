@@ -3,6 +3,7 @@ import {
   Component,
   DestroyRef,
   DOCUMENT,
+  type OnInit,
   afterNextRender,
   afterRenderEffect,
   computed,
@@ -31,7 +32,7 @@ import { applyThemeToTarget, subscribeToSystemColorMode } from '@opentiny/tiny-r
   host: { style: 'display: contents' },
   template: '<ng-content />',
 })
-export class TrThemeProviderComponent {
+export class TrThemeProviderComponent implements OnInit {
   readonly theme = input<string>()
   readonly colorMode = input<ColorMode>()
   readonly defaultTheme = input('')
@@ -42,6 +43,7 @@ export class TrThemeProviderComponent {
   readonly themeChange = output<string>()
   readonly colorModeChange = output<ColorMode>()
 
+  private initialInputs: Partial<ThemeData> = {}
   private readonly initial = signal<ThemeData | null>(null)
   private readonly local = signal<Partial<ThemeData>>({})
   private readonly systemMode = signal<ResolvedColorMode>('light')
@@ -65,7 +67,10 @@ export class TrThemeProviderComponent {
         theme: stored.theme ?? this.defaultTheme(),
         colorMode: stored.colorMode ?? this.defaultColorMode(),
       }
-      previous = { theme: this.theme() ?? defaults.theme, colorMode: this.colorMode() ?? defaults.colorMode }
+      previous = {
+        theme: this.initialInputs.theme ?? defaults.theme,
+        colorMode: this.initialInputs.colorMode ?? defaults.colorMode,
+      }
       this.initial.set(defaults)
       destroyRef.onDestroy(subscribeToSystemColorMode(document.defaultView, (mode) => this.systemMode.set(mode)))
     })
@@ -80,6 +85,11 @@ export class TrThemeProviderComponent {
         previous = current
       },
     })
+  }
+
+  ngOnInit(): void {
+    // Projected children may request a change before the first afterNextRender.
+    this.initialInputs = { theme: this.theme(), colorMode: this.colorMode() }
   }
 
   setTheme(value: string): void {

@@ -47,13 +47,11 @@ export function ThemeProvider({
   onColorModeChange,
 }: ThemeProviderProps) {
   const [initial] = useState(() => ({ defaultTheme, defaultColorMode, storage, storageKey }))
-  const [local, setLocal] = useState<Partial<ThemeData> | null>(null)
-  // Child layout effects and batched commands can run before React commits the next render.
-  const pending = useRef<Partial<ThemeData>>({})
+  const [local, setLocal] = useState<Partial<ThemeData> & { ready: boolean }>({ ready: false })
   const [systemColorMode, setSystemColorMode] = useState<ResolvedColorMode>('light')
   const previous = useRef<ThemeData>()
-  const theme = controlledTheme ?? local?.theme ?? initial.defaultTheme
-  const colorMode = controlledMode ?? local?.colorMode ?? initial.defaultColorMode
+  const theme = controlledTheme ?? local.theme ?? initial.defaultTheme
+  const colorMode = controlledMode ?? local.colorMode ?? initial.defaultColorMode
   const resolvedColorMode = resolveColorMode(colorMode, systemColorMode)
 
   useIsomorphicLayoutEffect(() => {
@@ -64,14 +62,14 @@ export function ThemeProvider({
         colorMode: stored.colorMode ?? initial.defaultColorMode,
       }
       previous.current = { theme: controlledTheme ?? defaults.theme, colorMode: controlledMode ?? defaults.colorMode }
-      pending.current = { ...defaults, ...pending.current }
-      setLocal(pending.current)
+      // Preserve fields already set by a child's layout effect.
+      setLocal((current) => ({ ...defaults, ...current, ready: true }))
     }
   }, [initial, controlledTheme, controlledMode])
 
   useIsomorphicLayoutEffect(() => subscribeToSystemColorMode(window, setSystemColorMode), [])
 
-  const ready = local !== null
+  const { ready } = local
   useIsomorphicLayoutEffect(() => {
     if (ready) applyThemeToTarget(document, targetElement, theme, resolvedColorMode)
   }, [ready, targetElement, theme, resolvedColorMode])
@@ -79,33 +77,40 @@ export function ThemeProvider({
   useIsomorphicLayoutEffect(() => {
     if (!ready) return
 
+    const before = previous.current
     const current = { theme, colorMode }
-    persistThemeChanges(storage, storageKey, previous.current, current)
     previous.current = current
-  }, [ready, storage, storageKey, theme, colorMode])
-
-  function updateLocal(patch: Partial<ThemeData>) {
-    pending.current = { ...pending.current, ...patch }
-    if (previous.current) setLocal(pending.current)
-  }
+    persistThemeChanges(storage, storageKey, before, current)
+    if (!before) return
+    if (controlledTheme === undefined && before.theme !== theme) onThemeChange?.(theme)
+    if (controlledMode === undefined && before.colorMode !== colorMode) onColorModeChange?.(colorMode)
+  }, [ready, storage, storageKey, theme, colorMode, controlledTheme, controlledMode, onThemeChange, onColorModeChange])
 
   function setTheme(value: string) {
-    const current = controlledTheme ?? pending.current.theme
-    if (value === current) return
-    if (controlledTheme === undefined) updateLocal({ theme: value })
-    if (value !== (current ?? initial.defaultTheme)) onThemeChange?.(value)
+    if (controlledTheme === undefined) {
+      setLocal((current) => (current.theme === value ? current : { ...current, theme: value }))
+    } else if (controlledTheme !== value) {
+      onThemeChange?.(value)
+    }
   }
 
   function setColorMode(value: ColorMode) {
-    const current = controlledMode ?? pending.current.colorMode
-    if (value === current) return
-    if (controlledMode === undefined) updateLocal({ colorMode: value })
-    if (value !== (current ?? initial.defaultColorMode)) onColorModeChange?.(value)
+    if (controlledMode === undefined) {
+      setLocal((current) => (current.colorMode === value ? current : { ...current, colorMode: value }))
+    } else if (controlledMode !== value) {
+      onColorModeChange?.(value)
+    }
   }
 
   function toggleColorMode() {
-    const current = controlledMode ?? pending.current.colorMode ?? initial.defaultColorMode
-    setColorMode(oppositeColorMode(resolveColorMode(current, systemColorMode)))
+    if (controlledMode !== undefined) {
+      onColorModeChange?.(oppositeColorMode(resolvedColorMode))
+      return
+    }
+    setLocal((current) => ({
+      ...current,
+      colorMode: oppositeColorMode(resolveColorMode(current.colorMode ?? colorMode, systemColorMode)),
+    }))
   }
 
   return (
