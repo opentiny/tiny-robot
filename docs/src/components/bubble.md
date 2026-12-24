@@ -362,6 +362,8 @@ defineProps<BubbleContentRendererProps>()
 - 内部递归渲染时传入 `renderer.attributes`，保证 `BubbleProvider` / match 注入的 attributes 不丢失
 - 多根节点组件需要 `inheritAttrs: false`，并把 `$attrs` 显式绑定到当前渲染器真正代表的 DOM 节点上
 
+对于多项内容，内置 Reasoning 只会在首项匹配时移除 `reasoning_content`，再为该项正文重新选择渲染器。后续项直接用原消息匹配，`find` 和 `contentAttributes` 仍能读到 `message.reasoning_content`。为所有文本项配置正文渲染器时，可使用 `priority: 1` 和 `find: (_, content) => content.type === 'text'`，让首项先显示思考详情，后续项也能匹配正文渲染器。
+
 下方示例中，`contentAttributes` 使用函数形式，并根据 `message.reasoning_content` 分发不同属性；match 的 `attributes` 会落到自定义推理块上，递归渲染普通 `content` 时会重新计算并传递新的 `contentAttributes`。
 
 <DocsDemo
@@ -525,7 +527,9 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 
 对 Kit 管理的工具调用，合成表单会等待 `state.askUserRuntime.toolCallId` 对应的 `state.toolCall` 状态进入 `awaiting-approval` 后再显示；Kit 已附加表单但调用尚未就绪时，表单保持禁用。独立使用 Bubble 时，也可以直接传入 `AskUserContent`。
 
-在 `BubbleList` 中，为每条消息提供稳定且唯一的 `message.id`。不同消息可以复用同一个交互 ID，同一条消息中的多个表单应使用不同的交互 ID。
+在 `BubbleList` 中，表单可交互前就应为每条消息提供稳定且唯一的 `message.id`。独立使用 `Bubble` 时，`id` 可选。如果使用，请从首次渲染起保持不变。表单显示后再补充、更换或移除 ID，或让原本唯一的 ID 变为重复值，都可能使表单重新挂载并丢失本地草稿。即使指定了交互 ID，也不能避免这种情况。
+
+不同消息可以复用同一个交互 ID，同一条消息中的多个表单应使用不同的交互 ID。
 
 表单和分组结构保持不变时，组内重排、替换同组其他消息或移动整个分组都会保留原消息的本地草稿。拆分或合并分组可能重新挂载表单，即使消息 ID 不变，也可能丢失本地草稿。
 

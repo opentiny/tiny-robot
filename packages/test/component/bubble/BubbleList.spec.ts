@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
 import type { Locator } from '@playwright/test'
-import BubbleList from '../../../components/src/bubble/BubbleList.vue'
+import BubbleListMessages from './BubbleListMessages.fixture.vue'
 import BubbleListFixture from './BubbleList.fixture.vue'
 
 const distanceToBottom = (scroller: Locator) =>
@@ -34,7 +34,7 @@ test.describe('BubbleList', () => {
       id: index === 1 || index === 2 ? 'duplicate' : content,
       content,
     }))
-    const list = await mount(BubbleList, { props: { messages } })
+    const list = await mount(BubbleListMessages, { props: { messages } })
     await list.update({ props: { messages: [messages[3], messages[1], messages[2], messages[0]] } })
     await expect(list.locator('[data-type="text"]')).toHaveText(['D', 'B', 'C', 'A'])
   })
