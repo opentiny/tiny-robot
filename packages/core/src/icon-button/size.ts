@@ -7,6 +7,6 @@ export function toCssUnit(value?: string | number): string {
   const trimmed = value?.trim()
   if (!trimmed) return '0px'
 
-  if (/^-?\d+(\.\d+)?$/.test(trimmed)) return `${trimmed}px`
+  if (/^[+-]?(?:\d+|\d*\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed)) return `${trimmed}px`
   return trimmed
 }
