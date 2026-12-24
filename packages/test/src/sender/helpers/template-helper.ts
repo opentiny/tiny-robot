@@ -50,6 +50,18 @@ export function createTemplateTestHelper(page: Page) {
       return this.getTemplate(index).locator(selectors.templateContent)
     },
 
+    async waitForTemplateAutofocus() {
+      // 插入后总是异步聚焦第一个块，等待完成后再定位到目标块。
+      await expect
+        .poll(() =>
+          this.getTemplateContent(0).evaluate((content) => {
+            const selection = window.getSelection()
+            return selection?.isCollapsed && content.contains(selection.anchorNode)
+          }),
+        )
+        .toBe(true)
+    },
+
     /**
      * 设置简单模板（一个模板块）
      * 等同于：我是【张三】，来自
@@ -58,6 +70,7 @@ export function createTemplateTestHelper(page: Page) {
       await page.click(selectors.setTemplateSimpleBtn)
       // 等待至少一个模板块出现
       await expect(this.getTemplates().first()).toBeVisible()
+      await this.waitForTemplateAutofocus()
     },
 
     /**
@@ -68,6 +81,7 @@ export function createTemplateTestHelper(page: Page) {
       await page.click(selectors.setTemplateEmptyBtn)
       // 等待至少一个模板块出现
       await expect(this.getTemplates().first()).toBeVisible()
+      await this.waitForTemplateAutofocus()
     },
 
     /**
@@ -78,6 +92,7 @@ export function createTemplateTestHelper(page: Page) {
       await page.click(selectors.setTemplateMultipleBtn)
       // 等待至少3个模板块出现
       await expect(this.getTemplates()).toHaveCount(3)
+      await this.waitForTemplateAutofocus()
     },
 
     /**
@@ -154,15 +169,6 @@ export function createTemplateTestHelper(page: Page) {
      * 聚焦到模板块内容开头
      */
     async focusTemplateStart(index: number) {
-      // 插入后总是异步聚焦第一个块，等待完成后再定位到目标块。
-      await expect
-        .poll(() =>
-          this.getTemplateContent(0).evaluate((content) => {
-            const selection = window.getSelection()
-            return selection?.isCollapsed && content.contains(selection.anchorNode)
-          }),
-        )
-        .toBe(true)
       const positioned = await page.evaluate((i) => window.__senderTestApi?.moveCursorToTemplateStart(i), index)
       expect(positioned).toBe(true)
       await expect(this.getEditor()).toBeFocused()

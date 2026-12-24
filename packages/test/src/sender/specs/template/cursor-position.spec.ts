@@ -14,14 +14,6 @@ for (const side of ['before', 'after'] as const) {
       await helper.clearContent()
       await templates.clearTemplates()
       await templates.setMultipleTemplates()
-      // Setting template data schedules autofocus; let it finish before positioning the cursor.
-      await expect
-        .poll(() =>
-          templates.getTemplateContent(0).evaluate((element) => {
-            return element.contains(window.getSelection()?.anchorNode ?? null)
-          }),
-        )
-        .toBe(true)
       const original = await templates.getTemplates().allTextContents()
 
       const positioned = await page.evaluate(
@@ -51,3 +43,18 @@ for (const side of ['before', 'after'] as const) {
     })
   }
 }
+
+test('repeatedly position the caret at the start of a non-first template block', async ({ page }) => {
+  await page.goto('/')
+  await page.click('text=Sender 组件')
+  const helper = createSenderTestHelper(page)
+  const templates = createTemplateTestHelper(page)
+  await helper.toggleTemplate()
+  await templates.setMultipleTemplates()
+  await templates.focusTemplateStart(1)
+  await templates.focusTemplateStart(1)
+  await templates.pressDelete()
+  await expect(templates.getTemplateContent(1)).toHaveText('龄')
+  await templates.expectTemplateText(0, '姓名')
+  await templates.expectTemplateText(2, '城市')
+})
