@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
+import BubbleLoadingOverrides from './BubbleLoadingOverrides.fixture.vue'
+import BubbleMultiPart from './BubbleMultiPart.fixture.vue'
 import BubbleFixture from './Bubble.fixture.vue'
 
 test.describe('Bubble', () => {
@@ -180,3 +182,59 @@ test.describe('Bubble', () => {
     )
   })
 })
+
+for (const contentRenderMode of ['single', 'split'] as const) {
+  test(`respects providers inside custom boxes during loading in ${contentRenderMode} mode`, async ({ mount }) => {
+    const props = { contentRenderMode, nested: true, loading: false }
+    const bubble = await mount(BubbleLoadingOverrides, { props })
+    const field = bubble.getByRole('textbox', { name: 'Field 3' })
+    await field.fill('Oslo')
+    const footer = bubble.getByRole('textbox', { name: 'Footer 2' })
+    if (contentRenderMode === 'split') await footer.fill('Saved')
+    await bubble.update({ props: { ...props, loading: true } })
+    await expect.soft(bubble.locator('[data-box-type="custom"]')).toHaveCount(contentRenderMode === 'split' ? 4 : 1)
+    await expect(bubble.locator('[data-type="loading"]')).toHaveCount(1)
+    await expect(bubble.getByRole('textbox', { name: 'Field 0' })).toBeVisible()
+    await expect(field).toHaveValue('Oslo')
+    if (contentRenderMode === 'split') await expect(footer).toHaveValue('Saved')
+    await bubble.update({ props })
+    await expect(field).toHaveValue('Oslo')
+    if (contentRenderMode === 'split') await expect(footer).toHaveValue('Saved')
+  })
+
+  test(`preserves loading overrides and original content indexes in ${contentRenderMode} mode`, async ({ mount }) => {
+    const bubble = await mount(BubbleLoadingOverrides, { props: { contentRenderMode, loading: false } })
+    const last = bubble.getByRole('textbox', { name: 'Field 3' })
+    await last.fill('Oslo')
+
+    await bubble.update({ props: { contentRenderMode, loading: true } })
+    await expect(bubble.getByRole('textbox', { name: 'Field 0' })).toBeVisible()
+    await expect(last).toHaveValue('Oslo')
+    await expect(bubble.locator('[data-type="loading"]')).toHaveCount(1)
+    await expect(bubble.locator('[data-box-type="box"]')).toHaveCount(contentRenderMode === 'split' ? 4 : 1)
+    await expect(bubble.locator('[data-box-type="box"]:visible')).toHaveCount(contentRenderMode === 'split' ? 3 : 1)
+
+    await bubble.update({ props: { contentRenderMode, loading: false } })
+    await expect(last).toHaveValue('Oslo')
+    await expect(bubble.locator('[data-type="text"]')).toHaveText(['A', 'B'])
+  })
+
+  test(`renders loading and reasoning once for multi-part content in ${contentRenderMode} mode`, async ({ mount }) => {
+    const bubble = await mount(BubbleMultiPart, { props: { contentRenderMode, loading: true } })
+
+    await expect.soft(bubble.locator('[data-type="loading"]')).toHaveCount(1)
+    await expect(bubble.locator('[data-box-type="box"]')).toHaveCount(contentRenderMode === 'split' ? 2 : 1)
+    await expect(bubble.locator('[data-box-type="box"]:visible')).toHaveCount(1)
+    await expect(bubble).not.toContainText('Draft')
+    await bubble.update({ props: { contentRenderMode, loading: false } })
+
+    await expect(bubble.locator('[data-type="loading"]')).toHaveCount(0)
+    await expect(bubble.locator('[data-type="reasoning"], [data-type="text"]')).toHaveText([
+      /Compare routes/,
+      'Final A',
+      'Final B',
+    ])
+    await expect(bubble.locator('[data-type="tool-call"]')).toHaveCount(1)
+    await expect(bubble.locator('[data-box-type="box"]')).toHaveCount(contentRenderMode === 'split' ? 2 : 1)
+  })
+}

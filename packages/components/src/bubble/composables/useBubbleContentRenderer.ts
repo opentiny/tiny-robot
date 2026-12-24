@@ -1,5 +1,5 @@
 import type { Component, ComputedRef, MaybeRefOrGetter } from 'vue'
-import { computed, inject, provide, toValue } from 'vue'
+import { computed, inject, provide, shallowReactive, toValue } from 'vue'
 import {
   BUBBLE_CONTENT_ATTRIBUTES_KEY,
   BUBBLE_CONTENT_FALLBACK_RENDERER_KEY,
@@ -91,4 +91,15 @@ export function useBubbleContentRenderer(
       attributes: resolvedProviderAttributes,
     }
   })
+}
+
+// 每条多项加载消息独立收集实际命中 Loading 的索引，按内容顺序选取第一个。
+export function createLoadingGroup() {
+  const indexes = shallowReactive(new Set<number>())
+  const first = computed(() => {
+    let min = Infinity
+    for (const index of indexes) min = Math.min(min, index)
+    return min
+  })
+  return { indexes, first }
 }
