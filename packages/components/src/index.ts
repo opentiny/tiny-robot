@@ -15,7 +15,6 @@ import { Layout, LayoutAsideToggle, LayoutProxyScrollbar } from './layout'
 import ModelSelector from './model-selector'
 import { Prompt, Prompts } from './prompts'
 import Sender from './sender'
-import SenderCompat from './sender-compat'
 import SuggestionPills, { SuggestionPillButton } from './suggestion-pills'
 import SuggestionPopover from './suggestion-popover'
 import ThemeProvider from './theme-provider'
@@ -117,7 +116,6 @@ const components = [
   Prompt,
   Prompts,
   Sender,
-  SenderCompat,
   SuggestionPills,
   SuggestionPillButton,
   SuggestionPopover,
@@ -132,13 +130,6 @@ const components = [
   ExtensionManager,
   ExtensionCard,
   ExtensionCardGrid,
-  ActionButton,
-  SubmitButton,
-  ClearButton,
-  UploadButton,
-  VoiceButton,
-  WordCounter,
-  DefaultActionButtons,
 ]
 
 export default {
@@ -147,6 +138,13 @@ export default {
       const name = component.name!.replace(/^Tiny/, '').replace(/^Tr/, '')
       app.component(`Tr${name}`, component)
     })
+    app.component('TrActionButton', ActionButton)
+    app.component('TrSubmitButton', SubmitButton)
+    app.component('TrClearButton', ClearButton)
+    app.component('TrUploadButton', UploadButton)
+    app.component('TrVoiceButton', VoiceButton)
+    app.component('TrWordCounter', WordCounter)
+    app.component('TrDefaultActionButtons', DefaultActionButtons)
   },
 }
 
@@ -187,8 +185,6 @@ export {
   Prompts as TrPrompts,
   Sender,
   Sender as TrSender,
-  SenderCompat,
-  SenderCompat as TrSenderCompat,
   SuggestionPillButton,
   SuggestionPillButton as TrSuggestionPillButton,
   SuggestionPills,
