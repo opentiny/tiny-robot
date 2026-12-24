@@ -7,7 +7,6 @@ import {
   TrBubbleProvider,
   TrDropdownMenu,
   TrSender,
-  TrSenderCompat,
   UploadButton,
   VoiceButton,
   type SpeechHandler,
@@ -36,7 +35,6 @@ defineProps<{
 }>()
 
 const senderText = ref('请帮我对比 Vue 3 与 React 18 在深色主题下的边框对比度。')
-const senderCompatText = ref('通过 SenderCompat 兼容层输入的默认示例文本。')
 const visualSpeechHandler: SpeechHandler = {
   isSupported: () => true,
   start: ({ onStart }) => onStart(),
@@ -144,10 +142,6 @@ const bubbleRoles = {
         <span class="demo-badge">已接入 MCP</span>
       </template>
     </TrSender>
-  </section>
-
-  <section v-else-if="component === 'sender-compat'" class="visual-stage-box">
-    <TrSenderCompat v-model="senderCompatText" mode="multiple" placeholder="兼容模式输入..." />
   </section>
 
   <section v-else-if="component === 'attachments'" class="visual-stage-box">

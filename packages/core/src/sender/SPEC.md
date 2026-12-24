@@ -3,14 +3,14 @@ component: Sender
 status: Active
 packages:
   - '@opentiny/tiny-robot'
-decisions: [DEC-0004]
+decisions: [DEC-0004, DEC-0006]
 ---
 
 # Sender Specification
 
 ## 1. Scope & Non-goals
 
-记录 Vue 新版 Sender 的迁移前契约。动作见 [Sender Actions](../sender-actions/SPEC.md)，附件见 [Attachments](../attachments/SPEC.md)。SenderCompat 的移除由 #592 独立评估。
+记录 Vue 新版 Sender 的迁移前契约。动作见 [Sender Actions](../sender-actions/SPEC.md)，附件见 [Attachments](../attachments/SPEC.md)。基线包含 #595 语音修复和 #604 SenderCompat 移除，范围依据 [DEC-0006](../../../../engineering/decisions/0006-remove-sender-compat-from-vue-baseline.md)。
 
 ## 2. Data Model & Public Contract
 

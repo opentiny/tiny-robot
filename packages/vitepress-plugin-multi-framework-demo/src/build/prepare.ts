@@ -234,5 +234,6 @@ export function prepareExamples(examplesDir: string, autoRegister = true, playgr
   }
 
   const registry = autoRegister ? `export const examples = {\n${entries.join('\n')}\n}\n` : undefined
-  return { files, angularFiles, snippets, registry, playground }
+  const exampleIds = autoRegister ? [...registered.keys()] : []
+  return { files, angularFiles, snippets, registry, playground, exampleIds }
 }

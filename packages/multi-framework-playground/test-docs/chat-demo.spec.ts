@@ -50,8 +50,12 @@ test.describe('隔离预览中的 Chat 示例', () => {
     ['Chat 插槽', 'chat/slots-basic.vue'],
     ['Chat 右侧区', 'chat/right-aside-panel.vue'],
   ] as const) {
-    test(`${name}示例可在 Playground 中发送消息`, async ({ page }) => {
+    test(`${name}示例可在 Playground 中发送消息`, { tag: '@full-example' }, async ({ page }) => {
       const preview = await openPreview(page, 'suites/chat.html', entry)
+      if (entry === 'chat/right-aside-panel.vue') {
+        await preview.getByRole('button', { name: '关闭详情' }).click()
+        await expect(preview.getByTitle('发布方案网页预览')).toBeHidden()
+      }
       const composer = preview.locator('.tr-sender [contenteditable="true"]')
       await expect(composer).toBeVisible()
       await composer.fill('你好')
@@ -60,14 +64,14 @@ test.describe('隔离预览中的 Chat 示例', () => {
     })
   }
 
-  test('运行时操作示例可发送并完成请求', async ({ page }) => {
+  test('运行时操作示例可发送并完成请求', { tag: '@full-example' }, async ({ page }) => {
     const preview = await openPreview(page, 'suites/chat-runtime.html', 'chat/runtime-actions.vue')
     await preview.getByRole('button', { name: '发送预设问题' }).click()
     await expect(preview.locator('.runtime-demo__status[role="status"]')).toHaveText('已完成')
     await expect(preview.getByText('Playground 模拟回复：介绍一下这个项目')).toBeVisible()
   })
 
-  test('综合助手示例在预览中创建会话并回复', async ({ page }) => {
+  test('综合助手示例在预览中创建会话并回复', { tag: '@full-example' }, async ({ page }) => {
     const preview = await openPreview(page, 'examples/assistant.html', 'examples/AssistantPageExample.vue')
     const composer = preview.locator('.tr-sender [contenteditable="true"]')
     await expect(composer).toBeVisible()
@@ -76,7 +80,7 @@ test.describe('隔离预览中的 Chat 示例', () => {
     await expect(preview.getByText('Playground 模拟回复：你好')).toBeVisible()
   })
 
-  test('运行时会话示例能在内存中切换预置消息', async ({ page }) => {
+  test('运行时会话示例能在内存中切换预置消息', { tag: '@full-example' }, async ({ page }) => {
     const preview = await openPreview(page, 'suites/chat-runtime.html', 'chat/runtime-conversations.vue')
     await expect(preview.getByText('这里展示项目问答。切换到“使用帮助”，可查看另一组历史消息。')).toBeVisible()
     await preview.getByText('使用帮助', { exact: true }).click()

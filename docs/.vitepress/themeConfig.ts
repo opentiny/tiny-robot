@@ -116,7 +116,6 @@ const sidebar = {
       base: '/migration/v0.4/',
       items: [
         { text: 'Bubble 气泡', link: 'bubble' },
-        { text: 'Sender 消息输入框', link: 'sender' },
         { text: 'useMessage 消息数据管理', link: 'use-message' },
         { text: 'useConversation 会话数据管理', link: 'use-conversation' },
       ],

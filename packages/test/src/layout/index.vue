@@ -11,6 +11,7 @@ import type {
   LayoutFloatingResizeHandle,
   LayoutFloatingState,
   LayoutScrollTarget,
+  LayoutProps,
 } from '@opentiny/tiny-robot'
 import AsideStateFixtures from './fixtures/AsideStateFixtures.vue'
 import FloatingStateFixtures from './fixtures/FloatingStateFixtures.vue'
@@ -62,6 +63,12 @@ declare global {
 
 const mode = ref<'normal' | 'floating'>('normal')
 const scrollHostRef = ref<LayoutScrollTarget>(null)
+const alternateScrollHostRef = ref<HTMLElement | null>(null)
+const useAlternateScrollHost = ref(false)
+const showProxyScrollbar = ref(true)
+const proxyScrollTarget = computed(() =>
+  useAlternateScrollHost.value ? alternateScrollHostRef.value : scrollHostRef.value,
+)
 const leftCollapseEffect = ref<'overlay' | 'slide'>('overlay')
 const rightCollapseEffect = ref<'overlay' | 'slide'>('overlay')
 const showHeaderSlot = ref(true)
@@ -117,7 +124,7 @@ const rightAside = computed(() => ({
   resizable: rightResizable.value,
 }))
 
-const layoutProps = computed<Record<string, unknown>>(() =>
+const layoutProps = computed<LayoutProps>(() =>
   mode.value === 'floating'
     ? {
         mode: 'floating',
@@ -435,6 +442,12 @@ onBeforeUnmount(() => {
 
       <button data-testid="append-messages-btn" type="button" @click="appendMessages">append messages</button>
       <button data-testid="short-messages-btn" type="button" @click="resetMessagesToShortList">short messages</button>
+      <button data-testid="replace-scroll-host-btn" type="button" @click="useAlternateScrollHost = true">
+        replace scroll host
+      </button>
+      <button data-testid="toggle-proxy-scrollbar-btn" type="button" @click="showProxyScrollbar = !showProxyScrollbar">
+        toggle proxy scrollbar
+      </button>
       <button data-testid="conditional-slots-omit-btn" type="button" @click="omitConditionalSlots">
         omit conditional slots
       </button>
@@ -502,7 +515,15 @@ onBeforeUnmount(() => {
             data-testid="layout-scroll-target"
             :messages="messages"
           />
-          <TrLayout.ProxyScrollbar :scroll-target="scrollHostRef" />
+          <div
+            v-if="useAlternateScrollHost"
+            ref="alternateScrollHostRef"
+            data-testid="layout-alternate-scroll-target"
+            style="position: absolute; inset: 0; overflow: auto; background: white; overscroll-behavior: contain"
+          >
+            <div v-for="index in 80" :key="index" style="height: 40px">Replacement message {{ index }}</div>
+          </div>
+          <TrLayout.ProxyScrollbar v-if="showProxyScrollbar" :scroll-target="proxyScrollTarget" />
         </template>
 
         <template #footer>

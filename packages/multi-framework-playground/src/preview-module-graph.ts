@@ -7,7 +7,7 @@ import {
   type PreviewModule,
 } from './preview-resource-cache'
 import { normalizeModuleSpecifier, portableModuleSource } from './preview-module-source'
-import { bundledRuntimeAssets } from './runtime-presets'
+import { bundledModuleURLs } from './runtime-presets'
 
 const maxModules = 1024
 const maxConcurrentRequests = 24
@@ -106,7 +106,7 @@ export function preparePreviewModuleGraph(
   imports: Record<string, string>,
   base: string,
 ) {
-  const bundled = new Set(Object.keys(bundledRuntimeAssets).map((asset) => new URL(asset, base).href))
+  const bundled = bundledModuleURLs(base)
   const origins = new Set(
     Object.values(imports)
       .filter((url) => !bundled.has(url))

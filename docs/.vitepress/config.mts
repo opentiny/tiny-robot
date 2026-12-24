@@ -1,10 +1,11 @@
+import { workspaceUpdates } from '../../packages/multi-framework-playground/scripts/workspace-updates.mjs'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { fileURLToPath } from 'url'
 import { normalizePath, type Plugin } from 'vite'
 import { defineConfig } from 'vitepress'
 import { multiFrameworkDemo } from '@opentiny/vitepress-plugin-multi-framework-demo'
 import { docsDemoMarkdown } from './plugins/docs-demo'
-import { createPlaygroundLinks, playgroundPath } from './plugins/demo-playground.mjs'
+import { createPlaygroundLinks, playgroundExamples, playgroundPath } from './plugins/demo-playground.mjs'
 import { MarkdownBadgePlugin, SidebarBadgePlugin } from './plugins/badge'
 import { themeConfig } from './themeConfig'
 import { vanillaThemePlugin } from '../../packages/components/scripts/vanilla-theme.mjs'
@@ -71,10 +72,12 @@ const alias = [
 
 const demos = multiFrameworkDemo({
   examplesDir: fileURLToPath(new URL('../demos/multi-framework', import.meta.url)),
-  registry: fileURLToPath(new URL('../demos/multi-framework/registry.ts', import.meta.url)),
+  previewPath: 'demos',
+  vueExamplesDir: demoDirectory,
+  previewSetup: fileURLToPath(new URL('../demos/multi-framework/preview-setup.ts', import.meta.url)),
   playground: {
     path: playgroundPath,
-    examples: ['counter-basic'],
+    examples: playgroundExamples,
     projectLinks: (sources) => createPlaygroundLinks(base, sources),
   },
   previewVite: {
@@ -118,7 +121,15 @@ export default defineConfig({
     ],
   ],
   vite: {
-    plugins: [demos.vitePlugin, vueJsx(), SidebarBadgePlugin(), vanillaThemePlugin(), legacyPlaygroundRedirect],
+    define: { __PLAYGROUND_USE_WORKSPACE__: JSON.stringify(process.env.PLAYGROUND_USE_WORKSPACE === 'true') },
+    plugins: [
+      process.env.PLAYGROUND_USE_WORKSPACE === 'true' && workspaceUpdates({ docs: true }),
+      demos.vitePlugin,
+      vueJsx(),
+      SidebarBadgePlugin(),
+      vanillaThemePlugin(),
+      legacyPlaygroundRedirect,
+    ],
     server: {
       open: true,
     },

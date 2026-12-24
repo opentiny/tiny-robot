@@ -67,6 +67,18 @@ defineEmits<{
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+@media (max-width: 540px) {
+  .context-actions:has(.runtime-field + .runtime-field) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 10px;
+  }
+  .context-actions:has(.runtime-field + .runtime-field) .context-action {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+}
 @media (pointer: coarse) {
   .context-action {
     inline-size: 44px;
