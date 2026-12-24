@@ -1,0 +1,37 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { TrAttachments, type Attachment, type DisplayVariant } from '@opentiny/tiny-robot'
+
+defineProps<{ variant?: DisplayVariant }>()
+
+const image = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQbDgBAAIvAWoJhXGmAAAAAElFTkSuQmCC'
+const makeFile = (name: string) =>
+  new File([Uint8Array.from(atob(image), (byte) => byte.charCodeAt(0))], name, { type: 'image/png' })
+
+const rawFile = makeFile('original.png')
+const hostedFile = makeFile('hosted.png')
+const items = ref<Attachment[]>([
+  { id: 'local', name: 'Display.png', size: 123, fileType: 'image', status: 'success', rawFile },
+  { id: 'hosted', rawFile: hostedFile, url: URL.createObjectURL(hostedFile) },
+])
+const previewed = ref<unknown[]>([])
+
+function recordPreview(_event: MouseEvent, file: Attachment) {
+  previewed.value = [file.id, file.name, file.size, file.fileType, file.status, file.rawFile === rawFile, file.url]
+}
+
+function replaceFile() {
+  items.value = items.value.map((file) =>
+    file.id === 'local' ? { ...file, rawFile: makeFile('replacement.png') } : file,
+  )
+}
+</script>
+
+<template>
+  <main>
+    <TrAttachments v-model:items="items" :variant="variant" @preview="recordPreview" />
+    <button type="button" @click="items = items.map((file) => ({ ...file }))">Refresh images</button>
+    <button type="button" @click="replaceFile">Replace image</button>
+    <output data-testid="previewed">{{ JSON.stringify(previewed) }}</output>
+  </main>
+</template>

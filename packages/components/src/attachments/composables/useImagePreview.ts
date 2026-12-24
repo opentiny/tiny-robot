@@ -1,4 +1,4 @@
-import { ref, Ref, h } from 'vue'
+import { computed, shallowRef, watch, Ref, h } from 'vue'
 import type { Attachment, AttachmentListEmits } from '../index.type'
 import ImagePreview from '../components/ImagePreview.vue'
 
@@ -17,37 +17,34 @@ export interface ImagePreviewOptions {
 export function useImagePreview(
   fileList: Ref<Attachment[]>,
   emit: AttachmentListEmits,
+  getImageSource: (file: Attachment) => string | undefined,
   options: ImagePreviewOptions = {},
 ) {
   // 状态管理
-  const isPreviewVisible = ref(false)
-  const previewImages = ref<Attachment[]>([])
-  const previewCurrentIndex = ref(0)
+  const selectedId = shallowRef<string>()
+  // 过滤出所有图片类型且非错误状态的文件
+  const previewImages = computed(() =>
+    fileList.value
+      .filter((item) => item.fileType === 'image' && item.status === 'success')
+      // 更新文件列表中的文件信息（主要针对新创建的 blob url）
+      .map((item) => ({ id: item.id, name: item.name, url: getImageSource(item) }))
+      .filter((image) => image.url),
+  )
+  const previewCurrentIndex = computed(() => previewImages.value.findIndex((item) => item.id === selectedId.value))
 
   // 更新当前索引
   const updateCurrentIndex = (index: number) => {
-    previewCurrentIndex.value = index
+    selectedId.value = previewImages.value[index]?.id
   }
 
   const defaultShowImagePreviews = (file: Attachment) => {
-    // 更新文件列表中的文件信息（主要针对新创建的 blob url）
-    const fileIndex = fileList.value.findIndex((item) => item.id === file.id)
-    if (fileIndex !== -1 && file.url) {
-      fileList.value.splice(fileIndex, 1, file)
-    }
-
     // 如果是图片，则打开图片预览器
-    if (file.fileType === 'image') {
-      // 过滤出所有图片类型且非错误状态的文件
-      previewImages.value = fileList.value.filter(
-        (item) => item.fileType === 'image' && item.status !== 'error' && item.status !== 'uploading',
-      )
-      const currentIndex = previewImages.value.findIndex((item) => item.id === file.id)
-
-      if (currentIndex !== -1) {
-        previewCurrentIndex.value = currentIndex
-        isPreviewVisible.value = true
-      }
+    if (
+      file.fileType === 'image' &&
+      file.status === 'success' &&
+      previewImages.value.some(({ id }) => id === file.id)
+    ) {
+      selectedId.value = file.id
     }
   }
 
@@ -62,8 +59,12 @@ export function useImagePreview(
 
   // 关闭预览
   const close = () => {
-    isPreviewVisible.value = false
+    selectedId.value = undefined
   }
+
+  watch(previewCurrentIndex, (index) => {
+    if (index === -1) close()
+  })
 
   // 处理下载
   const handleDownload = (event: MouseEvent, file: Attachment) => {
@@ -76,7 +77,7 @@ export function useImagePreview(
 
   // 渲染预览组件
   const renderPreview = () => {
-    return isPreviewVisible.value
+    return selectedId.value !== undefined && previewCurrentIndex.value >= 0
       ? h(ImagePreview, {
           images: previewImages.value,
           currentIndex: previewCurrentIndex.value,

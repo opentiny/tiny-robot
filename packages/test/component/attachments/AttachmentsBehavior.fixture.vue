@@ -6,6 +6,7 @@ const props = defineProps<{
   variant?: DisplayVariant
   customActions?: boolean
   preventPreview?: boolean
+  disabled?: boolean
 }>()
 const imageUrl =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQbDgBAAIvAWoJhXGmAAAAAElFTkSuQmCC'
@@ -62,6 +63,7 @@ function finishUpload() {
         :items="items"
         :variant="variant"
         :actions="configuredActions"
+        :disabled="disabled"
         @preview="preview"
         @action="action"
       />

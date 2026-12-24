@@ -205,7 +205,7 @@ export function useFileType(options: UseFileTypeOptions = {}) {
   }
 
   const isRawFileItem = (item: InputItem): item is RawFileItem => {
-    return item.rawFile instanceof File
+    return typeof File !== 'undefined' && item.rawFile instanceof File
   }
 
   /**

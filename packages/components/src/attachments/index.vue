@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch, ref, computed, onBeforeUnmount } from 'vue'
+import { watch, ref, computed, shallowReactive, onMounted, onBeforeUnmount } from 'vue'
 import { useImagePreview, useListType } from './composables'
 import { AttachmentListEmits, AttachmentListProps, Attachment, ActionButton } from './index.type'
 import FileCard from './components/FileCard.vue'
@@ -29,8 +29,40 @@ const fileList = ref<Attachment[]>(props.items || [])
 // 自动检测 listType
 const { actualListType } = useListType(fileList, props.variant)
 
+// 展示 URL 独立于附件数据，避免临时地址进入事件和 Sender 提交参数。
+const imageUrls = shallowReactive(new Map<File, string>())
+const getImageSource = (file: Attachment) => file.url || (file.rawFile && imageUrls.get(file.rawFile))
+
+onMounted(() => {
+  if (
+    typeof URL === 'undefined' ||
+    typeof URL.createObjectURL !== 'function' ||
+    typeof URL.revokeObjectURL !== 'function'
+  )
+    return
+
+  watch(
+    fileList,
+    (files) => {
+      const images = new Set<File>()
+      for (const file of files) {
+        if (file.fileType !== 'image' || file.url || !file.rawFile) continue
+        images.add(file.rawFile)
+        if (!imageUrls.has(file.rawFile)) imageUrls.set(file.rawFile, URL.createObjectURL(file.rawFile))
+      }
+
+      for (const [file, url] of imageUrls) {
+        if (images.has(file)) continue
+        URL.revokeObjectURL(url)
+        imageUrls.delete(file)
+      }
+    },
+    { deep: true, immediate: true },
+  )
+})
+
 // 图片预览逻辑
-const { handlePreview, renderPreview } = useImagePreview(fileList, emit, { enableDownload: true })
+const { handlePreview, renderPreview } = useImagePreview(fileList, emit, getImageSource, { enableDownload: true })
 
 // 移除文件
 function handleRemove(file: Attachment) {
@@ -70,6 +102,7 @@ const unregisterSenderContent = registerSenderContent?.('attachments', fileList)
 
 onBeforeUnmount(() => {
   unregisterSenderContent?.()
+  for (const url of imageUrls.values()) URL.revokeObjectURL(url)
 })
 
 // 监听props.items变化
@@ -89,6 +122,7 @@ watch(
         v-for="file in fileList"
         :key="file.id"
         :file="file"
+        :image-source="getImageSource(file)"
         :variant="actualListType"
         :file-icons="fileIcons"
         :disabled="disabled"
