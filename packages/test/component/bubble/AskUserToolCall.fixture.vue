@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import Bubble from '../../../components/src/bubble/Bubble.vue'
-import BubbleList from '../../../components/src/bubble/BubbleList.vue'
-import BubbleProvider from '../../../components/src/bubble/BubbleProvider.vue'
-import type { BubbleMessage } from '../../../components/src/bubble/index.type'
+import { Bubble, BubbleList, BubbleProvider, type BubbleMessage } from '@opentiny/tiny-robot'
 
 const props = withDefaults(
   defineProps<{
@@ -14,7 +11,7 @@ const props = withDefaults(
     withResolvedAskUserContent?: boolean
     withContentAttributes?: boolean
     withOrdinaryTool?: boolean
-    withText?: boolean
+    content?: BubbleMessage['content']
   }>(),
   {
     askUserCount: 1,
@@ -24,7 +21,7 @@ const props = withDefaults(
     withResolvedAskUserContent: false,
     withContentAttributes: false,
     withOrdinaryTool: false,
-    withText: false,
+    content: undefined,
   },
 )
 
@@ -89,12 +86,14 @@ const askUserContent = {
   ],
 }
 
+const lastEvent = ref()
 const state: Record<string, unknown> = {}
 if (props.toolCallStatus) {
   state.toolCall = Object.fromEntries(
-    toolCalls
-      .filter((toolCall) => toolCall.function.name === 'ask_user')
-      .map((toolCall) => [toolCall.id, { status: props.toolCallStatus }]),
+    toolCalls.map((toolCall) => [
+      toolCall.id,
+      { status: props.toolCallStatus, open: toolCall.function.name === 'send_email' },
+    ]),
   )
 }
 if (props.toolCallStatus === 'awaiting-approval' && props.askUserCount === 1) {
@@ -108,11 +107,7 @@ if (props.withResolvedAskUserContent) {
 
 const message = ref<BubbleMessage>({
   role: 'assistant',
-  ...(props.withResolvedAskUserContent
-    ? { content: [askUserContent] }
-    : props.withText
-      ? { content: '请确认模型返回的发布环境。' }
-      : {}),
+  content: props.withResolvedAskUserContent ? [askUserContent] : props.content,
   tool_calls: toolCalls,
   state,
 })
@@ -137,7 +132,14 @@ const handleListStateChange = (payload: { key: string; value: unknown }) => {
         :messages="[message]"
         @state-change="handleListStateChange"
       />
-      <Bubble v-else data-testid="ask-user-tool-call-bubble" v-bind="message" @state-change="handleStateChange" />
+      <Bubble
+        v-else
+        data-testid="ask-user-tool-call-bubble"
+        v-bind="message"
+        @bubble-event="lastEvent = $event"
+        @state-change="handleStateChange"
+      />
+      <output data-testid="tool-event">{{ JSON.stringify(lastEvent) }}</output>
     </div>
   </BubbleProvider>
 </template>

@@ -14,7 +14,7 @@ test.describe('AskUser renderer', () => {
 
     await bubble.getByText('其他', { exact: true }).click()
 
-    await expect(bubble.locator('.tr-bubble__ask-user-other-input')).toBeFocused()
+    await expect(bubble.getByRole('textbox')).toBeFocused()
   })
 
   test('renders AskUser directly from tool_calls when content is omitted', async ({ mount }) => {
@@ -88,7 +88,7 @@ test.describe('AskUser renderer', () => {
 
   test('does not duplicate AskUser when content and an ask_user tool call coexist', async ({ mount }) => {
     const component = await mount(AskUserToolCallFixture, {
-      props: { toolCallStatus: 'awaiting-approval', withText: true },
+      props: { toolCallStatus: 'awaiting-approval', content: '请确认模型返回的发布环境。' },
     })
     const bubble = component.getByTestId('ask-user-tool-call-bubble')
 
@@ -109,7 +109,7 @@ test.describe('AskUser renderer', () => {
 
   test('renders an ask_user tool call once in BubbleList', async ({ mount }) => {
     const component = await mount(AskUserToolCallFixture, {
-      props: { inList: true, toolCallStatus: 'awaiting-approval', withText: true },
+      props: { inList: true, toolCallStatus: 'awaiting-approval', content: '请确认模型返回的发布环境。' },
     })
     const list = component.getByTestId('ask-user-tool-call-list')
 
@@ -132,8 +132,34 @@ test.describe('AskUser renderer', () => {
     const bubble = component.getByTestId('ask-user-tool-call-bubble')
 
     await expect(bubble.getByTestId('synthetic-ask-user')).toHaveCount(1)
-    await expect(bubble.locator('.tr-bubble__tools')).not.toHaveAttribute('data-testid')
+    await expect(bubble.getByTestId('synthetic-ask-user')).toHaveAttribute('data-type', 'ask-user')
     await expect(bubble.locator('[data-type="tool-call"]')).toHaveCount(1)
+  })
+
+  test('keeps the original approval target after turning the first tool call into a question', async ({ mount }) => {
+    const host = await mount(AskUserToolCallFixture, {
+      props: {
+        toolCallStatus: 'awaiting-approval',
+        withOrdinaryTool: true,
+        content: [
+          { type: 'text', text: '请确认模型返回的发布环境。' },
+          { type: 'text', text: '确认后继续。' },
+        ],
+      },
+    })
+    const bubble = host.getByTestId('ask-user-tool-call-bubble')
+    await expect(bubble.locator('[data-type="text"]')).toHaveText(['请确认模型返回的发布环境。', '确认后继续。'])
+    await expect(bubble.getByRole('heading', { name: '工具调用问题' })).toBeVisible()
+    const tool = bubble.locator('[data-type="tool-call"]')
+    await expect(tool).toContainText('send_email')
+    await expect(tool.getByText(/team@example.com/)).toBeVisible()
+    await tool.getByRole('button', { name: '允许' }).click()
+    expect(JSON.parse(await host.getByTestId('tool-event').innerText())).toEqual({
+      name: 'tool-call:resume',
+      payload: { toolCallId: 'call-send-email-test' },
+      messageIndex: 0,
+      contentIndex: 0,
+    })
   })
 
   test('shows malformed ask_user calls in the tool list', async ({ mount }) => {
@@ -142,7 +168,7 @@ test.describe('AskUser renderer', () => {
 
     await expect(bubble.locator('[data-type="ask-user"]')).toHaveCount(0)
     await expect(bubble.locator('[data-type="tool-call"]')).toHaveCount(1)
-    await expect(bubble.locator('[data-type="tool-call"] .title')).toHaveText('ask_user')
+    await expect(bubble.locator('[data-type="tool-call"]').getByText('ask_user', { exact: true })).toBeVisible()
   })
 
   test('preserves an unsubmitted draft when equivalent state is replaced', async ({ mount }) => {
@@ -160,7 +186,7 @@ test.describe('AskUser renderer', () => {
     const component = await mount(AskUserFixture)
     const bubble = component.getByTestId('ask-user-bubble')
 
-    await expect(bubble.locator('.tr-bubble__ask-user-progress-label')).toHaveText(['项目名称', '技术选型'])
+    await expect(bubble.getByLabel('确认进度').getByTitle(/项目名称|技术选型/)).toHaveText(['项目名称', '技术选型'])
     await expect(bubble.getByRole('heading', { name: '请输入项目名称。' })).toBeVisible()
 
     await bubble.getByRole('button', { name: '下一步' }).click()
@@ -221,9 +247,23 @@ test.describe('AskUser renderer', () => {
     await bubble.getByRole('button', { name: '下一步' }).click()
 
     await expect(bubble.getByRole('button', { name: '上一步' })).toHaveCount(0)
-    await bubble.locator('.tr-bubble__ask-user-progress-step').first().click()
+    await bubble.getByRole('button', { name: /项目名称/ }).click()
     await expect(bubble.getByRole('heading', { name: '项目配置' })).toBeVisible()
     await expect(textarea).toHaveValue('OpenTiny')
+  })
+
+  test('moves between questions with Enter and Space while preserving the draft', async ({ mount }) => {
+    const host = await mount(AskUserFixture)
+    const first = host.getByRole('button', { name: /项目名称/ })
+    const second = host.getByRole('button', { name: /技术选型/ })
+    const field = host.getByRole('textbox')
+    await field.fill('Project draft')
+    await second.press('Enter')
+    await expect(second).toHaveAttribute('aria-current', 'step')
+    await expect(host.getByRole('heading', { name: '请选择前端框架。' })).toBeVisible()
+    await first.press('Space')
+    await expect(first).toHaveAttribute('aria-current', 'step')
+    await expect(field).toHaveValue('Project draft')
   })
 
   test('hides retry for non-retryable errors', async ({ mount }) => {
@@ -262,7 +302,7 @@ test.describe('AskUser renderer', () => {
       },
     })
     const bubble = component.getByTestId('ask-user-bubble')
-    const nextStep = bubble.locator('.tr-bubble__ask-user-progress-step').nth(1)
+    const nextStep = bubble.getByRole('button', { name: /技术选型/ })
 
     await expect(nextStep).toHaveAttribute('aria-disabled', 'true')
     await nextStep.click({ force: true })
@@ -289,7 +329,7 @@ test.describe('AskUser renderer', () => {
       },
     })
     const bubble = component.getByTestId('ask-user-bubble')
-    const nextStep = bubble.locator('.tr-bubble__ask-user-progress-step').nth(1)
+    const nextStep = bubble.getByRole('button', { name: /技术选型/ })
 
     await nextStep.focus()
     await nextStep.press('Enter')
@@ -315,7 +355,7 @@ test.describe('AskUser renderer', () => {
       },
     })
     const bubble = component.getByTestId('ask-user-bubble')
-    const nextStep = bubble.locator('.tr-bubble__ask-user-progress-step').nth(1)
+    const nextStep = bubble.getByRole('button', { name: /技术选型/ })
 
     await nextStep.click({ force: true })
     await expect(bubble.getByRole('alert')).toContainText('请重试')

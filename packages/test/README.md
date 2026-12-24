@@ -85,6 +85,21 @@ VIS-03（`attachments/no-wrap-end`）在只读模式下先验收亮暗窄屏的�
 
 Attachments 与 DragOverlay 的共享用例当前只运行 `vue` 项目。PR3、PR4 接入对应 React 和 Angular 场景后，分别从 `vueBaselineSpecs` 移除对应 spec。
 
+### 验证 Bubble 迁移前基线
+
+按[气泡组件契约](../core/src/bubble/SPEC.md)核对消息、渲染器、列表及调用方。在仓库根目录完成 `pnpm build:multi-framework` 后运行以下命令。
+
+```bash
+pnpm type-check
+pnpm -F tiny-robot-test type-check:ct
+pnpm -F tiny-robot-test test:ct component/bubble/ component/chat/ChatBubble component/chat/ChatRendererScroll component/chat/ChatRenderContext
+pnpm -F tiny-robot-test test:e2e src/bubble/ src/layout/specs/main-scrollbar.spec.ts
+pnpm -F tiny-robot-test test:multi-framework --project=vue bubble.e2e.spec.ts
+VISUAL_PROJECTS=vue pnpm test:visual:docker --grep 'bubble/'
+```
+
+`basic-roles` 保留默认角色布局。`mixed-roles` 使用 `roleConfigs` 验证头像、对齐和分框。对缺少正式 PNG 的 `pendingBaseline` 场景，只读运行只检查目标状态。按[视觉基线流程](../../.agents/skills/multi-framework-component-dev/references/testing-standard.md#新增和更新视觉基线)生成并审核候选图，入库后移除对应标记并复跑像素比对。
+
 ### 运行带界面的测试
 
 ```bash

@@ -39,15 +39,15 @@ test.describe('Bubble', () => {
     const bubble = component.getByTestId('reasoning-bubble')
 
     await expect(bubble.locator('[data-type="reasoning"]')).toContainText('正在思考')
-    await expect(bubble.locator('.detail-content')).toHaveText('第一段思考')
+    await expect(bubble.locator('[data-type=reasoning]').getByText(/第一段思考/)).toHaveText('第一段思考')
 
     await component.getByTestId('append-reasoning').click()
-    await expect(bubble.locator('.detail-content')).toHaveText('第一段思考\n第二段思考')
+    await expect(bubble.locator('[data-type=reasoning]').getByText(/第一段思考/)).toHaveText('第一段思考\n第二段思考')
 
     await component.getByTestId('finish-reasoning').click()
     await expect(bubble.locator('[data-type="reasoning"]')).toContainText('已思考')
     await expect(bubble.locator('[data-type="text"]')).toHaveText('最终回答')
-    await expect(bubble.locator('.detail-content')).toHaveText('第一段思考\n第二段思考')
+    await expect(bubble.locator('[data-type=reasoning]').getByText(/第一段思考/)).toHaveText('第一段思考\n第二段思考')
   })
 
   test('keeps fenced and indented Markdown code blocks keyboard-scrollable within a narrow bubble', async ({
@@ -179,4 +179,45 @@ test.describe('Bubble', () => {
       'Fallback content 0',
     )
   })
+})
+
+test('copies plain text with repeated line breaks collapsed only within the selected bubble', async ({ mount }) => {
+  const host = await mount(BubbleFixture)
+  const selected = host.getByTestId('copy-bubble')
+  const result = await selected.evaluate((bubble) => {
+    const selection = window.getSelection()!
+    const copy = () => {
+      const data = new DataTransfer()
+      bubble.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: data }))
+      return data.getData('text/plain')
+    }
+    selection.selectAllChildren(bubble.querySelector('[data-type=text]')!)
+    const inside = copy()
+    selection.selectAllChildren(document.querySelector('[data-testid=bubble-prefix]')!)
+    const outside = copy()
+    selection.removeAllRanges()
+    return { inside, outside }
+  })
+  expect(result).toEqual({ inside: 'One\nTwo', outside: '' })
+})
+
+test('releases copy handling when a host reuses an unmounted bubble element', async ({ mount }) => {
+  const host = await mount(BubbleFixture)
+  const oldBubble = await host.getByTestId('copy-bubble').elementHandle()
+  await host.unmount()
+  const handled = await oldBubble.evaluate((el) => {
+    document.body.append(el)
+    const selection = window.getSelection()!
+    try {
+      el.textContent = 'Archived message'
+      selection.selectAllChildren(el)
+      const event = new ClipboardEvent('copy', { cancelable: true, bubbles: true, clipboardData: new DataTransfer() })
+      el.dispatchEvent(event)
+      return event.defaultPrevented
+    } finally {
+      selection.removeAllRanges()
+      el.remove()
+    }
+  })
+  expect(handled).toBe(false)
 })

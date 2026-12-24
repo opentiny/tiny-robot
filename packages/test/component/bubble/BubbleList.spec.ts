@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
 import type { Locator } from '@playwright/test'
+import BubbleUpdates from './BubbleUpdates.fixture.vue'
 import BubbleListFixture from './BubbleList.fixture.vue'
 
 const distanceToBottom = (scroller: Locator) =>
@@ -37,7 +38,7 @@ test.describe('BubbleList', () => {
       'user:3:1',
       'assistant:4:1',
     ])
-    await expect(list.locator('.tr-bubble')).toHaveCount(4)
+    await expect(list.locator('[data-role]:not([data-shape])')).toHaveCount(4)
   })
 
   test('forwards every named slot with original message indexes', async ({ mount }) => {
@@ -59,13 +60,13 @@ test.describe('BubbleList', () => {
     const list = component.getByTestId('consecutive-list')
 
     await expect(list.getByTestId('consecutive-group')).toHaveText(['assistant:0,1', 'secret:2,3', 'user:4'])
-    await expect(list.locator('.tr-bubble')).toHaveCount(3)
-    await expect(list.locator('.tr-bubble').nth(1)).toBeHidden()
+    await expect(list.locator('[data-role]:not([data-shape])')).toHaveCount(3)
+    await expect(list.locator('[data-role]:not([data-shape])').nth(1)).toBeHidden()
   })
 
   test('uses fallbackRole configuration and the list contentResolver', async ({ mount }) => {
     const component = await mount(BubbleListFixture)
-    const bubble = component.getByTestId('fallback-list').locator('.tr-bubble')
+    const bubble = component.getByTestId('fallback-list').locator('[data-role]:not([data-shape])')
 
     await expect(bubble).toHaveAttribute('data-placement', 'end')
     await expect(bubble.locator('[data-box-type="box"]')).toHaveAttribute('data-shape', 'rounded')
@@ -118,6 +119,15 @@ test.describe('BubbleList', () => {
     await section.getByRole('button', { name: 'Scroll to bottom' }).click()
     await expectAtBottom(list)
 
+    await waitForStableScroll(list)
+    await list.evaluate((el) => {
+      el.scrollTop = 0
+    })
+    await waitForStableScroll(list)
+    await section.getByRole('button', { name: 'Grow rendered content' }).click()
+    await expect(section.getByTestId('late-rendered-block')).toHaveCSS('height', '336px')
+    await waitForStableScroll(list)
+    await expect(list).toHaveJSProperty('scrollTop', 0)
     await section.getByRole('button', { name: 'Append user message' }).click()
     await expect(list).toContainText('Latest user message')
     await expectAtBottom(list)
@@ -127,11 +137,13 @@ test.describe('BubbleList', () => {
     const component = await mount(BubbleListFixture)
     const list = component.getByTestId('scroll-list')
 
-    await expect(list).toHaveClass(/tr-bubble-list/)
-    await expect(list.locator(':scope > .tr-bubble-list__content')).toHaveCount(1)
     await expect(list).toHaveCSS('overflow-y', 'auto')
     await expect(list).toHaveCSS('padding-top', '12px')
-    await expect(list.locator(':scope > .tr-bubble-list__content')).toHaveCSS('padding-top', '0px')
+    const inset = await list.evaluate(
+      (el) =>
+        el.querySelector('[data-role]')!.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop,
+    )
+    expect(inset).toBeCloseTo(12, 0)
     await expect.poll(() => list.evaluate((element) => element.clientHeight)).toBeLessThanOrEqual(220)
   })
 
@@ -181,4 +193,73 @@ test.describe('BubbleList', () => {
     await section.getByRole('button', { name: 'Toggle BubbleList auto scroll' }).click()
     await expectAtBottom(list)
   })
+})
+
+test('keeps the manual scroll command available while automatic following is disabled', async ({ mount }) => {
+  const host = await mount(BubbleListFixture)
+  const list = host.getByTestId('scroll-list')
+  await expectAtBottom(list)
+  await host.getByRole('button', { name: 'Toggle BubbleList auto scroll' }).click()
+  await host.getByRole('button', { name: 'Grow rendered content' }).click()
+  await expect.poll(() => distanceToBottom(list)).toBeGreaterThan(100)
+  await host.getByRole('button', { name: 'Scroll to bottom' }).click()
+  await expectAtBottom(list)
+})
+
+test('recomputes box callbacks and footer indexes after regrouping and replacing the resolver', async ({ mount }) => {
+  const host = await mount(BubbleUpdates)
+  const boxes = host.getByTestId('test-box-renderer')
+  const footer = host.getByTestId('footer')
+  await expect(boxes).toHaveAttribute('data-item', 'group')
+  await expect(boxes).toHaveAttribute('data-index', 'undefined')
+  await expect(footer).toHaveText(['0,1/all'])
+  await host.getByRole('button', { name: 'Change divider' }).click()
+  await expect(footer).toHaveText(['0/0', '0/1', '1/0', '1/1'])
+  await expect(boxes.nth(1)).toHaveAttribute('data-item', 'action')
+  await expect(boxes.nth(1)).toHaveAttribute('data-index', '1')
+  await host.getByRole('button', { name: 'Toggle split' }).click()
+  await expect(footer).toHaveText(['0/all', '1/all'])
+  await expect(boxes.first()).toHaveAttribute('data-index', '0')
+  await expect(host.getByTestId('test-content-renderer')).toHaveCount(2)
+  await host.getByRole('button', { name: 'Toggle resolver' }).click()
+  await expect(host.locator('[data-box-type="box"] [data-type="text"]')).toHaveText(['First', 'Second'])
+  await expect(host.getByTestId('test-content-renderer')).toHaveCount(0)
+})
+
+test('delivers updated global and content indexes after reversing and removing messages', async ({ mount }) => {
+  const host = await mount(BubbleUpdates)
+  const first = host.getByTestId('test-content-renderer').filter({ hasText: 'Edit First' })
+  const action = first.getByRole('button', { name: 'Retry bubble' })
+  const event = async () => JSON.parse(await host.getByTestId('last').innerText())
+  const checkState = async (messageIndex: number) => {
+    await first.getByRole('button', { name: 'Update bubble state' }).click()
+    const payload = { key: 'expanded', value: true }
+    const indexes = { messageIndex, contentIndex: 1 }
+    expect(await event()).toEqual({ name: 'state:update', payload, ...indexes })
+    expect(JSON.parse(await host.getByTestId('change').innerText())).toEqual({ ...payload, ...indexes })
+  }
+  await host.getByRole('button', { name: 'Reverse order' }).click()
+  await action.click()
+  expect(await event()).toEqual({ name: 'retry', payload: { source: 'renderer' }, messageIndex: 1, contentIndex: 1 })
+  await checkState(1)
+  await host.getByRole('button', { name: 'Remove first' }).click()
+  await action.click()
+  expect(await event()).toEqual({ name: 'retry', payload: { source: 'renderer' }, messageIndex: 0, contentIndex: 1 })
+  await checkState(0)
+})
+
+test('does not send an action to the wrong message when a custom group omits its index', async ({ mount }) => {
+  const host = await mount(BubbleUpdates)
+  await host.getByRole('button', { name: 'Drop second index' }).click()
+  await expect(host.getByTestId('footer')).toHaveText('0/all')
+  const buttons = host.getByRole('button', { name: 'Retry bubble' })
+  await buttons.nth(1).click()
+  const updates = host.getByRole('button', { name: 'Update bubble state' })
+  await updates.nth(1).click()
+  await expect(host.getByTestId('last')).toBeEmpty()
+  await expect(host.getByTestId('change')).toBeEmpty()
+  await updates.first().click()
+  await expect(host.getByTestId('change')).toContainText('"messageIndex":0')
+  await buttons.first().click()
+  expect(JSON.parse(await host.getByTestId('last').innerText())).toMatchObject({ name: 'retry', messageIndex: 0 })
 })

@@ -11,7 +11,7 @@ const names = [
 
 test('aligns tool headers on one line and truncates only long names', async ({ mount }) => {
   const component = await mount(ToolTitleFixture, { props: { names } })
-  const bubble = component.locator('.tr-bubble')
+  const bubble = component.locator('[data-role=assistant]:not([data-shape])')
   const tools = bubble.locator('[data-type="tool-call"]')
   await expect(tools).toHaveCount(names.length)
 
@@ -62,6 +62,13 @@ test('keeps the full name available in the title without repeating it in call de
   await expand.click()
   const callArguments = tool.getByText(/"query":\s*"quarterly report"/)
   await expect(callArguments).toBeVisible()
+  const state = async () => JSON.parse((await component.getByTestId('tool-change').textContent())!)
+  expect(await state()).toMatchObject({
+    key: 'toolCall',
+    messageIndex: 0,
+    contentIndex: 0,
+    value: { 'tool-0': { open: true, status: 'awaiting-approval' }, 'tool-1': { status: 'success' } },
+  })
   await expect(title).toHaveCount(1)
 
   await tool.getByRole('button', { name: '允许' }).click({ trial: true })
@@ -69,4 +76,5 @@ test('keeps the full name available in the title without repeating it in call de
 
   await expand.click()
   await expect(callArguments).toBeHidden()
+  expect((await state()).value['tool-0'].open).toBe(false)
 })
