@@ -1,9 +1,11 @@
+import { workspaceUpdates } from '../../packages/multi-framework-playground/scripts/workspace-updates.mjs'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { fileURLToPath } from 'url'
-import { normalizePath } from 'vite'
+import { normalizePath, type Plugin } from 'vite'
 import { defineConfig } from 'vitepress'
 import { multiFrameworkDemo } from '@opentiny/vitepress-plugin-multi-framework-demo'
 import { docsDemoMarkdown } from './plugins/docs-demo'
+import { createPlaygroundLinks, playgroundExamples, playgroundPath } from './plugins/demo-playground.mjs'
 import { MarkdownBadgePlugin, SidebarBadgePlugin } from './plugins/badge'
 import { themeConfig } from './themeConfig'
 import { vanillaThemePlugin } from '../../packages/components/scripts/vanilla-theme.mjs'
@@ -27,6 +29,27 @@ const prodAlias = {
 }
 
 const base = process.env.VITEPRESS_BASE || '/'
+// Production serves the legacy directory index from public assets. VitePress dev needs an explicit route.
+const legacyPlaygroundPath = `${base.replace(/\/$/, '')}/playground`
+const legacyPlaygroundRedirect: Plugin = {
+  name: 'tiny-robot-legacy-playground-redirect',
+  apply: 'serve',
+  configureServer(server) {
+    server.middlewares.use((request, response, next) => {
+      const url = new URL(request.url ?? '/', 'http://localhost')
+      if (url.pathname !== legacyPlaygroundPath && url.pathname !== `${legacyPlaygroundPath}/`) {
+        return next()
+      }
+
+      response
+        .writeHead(302, {
+          Location: `${legacyPlaygroundPath}/index.html${url.search}`,
+        })
+        .end()
+    })
+  },
+}
+
 const demoDirectory = normalizePath(fileURLToPath(new URL('../demos/', import.meta.url)))
 const alias = [
   ...(process.env.VP_MODE === 'development'
@@ -48,9 +71,15 @@ const alias = [
 ]
 
 const demos = multiFrameworkDemo({
-  examplesDir: fileURLToPath(new URL('../demos', import.meta.url)),
-  exampleGroups: ['multi-framework/counter', 'theme-provider'],
-  registry: fileURLToPath(new URL('../demos/multi-framework/registry.ts', import.meta.url)),
+  examplesDir: fileURLToPath(new URL('../demos/multi-framework', import.meta.url)),
+  previewPath: 'demos',
+  vueExamplesDir: demoDirectory,
+  previewSetup: fileURLToPath(new URL('../demos/multi-framework/preview-setup.ts', import.meta.url)),
+  playground: {
+    path: playgroundPath,
+    examples: playgroundExamples,
+    projectLinks: (sources) => createPlaygroundLinks(base, sources),
+  },
   previewVite: {
     resolve: { alias },
     plugins: [
@@ -92,10 +121,17 @@ export default defineConfig({
     ],
   ],
   vite: {
-    plugins: [demos.vitePlugin, vueJsx(), SidebarBadgePlugin(), vanillaThemePlugin()],
+    define: { __PLAYGROUND_USE_WORKSPACE__: JSON.stringify(process.env.PLAYGROUND_USE_WORKSPACE === 'true') },
+    plugins: [
+      process.env.PLAYGROUND_USE_WORKSPACE === 'true' && workspaceUpdates({ docs: true }),
+      demos.vitePlugin,
+      vueJsx(),
+      SidebarBadgePlugin(),
+      vanillaThemePlugin(),
+      legacyPlaygroundRedirect,
+    ],
     server: {
       open: true,
-      proxy: process.env.VP_MODE === 'development' ? { '/playground': 'http://localhost:5184' } : undefined,
     },
     resolve: {
       alias,

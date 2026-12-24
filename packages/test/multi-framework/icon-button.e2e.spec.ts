@@ -9,6 +9,8 @@ test('IC-01 honors accessible names, keyboard activation, and the disabled state
   const after = page.getByRole('button', { name: 'After icon buttons' })
   const editClicks = page.getByTestId('icon-button-edit-clicks')
 
+  await expect(edit).toHaveJSProperty('tagName', 'BUTTON')
+  await expect(edit).toHaveAttribute('type', 'button')
   await before.focus()
   await page.keyboard.press('Tab')
   await expect(edit).toBeFocused()

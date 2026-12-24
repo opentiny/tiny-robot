@@ -1,12 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import Anchor from '../../../components/src/anchor/index.vue'
-import type {
-  AnchorExpandTrigger,
-  AnchorItem,
-  AnchorPlacement,
-  AnchorSearchMatcher,
-} from '../../../components/src/anchor/index.type'
+import { Anchor } from '@opentiny/tiny-robot'
+import type { AnchorExpandTrigger, AnchorItem, AnchorPlacement, AnchorSearchMatcher } from '@opentiny/tiny-robot'
 
 import { anchorItems } from './AnchorBehavior.data'
 
@@ -21,6 +16,7 @@ const props = withDefaults(
     expandTrigger?: AnchorExpandTrigger
     expanded?: boolean
     hoverExpandDelay?: number
+    acceptSearch?: boolean
     controlledSearch?: boolean
     searchQuery?: string
     search?: boolean
@@ -104,7 +100,9 @@ function recordExpanded(value: boolean) {
   events.value.push(`expanded:${value}`)
 }
 
+const accepted = ref(props.searchQuery)
 function recordQuery(value: string) {
+  if (props.acceptSearch) accepted.value = value
   events.value.push(`query:${value}`)
 }
 </script>
@@ -172,7 +170,7 @@ function recordQuery(value: string) {
         :expand-trigger="expandTrigger"
         :expanded="expanded"
         :hover-expand-delay="hoverExpandDelay"
-        :search-query="controlledSearch ? searchQuery : undefined"
+        :search-query="acceptSearch ? accepted : controlledSearch ? searchQuery : undefined"
         :search-options="searchOptions"
         :placement="placement"
         :tooltip-delay="tooltipDelay"

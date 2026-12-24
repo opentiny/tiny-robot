@@ -1,17 +1,16 @@
 <script setup lang="ts">
-import { MultiFrameworkExamplePreview } from '@opentiny/vitepress-plugin-multi-framework-demo/client'
+import { MultiFrameworkExamplePreview, PlaygroundIcon } from '@opentiny/vitepress-plugin-multi-framework-demo/client'
 import { useMediaQuery } from '@vueuse/core'
 import { withBase } from 'vitepress'
 import { computed, ref } from 'vue'
 import quickAssistUrl from '../../../demos/quick-assist/vanilla.html?url&no-inline'
 import quickAssistThemeUrl from '../../../demos/quick-assist/theme.html?url&no-inline'
 
+declare const __PLAYGROUND_USE_WORKSPACE__: boolean
+
 const props = defineProps<{
   entry: string
   files?: string
-  react?: string
-  angular?: string
-  sharedFiles?: string
   title?: string
   description?: string
   playground?: 'false'
@@ -34,7 +33,6 @@ const minHeight = computed(() => {
   const value = (mobile.value && props.mobileMinHeight) || props.minHeight
   return value ? Number(value) : undefined
 })
-const hasFrameworkVariants = computed(() => Boolean(props.react || props.angular))
 const htmlUrl = computed(() => htmlPreviews[props.entry])
 const title = computed(() => props.title || `示例：${props.entry.split('/').at(-1)}`)
 const opening = ref(false)
@@ -49,59 +47,24 @@ async function openPlayground() {
   opening.value = true
 
   try {
-    const { generateStore, getDefaultFiles } = await import('@opentiny/tiny-robot-playground/utils')
-    const names = [
-      ...new Set([
-        props.entry,
-        ...[props.files, props.sharedFiles].flatMap((list) => list?.split(',').map((file) => file.trim()) ?? []),
-      ]),
-    ]
-    const folder = props.entry.slice(0, props.entry.lastIndexOf('/') + 1)
-    const useEntryAsApp = names.every((name) => name.startsWith(folder))
+    const { createVueDemoUrl } = await import('@opentiny/tiny-robot-multi-framework-playground/vue-demo')
+    const names = [...new Set([props.entry, ...(props.files?.split(',').map((file) => file.trim()) ?? [])])]
     const srcRoot = new URL(withBase('/'), window.location.origin).href
-    const playgroundNames = new Map(
-      names.map((name) => {
-        const filename = useEntryAsApp ? (name === props.entry ? 'App.vue' : name.slice(folder.length)) : name
-        return [name, name.endsWith('.html') ? `${filename}.ts` : filename]
-      }),
-    )
     const files = await Promise.all(
-      Array.from(playgroundNames, async ([name, filename]) => {
-        let code = (await sources[`../../../demos/${name}`]()).replaceAll(
-          'import.meta.env.BASE_URL',
-          JSON.stringify(srcRoot),
-        )
-        if (name.endsWith('.html')) {
-          // Vue REPL treats HTML files as pages. Export the markup as an editable string module.
-          code =
-            'export default `' + code.replaceAll('\\', '\\\\').replaceAll('`', '\\`').replaceAll('${', '\\${') + '`\n'
-        } else if (!name.endsWith('.css')) {
-          // Vue REPL resolves local imports from src/, including those in nested modules.
-          code = code.replace(
-            /(\b(?:from\s+|import\s+))(['"])(\.{1,2}\/[^'"\r\n]+)\2/g,
-            (match, prefix, quote, specifier) => {
-              const { pathname, search } = new URL(specifier, new URL(name, window.location.origin))
-              const path = pathname.slice(1)
-              if (search && !(search === '?raw' && path.endsWith('.html'))) return match
-              const target = playgroundNames.get(path) ?? playgroundNames.get(`${path}.ts`)
-              return target ? `${prefix}${quote}./${target}${quote}` : match
-            },
-          )
-        }
-        return { filename: `src/${filename}`, code }
+      names.map(async (name) => {
+        const code = await sources[`../../../demos/${name}`]()
+        return [name, code.replaceAll('import.meta.env.BASE_URL', JSON.stringify(srcRoot))] as const
       }),
     )
-    if (!useEntryAsApp) {
-      files.push({
-        filename: 'src/App.vue',
-        code: `<script setup>\nimport Demo from './${props.entry}'\n</` + 'script>\n<template><Demo /></template>',
-      })
-    }
-    const css = getDefaultFiles().find((file) => file.filename === 'src/index.css')
-    if (css) files.push(css)
-
-    const { store } = generateStore({ files })
-    tab.location.replace(withBase('/playground/') + store.serialize())
+    const base = new URL(withBase('/demo-playground/index.html'), window.location.origin)
+    tab.location.replace(
+      await createVueDemoUrl(base, {
+        workspace: __PLAYGROUND_USE_WORKSPACE__,
+        entry: props.entry,
+        files: Object.fromEntries(files),
+        title: title.value,
+      }),
+    )
   } catch (cause) {
     console.error(cause)
     tab.close()
@@ -117,7 +80,7 @@ async function openPlayground() {
     <MultiFrameworkExamplePreview
       class="docs-demo-preview"
       :example="entry"
-      :framework="hasFrameworkVariants ? undefined : 'vue'"
+      framework="vue"
       :src="htmlUrl"
       :title="title"
       :height="height"
@@ -132,28 +95,15 @@ async function openPlayground() {
         </div>
       </template>
       <template #vue><slot /></template>
-      <template v-if="react" #react><slot name="react" /></template>
-      <template v-if="angular" #angular><slot name="angular" /></template>
       <template v-if="playground !== 'false' && !htmlUrl" #actions>
         <button
           type="button"
           :disabled="opening"
-          :aria-label="hasFrameworkVariants ? 'Vue Playground' : 'Playground'"
-          :title="hasFrameworkVariants ? 'Vue Playground' : 'Playground'"
+          aria-label="在新标签页打开 Playground"
+          title="在新标签页打开 Playground"
           @click="openPlayground"
         >
-          <svg
-            aria-hidden="true"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linejoin="round"
-          >
-            <path d="m6 5 12 7-12 7V5Z" />
-          </svg>
+          <PlaygroundIcon />
         </button>
       </template>
     </MultiFrameworkExamplePreview>
@@ -201,25 +151,5 @@ async function openPlayground() {
   margin: 0 18px;
   font-size: 13px;
   line-height: 18px;
-}
-
-.docs-demo-preview :deep(.example-actions) {
-  gap: 4px;
-  padding-block: 2px;
-  border-top-style: dashed;
-}
-
-.docs-demo-preview :deep(.example-actions > button) {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-}
-
-.docs-demo-preview :deep(.example-actions svg) {
-  display: block;
-  width: 16px;
-  height: 16px;
 }
 </style>

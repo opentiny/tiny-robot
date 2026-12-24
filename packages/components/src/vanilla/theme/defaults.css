@@ -12,7 +12,8 @@
     --tr-vanilla-default-font-size-xs: 12px;
     --tr-vanilla-default-font-weight-medium: 500;
     --tr-vanilla-default-text-disabled: #c2c2c2;
-    --tr-vanilla-default-color-error: #f23030
+    --tr-vanilla-default-color-error: #f23030;
+    --tr-vanilla-default-border-color-default: var(--tr-vanilla-default-text-disabled)
 }
 [data-tr-vanilla][data-tr-vanilla-color-mode='dark'] {
     --tr-vanilla-default-container-bg-default: #262626;
@@ -27,5 +28,6 @@
     --tr-vanilla-default-font-size-xs: 12px;
     --tr-vanilla-default-font-weight-medium: 500;
     --tr-vanilla-default-text-disabled: #808080;
-    --tr-vanilla-default-color-error: #d94838
+    --tr-vanilla-default-color-error: #d94838;
+    --tr-vanilla-default-border-color-default: var(--tr-vanilla-default-text-disabled)
 }

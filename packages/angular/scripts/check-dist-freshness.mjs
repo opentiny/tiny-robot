@@ -12,7 +12,7 @@ function collectSourceMtimes(dir, acc = []) {
     const fullPath = resolve(dir, entry.name)
     if (entry.isDirectory()) {
       collectSourceMtimes(fullPath, acc)
-    } else if (entry.name.endsWith('.ts')) {
+    } else if (entry.name.endsWith('.ts') || entry.name.endsWith('.html')) {
       acc.push({ file: relative(pkgDir, fullPath), mtimeMs: statSync(fullPath).mtimeMs })
     }
   }

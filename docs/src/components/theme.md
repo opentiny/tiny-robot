@@ -14,27 +14,55 @@ outline: deep
 
 示例将主题限定在卡片内。点击按钮切换主题，卡片背景随 CSS 变量变化。Vue 用 `theme` 设置初始主题。React 和 Angular 用 `defaultTheme` 设置可由子组件切换的初始值。
 
-<DocsDemo
-  entry="theme-provider/Theme.vue"
-  files="theme-provider/ThemeComp.vue"
-  react="theme-provider/theme/Theme.tsx"
-  angular="theme-provider/theme/theme.component.ts"
-  shared-files="theme-provider/theme-demo.css"
-/>
+<MultiFrameworkExamplePreview example="theme-provider-basic" title="设置区域主题">
 
-示例样式通过 `[data-tr-theme='custom-theme']` 覆盖自定义主题的变量，还可以与 `[data-tr-color-mode='dark']` 组合，为暗色模式设置单独的配色。Vue 从组件库样式读取默认变量。React 和 Angular 应用可引入 `@opentiny/tiny-robot-styles/tokens.css`，再加载自己的主题样式。
+<template #vue>
+
+<<< ../../demos/multi-framework/theme-provider/basic/Demo.vue
+
+</template>
+
+<template #react>
+
+<<< ../../demos/multi-framework/theme-provider/basic/Demo.tsx
+
+</template>
+
+<template #angular>
+
+<<< ../../demos/multi-framework/theme-provider/basic/demo.component.ts
+
+</template>
+
+</MultiFrameworkExamplePreview>
+
+示例样式通过 `[data-tr-theme='custom-theme']` 覆盖自定义主题的变量，还可以与 `[data-tr-color-mode='dark']` 组合，为暗色模式设置单独的配色。三端示例都引入 `@opentiny/tiny-robot-styles` 提供默认变量。已加载 Vue 组件库完整样式的应用可以直接添加自定义主题样式。
 
 ## 切换颜色模式
 
 `colorMode` 可以是 `light`、`dark` 或 `auto`。默认值 `auto` 跟随系统配色，`resolvedColorMode` 提供实际生效的 `light` 或 `dark`。点击「切换亮暗配色」可从当前实际配色切到另一种配色，点击「跟随系统」可恢复 `auto`。
 
-<DocsDemo
-  entry="theme-provider/ColorMode.vue"
-  files="theme-provider/ColorModeComp.vue"
-  react="theme-provider/color-mode/ColorMode.tsx"
-  angular="theme-provider/color-mode/color-mode.component.ts"
-  shared-files="theme-provider/theme-demo.css"
-/>
+<MultiFrameworkExamplePreview example="theme-provider-color-mode" title="切换颜色模式">
+
+<template #vue>
+
+<<< ../../demos/multi-framework/theme-provider/color-mode/Demo.vue
+
+</template>
+
+<template #react>
+
+<<< ../../demos/multi-framework/theme-provider/color-mode/Demo.tsx
+
+</template>
+
+<template #angular>
+
+<<< ../../demos/multi-framework/theme-provider/color-mode/demo.component.ts
+
+</template>
+
+</MultiFrameworkExamplePreview>
 
 ## 嵌套主题
 
@@ -42,35 +70,65 @@ outline: deep
 
 CSS 变量沿实际 DOM 继承。使用浮层时，将它挂载到预期的主题目标内。
 
-<DocsDemo
-  entry="theme-provider/NestedTheme.vue"
-  files="theme-provider/ThemeComp.vue"
-  react="theme-provider/nested/NestedTheme.tsx"
-  angular="theme-provider/nested/nested-theme.component.ts"
-  shared-files="theme-provider/theme-demo.css"
-/>
+<MultiFrameworkExamplePreview example="theme-provider-nested" title="嵌套主题">
+
+<template #vue>
+
+<<< ../../demos/multi-framework/theme-provider/nested/Demo.vue
+
+</template>
+
+<template #react>
+
+<<< ../../demos/multi-framework/theme-provider/nested/Demo.tsx
+
+</template>
+
+<template #angular>
+
+<<< ../../demos/multi-framework/theme-provider/nested/demo.component.ts
+
+</template>
+
+</MultiFrameworkExamplePreview>
 
 ## 保存主题设置
 
-传入 `storage` 和 `storageKey` 后，Provider 会把生效的主题和颜色模式保存到指定的存储项中。每个需要独立保存设置的区域使用不同的键。切换下方示例的主题或配色，再刷新页面即可查看恢复结果。
+传入 `storage` 和 `storageKey` 后，Provider 会把生效的主题和颜色模式保存到指定的存储项中。每个需要独立保存设置的区域使用不同的键。在下方示例中切换主题或配色，再刷新文档页即可从 `localStorage` 恢复设置。
 
-<DocsDemo
-  entry="theme-provider/Storage.vue"
-  files="theme-provider/StorageComp.vue"
-  react="theme-provider/storage/Storage.tsx"
-  angular="theme-provider/storage/storage.component.ts"
-  shared-files="theme-provider/theme-demo.css"
-/>
+Playground 的预览沙箱使用临时存储。取消勾选「显示主题卡片」再勾选，可以查看重新挂载时恢复的设置。刷新 Playground 会清空临时存储。
+
+<MultiFrameworkExamplePreview example="theme-provider-storage" title="保存主题设置">
+
+<template #vue>
+
+<<< ../../demos/multi-framework/theme-provider/storage/Demo.vue
+
+</template>
+
+<template #react>
+
+<<< ../../demos/multi-framework/theme-provider/storage/Demo.tsx
+
+</template>
+
+<template #angular>
+
+<<< ../../demos/multi-framework/theme-provider/storage/demo.component.ts
+
+</template>
+
+</MultiFrameworkExamplePreview>
 
 ## API
 
 ### 组件入口
 
-| 环境        | 导入路径                                    | 组件                                                        |
-| ----------- | ------------------------------------------- | ----------------------------------------------------------- |
-| Vue 3       | `@opentiny/tiny-robot`                      | `TrThemeProvider` 或 `ThemeProvider`                        |
-| React 18+   | `@opentiny/tiny-robot-react/theme-provider` | `ThemeProvider` 或 `TrThemeProvider`                        |
-| Angular 20+ | `@opentiny/tiny-robot-angular`              | 导入 `TrThemeProviderComponent`，使用 `<tr-theme-provider>` |
+| 环境        | 导入路径                                                                    | 组件                                                        |
+| ----------- | --------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Vue 3       | `@opentiny/tiny-robot`                                                      | `TrThemeProvider` 或 `ThemeProvider`                        |
+| React 18+   | `@opentiny/tiny-robot-react` 或 `@opentiny/tiny-robot-react/theme-provider` | `ThemeProvider` 或 `TrThemeProvider`                        |
+| Angular 20+ | `@opentiny/tiny-robot-angular`                                              | 导入 `TrThemeProviderComponent`，使用 `<tr-theme-provider>` |
 
 通过 Vue 默认插槽、React `children` 或 Angular 内容投影放入子组件。
 

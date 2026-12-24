@@ -1,7 +1,51 @@
 import { useState } from 'react'
-import { useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
-import { IconDeepseek } from '@opentiny/tiny-robot-svgs/react'
+import { anchorVisualItems } from '../../anchor-visual'
+import {
+  Anchor,
+  IconButton,
+  ThemeProvider,
+  TrModelSelector,
+  useIsomorphicLayoutEffect,
+  type ReactModelSelectorOption,
+} from '@opentiny/tiny-robot-react'
+import { IconDeepseek, IconSparkles } from '@opentiny/tiny-robot-svgs/react'
 import { REACT_SCENARIOS } from './scenarios'
+
+const VISUAL_MOCK_MODELS: readonly ReactModelSelectorOption[] = [
+  {
+    id: 'deepseek-r1',
+    label: 'DeepSeek-R1',
+    description: '深度推理与复杂架构分析',
+    group: '推理模型',
+    features: [
+      { key: 'thinking', label: '深度思考', type: 'switch', defaultValue: true },
+      {
+        key: 'effort',
+        label: '推理档位',
+        type: 'select',
+        defaultValue: 'high',
+        options: [
+          { value: 'low', label: '快速' },
+          { value: 'high', label: '深度' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'qwen-3-coder',
+    label: 'Qwen3-Coder',
+    description: '代码生成与多文件重构',
+    group: '编程模型',
+    features: [{ key: 'search', label: '联网检索', type: 'switch', defaultValue: false }],
+  },
+  {
+    id: 'legacy-model',
+    label: 'Legacy-Preview',
+    description: '维护中（暂不可用）',
+    group: '编程模型',
+    disabled: true,
+  },
+]
 
 function readHarnessParams() {
   const params = new URLSearchParams(window.location.search)
@@ -46,6 +90,75 @@ export function App() {
               <span style={{ color: 'var(--tr-text-primary)', fontSize: '14px' }}>TinyRobot Primary Text</span>
               <span style={{ color: 'var(--tr-text-secondary)', fontSize: '14px' }}>Secondary Text</span>
             </div>
+          </section>
+        ) : activeScenario === 'icon-button' ? (
+          <section className="visual-stage-box">
+            <div className="visual-stage-row">
+              <IconButton icon={<IconSparkles />} size="28" svgSize="16" aria-label="默认图标按钮" />
+              <IconButton icon={<IconSparkles />} size="36" svgSize="20" rounded aria-label="圆形图标按钮" />
+              <IconButton icon={<IconDeepseek />} size="40" svgSize="22" aria-label="大尺寸图标按钮" />
+              <IconButton icon={<IconDeepseek />} size="36" svgSize="18" rounded disabled aria-label="禁用图标按钮" />
+            </div>
+          </section>
+        ) : activeScenario === 'theme-provider' ? (
+          <section className="visual-stage-stack">
+            {(['light', 'dark'] as const).map((mode) => (
+              <div key={mode} id={`visual-scoped-theme-${mode}`} className="visual-stage-box">
+                <ThemeProvider colorMode={mode} targetElement={`#visual-scoped-theme-${mode}`}>
+                  <div
+                    style={{
+                      padding: 12,
+                      background: 'var(--tr-container-bg-default)',
+                      color: 'var(--tr-text-primary)',
+                      borderRadius: 8,
+                    }}
+                  >
+                    <strong>Scoped {mode === 'light' ? 'Light' : 'Dark'} Provider</strong>
+                    <p style={{ margin: '4px 0 0', color: 'var(--tr-text-secondary)' }}>
+                      局部{mode === 'light' ? '亮' : '暗'}色主题容器（独立于页面全局主题）
+                    </p>
+                  </div>
+                </ThemeProvider>
+              </div>
+            ))}
+          </section>
+        ) : activeScenario === 'anchor' ? (
+          <section
+            className="visual-stage-box"
+            style={{
+              minHeight: 280,
+              display: 'flex',
+              justifyContent: 'flex-end',
+              position: scenarioVariant === 'positioned' ? 'relative' : undefined,
+            }}
+          >
+            <Anchor
+              items={anchorVisualItems(scenarioVariant)}
+              activeId="section-2"
+              expanded
+              expandTrigger="manual"
+              placement={scenarioVariant === 'tooltip-left' ? 'left' : 'right'}
+            />
+          </section>
+        ) : activeScenario === 'model-selector' ? (
+          <section
+            className="visual-stage-box"
+            style={scenarioVariant === 'open-panel' ? { minHeight: '440px' } : undefined}
+          >
+            {scenarioVariant === 'trigger' ? (
+              <TrModelSelector value="deepseek-r1" models={VISUAL_MOCK_MODELS} open={false} variant="outline" />
+            ) : (
+              <div>
+                <TrModelSelector
+                  value="deepseek-r1"
+                  models={VISUAL_MOCK_MODELS}
+                  open={true}
+                  searchable
+                  appendTo="#visual-model-selector-host"
+                />
+                <div id="visual-model-selector-host" style={{ position: 'relative', marginTop: '8px' }} />
+              </div>
+            )}
           </section>
         ) : (
           <section className="visual-stage-box" data-testid="unknown-visual-scenario">

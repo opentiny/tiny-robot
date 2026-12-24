@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import DropdownMenu from '../../../components/src/dropdown-menu/index.vue'
-import type { DropdownMenuItem } from '../../../components/src/dropdown-menu/index.type'
+import { DropdownMenu, type DropdownMenuItem } from '@opentiny/tiny-robot'
 
 const items: DropdownMenuItem[] = [
   { id: 'reasoning', text: 'Reasoning model' },
@@ -18,7 +17,7 @@ const recordItem = (item: DropdownMenuItem) => {
 }
 
 const recordOutside = (event: MouseEvent) => {
-  outsideEvent.value = event.type
+  outsideEvent.value = `${event.type}:${event instanceof MouseEvent}`
 }
 </script>
 
@@ -62,6 +61,6 @@ const recordOutside = (event: MouseEvent) => {
       </DropdownMenu>
     </section>
 
-    <button type="button">Outside control</button>
+    <button type="button" data-testid="outside-control">Outside control</button>
   </main>
 </template>

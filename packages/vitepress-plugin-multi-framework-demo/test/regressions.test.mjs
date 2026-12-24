@@ -33,33 +33,19 @@ test('registers a Vue-only use case with only its real preview and Playground en
   write('Demo.vue', '<template>Vue only</template>')
   const prepared = prepareExamples(examples, true, ['button-basic'])
   assert.match(prepared.registry, /vue: .*button\/basic\/Demo\.vue/)
+  assert.deepEqual(prepared.exampleIds, ['button-basic'])
   assert.deepEqual(Object.keys(prepared.playground.get('button-basic')), ['vue'])
 })
 
-test('prepares selected component groups while keeping unrelated demos outside the snapshot', async (t) => {
-  const { examples, root, write } = fixture(t)
-  write('Demo.vue', '<template>Standalone Vue demo</template>')
-  write('../../shared/counter/basic/Counter.tsx', 'export default () => null')
-  write('../../theme-provider/theme/Theme.tsx', 'export default () => null')
-
-  const snapshot = await createDemoSnapshot(
-    examples,
-    false,
-    join(root, 'cache'),
-    [],
-    ['shared/counter', 'theme-provider'],
-  )
-  try {
-    assert.deepEqual(
-      [...snapshot.output.keys()],
-      [
-        join('.generated', 'counter', 'basic', 'Counter.tsx'),
-        join('.generated', 'theme-provider', 'theme', 'Theme.tsx'),
-      ],
-    )
-  } finally {
-    snapshot.dispose()
-  }
+test('collects Playground sources when the site supplies its own registry', (t) => {
+  const { write, examples } = fixture(t)
+  const source = '<template>Manual registry demo</template>'
+  write('Demo.vue', source)
+  const prepared = prepareExamples(examples, false, ['button-basic'])
+  assert.deepEqual(prepared.exampleIds, [])
+  assert.deepEqual(prepared.playground.get('button-basic'), {
+    vue: { entry: 'Demo.vue', files: { 'Demo.vue': source } },
+  })
 })
 
 test('collects local CSS imports and leaves both forms of package imports for Vite', (t) => {

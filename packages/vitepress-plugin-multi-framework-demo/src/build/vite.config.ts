@@ -9,6 +9,7 @@ export type PreviewViteOptions = Pick<InlineConfig, 'define' | 'resolve' | 'plug
 type DemoPreviewOptions = {
   directory: string
   registry: string
+  setup?: string
   outDir?: string
   port: number
   devBase?: string
@@ -18,7 +19,7 @@ type DemoPreviewOptions = {
 
 export function createDemoPreviewConfig(
   command: 'serve' | 'build',
-  { directory, registry, outDir, port, devBase, plugins = [], vite = {} }: DemoPreviewOptions,
+  { directory, registry, setup, outDir, port, devBase, plugins = [], vite = {} }: DemoPreviewOptions,
 ): InlineConfig {
   const root = join(directory, 'preview')
   const source = fileURLToPath(new URL('../preview', import.meta.url))
@@ -34,6 +35,7 @@ export function createDemoPreviewConfig(
     resolve: {
       alias: {
         '@multi-framework-demo/registry': registry,
+        '@multi-framework-demo/setup': setup ?? join(root, 'default-setup.ts'),
         '@multi-framework-demo/frameworks': fileURLToPath(new URL('../frameworks.js', import.meta.url)),
       },
       dedupe: [

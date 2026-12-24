@@ -3,10 +3,14 @@ import { useData, withBase } from 'vitepress'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import { useSharedFramework } from '../framework-state'
 import { frameworks, type Framework } from '../frameworks'
+import { previewPagePath } from '../preview-page'
+import { demoPreviewLoadQueue } from '../preview-load-queue'
 import { previewStatusMessage } from '../preview/status'
+import PlaygroundIcon from './PlaygroundIcon.vue'
+import playground from 'virtual:multi-framework-demo-playground'
 
-declare const __MULTI_FRAMEWORK_DEMO_PLAYGROUND__: { path: string; examples: readonly string[] } | null
 declare const __MULTI_FRAMEWORK_DEMO_PREVIEW_PATH__: string
+declare const __MULTI_FRAMEWORK_DEMO_CUSTOM_REGISTRY__: boolean
 
 const props = defineProps<{
   example: string
@@ -31,6 +35,8 @@ const codeId = useId()
 const codeOpen = ref(false)
 const codeActionLabel = computed(() => (codeOpen.value ? '收起代码' : '查看代码'))
 const nearViewport = ref(false)
+const inViewport = ref(false)
+const waitingInQueue = ref(false)
 const previewBox = useTemplateRef('previewBox')
 const previewMask = useTemplateRef('previewMask')
 const loadingLabel = ref('')
@@ -39,6 +45,7 @@ const displayedFramework = shallowRef<Framework>()
 const pendingPreview = shallowRef<Preview>()
 const outgoingPreview = shallowRef<Preview>()
 const failedPreview = shallowRef<Preview>()
+const isLoading = computed(() => Boolean(pendingPreview.value || (waitingInQueue.value && inViewport.value)))
 const previews = computed(() =>
   [outgoingPreview.value, currentPreview.value, pendingPreview.value].filter((preview) => preview !== undefined),
 )
@@ -48,6 +55,11 @@ let animations: Animation[] = []
 let resizeObserver: ResizeObserver | undefined
 let observedApp: HTMLElement | undefined
 let viewportObserver: IntersectionObserver | undefined
+let visibilityObserver: IntersectionObserver | undefined
+let queuedPreview: ReturnType<typeof demoPreviewLoadQueue.enqueue> | undefined
+let queuedUrl: string | undefined
+let releaseLoad: (() => void) | undefined
+let preloadMargin = 0
 
 const { isDark } = useData()
 const sharedFramework = useSharedFramework()
@@ -55,16 +67,24 @@ const framework = computed(() => props.framework ?? sharedFramework?.framework.v
 const sourceFramework = computed(() => displayedFramework.value ?? framework.value)
 const url = computed(() => {
   if (props.src) return props.src
-  const query = new URLSearchParams({ example: props.example, framework: framework.value })
+  const page = !__MULTI_FRAMEWORK_DEMO_CUSTOM_REGISTRY__ && previewPagePath(props.example)
+  const query = new URLSearchParams({ framework: framework.value })
+  if (!page) query.set('example', props.example)
   if (props.framework) query.set('strict', 'true')
-  return withBase(`${__MULTI_FRAMEWORK_DEMO_PREVIEW_PATH__}/index.html?${query}`)
+  else if (page) query.set('strict', 'false')
+  return withBase(`${__MULTI_FRAMEWORK_DEMO_PREVIEW_PATH__}/${page || 'index.html'}?${query}`)
 })
 
 const previewLabel = computed(() => (props.src ? 'HTML' : frameworks[framework.value]))
 
 const playgroundUrl = computed(() => {
-  const playground = __MULTI_FRAMEWORK_DEMO_PLAYGROUND__
-  if (!playground?.examples.includes(props.example)) return
+  if (!playground || props.src) return
+  if (playground.projectLinks) {
+    const actualFramework = displayedFramework.value
+    const hash = actualFramework && playground.projectLinks[props.example]?.[actualFramework]
+    return hash?.startsWith('#code=v2.') ? withBase(playground.path) + hash : undefined
+  }
+  if (!playground.examples?.includes(props.example)) return
   const query = new URLSearchParams({ example: props.example, framework: sourceFramework.value })
   return withBase(`${playground.path}?${query}`)
 })
@@ -118,6 +138,8 @@ function observePreview() {
 function clearPendingPreview() {
   window.clearTimeout(loadTimer)
   pendingPreview.value = undefined
+  releaseLoad?.()
+  releaseLoad = undefined
 }
 
 function finishTransition() {
@@ -134,7 +156,7 @@ function failPreview(preview: Preview) {
   failedPreview.value = preview
 }
 
-function startPreview() {
+function startPreview(release?: () => void) {
   finishTransition()
   clearPendingPreview()
   stopObservingPreview()
@@ -142,7 +164,33 @@ function startPreview() {
   const preview = { id: ++previewId, url: url.value, framework: framework.value }
   loadingLabel.value = `${currentPreview.value ? '正在切换到' : '正在加载'} ${previewLabel.value}…`
   pendingPreview.value = preview
+  releaseLoad = release
   loadTimer = window.setTimeout(() => failPreview(preview), loadTimeoutMs)
+}
+
+function cancelQueuedPreview() {
+  queuedPreview?.cancel()
+  queuedPreview = undefined
+  queuedUrl = undefined
+  waitingInQueue.value = false
+}
+
+function requestPreview() {
+  if (queuedUrl === url.value) {
+    queuedPreview?.setVisible(inViewport.value)
+    return
+  }
+  cancelQueuedPreview()
+  failedPreview.value = undefined
+  loadingLabel.value = `${currentPreview.value ? '正在切换到' : '正在加载'} ${previewLabel.value}…`
+  waitingInQueue.value = true
+  queuedUrl = url.value
+  queuedPreview = demoPreviewLoadQueue.enqueue((release) => {
+    queuedPreview = undefined
+    queuedUrl = undefined
+    waitingInQueue.value = false
+    startPreview(release)
+  }, inViewport.value)
 }
 
 async function showPreview(preview: Preview, frame: HTMLIFrameElement, effectiveFramework = preview.framework) {
@@ -206,30 +254,49 @@ function onFrameLoad(event: Event, preview: Preview) {
   }
 }
 
-onMounted(() => {
-  window.addEventListener('message', onPreviewStatus)
-  if (!previewBox.value || typeof IntersectionObserver === 'undefined') {
-    nearViewport.value = true
-    return
-  }
+function observeViewport(margin: number) {
+  if (!previewBox.value) return
+  viewportObserver?.disconnect()
   viewportObserver = new IntersectionObserver(
     ([entry]) => {
       nearViewport.value = entry.isIntersecting
     },
-    { rootMargin: '120px 0px' },
+    { rootMargin: `${margin}px 0px` },
   )
   viewportObserver.observe(previewBox.value)
+}
+
+function updatePreloadMargin() {
+  const margin = Math.round(window.innerHeight / 2)
+  if (margin === preloadMargin) return
+  preloadMargin = margin
+  observeViewport(margin)
+}
+
+onMounted(() => {
+  window.addEventListener('message', onPreviewStatus)
+  if (!previewBox.value || typeof IntersectionObserver === 'undefined') {
+    inViewport.value = true
+    nearViewport.value = true
+    return
+  }
+  visibilityObserver = new IntersectionObserver(([entry]) => {
+    inViewport.value = entry.isIntersecting
+  })
+  visibilityObserver.observe(previewBox.value)
+  updatePreloadMargin()
+  window.addEventListener('resize', updatePreloadMargin)
 })
 
-watch([url, nearViewport], ([nextUrl, visible]) => {
+watch([url, nearViewport, inViewport], ([nextUrl, nearby]) => {
+  if (!nearby || queuedUrl !== nextUrl) cancelQueuedPreview()
   if (pendingPreview.value?.url === nextUrl || failedPreview.value?.url === nextUrl) return
   failedPreview.value = undefined
-  if (visible && currentPreview.value?.url !== nextUrl) {
-    startPreview()
-  } else if (pendingPreview.value) {
+  if (pendingPreview.value) {
     clearPendingPreview()
     observePreview()
   }
+  if (nearby && currentPreview.value?.url !== nextUrl) requestPreview()
 })
 watch(isDark, () => {
   for (const preview of previews.value) updateTheme(findFrame(preview))
@@ -244,9 +311,12 @@ watch(
 )
 onUnmounted(() => {
   window.removeEventListener('message', onPreviewStatus)
+  window.removeEventListener('resize', updatePreloadMargin)
+  cancelQueuedPreview()
   clearPendingPreview()
   finishTransition()
   viewportObserver?.disconnect()
+  visibilityObserver?.disconnect()
   stopObservingPreview()
 })
 </script>
@@ -270,23 +340,23 @@ onUnmounted(() => {
           :src="preview.url"
           :title="title"
           :height="height ?? minHeight ?? initialHeight"
-          :aria-hidden="preview !== currentPreview || !!pendingPreview"
-          :inert="preview !== currentPreview || !!pendingPreview"
+          :aria-hidden="preview !== currentPreview || isLoading"
+          :inert="preview !== currentPreview || isLoading"
           @load="onFrameLoad($event, preview)"
         />
         <div
           ref="previewMask"
           class="preview-overlay"
-          :class="{ 'preview-overlay--visible': pendingPreview, 'preview-overlay--failed': failedPreview }"
-          :aria-hidden="!pendingPreview"
+          :class="{ 'preview-overlay--visible': isLoading, 'preview-overlay--failed': failedPreview }"
+          :aria-hidden="!isLoading"
           role="status"
         >
-          <span class="preview-spinner" aria-hidden="true"></span>
-          {{ loadingLabel }}
+          <span class="preview-pulse" aria-hidden="true"></span>
+          <span class="preview-status">{{ loadingLabel }}</span>
         </div>
         <div v-if="failedPreview" class="preview-error">
           <p role="alert">{{ previewLabel }} 示例加载失败</p>
-          <button type="button" @click="startPreview">重新加载</button>
+          <button type="button" @click="requestPreview">重新加载</button>
         </div>
       </ClientOnly>
     </div>
@@ -299,6 +369,7 @@ onUnmounted(() => {
     <div class="example-actions">
       <button
         type="button"
+        class="example-action"
         :aria-expanded="codeOpen"
         :aria-controls="codeId"
         :aria-label="codeActionLabel"
@@ -321,21 +392,16 @@ onUnmounted(() => {
         </svg>
       </button>
       <slot name="actions" />
-      <a v-if="playgroundUrl" :href="playgroundUrl" target="_self" aria-label="Playground" title="Playground">
-        <svg
-          aria-hidden="true"
-          focusable="false"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <path d="M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6" />
-          <path d="m21 3-9 9" />
-          <path d="M15 3h6v6" />
-        </svg>
+      <a
+        v-if="playgroundUrl"
+        class="example-action"
+        :href="playgroundUrl"
+        target="_blank"
+        rel="noopener"
+        aria-label="在新标签页打开 Playground"
+        title="在新标签页打开 Playground"
+      >
+        <PlaygroundIcon />
       </a>
     </div>
 
@@ -355,9 +421,10 @@ onUnmounted(() => {
 
 .example-description {
   margin: 0;
-  padding: 12px 16px;
+  padding: 6px 16px;
   border-top: 1px solid var(--vp-c-divider);
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 20px;
 }
 
 .preview-viewport {
@@ -385,7 +452,6 @@ onUnmounted(() => {
   visibility: hidden;
 }
 
-.preview-overlay,
 .preview-error {
   display: flex;
   align-items: center;
@@ -398,7 +464,7 @@ onUnmounted(() => {
 .preview-overlay {
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--demo-preview-background, var(--vp-c-bg-soft)) 75%, transparent);
+  background: var(--demo-preview-background, var(--vp-c-bg-soft));
   opacity: 0;
   pointer-events: none;
   transition: opacity 180ms ease-out;
@@ -414,32 +480,36 @@ onUnmounted(() => {
   transition: none;
 }
 
-.preview-spinner {
-  width: 16px;
-  height: 16px;
-  border: 2px solid var(--vp-c-divider);
-  border-top-color: var(--vp-c-brand-1);
-  border-radius: 50%;
-  animation: preview-spin 700ms linear infinite paused;
+.preview-pulse {
+  position: absolute;
+  inset: 0;
+  background: var(--vp-c-default-soft);
+  opacity: 0.7;
 }
 
-.preview-overlay--visible .preview-spinner {
-  animation-play-state: running;
-}
-
-@keyframes preview-spin {
-  to {
-    transform: rotate(1turn);
+@media (prefers-reduced-motion: no-preference) {
+  .preview-overlay--visible .preview-pulse {
+    animation: preview-pulse 1.6s ease-in-out infinite;
   }
+}
+
+@keyframes preview-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.preview-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .preview-overlay {
     transition: none;
-  }
-
-  .preview-spinner {
-    animation: none;
   }
 }
 
@@ -474,40 +544,44 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 3px 8px;
-  border-top: 1px solid var(--vp-c-divider);
+  gap: 4px;
+  padding: 2px 8px;
+  border-top: 1px dashed var(--vp-c-divider);
+}
 
-  > :deep(:is(button, a)) {
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+.example-actions > :deep(:is(button, a)) {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--vp-c-text-2);
+  text-decoration: none;
+
+  @media (pointer: coarse) {
     width: 36px;
     height: 36px;
-    border-radius: 6px;
-    color: var(--vp-c-text-2);
+  }
 
-    &:hover {
-      background: var(--vp-c-default-soft);
-      color: var(--vp-c-text-1);
-    }
+  &:hover,
+  &[aria-expanded='true'] {
+    background: var(--vp-c-default-soft);
+    color: var(--vp-c-text-1);
+  }
 
-    &:focus-visible {
-      outline: 2px solid var(--vp-c-brand-1);
-      outline-offset: -2px;
-    }
-
-    &[aria-expanded='true'] {
-      background: var(--vp-c-default-soft);
-      color: var(--vp-c-text-1);
-    }
+  &:focus-visible {
+    outline: 2px solid var(--vp-c-brand-1);
+    outline-offset: -2px;
   }
 }
 
-.example-actions svg {
-  width: 18px;
-  height: 18px;
+.example-actions :deep(svg) {
+  display: block;
+  width: 16px;
+  height: 16px;
 }
 
 .example-source {

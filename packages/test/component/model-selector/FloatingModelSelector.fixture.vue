@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import Layout from '../../../components/src/layout'
-import type { LayoutFloatingState, LayoutMode, LayoutProps } from '../../../components/src/layout/index.type'
-import ModelSelector from '../../../components/src/model-selector'
-import type { ModelSelectorOption, ModelSelectorProps } from '../../../components/src/model-selector/index.type'
+import {
+  Layout,
+  ModelSelector,
+  type LayoutFloatingState,
+  type LayoutMode,
+  type LayoutProps,
+  type ModelSelectorOption,
+  type ModelSelectorProps,
+} from '@opentiny/tiny-robot'
 
 const props = withDefaults(
   defineProps<{ mode?: LayoutMode; appendTo?: ModelSelectorProps['appendTo']; nested?: boolean }>(),
@@ -36,7 +41,7 @@ function toggleMode() {
 
 <template>
   <button data-testid="toggle-mode" type="button" @click="toggleMode">Toggle mode</button>
-  <div id="model-selector-custom-target" />
+  <div id="model-selector-custom-target" style="position: relative; z-index: 10000" />
   <Layout v-bind="layoutProps">
     <template #main>
       <Layout v-if="props.nested" mode="normal">

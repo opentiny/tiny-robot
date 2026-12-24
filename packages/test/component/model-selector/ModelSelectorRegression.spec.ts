@@ -213,3 +213,77 @@ test('disabled selector cannot open its panel', async ({ mount, page }) => {
   await trigger.dispatchEvent('click')
   await expect(page.getByRole('listbox')).toHaveCount(0)
 })
+
+test('tracks reactive ref reads inside stable renderTriggerText and filterMethod callbacks', async ({
+  mount,
+  page,
+}) => {
+  const component = await mount(ModelSelectorRegression)
+  const trigger = component.getByTestId('reactive-callback-selector').getByRole('button')
+
+  await expect(trigger).toContainText('en:Alpha model')
+  await expect(trigger).toHaveAttribute('title', 'en:Alpha model')
+  await expect(trigger).toHaveAttribute('aria-label', 'en:Alpha model')
+
+  await component.getByTestId('toggle-reactive-locale').click()
+  await expect(trigger).toContainText('zh:Alpha model')
+  await expect(trigger).toHaveAttribute('title', 'zh:Alpha model')
+  await expect(trigger).toHaveAttribute('aria-label', 'zh:Alpha model')
+
+  await trigger.click()
+  const panel = await getPanel(page, 'reactive-callback-selector')
+  const search = panel.getByRole('combobox', { name: 'Reactive filter' })
+  const listbox = panel.getByRole('listbox')
+
+  await search.fill('model')
+  await expect(listbox.getByRole('option')).toHaveCount(1)
+  await expect(listbox.getByRole('option')).toContainText('Alpha model')
+
+  await component.getByTestId('expand-reactive-catalog').evaluate((el: HTMLButtonElement) => el.click())
+  await expect(listbox.getByRole('option')).toHaveCount(2)
+  await expect(listbox.getByRole('option').nth(1)).toContainText('Beta model')
+})
+
+test('resolves same-render dynamic appendTo targets and keeps undefined-bound modelValue/open uncontrolled', async ({
+  mount,
+  page,
+}) => {
+  const component = await mount(ModelSelectorRegression)
+
+  await component.getByTestId('mount-dynamic-host').click()
+  await component.getByTestId('dynamic-append-selector').getByRole('button').click()
+  const dynamicHost = component.getByTestId('vue-dynamic-append-host')
+  await expect(dynamicHost.locator('[role="listbox"]')).toBeVisible()
+  await dynamicHost.locator('[role="listbox"]').press('Escape')
+
+  const undefTrigger = component.getByTestId('undefined-bound-selector').getByRole('button')
+  await expect(undefTrigger).toContainText('Alpha model')
+  await undefTrigger.click()
+  await expect(undefTrigger).toHaveAttribute('aria-expanded', 'true')
+  const undefPanel = await getPanel(page, 'undefined-bound-selector')
+  await undefPanel.getByRole('option', { name: /Beta model/ }).click()
+  await expect(undefTrigger).toContainText('Beta model')
+  await expect(undefTrigger).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('allows mutating Vue normalizeModelFields output and change payloads without corrupting component state', async ({
+  mount,
+  page,
+}) => {
+  const component = await mount(ModelSelectorRegression)
+
+  await expect(component.getByTestId('mutable-fields-result')).toHaveText('Localized Search|Localized High')
+
+  const trigger = component.getByTestId('mutable-change-selector').getByRole('button')
+  await trigger.click()
+  const panel = await getPanel(page, 'mutable-change-selector')
+
+  await panel.getByRole('option', { name: /Beta model/ }).click()
+  await expect(trigger).toContainText('Beta model')
+  await expect(component.getByTestId('mutable-change-log')).toHaveText('["alpha->beta"]')
+
+  // Second transition must still observe the true unmutated previous snapshot ('beta')
+  await panel.getByRole('option', { name: /Alpha model/ }).click()
+  await expect(trigger).toContainText('Alpha model')
+  await expect(component.getByTestId('mutable-change-log')).toHaveText('["alpha->beta","beta->alpha"]')
+})
