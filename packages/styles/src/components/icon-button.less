@@ -23,10 +23,11 @@ button.tr-icon-button {
   &.tr-icon-button--sized-icon {
     --tr-icon-button-icon-size: 16px;
 
+    // Match Vue: svgSize takes precedence over inline dimensions on the icon.
     > * {
-      width: var(--tr-icon-button-icon-size);
-      height: var(--tr-icon-button-icon-size);
-      font-size: var(--tr-icon-button-icon-size);
+      width: var(--tr-icon-button-icon-size) !important;
+      height: var(--tr-icon-button-icon-size) !important;
+      font-size: var(--tr-icon-button-icon-size) !important;
     }
   }
 }

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core'
 import { TrThemeProviderComponent, useTheme } from '@opentiny/tiny-robot-angular'
+import { getThemeStorage } from '../../../theme-storage'
 
 @Component({
   selector: 'button[appThemeModeButton]',
@@ -82,7 +83,7 @@ class ThemeModeButton {
   `,
 })
 export class ThemeProviderScenarioComponent {
-  protected readonly storage = window.localStorage
+  protected readonly storage = getThemeStorage()
   protected readonly showInner = signal(true)
   protected readonly showMenu = signal(false)
   protected readonly toggle = (open: boolean) => !open

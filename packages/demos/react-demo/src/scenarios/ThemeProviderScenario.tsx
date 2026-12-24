@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ThemeProvider, useTheme } from '@opentiny/tiny-robot-react/theme-provider'
+import { getThemeStorage } from '../../../theme-storage'
 
 function ThemeModeButton({ children }: { children: ReactNode }) {
   const { toggleColorMode } = useTheme()!
@@ -15,7 +16,7 @@ export function ThemeProviderScenario() {
   const [showInner, setShowInner] = useState(true)
   const [showMenu, setShowMenu] = useState(false)
   const [innerTarget, setInnerTarget] = useState<HTMLDivElement | null>(null)
-  const storage = window.localStorage
+  const [storage] = useState(getThemeStorage)
 
   return (
     <section id="theme-provider-outer-target" className="demo-card" data-testid="theme-provider-outer-target">

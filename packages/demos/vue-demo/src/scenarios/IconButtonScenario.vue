@@ -6,9 +6,16 @@ import { h, ref } from 'vue'
 const editClicks = ref(0)
 const disabledClicks = ref(0)
 const editIcon = h(IconEditPen, { 'data-testid': 'icon-button-edit-icon' })
-const customIcon = h('svg', { role: 'img', 'aria-label': 'Diamond', viewBox: '0 0 24 24' }, [
-  h('path', { d: 'M12 2 22 12 12 22 2 12Z' }),
-])
+const customIcon = h(
+  'svg',
+  {
+    role: 'img',
+    style: { width: '12px', height: '14px', fontSize: '10px' },
+    'aria-label': 'Diamond',
+    viewBox: '0 0 24 24',
+  },
+  [h('path', { d: 'M12 2 22 12 12 22 2 12Z' })],
+)
 </script>
 
 <template>

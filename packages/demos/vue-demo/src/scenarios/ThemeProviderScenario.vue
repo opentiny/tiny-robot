@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { TrDropdownMenu, TrThemeProvider, useTheme, type DropdownMenuItem } from '@opentiny/tiny-robot'
 import { defineComponent, h, ref } from 'vue'
+import { getThemeStorage } from '../../../theme-storage'
 
-const storage = window.localStorage
+const storage = getThemeStorage()
 const showInner = ref(true)
 const showMenu = ref(false)
 const actions: DropdownMenuItem[] = [{ id: 'rename', text: 'Rename' }]

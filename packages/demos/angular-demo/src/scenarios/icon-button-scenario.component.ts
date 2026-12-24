@@ -32,7 +32,7 @@ import { IconEditPen } from '@opentiny/tiny-robot-svgs/raw'
         </button>
         <button type="button">After icon buttons</button>
         <button trIconButton type="button" aria-label="Mark message" size="2.5rem" svgSize="1.25rem" rounded>
-          <svg role="img" aria-label="Diamond" viewBox="0 0 24 24">
+          <svg role="img" style="width: 12px; height: 14px; font-size: 10px" aria-label="Diamond" viewBox="0 0 24 24">
             <path d="M12 2 22 12 12 22 2 12Z" />
           </svg>
         </button>

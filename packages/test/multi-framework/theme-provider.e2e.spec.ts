@@ -83,3 +83,23 @@ test('TH-02 rethemes and removes a dropdown mounted in the inner target', async 
   await expectUnmountedCleanly(page, 'theme-provider-unmount-inner', inner, pageErrorGuard)
   await expect(page.getByTestId('theme-provider-menu-panel')).toHaveCount(0)
 })
+
+test('TH-03 keeps nested theme controls usable when the browser blocks storage access', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('Storage access denied', 'SecurityError')
+      },
+    })
+  })
+  await openScenario(page, 'theme-provider')
+
+  const outer = page.getByTestId('theme-provider-outer-target')
+  const inner = page.getByTestId('theme-provider-inner-target')
+  await expect(outer).toHaveAttribute('data-tr-color-mode', 'light')
+  await expect(inner).toHaveAttribute('data-tr-color-mode', 'dark')
+  await inner.getByRole('button', { name: 'Toggle inner theme' }).click()
+  await expect(inner).toHaveAttribute('data-tr-color-mode', 'light')
+  await outer.getByRole('button', { name: 'Toggle outer theme' }).click()
+  await expect(outer).toHaveAttribute('data-tr-color-mode', 'dark')
+})

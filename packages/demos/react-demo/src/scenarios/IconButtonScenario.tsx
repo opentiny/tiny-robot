@@ -30,7 +30,12 @@ export function IconButtonScenario() {
           type="button"
           aria-label="Mark message"
           icon={
-            <svg role="img" aria-label="Diamond" viewBox="0 0 24 24">
+            <svg
+              role="img"
+              style={{ width: '12px', height: '14px', fontSize: '10px' }}
+              aria-label="Diamond"
+              viewBox="0 0 24 24"
+            >
               <path d="M12 2 22 12 12 22 2 12Z" />
             </svg>
           }

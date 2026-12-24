@@ -46,6 +46,7 @@ test('IC-02 applies numeric and CSS unit sizing and renders a custom icon', asyn
   await expect(customIcon).toBeVisible()
   await expect(customIcon).toHaveCSS('width', '20px')
   await expect(customIcon).toHaveCSS('height', '20px')
+  await expect(customIcon).toHaveCSS('font-size', '20px')
 })
 
 test('IC-03 inherits the custom background while hover follows the nested color mode', async ({ page }) => {
