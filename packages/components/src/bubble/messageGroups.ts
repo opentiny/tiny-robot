@@ -1,5 +1,11 @@
 import type { BubbleListProps, BubbleMessage, BubbleMessageGroup, BubbleRoleConfig } from './index.type'
 
+// Chat 在流式回复期间可能用服务端 ID 替换临时 ID，renderKey 在此期间保持稳定。
+export function getBubbleMessageKey(message: BubbleMessage & { renderKey?: string }) {
+  if (message.renderKey) return `render:${message.renderKey}`
+  return message.id ? `id:${message.id}` : undefined
+}
+
 /**
  * 判断一个 role 是否是 hidden
  */

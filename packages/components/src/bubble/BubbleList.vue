@@ -4,7 +4,7 @@ import { useAutoScroll } from '../shared/composables'
 import BubbleItem from './BubbleItem.vue'
 import { resolveBubbleMessageContent, setupBubbleStore, useCopyCleanup } from './composables'
 import { BUBBLE_LIST_CONTEXT_KEY } from './constants'
-import { getBubbleMessageGroups } from './messageGroups'
+import { getBubbleMessageGroups, getBubbleMessageKey } from './messageGroups'
 import type { BubbleEvent, BubbleListProps, BubbleListSlots, BubbleMessageGroup } from './index.type'
 
 const props = withDefaults(defineProps<BubbleListProps>(), {
@@ -62,8 +62,19 @@ watch(
 // 设置复制事件处理器，清理复制文本中的多余换行
 useCopyCleanup(scrollContainerRef)
 
-const messageGroups = computed<BubbleMessageGroup[]>(() => {
-  return getBubbleMessageGroups(props.messages, props.groupStrategy, props.dividerRole, props.roleConfigs)
+// 组内重排时保留原来作为 key 的消息，避免首条消息变化导致整组重新挂载。
+let previousGroupKeys = new Set<string>()
+const messageGroups = computed(() => {
+  const groups = getBubbleMessageGroups(props.messages, props.groupStrategy, props.dividerRole, props.roleConfigs)
+  const nextKeys = new Set<string>()
+  const keyedGroups = groups.map((group, index) => {
+    const keys = group.messages.map(getBubbleMessageKey)
+    const key = keys.find((key) => key && previousGroupKeys.has(key)) ?? keys[0]
+    if (key) nextKeys.add(key)
+    return { group, key: key ?? index }
+  })
+  previousGroupKeys = nextKeys
+  return keyedGroups
 })
 
 const resolveMessageIndex = (group: BubbleMessageGroup, messageIndex: number): number | undefined => {
@@ -112,8 +123,8 @@ defineExpose({
   <div class="tr-bubble-list" ref="scrollContainerRef">
     <div class="tr-bubble-list__content" ref="contentRef">
       <BubbleItem
-        v-for="(group, index) in messageGroups"
-        :key="index"
+        v-for="{ group, key } in messageGroups"
+        :key="key"
         :role="group.role || props.fallbackRole"
         :role-config="props.roleConfigs?.[group.role || props.fallbackRole]"
         :message-group="group"

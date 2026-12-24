@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
+import BubbleMultiPart from './BubbleMultiPart.fixture.vue'
 import BubbleFixture from './Bubble.fixture.vue'
 
 test.describe('Bubble', () => {
@@ -180,3 +181,23 @@ test.describe('Bubble', () => {
     )
   })
 })
+
+for (const contentRenderMode of ['single', 'split'] as const) {
+  test(`renders loading and reasoning once for multi-part content in ${contentRenderMode} mode`, async ({ mount }) => {
+    const bubble = await mount(BubbleMultiPart, { props: { contentRenderMode, loading: true } })
+
+    await expect.soft(bubble.locator('[data-type="loading"]')).toHaveCount(1)
+    await expect(bubble.locator('[data-box-type="box"]')).toHaveCount(1)
+    await expect(bubble).not.toContainText('Draft')
+    await bubble.update({ props: { contentRenderMode, loading: false } })
+
+    await expect(bubble.locator('[data-type="loading"]')).toHaveCount(0)
+    await expect(bubble.locator('[data-type="reasoning"], [data-type="text"]')).toHaveText([
+      /Compare routes/,
+      'Final A',
+      'Final B',
+    ])
+    await expect(bubble.locator('[data-type="tool-call"]')).toHaveCount(1)
+    await expect(bubble.locator('[data-box-type="box"]')).toHaveCount(contentRenderMode === 'split' ? 2 : 1)
+  })
+}

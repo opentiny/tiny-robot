@@ -13,6 +13,7 @@ import {
   resolveBubbleMessageContent,
 } from './composables'
 import { BUBBLE_LIST_CONTEXT_KEY } from './constants'
+import { getBubbleMessageKey } from './messageGroups'
 import type { BubbleEvent, BubbleMessage, BubbleMessageGroup, BubbleProps, BubbleSlots } from './index.type'
 
 const props = withDefaults(defineProps<BubbleProps>(), {
@@ -48,8 +49,14 @@ const messages = computed(() => {
   return [{ role, content, reasoning_content, tool_calls, tool_call_id, name, id, loading, state }]
 })
 
-const getContentItems = (message: BubbleMessage) => {
+const getRenderableContent = (message: BubbleMessage) => {
   const content = contentResolver(message)
+  // 加载状态占据整条消息，只为首项创建渲染器和对应的分框。
+  return message.loading && Array.isArray(content) ? content.slice(0, 1) : content
+}
+
+const getContentItems = (message: BubbleMessage) => {
+  const content = getRenderableContent(message)
   if (Array.isArray(content)) {
     return content.length > 0 ? content : [{ type: 'text', text: '' }]
   }
@@ -72,7 +79,7 @@ const hidden = computed(() => {
 
 const shouldSplitedContent = computed(() => {
   if (props.contentRenderMode === 'split' && messages.value.length === 1) {
-    const content = contentResolver(messages.value.at(0)!)
+    const content = getRenderableContent(messages.value.at(0)!)
     if (Array.isArray(content) && content.length > 0) {
       return content
     }
@@ -130,7 +137,7 @@ if (!isInBubbleList) {
         </template>
         <template v-else>
           <BubbleBoxWrapper :role="props.role" :placement="props.placement" :shape="props.shape" :messages="messages">
-            <template v-for="(message, msgIndex) in messages" :key="`message-${msgIndex}`">
+            <template v-for="(message, msgIndex) in messages" :key="getBubbleMessageKey(message) ?? msgIndex">
               <BubbleContentWrapper
                 v-for="(_, contentIndex) in getContentItems(message)"
                 :key="`content-${contentIndex}`"
