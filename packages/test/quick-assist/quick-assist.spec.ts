@@ -241,28 +241,39 @@ for (const placement of [
   })
 }
 
-test('bottom-end ignores unselectable button text inside the selection range', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  const line = await page.locator('#mixed').evaluate((element) => {
-    element.innerHTML =
-      '云日志监控提供一站式日志采集<br><button style="user-select:none"><span>接入日志</span></button>'
-    const range = document.createRange()
-    range.selectNodeContents(element.firstChild!)
-    return range.getBoundingClientRect().toJSON()
+for (const userSelect of ['', 'auto', 'text', 'none'] as const) {
+  test(`bottom-end follows selected text inside user-select: none with child ${userSelect || 'unset'}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.locator('#mixed').evaluate((element, value) => {
+      element.innerHTML =
+        '云日志监控提供一站式日志采集<br><button style="-webkit-user-select:none;user-select:none"><span>接入日志</span></button>'
+      const label = element.querySelector('span')!
+      label.style.setProperty('-webkit-user-select', value)
+      label.style.userSelect = value
+    }, userSelect)
+    await select(page, '#mixed')
+    const { text, rangeText, line } = await page.locator('#mixed').evaluate((element) => {
+      const selection = window.getSelection()!
+      const text = selection.toString().trim()
+      // Engines differ on whether an explicit auto overrides the button's none.
+      const last = text.includes('接入日志') ? element.querySelector('span')! : element
+      const range = document.createRange()
+      range.selectNodeContents(last.firstChild!)
+      return { text, rangeText: selection.getRangeAt(0).toString(), line: range.getBoundingClientRect().toJSON() }
+    })
+    expect(rangeText).toContain('接入日志')
+    expect(text).toContain('云日志监控提供一站式日志采集')
+    if (userSelect === 'text') expect(text).toContain('接入日志')
+    if (!userSelect || userSelect === 'none') expect(text).not.toContain('接入日志')
+    const helpButton = page.getByRole('button', { name: '智能帮助', exact: true })
+    await expect(helpButton).toBeVisible()
+    const box = await helpButton.boundingBox()
+    expect(box!.x).toBeCloseTo(line.right, 0)
+    expect(box!.y - line.bottom).toBeCloseTo(8, 0)
   })
-  await select(page, '#mixed')
-  const selection = await page.evaluate(() => {
-    const selected = window.getSelection()!
-    return { text: selected.toString().trim(), range: selected.getRangeAt(0).toString() }
-  })
-  expect(selection.text).toBe('云日志监控提供一站式日志采集')
-  expect(selection.range).toContain('接入日志')
-  const helpButton = page.getByRole('button', { name: '智能帮助', exact: true })
-  await expect(helpButton).toBeVisible()
-  const box = await helpButton.boundingBox()
-  expect(box!.x).toBeCloseTo(line.right, 0)
-  expect(box!.y - line.bottom).toBeCloseTo(8, 0)
-})
+}
 
 test('flipping bottom-end uses the first line right edge', async ({ page }) => {
   await prepareLines(page, 'bottom-end', true)
