@@ -43,7 +43,6 @@ const BASIC_COMPONENTS = new Set([
 const CHAT_CORE_COMPONENTS = new Set([
   'bubble',
   'sender',
-  'sender-compat',
   'attachments',
   'suggestion-pills',
   'suggestion-popover',
