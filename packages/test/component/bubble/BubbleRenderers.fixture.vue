@@ -1,8 +1,15 @@
 <script setup lang="ts">
-import { Bubble, BubbleList, BubbleProvider, BubbleRenderers, type BubbleMessage } from '@opentiny/tiny-robot'
+import {
+  Bubble,
+  BubbleList,
+  BubbleProvider,
+  BubbleRenderers,
+  type BubbleMessage,
+  type BubbleProps,
+} from '@opentiny/tiny-robot'
 import { ref } from 'vue'
 
-defineProps<{ scene: 'image' | 'tools' | 'markdown' | 'reasoning' }>()
+defineProps<{ scene: 'image' | 'tools' | 'markdown' | 'reasoning' | 'multipart'; message?: BubbleProps }>()
 const image = ref<string | { url: string }>('/missing-chart.svg')
 const markdown = ref('**Draft**')
 const calls: BubbleMessage = {
@@ -24,7 +31,8 @@ const change = ref()
 
 <template>
   <main>
-    <template v-if="scene === 'image'">
+    <Bubble v-if="scene === 'multipart'" v-bind="message" />
+    <template v-else-if="scene === 'image'">
       <Bubble :content="[{ type: 'image_url', image_url: image, text: 'Sales chart' }]" />
       <button @click="image = { url: '/sales.svg' }">Replace chart</button>
     </template>

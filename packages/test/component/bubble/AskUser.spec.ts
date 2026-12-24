@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/experimental-ct-vue'
 import AskUserInvalidFixture from './AskUserInvalid.fixture.vue'
 import AskUserFixture from './AskUser.fixture.vue'
 import AskUserMultipleFixture from './AskUserMultiple.fixture.vue'
+import AskUserReorder from './AskUserReorder.fixture.vue'
 import AskUserRadioIsolationFixture from './AskUserRadioIsolation.fixture.vue'
 import AskUserToolCallFixture from './AskUserToolCall.fixture.vue'
 import AskUserKitFixture from './AskUserKit.fixture.vue'
@@ -497,5 +498,42 @@ test.describe('AskUser renderer', () => {
 
     await expect(component.getByTestId('fallback-content-renderer')).toBeVisible()
     await expect(component.locator('[data-type="ask-user"]')).toHaveCount(0)
+  })
+})
+
+test.describe('AskUser message reordering', () => {
+  test('does not transfer a local draft to an untouched question after reversing messages', async ({ mount }) => {
+    const host = await mount(AskUserReorder)
+    const cards = host.locator('[data-type="ask-user"]')
+    await expect(cards.first().getByRole('heading', { name: 'North' })).toBeVisible()
+    await cards.first().getByRole('textbox').fill('London')
+    await expect(cards.first().getByRole('textbox')).toHaveValue('London')
+    await host.getByRole('button', { name: 'Reverse trips' }).click()
+    await expect(cards.first().getByRole('heading', { name: 'South' })).toBeVisible()
+    await expect(cards.first().getByRole('textbox')).toHaveValue('')
+  })
+
+  test('submits written-back answers with the current message index and original interaction ID', async ({ mount }) => {
+    const host = await mount(AskUserReorder)
+    const cards = host.locator('[data-type="ask-user"]')
+    const north = cards.filter({ hasText: 'North' })
+    const south = cards.filter({ hasText: 'South' })
+    await north.getByRole('textbox').fill('London')
+    await north.getByRole('button', { name: '下一步' }).click()
+    await south.getByRole('textbox').fill('Oslo')
+    await south.getByRole('button', { name: '下一步' }).click()
+    await host.getByRole('button', { name: 'Reverse trips' }).click()
+    await expect(cards.first().getByRole('heading', { name: 'South' })).toBeVisible()
+    await south.getByRole('textbox').fill('Monday')
+    await south.getByRole('button', { name: '提交' }).click()
+    expect(JSON.parse(await host.getByTestId('trip-event').innerText())).toMatchObject({
+      name: 'ask-user:submit',
+      messageIndex: 0,
+      contentIndex: 0,
+      payload: { interactionId: 'trip-South', answers: { city: 'Oslo', date: 'Monday' } },
+    })
+    await expect(south.getByRole('region', { name: '提交结果' })).toContainText('Oslo')
+    await north.getByRole('button', { name: /City/ }).click()
+    await expect(north.getByRole('textbox')).toHaveValue('London')
   })
 })

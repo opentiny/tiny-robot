@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
+import CompositeRendererDemo from '../../../../docs/demos/bubble/custom-composite-renderer.vue'
 import PublicRenderers from './PublicRenderers.fixture.vue'
 import RendererFixture from './BubbleRenderers.fixture.vue'
 
@@ -111,4 +112,48 @@ test('shares an earlier result across public ToolRole, Tools and an externally c
   await expect(train.getByText(/2 hours/)).toBeVisible()
   await toggle.click()
   await expect(result).toBeVisible()
+})
+
+for (const contentRenderMode of ['single', 'split'] as const) {
+  test(`reveals the latest multipart answer and reasoning after loading in ${contentRenderMode} mode`, async ({
+    mount,
+  }) => {
+    const multipartProps = (loading: boolean) => ({
+      scene: 'multipart' as const,
+      message: {
+        role: 'assistant',
+        contentRenderMode,
+        loading,
+        reasoning_content: 'Compare routes',
+        content: (loading ? ['Draft A', 'Draft B'] : ['Take the train', 'Change at Central']).map((text) => ({
+          type: 'text',
+          text,
+        })),
+      },
+    })
+    const host = await mount(RendererFixture, { props: multipartProps(true) })
+    const loading = host.locator('[data-type="loading"]')
+    const reasoning = host.locator('[data-type="reasoning"]')
+    const answer = host.locator('[data-type="text"]')
+    await expect(loading.first()).toBeVisible()
+    await expect(reasoning).toHaveCount(0)
+    await expect(answer).toHaveCount(0)
+
+    await host.update({ props: multipartProps(false) })
+    await expect(loading).toHaveCount(0)
+    await expect(reasoning.first().getByText('Compare routes')).toBeVisible()
+    await expect(host.locator('[data-box-type="box"]')).toHaveCount(contentRenderMode === 'single' ? 1 : 2)
+    await expect(answer.filter({ visible: true })).toHaveText(['Take the train', 'Change at Central'])
+  })
+}
+
+test('recursively renders the remaining answer with its own provider attributes', async ({ mount }) => {
+  const host = await mount(CompositeRendererDemo)
+  const reasoning = host.locator('[data-renderer="custom-recursive-reasoning"]')
+  await expect(reasoning).toHaveAttribute('data-demo-kind', 'reasoning')
+  await expect(reasoning).toContainText('先按十进制理解 1 + 1 = 2')
+  const answer = host.locator('[data-type="text"]')
+  await expect(answer).toHaveText('最终答案：1 + 1 在二进制中等于 10。')
+  await expect(answer).toHaveAttribute('data-demo-kind', 'content')
+  await expect(answer).toHaveAttribute('data-content-index', '0')
 })
