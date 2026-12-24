@@ -16,7 +16,8 @@ for (const [file, stream] of [
   ['Basic.vue', false],
   ['Stream.vue', true],
 ] as const) {
-  test(`AIClient ${file} 在文档与 Playground 中都能发送消息`, async ({ page, context, baseURL }) => {
+  const title = `AIClient ${file} 在文档与 Playground 中都能发送消息`
+  test(title, { tag: '@full-example' }, async ({ page, context, baseURL }) => {
     await routeWorkspaceModules(context, baseURL!, modules)
 
     const endpoint = new URL('api/chat/completions', baseURL!)

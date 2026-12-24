@@ -46,6 +46,17 @@ test('原 Vue 文档按钮生成新版完整的 TinyRobot 项目链接', async (
   expect(project.componentExport).toBe('default')
   expect(project.stylesheet).toBe('style.css')
   expect(project.files['bubble/basic.vue']).toContain("import { TrBubble } from '@opentiny/tiny-robot'")
+  const { imports } = JSON.parse(project.files['import-map.json'])
+  if (process.env.PLAYGROUND_USE_WORKSPACE === 'true') {
+    expect(imports['@opentiny/tiny-robot']).toMatch(/^\.\/vendor\//)
+    await expect(playground.getByRole('button', { name: 'TinyRobot 版本' })).toHaveText('本地构建')
+    await expect(playground.getByTitle('Playground 预览').contentFrame().locator('.tr-bubble').first()).toHaveCSS(
+      'display',
+      'flex',
+    )
+  } else {
+    expect(imports['@opentiny/tiny-robot']).toContain('https://esm.sh/@opentiny/tiny-robot@latest')
+  }
 })
 
 test('跨源嵌入页通过旧地址收到转换后的新版分享链接', async ({ page, baseURL }) => {

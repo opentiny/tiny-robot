@@ -12,6 +12,8 @@ export default defineConfig({
     command: production ? 'pnpm build && pnpm preview --port 4321' : 'pnpm dev --port 4321',
     cwd: fileURLToPath(new URL('.', import.meta.url)),
     url: baseURL,
+    // Workspace dev builds the component packages before Vite starts listening.
+    timeout: !production && process.env.PLAYGROUND_USE_WORKSPACE === 'true' ? 180_000 : 60_000,
     reuseExistingServer: false,
   },
 })

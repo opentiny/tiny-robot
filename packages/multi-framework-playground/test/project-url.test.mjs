@@ -108,3 +108,22 @@ test('调用方可以显式选择自己的启动脚本', async () => {
   assert.equal(project.entry, entry)
   assert.equal(project.componentExport, undefined)
 })
+
+test('工作区模式下默认项目和 Vue 文档通过相对路径装载本地 TinyRobot 脚本和样式', async () => {
+  const starter = await createStarterLinks({ workspace: true })
+  const url = await createVueDemoUrl('https://example.com/demo-playground/', {
+    entry: 'App.vue',
+    files: { 'App.vue': '<template>demo</template>' },
+    workspace: true,
+  })
+  for (const hash of [starter.vue, new URL(url).hash]) {
+    const project = await readProjectSnapshot(hash)
+    const { imports } = JSON.parse(project.files['import-map.json'])
+    for (const [id, path] of Object.entries(imports)) {
+      if (id.startsWith('@opentiny/tiny-robot')) assert.match(path, /^\.\/vendor\//)
+    }
+    assert.match(imports['@opentiny/tiny-robot'], /\.js$/)
+    assert.match(imports['@opentiny/tiny-robot/dist/style.css'], /\.css$/)
+    assert.match(project.files[project.stylesheet], /@import "@opentiny\/tiny-robot\/dist\/style.css"/)
+  }
+})
