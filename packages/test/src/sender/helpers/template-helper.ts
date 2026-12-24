@@ -154,9 +154,18 @@ export function createTemplateTestHelper(page: Page) {
      * 聚焦到模板块内容开头
      */
     async focusTemplateStart(index: number) {
-      await this.getTemplate(index).click()
-      // 移动光标到开头
-      await page.keyboard.press('Home')
+      // 等待模板插入后的异步聚焦完成，避免它覆盖块首选区。
+      await expect
+        .poll(() =>
+          this.getTemplateContent(index).evaluate((content) => {
+            const selection = window.getSelection()
+            return selection?.isCollapsed && content.contains(selection.anchorNode)
+          }),
+        )
+        .toBe(true)
+      const positioned = await page.evaluate((i) => window.__senderTestApi?.moveCursorToTemplateStart(i), index)
+      expect(positioned).toBe(true)
+      await expect(this.getEditor()).toBeFocused()
     },
 
     /**

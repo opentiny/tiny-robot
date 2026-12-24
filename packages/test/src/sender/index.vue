@@ -15,6 +15,7 @@ declare global {
   interface Window {
     __senderTestApi?: {
       moveCursorBeforeTemplate: (index: number) => boolean
+      moveCursorToTemplateStart: (index: number) => boolean
       moveCursorAfterTemplate: (index: number) => boolean
       pressDeleteBeforeTemplate: (index: number) => boolean
     }
@@ -197,7 +198,7 @@ const extensions = computed(() => {
   return exts
 })
 
-const moveCursorToTemplate = (index: number, after: boolean) => {
+const moveCursorToTemplate = (index: number, position: 'before' | 'start' | 'after') => {
   const exposedEditor = senderRef.value?.editor
   const editor = exposedEditor?.value ?? exposedEditor
   if (!editor) return false
@@ -210,7 +211,7 @@ const moveCursorToTemplate = (index: number, after: boolean) => {
       const matches = currentIndex === index
       currentIndex += 1
       if (matches) {
-        templatePosition = after ? pos + node.nodeSize : pos
+        templatePosition = { before: pos, start: pos + 1, after: pos + node.nodeSize }[position]
         return false
       }
     }
@@ -222,12 +223,14 @@ const moveCursorToTemplate = (index: number, after: boolean) => {
   editor.commands.setTextSelection(templatePosition)
   editor.commands.focus(templatePosition)
 
-  const adjacentNode = after ? editor.state.selection.$from.nodeBefore : editor.state.selection.$from.nodeAfter
+  if (position === 'start') return editor.state.selection.empty && editor.state.selection.from === templatePosition
+  const adjacentNode =
+    position === 'after' ? editor.state.selection.$from.nodeBefore : editor.state.selection.$from.nodeAfter
   return adjacentNode?.type?.name === 'templateBlock'
 }
 
-const moveCursorBeforeTemplate = (index: number) => moveCursorToTemplate(index, false)
-const moveCursorAfterTemplate = (index: number) => moveCursorToTemplate(index, true)
+const moveCursorBeforeTemplate = (index: number) => moveCursorToTemplate(index, 'before')
+const moveCursorAfterTemplate = (index: number) => moveCursorToTemplate(index, 'after')
 
 const pressDeleteBeforeTemplate = (index: number) => {
   const exposedEditor = senderRef.value?.editor
@@ -246,6 +249,7 @@ const pressDeleteBeforeTemplate = (index: number) => {
 onMounted(() => {
   window.__senderTestApi = {
     moveCursorBeforeTemplate,
+    moveCursorToTemplateStart: (index) => moveCursorToTemplate(index, 'start'),
     moveCursorAfterTemplate,
     pressDeleteBeforeTemplate,
   }
