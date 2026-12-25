@@ -49,6 +49,8 @@ npx playwright install --with-deps --only-shell chromium
 
 ### 运行测试
 
+首次运行 Vue 组件测试或更新组件公开类型后，先在仓库根目录执行 `pnpm build`，供 Vue 编译器解析从包入口导入的渲染器属性类型。以下命令在 `packages/test` 中运行。
+
 ```bash
 # 运行 Vue E2E + CT 测试
 pnpm test
@@ -86,6 +88,21 @@ VIS-03（`attachments/no-wrap-end`）在只读模式下先验收亮暗窄屏的�
 三个消费端的场景都接入后，先在 [Playwright 配置](./playwright-multi-framework.config.ts) 中解除对应 spec 仅在 Vue 项目运行的限制。运行 `pnpm test:multi-framework`，确认同一份 spec 分别在 `vue`、`react` 和 `angular` 项目通过。
 
 Attachments 与 DragOverlay 的共享用例当前只运行 `vue` 项目。PR3、PR4 接入对应 React 和 Angular 场景后，分别从 `vueBaselineSpecs` 移除对应 spec。
+
+### 验证 Bubble 迁移前基线
+
+按[气泡组件契约](../core/src/bubble/SPEC.md)核对消息、渲染器、列表及调用方。在仓库根目录完成 `pnpm build:multi-framework` 后运行以下命令。
+
+```bash
+pnpm type-check
+pnpm -F tiny-robot-test type-check:ct
+pnpm -F tiny-robot-test test:ct component/bubble/ component/chat/ChatBubble component/chat/ChatRendererScroll component/chat/ChatRenderContext
+pnpm -F tiny-robot-test test:e2e src/bubble/ src/layout/specs/main-scrollbar.spec.ts
+pnpm -F tiny-robot-test test:multi-framework --project=vue bubble.e2e.spec.ts
+VISUAL_PROJECTS=vue pnpm test:visual:docker --grep 'bubble/'
+```
+
+`basic-roles` 保留默认角色布局。`mixed-roles` 使用 `roleConfigs` 验证头像、对齐和分框。亮暗主题下，`tool-call` 和 `loading-error` 仅比对桌面端，其他 7 个场景覆盖桌面端和移动端，共 32 张基线图。`multipart` 验收多段消息中的思考详情、工具状态、分框页脚和错误提示。更新截图时请按[视觉基线流程](../../.agents/skills/multi-framework-component-dev/references/testing-standard.md#新增和更新视觉基线)生成并审核候选图。
 
 ### 运行带界面的测试
 
