@@ -22,5 +22,8 @@ function assignId() {
     <button type="button" @click="assignId">Assign ID</button>
     <button type="button" @click="items = items.map((file) => ({ ...file }))">Refresh</button>
     <button type="button" @click="items = items.filter((file) => file.name !== 'one.png')">Remove first</button>
+    <button type="button" @click="items = items.slice(1).map((file) => ({ ...file, name: 'renamed-' + file.name }))">
+      Remove and rename
+    </button>
   </main>
 </template>

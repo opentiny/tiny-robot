@@ -6,8 +6,57 @@ import AttachmentsFilesFixture from './AttachmentsFiles.fixture.vue'
 import AttachmentsRawImagesFixture from './AttachmentsRawImages.fixture.vue'
 import AttachmentsIdentityFixture from './AttachmentsIdentity.fixture.vue'
 import AttachmentsShadowFixture from './AttachmentsShadow.fixture.vue'
+import AttachmentsReactiveFixture from './AttachmentsReactive.fixture.vue'
 
 const failed = ['retry', 'report', 'error', 'Upload interrupted']
+
+test('renders reactive attachment sources and updates a URL ref', async ({ mount }) => {
+  const component = await mount(AttachmentsReactiveFixture)
+  await expect(component.locator('[data-file-type]')).toHaveCount(2)
+  await expect(component.getByText('hello.txt')).toBeVisible()
+  await expect(component.getByRole('link', { name: '下载' }).first()).toHaveAttribute(
+    'href',
+    'https://example.com/first.png',
+  )
+  await component.getByRole('button', { name: 'Update URL' }).click()
+  await expect(component.getByRole('link', { name: '下载' }).first()).toHaveAttribute(
+    'href',
+    'https://example.com/second.png',
+  )
+})
+
+test('contains programmatic background focus inside an open ShadowRoot', async ({ mount, page }) => {
+  const component = await mount(AttachmentsShadowFixture)
+  await component.getByRole('button', { name: '预览 Display.png' }).click()
+  const close = component.getByRole('button', { name: '关闭预览' })
+  await component
+    .getByRole('button', { name: '移除文件' })
+    .last()
+    .evaluate((button: HTMLButtonElement) => button.focus())
+  await expect(close).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(component.locator('[data-file-type]')).toHaveCount(2)
+})
+
+test('restores focus to an id-less image after an immutable refresh', async ({ mount, page }) => {
+  const component = await mount(AttachmentsRawImagesFixture, { props: { omitId: true } })
+  const trigger = component.getByRole('button', { name: '预览 hosted.png' })
+  await trigger.click()
+  await component
+    .getByRole('button', { name: 'Refresh images' })
+    .evaluate((button: HTMLButtonElement) => button.click())
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+})
+
+test('closes preview when a selected duplicate is removed and the remaining sources are renamed', async ({ mount }) => {
+  const component = await mount(AttachmentsIdentityFixture)
+  await component.getByRole('button', { name: '预览 one.png' }).click()
+  await component
+    .getByRole('button', { name: 'Remove and rename' })
+    .evaluate((button: HTMLButtonElement) => button.click())
+  await expect(component.getByRole('dialog', { name: '图片预览' })).toHaveCount(0)
+})
 
 test('closes with Escape after clicking the preview image', async ({ mount, page }) => {
   const component = await mount(AttachmentsRawImagesFixture)

@@ -20,6 +20,7 @@ const currentImage = computed(() => props.images[currentIndex.value])
 const previewElement = ref<HTMLElement>()
 const closeButton = ref<HTMLButtonElement>()
 let trigger: HTMLElement | null = null
+let focusRoot: ShadowRoot | undefined
 
 function containFocus() {
   if (!isFocusInsideElement(previewElement.value)) closeButton.value?.focus()
@@ -42,6 +43,11 @@ onMounted(() => {
   const activeElement = getDeepActiveElement(previewElement.value?.ownerDocument)
   trigger = activeElement instanceof HTMLElement ? activeElement : null
   closeButton.value?.focus()
+  const root = previewElement.value?.getRootNode()
+  if (root instanceof ShadowRoot) {
+    focusRoot = root
+    focusRoot.addEventListener('focusin', containFocus)
+  }
   previewElement.value?.ownerDocument.addEventListener('focusin', containFocus)
 })
 
@@ -55,6 +61,7 @@ onUpdated(() => {
 })
 
 onBeforeUnmount(() => {
+  focusRoot?.removeEventListener('focusin', containFocus)
   previewElement.value?.ownerDocument.removeEventListener('focusin', containFocus)
   void nextTick(() => {
     if (trigger?.isConnected) trigger.focus()

@@ -135,14 +135,16 @@ watch(
     matchItems((item, previous) => Boolean(item.id) && previous.id === item.id)
     matchItems((item, previous) => previous.item === toRaw(item))
     matchItems((item, previous) => !previous.id && sameSource(item, previous) && previous.name === item.name)
-    matchItems((item, previous) => {
-      if (previous.id || !(item.rawFile || item.url) || !sameSource(item, previous)) return false
-      // 按完整列表判断唯一性，避免把移除的同源附件当作改名。
-      return (
-        items.filter((other) => sameSource(item, other)).length === 1 &&
-        previousItems.filter((other) => sameSource(item, other)).length === 1
-      )
-    })
+    // 按完整列表判断唯一性，避免把移除的同源附件当作改名。
+    const uniqueSources = new Set(
+      items.filter(
+        (item) =>
+          (item.rawFile || item.url) &&
+          items.filter((other) => sameSource(item, other)).length === 1 &&
+          previousItems.filter((other) => sameSource(item, other)).length === 1,
+      ),
+    )
+    matchItems((item, previous) => !previous.id && uniqueSources.has(item) && sameSource(item, previous))
     previousItems = items.map((item, index) => ({
       item: toRaw(item),
       id: item.id,
@@ -151,7 +153,8 @@ watch(
       name: item.name,
       key: keys[index] ?? Symbol(),
     }))
-    fileList.value = previousItems.flatMap(({ item, key }) => {
+    fileList.value = previousItems.flatMap(({ key }, index) => {
+      const item = items[index]
       const normalized = normalizeAttachments([item])
       for (const file of normalized) attachmentKeys.set(file, key)
       return normalized
@@ -166,7 +169,7 @@ watch(
     <div v-if="fileList.length > 0" :class="['tr-attachments__file-list', wrapClass]" @click.stop>
       <FileCard
         v-for="file in fileList"
-        :key="file.id"
+        :key="attachmentKeys.get(toRaw(file)) ?? file.id"
         :file="file"
         :image-source="getImageSource(file)"
         :variant="actualListType"
