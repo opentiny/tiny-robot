@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
+import BubbleListMessages from './BubbleListMessages.fixture.vue'
 import AskUserInvalidFixture from './AskUserInvalid.fixture.vue'
 import AskUserFixture from './AskUser.fixture.vue'
 import AskUserMultipleFixture from './AskUserMultiple.fixture.vue'
@@ -181,6 +182,29 @@ test.describe('AskUser renderer', () => {
     await component.getByTestId('replace-state').click()
 
     await expect(textarea).toHaveValue('draft project')
+  })
+
+  test('keeps a draft on title edits and restores the saved answer when the question changes', async ({ mount }) => {
+    const props = (heading: string, question: string) => ({
+      messages: [
+        {
+          role: 'assistant',
+          id: 'trip',
+          content: [{ type: 'ask_user', id: 'location', heading, questions: [{ id: 'city', question }] }],
+          state: { askUser: { status: 'active', currentStep: 0, answers: { city: 'London' }, completedStepIds: [] } },
+        },
+      ],
+    })
+    const host = await mount(BubbleListMessages, { props: props('Trip', 'Destination?') })
+    const field = host.getByRole('textbox')
+    await expect(field).toHaveValue('London')
+    await field.fill('Oslo')
+    await host.update({ props: props('Return trip', 'Destination?') })
+    await expect(host.getByRole('heading', { name: 'Return trip' })).toBeVisible()
+    await expect(field).toHaveValue('Oslo')
+    await host.update({ props: props('Return trip', 'Departure city?') })
+    await expect(host.getByRole('heading', { name: 'Departure city?' })).toBeVisible()
+    await expect(field).toHaveValue('London')
   })
 
   test('uses question summaries in progress while showing the full question below', async ({ mount }) => {

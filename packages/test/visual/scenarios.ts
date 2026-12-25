@@ -414,7 +414,6 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     themes: ['light', 'dark'],
     viewports: ['desktop', 'mobile'],
     frameworks: ['vue'],
-    pendingBaseline: true,
     assertVisibleText: ['先核对会议室的可用时段。', '周三下午有空闲会议室。', '已调用', '已预订三楼会议室。'],
     assertInViewportText: ['查询结果', '预订结果', '邀请发送失败，请重试。'],
     assertTextCounts: { 已思考: 1, 查找会议室: 1, '邀请发送失败，请重试。': 1 },

@@ -102,7 +102,7 @@ pnpm -F tiny-robot-test test:multi-framework --project=vue bubble.e2e.spec.ts
 VISUAL_PROJECTS=vue pnpm test:visual:docker --grep 'bubble/'
 ```
 
-`basic-roles` 保留默认角色布局。`mixed-roles` 使用 `roleConfigs` 验证头像、对齐和分框。亮暗主题下，`tool-call` 和 `loading-error` 仅比对桌面端，其他场景覆盖桌面端和移动端。`multipart` 验收多段消息中的思考详情、工具状态、分框页脚和错误提示。标记为 `pendingBaseline` 的组合在正式截图入库前只校验场景状态。更新截图时请按[视觉基线流程](../../.agents/skills/multi-framework-component-dev/references/testing-standard.md#新增和更新视觉基线)生成并审核候选图。
+`basic-roles` 保留默认角色布局。`mixed-roles` 使用 `roleConfigs` 验证头像、对齐和分框。亮暗主题下，`tool-call` 和 `loading-error` 仅比对桌面端，其他 7 个场景覆盖桌面端和移动端，共 32 张基线图。`multipart` 验收多段消息中的思考详情、工具状态、分框页脚和错误提示。更新截图时请按[视觉基线流程](../../.agents/skills/multi-framework-component-dev/references/testing-standard.md#新增和更新视觉基线)生成并审核候选图。
 
 ### 运行带界面的测试
 
