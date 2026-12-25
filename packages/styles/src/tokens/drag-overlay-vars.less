@@ -1,0 +1,44 @@
+.tr-drag-overlay-vars() {
+  @prefix: tr-drag-overlay;
+
+  // 基础变量组
+  @vars: {
+    /* 不影响布局的变量 */
+    bg-color: rgba(255, 255, 255, 0.8);
+    border-color: #808080;
+    title-color: rgba(0, 0, 0, 1);
+    title-font-weight: 600;
+    description-color: #808080;
+    description-font-weight: 400;
+
+    /* 影响布局的变量 */
+    content-padding: 40px;
+    content-border-width: 0;
+    content-border-radius: 40px;
+    icon-font-size: 80px;
+    icon-margin: 12px;
+    text-gap: 12px;
+    title-font-size: 16px;
+    title-line-height: 24px;
+    description-font-size: 14px;
+    description-line-height: 24px;
+  };
+
+  // fullscreen 模式变量组
+  @fullscreen-vars: {
+    content-padding: 60px 420px;
+    content-border-width: 1px;
+  };
+
+  :root {
+    each(@vars, {
+      --@{prefix}-@{key}: @{value};
+    });
+
+    each(@fullscreen-vars, {
+    --@{prefix}-@{key}-fullscreen: @{value};
+  });
+  }
+}
+
+.tr-drag-overlay-vars();
