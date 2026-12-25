@@ -44,7 +44,12 @@ export function reuseUnchangedMessage(previous: ChatMessageItem | undefined, nex
   const entries = Object.entries(next)
   const unchanged =
     entries.length === Object.keys(previous).length &&
-    entries.every(([key, value]) => Object.is(previous[key as keyof ChatMessageItem], value) && isFullyTracked(value))
+    entries.every(
+      ([key, value]) =>
+        Object.prototype.hasOwnProperty.call(previous, key) &&
+        Object.is(previous[key as keyof ChatMessageItem], value) &&
+        isFullyTracked(value),
+    )
   return unchanged ? previous : next
 }
 

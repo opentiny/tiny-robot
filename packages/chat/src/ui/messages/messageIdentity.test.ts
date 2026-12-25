@@ -139,6 +139,12 @@ describe('Chat message reuse', () => {
     expect(reuseUnchangedMessage(previous, next)).toBe(next)
   })
 
+  it('returns the new object when a field is replaced by another undefined field', () => {
+    const previous = derive({ role: 'assistant', content: 'done', state: reactive({ thinking: true }) })
+    const next = derive({ role: 'assistant', content: 'done', loading: undefined })
+    expect(reuseUnchangedMessage(previous, next)).toBe(next)
+  })
+
   it('does not reuse messages holding plain objects that may have been mutated in place', () => {
     const content = [{ type: 'text', text: 'done' }]
     const previous = derive({ role: 'assistant', content })
