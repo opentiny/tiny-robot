@@ -1,0 +1,67 @@
+name: 'CI: Web Component'
+
+on:
+  workflow_call:
+
+jobs:
+  test:
+    name: ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [host, ai-app]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up workspace
+        uses: ./.github/actions/setup-workspace
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v7
+        with:
+          name: runtime-${{ github.event.pull_request.head.sha || github.sha }}
+          path: packages
+
+      - name: Install Playwright Browser
+        run: pnpm -F tiny-robot-test exec playwright install --with-deps chromium
+
+      - name: Checkout Web Component Demos
+        uses: actions/checkout@v5
+        with:
+          repository: opentiny/tiny-robot
+          # demo/trchat-web-component-apps
+          ref: 404439b452b42855d48bd5da1c671a484fbb044a
+          path: .artifacts/ai-apps/demo
+          persist-credentials: false
+
+      - name: Run Web Component Host Tests
+        id: host
+        if: matrix.suite == 'host'
+        run: pnpm test:wc --skip-build
+
+      - name: Run React StrictMode Development Tests
+        if: ${{ !cancelled() && (steps.host.outcome == 'success' || steps.host.outcome == 'failure') }}
+        run: pnpm test:wc --project=react --dev --skip-build
+
+      - name: Run Web Component AI App Tests
+        if: matrix.suite == 'ai-app'
+        run: pnpm test:wc-apps --skip-build
+
+      - name: Upload Web Component Report
+        uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: web-component-report-${{ matrix.suite }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            .artifacts/web-component/report/
+            .artifacts/web-component/results.json
+            .artifacts/web-component/test-results/
+            .artifacts/web-component/development/
+            .artifacts/web-component/candidates/*/provenance.json
+            .artifacts/ai-apps/report/
+            .artifacts/ai-apps/test-results/
+          include-hidden-files: true
+          retention-days: 13

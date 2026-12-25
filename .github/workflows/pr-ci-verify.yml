@@ -1,0 +1,38 @@
+name: 'CI: Verify'
+
+on:
+  workflow_call:
+
+jobs:
+  verify-job:
+    name: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up workspace
+        uses: ./.github/actions/setup-workspace
+
+      - name: Test release scripts
+        run: pnpm test:release-scripts
+
+      - name: Test kit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: pnpm -F @opentiny/tiny-robot-kit test
+
+      - name: Test Kit types
+        run: pnpm -F @opentiny/tiny-robot-kit test:types
+
+      - name: Test vanilla theme
+        run: pnpm -F @opentiny/tiny-robot test:vanilla-theme
+
+      - name: Download browser and package build artifacts
+        uses: actions/download-artifact@v7
+        with:
+          name: runtime-${{ github.event.pull_request.head.sha || github.sha }}
+          path: packages
+
+      - name: Test npm and pnpm package installation
+        run: pnpm test:package-install
