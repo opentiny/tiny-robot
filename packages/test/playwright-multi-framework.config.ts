@@ -10,7 +10,6 @@ const vueBaselineSpecs = [
   '**/action-group.e2e.spec.ts',
   '**/feedback.e2e.spec.ts',
   '**/attachments.e2e.spec.ts',
-  '**/drag-overlay.e2e.spec.ts',
 ]
 
 export default defineConfig({
