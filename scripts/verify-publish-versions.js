@@ -12,6 +12,8 @@ import {
   resolvePublishedDependencyRange,
 } from './publish-version-utils.js'
 
+const REPOSITORY_URL = 'git+https://github.com/opentiny/tiny-robot.git'
+
 export function verifyPublishVersions({ rootDir = process.cwd(), expectedVersion, distTag } = {}) {
   const packages = readPublishPackages(rootDir).map(({ name, packageJson }) => ({
     name,
@@ -23,6 +25,13 @@ export function verifyPublishVersions({ rootDir = process.cwd(), expectedVersion
   const packageVersions = new Map(packages.map((pkg) => [pkg.name, pkg.version]))
 
   for (const pkg of packages) {
+    if (pkg.packageJson.repository?.url !== REPOSITORY_URL) {
+      throw new Error(`${pkg.name} repository.url must be ${REPOSITORY_URL}`)
+    }
+    if (pkg.packageJson.publishConfig?.access !== 'public') {
+      throw new Error(`${pkg.name} publishConfig.access must be public`)
+    }
+
     for (const [dependency, spec] of Object.entries(pkg.packageJson.peerDependencies ?? {})) {
       if (typeof spec === 'string' && spec.startsWith('workspace:')) {
         throw new Error(`${pkg.name} peerDependencies.${dependency} must not use ${spec} when publishing`)
