@@ -9,7 +9,6 @@ const vueBaselineSpecs = [
   '**/dropdown-menu.e2e.spec.ts',
   '**/action-group.e2e.spec.ts',
   '**/feedback.e2e.spec.ts',
-  '**/attachments.e2e.spec.ts',
 ]
 
 export default defineConfig({

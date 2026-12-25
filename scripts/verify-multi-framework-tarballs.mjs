@@ -118,6 +118,7 @@ try {
   assert(!stylesPkg.dependencies?.['@angular/core'], 'styles must not depend on @angular/core')
   assert(fs.existsSync(path.join(unpacked.styles, 'dist/index.css')), 'styles dist/index.css missing')
   assert(fs.existsSync(path.join(unpacked.styles, 'dist/tokens.css')), 'styles dist/tokens.css missing')
+  assert(stylesPkg.exports?.['./drag-overlay.css'] === './dist/drag-overlay.css', 'DragOverlay CSS export missing')
   assert(stylesPkg.exports['./attachments.css'] === './dist/attachments.css', 'attachments CSS export missing')
   for (const [subpath, target] of Object.entries(stylesPkg.exports ?? {})) {
     if (typeof target === 'string' && !target.includes('*')) {
@@ -481,6 +482,8 @@ export const check = [
         "if (!anchor.includes('Content navigation') || !anchor.includes('aria-current')) throw new Error('Anchor SSR markup missing');",
         "const msHtml = renderToString(React.createElement(reactMs.TrModelSelector, { models: [{ id: 'alpha', label: 'Alpha SSR', icon: svgsReact.IconDeepseek }], defaultValue: 'alpha' }));",
         "const { Attachments } = await import('@opentiny/tiny-robot-react/attachments');",
+        "function OverlayProbe() { const ref = useDropzone({ onDraggingChange() {}, onDrop() {}, onError() {} }); return React.createElement('div', { ref }, React.createElement(DragOverlay, { isDragging: true, overlayTitle: 'Drop files' })); }",
+        'const overlayHtml = renderToString(React.createElement(OverlayProbe));',
         'globalThis.File = undefined;',
         "const attachments = renderToString(React.createElement(Attachments, { items: [{ url: '/report.pdf' }] }));",
         "if (!attachments.includes('report.pdf') || !attachments.includes('data-file-type=\"pdf\"')) throw new Error('Attachments SSR rendering failed');",
@@ -543,6 +546,9 @@ import {
   TrAnchorComponent,
   TrAnchorItemDirective,
   TrAnchorSearchDirective,
+  TrDragOverlayComponent,
+  TrDragOverlayContentDirective,
+  TrDropzoneDirective,
   TrAttachmentsComponent,
   TrModelSelectorComponent,
   TrModelSelectorEmptyDirective,
@@ -575,6 +581,9 @@ class ThemeToggle {
     TrAnchorComponent,
     TrAnchorItemDirective,
     TrAnchorSearchDirective,
+    TrDragOverlayComponent,
+    TrDragOverlayContentDirective,
+    TrDropzoneDirective,
     TrIconButtonDirective,
     TrThemeProviderComponent,
     ThemeToggle,
@@ -605,6 +614,10 @@ class ThemeToggle {
         <button type="button" (click)="setFeatureValue('search', values['search'] !== true)">Toggle</button>
       </ng-template>
     </tr-model-selector>
+    <div #target [trDropzone]="{ accept: '.txt' }" (dropzoneDrop)="accept($event)"></div>
+    <tr-drag-overlay [isDragging]="true" [dragTarget]="target">
+      <ng-template trDragOverlayContent let-isDragging="isDragging">{{ label(isDragging) }}</ng-template>
+    </tr-drag-overlay>
     <tr-attachments [(items)]="attachmentItems" (download)="cancel($event)" />
     <tr-anchor [items]="items" [expanded]="true" expandTrigger="manual" [searchOptions]="{}">
       <ng-template trAnchorItem let-item="item">{{ item.label.toUpperCase() }}</ng-template>
@@ -620,6 +633,8 @@ export class SmokeComponent {
   readonly trusted = isRawSvgIconDescriptor(IconDeepseek)
   readonly models: readonly AngularModelSelectorOption[] = [{ id: 'alpha', label: 'Alpha', icon: IconDeepseek }]
   attachmentItems: readonly Attachment[] = [{ url: '/report.pdf' }]
+  accept(files: File[]) { return files.map((file) => file.name) }
+  label(isDragging: boolean) { return isDragging ? 'Drop files' : '' }
   cancel({ event }: AttachmentMouseEvent) { event.preventDefault() }
 }
 `,

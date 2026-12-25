@@ -2,25 +2,40 @@
 import { h, nextTick, onBeforeUnmount, onMounted, ref, render } from 'vue'
 import { TrAttachments, type Attachment } from '@opentiny/tiny-robot'
 
+const props = defineProps<{ writeback?: 'same-id' | 'different-id' | 'clear'; cancelPreview?: boolean }>()
 const host = ref<HTMLElement>()
 const calls = ref<unknown[][]>([])
 const original =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQbDgBAAIvAWoJhXGmAAAAAElFTkSuQmCC'
 const replacement =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGM4EaB4IkARAAnkAnMLQ1PDAAAAAElFTkSuQmCC'
-const initialItems: Attachment[] = [{ id: 'image', name: 'original.png', url: original, status: 'success' }]
-const replacementItems: Attachment[] = [{ id: 'image', name: 'replacement.png', url: replacement, status: 'success' }]
+const initialItems: Attachment[] = [
+  { id: 'image', name: 'original.png', url: original, status: 'success' },
+  { id: 'next', name: 'next.png', url: replacement, status: 'success' },
+]
 const actions = [
   {
     type: 'preview',
     label: 'Preview file',
-    handler() {
-      renderAttachments(replacementItems)
+    handler(file: Attachment) {
+      calls.value.push(['handler', file.id, file.name])
+      renderAttachments(
+        props.writeback === 'clear'
+          ? []
+          : [
+              {
+                id: props.writeback === 'different-id' ? 'replacement' : 'image',
+                name: 'replacement.png',
+                url: replacement,
+              },
+            ],
+      )
     },
   },
 ]
 
 function preview(event: MouseEvent, file: Attachment) {
+  if (props.cancelPreview) event.preventDefault()
   calls.value.push(['preview', file.id, file.name, event.defaultPrevented])
 }
 

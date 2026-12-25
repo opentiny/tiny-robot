@@ -4,6 +4,7 @@ import { InfrastructureScenario } from './InfrastructureScenario'
 import { AnchorScenario } from './AnchorScenario'
 import { ModelSelectorScenario } from './ModelSelectorScenario'
 import { AttachmentsScenario } from './AttachmentsScenario'
+import { DragOverlayScenario } from './DragOverlayScenario'
 import { ThemeProviderScenario } from './ThemeProviderScenario'
 
 /**
@@ -16,6 +17,7 @@ export const REACT_SCENARIOS: Record<string, ComponentType> = Object.assign(Obje
   anchor: AnchorScenario,
   'model-selector': ModelSelectorScenario,
   attachments: AttachmentsScenario,
+  'drag-overlay': DragOverlayScenario,
   'icon-button': IconButtonScenario,
   'theme-provider': ThemeProviderScenario,
 })

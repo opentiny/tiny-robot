@@ -3,7 +3,8 @@ import { computed } from 'vue'
 import { formatFileSize } from '@opentiny/tiny-robot-core/attachments'
 import { TinyTooltip } from '@opentiny/vue'
 import { useFileType, useFileCard } from '../composables'
-import type { FileCardProps, FileCardEmits } from '../index.type'
+import type { FileCardProps } from '../index.type'
+import type { FileCardInteractionEmits } from '../composables/useFileCard'
 import { IconFileRemove, IconUploadLoading, IconError } from '@opentiny/tiny-robot-svgs'
 
 const props = withDefaults(defineProps<FileCardProps>(), {
@@ -11,7 +12,7 @@ const props = withDefaults(defineProps<FileCardProps>(), {
   showStatus: true,
 })
 
-const emit = defineEmits<FileCardEmits>()
+const emit = defineEmits<FileCardInteractionEmits>()
 
 // 文件相关工具 & 图标
 const { getIconComponent } = useFileType(props)

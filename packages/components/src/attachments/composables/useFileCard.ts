@@ -1,7 +1,9 @@
 import { onBeforeUnmount, computed } from 'vue'
 import { createAttachmentDownloader } from '@opentiny/tiny-robot-core/dom'
-import type { Attachment } from '@opentiny/tiny-robot-core/attachments'
-import type { ActionButton, FileCardProps, FileCardEmits } from '../index.type'
+import type { ActionButton, Attachment, FileCardProps, FileCardEmits } from '../index.type'
+
+export type FileCardInteractionEmits = FileCardEmits &
+  ((e: 'preview-action', event: MouseEvent, file: Attachment, handler: ActionButton['handler']) => void)
 
 /**
  * 管理文件卡片交互逻辑
@@ -9,7 +11,7 @@ import type { ActionButton, FileCardProps, FileCardEmits } from '../index.type'
  * @param emit 组件事件触发器
  * @returns 交互处理器
  */
-export function useFileCard(props: FileCardProps, emit: FileCardEmits) {
+export function useFileCard(props: FileCardProps, emit: FileCardInteractionEmits) {
   const downloader = createAttachmentDownloader()
   let disposed = false
 
@@ -18,8 +20,8 @@ export function useFileCard(props: FileCardProps, emit: FileCardEmits) {
   /**
    * 处理文件预览
    */
-  const handlePreview = (event: MouseEvent, file = props.file, files?: readonly Attachment[]) => {
-    emit('preview', event, file, files)
+  const handlePreview = (event: MouseEvent) => {
+    emit('preview', event, props.file)
   }
 
   /**
@@ -59,16 +61,16 @@ export function useFileCard(props: FileCardProps, emit: FileCardEmits) {
    */
   const handleCustomAction = (action: ActionButton, event: MouseEvent) => {
     event.stopPropagation()
-    const file = props.file
-    const previewFiles = props.previewFiles
-
-    if (action.handler) {
-      action.handler(file)
+    if (action.type === 'preview') {
+      emit('preview-action', event, props.file, action.handler)
+      return
     }
 
-    if (action.type === 'preview') {
-      handlePreview(event, file, previewFiles)
-    } else if (action.type === 'download') {
+    if (action.handler) {
+      action.handler(props.file)
+    }
+
+    if (action.type === 'download') {
       downloadFile(event)
     } else {
       emit('action', { action, file: props.file })

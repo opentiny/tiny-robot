@@ -83,21 +83,44 @@ test('preserves cross-realm File references and declared fields in Vue callbacks
   await expect(component.getByTestId('calls')).toContainText(JSON.stringify(['remove', true, false, file]))
 })
 
-test('keeps the Vue preview event and dialog on the clicked image after a synchronous same-id replacement', async ({
-  mount,
-}) => {
-  const component = await mount(AttachmentsPreviewSnapshotFixture)
-  const card = component.locator('[data-file-type]').filter({ hasText: 'original.png' })
+for (const { writeback, cancelPreview } of [
+  { writeback: 'same-id', cancelPreview: false },
+  { writeback: 'different-id', cancelPreview: false },
+  { writeback: 'clear', cancelPreview: false },
+  { writeback: 'clear', cancelPreview: true },
+] as const) {
+  test(`keeps the Vue preview event after a synchronous ${writeback} replacement (cancel: ${cancelPreview})`, async ({
+    mount,
+  }) => {
+    const component = await mount(AttachmentsPreviewSnapshotFixture, { props: { writeback, cancelPreview } })
+    const cards = component.getByTestId('attachment-host').locator('[data-file-type]')
+    const card = cards.filter({ hasText: 'original.png' })
 
-  await card.hover()
-  await card.getByRole('button', { name: 'Preview file' }).click()
+    await card.hover()
+    await card.getByRole('button', { name: 'Preview file' }).click()
 
-  await expect(component.getByTestId('calls')).toHaveText(JSON.stringify([['preview', 'image', 'original.png', false]]))
-  await expect(component.getByTestId('attachment-host').locator('[data-file-type]')).toContainText('replacement.png')
-  await expect(component.getByRole('dialog', { name: '图片预览' })).toBeVisible()
-  await expect(component.locator('.tr-image-preview__image')).toHaveAttribute('alt', 'original.png')
-  await expect(component.getByRole('img', { name: 'replacement.png', exact: true })).toHaveCount(0)
-})
+    await expect(component.getByTestId('calls')).toHaveText(
+      JSON.stringify([
+        ['handler', 'image', 'original.png'],
+        ['preview', 'image', 'original.png', cancelPreview],
+      ]),
+    )
+    if (writeback === 'clear') await expect(cards).toHaveCount(0)
+    else await expect(cards).toHaveText(/replacement.png/)
+
+    const dialog = component.getByRole('dialog', { name: '图片预览' })
+    if (cancelPreview) {
+      await expect(dialog).toHaveCount(0)
+    } else {
+      await expect(dialog).toBeVisible()
+      const mainImage = dialog.locator('.tr-image-preview__image')
+      await expect(mainImage).toHaveAttribute('alt', 'original.png')
+      await expect(dialog.getByRole('img', { name: 'replacement.png', exact: true })).toHaveCount(0)
+      await dialog.getByRole('button', { name: '下一张' }).click()
+      await expect(mainImage).toHaveAttribute('alt', 'next.png')
+    }
+  })
+}
 
 test('AT-01 retries the failed file, waits for host writeback, and downloads notes', async ({ mount }) => {
   const component = await mount(AttachmentsFixture)

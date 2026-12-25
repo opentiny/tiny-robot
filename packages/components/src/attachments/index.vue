@@ -29,6 +29,13 @@ const actualListType = computed(() => getAttachmentVariant(fileList.value, props
 // 图片预览逻辑
 const { handlePreview, renderPreview } = useImagePreview(fileList, emit, { enableDownload: true })
 
+function handlePreviewAction(event: MouseEvent, file: Attachment, handler: ActionButton['handler']) {
+  // The handler can synchronously unmount the originating FileCard.
+  const files = fileList.value.slice()
+  handler?.(file)
+  handlePreview(event, file, files)
+}
+
 // 移除文件
 function handleRemove(file: Attachment) {
   if (props.disabled) return
@@ -95,7 +102,6 @@ watch(
         v-for="file in fileList"
         :key="file.id"
         :file="file"
-        :preview-files="fileList.slice()"
         :variant="actualListType"
         :file-icons="fileIcons"
         :disabled="disabled"
@@ -104,6 +110,7 @@ watch(
         :file-matchers="fileMatchers"
         @remove="handleRemove"
         @preview="handlePreview"
+        @preview-action="handlePreviewAction"
         @download="handleDownload"
         @retry="handleRetry"
         @action="handleAction"
