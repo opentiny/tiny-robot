@@ -1,6 +1,8 @@
 export * from './overlayHost'
 export * from './floating'
 export * from './interaction'
+export * from './dropzone'
+export * from './dragOverlay'
 export { connectAnchor } from './anchor/controller'
 export type { AnchorDomOptions, AnchorViewState } from './anchor/controller'
 export type { AnchorProps } from './anchor/types'
