@@ -26,6 +26,7 @@
   "dependencies": {
     "@opentiny/next-sdk": "0.4.11",
     "@opentiny/tiny-robot": "workspace:*",
+    "@opentiny/tiny-robot-kit": "workspace:*",
     "@opentiny/tiny-robot-svgs": "workspace:*",
     "@opentiny/vue": "3.32.0",
     "vue": "^3.3.11"
