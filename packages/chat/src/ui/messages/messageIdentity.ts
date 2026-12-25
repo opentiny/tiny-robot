@@ -1,4 +1,4 @@
-import { toRaw } from 'vue'
+import { isReactive, toRaw } from 'vue'
 import type { BubbleMessageGroup } from '@opentiny/tiny-robot'
 import type { ChatMessageItem, ChatRequestView } from '../../types'
 
@@ -22,6 +22,24 @@ export function createMessageIdentity(scope: string) {
     if (!objects.has(original)) objects.set(original, ++nextId)
     return JSON.stringify([scope, conversationId ?? null, 'object', objects.get(original)])
   }
+}
+
+/**
+ * Return the previously derived message when nothing visible to renderers changed, so that streaming one message does
+ * not invalidate the others. Plain nested objects may be mutated in place without notifying renderers, so messages
+ * holding them are never reused.
+ */
+export function reuseUnchangedMessage(previous: ChatMessageItem | undefined, next: ChatMessageItem): ChatMessageItem {
+  if (!previous) return next
+  const entries = Object.entries(next)
+  const unchanged =
+    entries.length === Object.keys(previous).length &&
+    entries.every(
+      ([key, value]) =>
+        Object.is(previous[key as keyof ChatMessageItem], value) &&
+        (typeof value !== 'object' || value === null || isReactive(value)),
+    )
+  return unchanged ? previous : next
 }
 
 export function resolveStreamState(
