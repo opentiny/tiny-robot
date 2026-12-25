@@ -52,6 +52,34 @@ test.describe('Bubble', () => {
     await expect(bubble.locator('.detail-content')).toHaveText('第一段思考\n第二段思考')
   })
 
+  test('leaves completed reasoning lines untouched while new content is appended', async ({ mount, page }) => {
+    const component = await mount(BubbleFixture)
+    const bubble = component.getByTestId('reasoning-bubble')
+    const detail = bubble.locator('.detail-content')
+
+    await component.getByTestId('append-reasoning').click()
+    await expect(detail).toHaveText('第一段思考\n第二段思考')
+    await detail.evaluate((element) => {
+      const mutated: string[] = []
+      new MutationObserver((records) => {
+        for (const { target, addedNodes } of records) {
+          mutated.push(
+            ...(target === element ? Array.from(addedNodes) : [target]).map((node) => node.textContent ?? ''),
+          )
+        }
+      }).observe(element, { childList: true, characterData: true, subtree: true })
+      Object.assign(window, { mutatedReasoning: mutated })
+    })
+
+    await component.getByTestId('append-reasoning').click()
+    await expect(detail).toHaveText('第一段思考\n第二段思考\n第二段思考')
+
+    const mutated = await page.evaluate(() => (window as unknown as { mutatedReasoning: string[] }).mutatedReasoning)
+    expect(mutated.length).toBeGreaterThan(0)
+    expect(mutated.join('')).not.toContain('第一段思考')
+    expect(await detail.evaluate((element) => element.textContent)).toBe('第一段思考\n第二段思考\n第二段思考')
+  })
+
   test('keeps fenced and indented Markdown code blocks keyboard-scrollable within a narrow bubble', async ({
     mount,
     page,
