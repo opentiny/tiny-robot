@@ -1,10 +1,15 @@
 <script setup lang="ts">
+import {
+  reconcileBubbleMessageGroups,
+  resolveBubbleMessageIndex,
+  type BubbleGroupHistory,
+} from '@opentiny/tiny-robot-core/bubble'
 import { computed, nextTick, provide, ref, watch } from 'vue'
 import { useAutoScroll } from '../shared/composables'
 import BubbleItem from './BubbleItem.vue'
 import { resolveBubbleMessageContent, setupBubbleStore, useCopyCleanup } from './composables'
 import { BUBBLE_LIST_CONTEXT_KEY } from './constants'
-import { createBubbleMessageKeyResolver, getBubbleMessageGroups } from './messageGroups'
+import { getBubbleMessageGroups } from './messageGroups'
 import type { BubbleEvent, BubbleListProps, BubbleListSlots, BubbleMessageGroup } from './index.type'
 
 const props = withDefaults(defineProps<BubbleListProps>(), {
@@ -62,29 +67,21 @@ watch(
 // 设置复制事件处理器，清理复制文本中的多余换行
 useCopyCleanup(scrollContainerRef)
 
-// 每条消息都能找回上一轮的组。拆组时，一个旧组只能由一个新组复用。
-let previousGroupKeys = new Map<string, symbol>()
+let committedHistory: BubbleGroupHistory | undefined
 const messageGroups = computed(() => {
   const groups = getBubbleMessageGroups(props.messages, props.groupStrategy, props.dividerRole, props.roleConfigs)
-  const messageKey = createBubbleMessageKeyResolver(groups.flatMap((group) => group.messages))
-  const nextKeys = new Map<string, symbol>()
-  const used = new Set<symbol>()
-  const keyedGroups = groups.map((group, index) => {
-    const keys = group.messages.map(messageKey).filter((key): key is string => key !== undefined)
-    if (!keys.length) return { group, key: index }
-
-    const retained = keys.map((key) => previousGroupKeys.get(key)).find((key) => key && !used.has(key))
-    const key = retained ?? Symbol()
-    used.add(key)
-    for (const id of keys) nextKeys.set(id, key)
-    return { group, key }
-  })
-  previousGroupKeys = nextKeys
-  return keyedGroups
+  const result = reconcileBubbleMessageGroups(groups, committedHistory)
+  // 子组件挂载时可能再次重排消息。提交当前 VNode 用过的历史，避免重新读取已失效的计算值。
+  return {
+    groups: result.groups,
+    commit() {
+      committedHistory = result.history
+    },
+  }
 })
 
 const resolveMessageIndex = (group: BubbleMessageGroup, messageIndex: number): number | undefined => {
-  const resolvedMessageIndex = group.messageIndexes[messageIndex]
+  const resolvedMessageIndex = resolveBubbleMessageIndex(group, messageIndex)
 
   if (resolvedMessageIndex === undefined) {
     console.warn(
@@ -127,9 +124,14 @@ defineExpose({
 
 <template>
   <div class="tr-bubble-list" ref="scrollContainerRef">
-    <div class="tr-bubble-list__content" ref="contentRef">
+    <div
+      class="tr-bubble-list__content"
+      ref="contentRef"
+      :onVnodeMounted="messageGroups.commit"
+      :onVnodeUpdated="messageGroups.commit"
+    >
       <BubbleItem
-        v-for="{ group, key } in messageGroups"
+        v-for="{ group, key } in messageGroups.groups"
         :key="key"
         :role="group.role || props.fallbackRole"
         :role-config="props.roleConfigs?.[group.role || props.fallbackRole]"

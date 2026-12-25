@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { createBubbleMessageKeyResolver } from '@opentiny/tiny-robot-core/bubble'
 import { computed, inject, ref, toValue } from 'vue'
 import BubbleBoxWrapper from './BubbleBoxWrapper.vue'
 import BubbleContentWrapper from './BubbleContentWrapper.vue'
@@ -14,7 +15,6 @@ import {
   resolveBubbleMessageContent,
 } from './composables'
 import { BUBBLE_LIST_CONTEXT_KEY } from './constants'
-import { createBubbleMessageKeyResolver } from './messageGroups'
 import type { BubbleEvent, BubbleMessage, BubbleMessageGroup, BubbleProps, BubbleSlots } from './index.type'
 
 const props = withDefaults(defineProps<BubbleProps>(), {
