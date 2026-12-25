@@ -30,9 +30,7 @@ const fileTypeIcon = computed(() => {
 const isUploading = computed(() => props.file.status === 'uploading')
 const isUploadSuccess = computed(() => props.file.status === 'success')
 const isUploadFailed = computed(() => props.file.status === 'error')
-const isIconPreviewButton = computed(
-  () => isImage.value && isUploadSuccess.value && !props.actions?.some(({ type }) => type === 'preview'),
-)
+const isIconPreviewButton = computed(() => isImage.value && isUploadSuccess.value)
 
 // 卡片样式类
 const cardClasses = computed(() => {
@@ -111,6 +109,7 @@ const cardClasses = computed(() => {
         <component
           :is="isIconPreviewButton ? 'button' : 'div'"
           :type="isIconPreviewButton ? 'button' : undefined"
+          :tabindex="isIconPreviewButton && props.actions?.some(({ type }) => type === 'preview') ? -1 : undefined"
           :aria-label="isIconPreviewButton ? `预览 ${file.name}` : undefined"
           class="tr-file-card__icon"
           :class="{ 'tr-file-card__icon--clickable': isImage }"

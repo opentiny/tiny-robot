@@ -10,6 +10,16 @@ import AttachmentsReactiveFixture from './AttachmentsReactive.fixture.vue'
 
 const failed = ['retry', 'report', 'error', 'Upload interrupted']
 
+test('restores focus to the image icon after pointer preview in card mode', async ({ mount, page }) => {
+  const component = await mount(AttachmentsRawImagesFixture, { props: { variant: 'card' } })
+  const card = component.locator('[data-file-type]').filter({ hasText: 'Display.png' })
+  const icon = card.locator('.tr-file-card__icon')
+  await icon.click()
+  await expect(component.getByRole('dialog', { name: '图片预览' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(icon).toBeFocused()
+})
+
 test('renders reactive attachment sources and updates a URL ref', async ({ mount }) => {
   const component = await mount(AttachmentsReactiveFixture)
   await expect(component.locator('[data-file-type]')).toHaveCount(2)
@@ -705,7 +715,7 @@ test('shows uploading until host writeback and exposes successful actions afterw
   await expect(uploading.getByText('上传中...', { exact: true })).toHaveCount(0)
   await uploading.hover()
   await expect(uploading.getByRole('link', { name: '下载' })).toBeVisible()
-  await expect(uploading.getByRole('button', { name: '预览' })).toBeVisible()
+  await expect(uploading.getByRole('button', { name: '预览', exact: true })).toBeVisible()
   await expect(component.getByTestId('calls')).toHaveText('[]')
 })
 

@@ -136,15 +136,27 @@ watch(
     matchItems((item, previous) => previous.item === toRaw(item))
     matchItems((item, previous) => !previous.id && sameSource(item, previous) && previous.name === item.name)
     // 按完整列表判断唯一性，避免把移除的同源附件当作改名。
-    const uniqueSources = new Set(
-      items.filter(
-        (item) =>
-          (item.rawFile || item.url) &&
-          items.filter((other) => sameSource(item, other)).length === 1 &&
-          previousItems.filter((other) => sameSource(item, other)).length === 1,
-      ),
-    )
-    matchItems((item, previous) => !previous.id && uniqueSources.has(item) && sameSource(item, previous))
+    if (remaining.some((previous) => !previous.id) && items.some((_, index) => !keys[index])) {
+      const countSources = (list: Pick<Attachment, 'rawFile' | 'url'>[]) => {
+        const counts = new Map<File | undefined, Map<string | undefined, number>>()
+        for (const item of list) {
+          let urls = counts.get(item.rawFile)
+          if (!urls) counts.set(item.rawFile, (urls = new Map()))
+          urls.set(item.url, (urls.get(item.url) || 0) + 1)
+        }
+        return counts
+      }
+      const currentCounts = countSources(items)
+      const previousCounts = countSources(previousItems)
+      matchItems(
+        (item, previous) =>
+          !previous.id &&
+          Boolean(item.rawFile || item.url) &&
+          currentCounts.get(item.rawFile)?.get(item.url) === 1 &&
+          previousCounts.get(item.rawFile)?.get(item.url) === 1 &&
+          sameSource(item, previous),
+      )
+    }
     previousItems = items.map((item, index) => ({
       item: toRaw(item),
       id: item.id,
