@@ -22,6 +22,7 @@ import {
   getAdditionalAnchorIndexes,
   getMessageAnchorText,
   resolveStreamState,
+  reuseUnchangedMessage,
 } from './messageIdentity'
 import { useChatStreamState } from './useChatStreamState'
 import { useChatAutoScroll } from './useChatAutoScroll'
@@ -108,13 +109,17 @@ const getMessageStreamState = useChatStreamState(
   () => props.conversationId,
   messageIdentity,
 )
-const bubbleMessages = computed<ChatMessageItem[]>(() =>
-  props.messages.map((message) => ({
-    ...message,
-    renderKey: messageIdentity(message, props.conversationId),
-    streamState: resolveStreamState(message, props.request, getMessageStreamState(message)),
-  })),
-)
+let previousBubbleMessages: ChatMessageItem[] = []
+const bubbleMessages = computed<ChatMessageItem[]>(() => {
+  previousBubbleMessages = props.messages.map((message, index) =>
+    reuseUnchangedMessage(previousBubbleMessages[index], {
+      ...message,
+      renderKey: messageIdentity(message, props.conversationId),
+      streamState: resolveStreamState(message, props.request, getMessageStreamState(message)),
+    }),
+  )
+  return previousBubbleMessages
+})
 const lastVisibleIndex = computed(() => {
   const indexes = bubbleMessages.value
     .map((message, index) => (bubbleListProps.value.roleConfigs?.[message.role ?? '']?.hidden ? -1 : index))
