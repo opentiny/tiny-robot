@@ -1,23 +1,19 @@
 <script setup lang="ts">
 import { watch, ref, computed, onBeforeUnmount } from 'vue'
-import { useImagePreview, useListType } from './composables'
+import {
+  DEFAULT_ATTACHMENT_ACTIONS,
+  getAttachmentVariant,
+  normalizeAttachments,
+} from '@opentiny/tiny-robot-core/attachments'
+import '@opentiny/tiny-robot-styles/attachments.css'
+import { useImagePreview } from './composables'
 import { AttachmentListEmits, AttachmentListProps, Attachment, ActionButton } from './index.type'
 import FileCard from './components/FileCard.vue'
-import { useFileType } from './composables/useFileType'
 import { useSenderContentRegistration } from '../shared/composables'
 
 const props = withDefaults(defineProps<AttachmentListProps>(), {
   variant: 'auto',
-  actions: () => [
-    {
-      label: '下载',
-      type: 'download',
-    },
-    {
-      label: '预览',
-      type: 'preview',
-    },
-  ],
+  actions: () => DEFAULT_ATTACHMENT_ACTIONS.map((action) => ({ ...action })),
   fileMatchers: () => [],
 })
 
@@ -25,12 +21,20 @@ const emit = defineEmits<AttachmentListEmits>()
 
 // 文件列表管理
 const fileList = ref<Attachment[]>(props.items || [])
+const removedIds = new Set<Attachment['id']>()
 
 // 自动检测 listType
-const { actualListType } = useListType(fileList, props.variant)
+const actualListType = computed(() => getAttachmentVariant(fileList.value, props.variant))
 
 // 图片预览逻辑
 const { handlePreview, renderPreview } = useImagePreview(fileList, emit, { enableDownload: true })
+
+function handlePreviewAction(event: MouseEvent, file: Attachment, action: ActionButton) {
+  // The handler can synchronously unmount the originating FileCard.
+  const files = fileList.value.slice()
+  action.handler?.(file)
+  handlePreview(event, file, files)
+}
 
 // 移除文件
 function handleRemove(file: Attachment) {
@@ -38,6 +42,7 @@ function handleRemove(file: Attachment) {
 
   const index = fileList.value.findIndex((item) => item.id === file.id)
   if (index !== -1) {
+    removedIds.add(file.id)
     fileList.value.splice(index, 1)
     emit('remove', file)
     emit('update:items', fileList.value)
@@ -61,10 +66,6 @@ function handleAction(payload: { action: ActionButton; file: Attachment }) {
 
 const wrapClass = computed(() => (props.wrap ? 'wrap' : 'no-wrap'))
 
-const { normalizeAttachments } = useFileType({
-  fileMatchers: props.fileMatchers,
-})
-
 const registerSenderContent = useSenderContentRegistration()
 const unregisterSenderContent = registerSenderContent?.('attachments', fileList)
 
@@ -75,8 +76,20 @@ onBeforeUnmount(() => {
 // 监听props.items变化
 watch(
   () => props.items,
-  (newItems) => {
-    fileList.value = normalizeAttachments(newItems || [])
+  () => removedIds.clear(),
+  { deep: true, flush: 'sync' },
+)
+
+watch(
+  [() => props.items, () => props.fileMatchers],
+  ([newItems, matchers]) => {
+    fileList.value = normalizeAttachments(newItems, matchers)
+      .filter((file) => !removedIds.has(file.id))
+      .map(({ id, name, url, rawFile, status, message, fileType, size }) => {
+        // Keep the legacy Vue payload shape for events and Sender registration.
+        const fields = { id, name, status, message, fileType, size }
+        return rawFile ? { ...fields, rawFile, url } : { ...fields, url: url! }
+      })
   },
   { deep: true, immediate: true },
 )
@@ -97,6 +110,7 @@ watch(
         :file-matchers="fileMatchers"
         @remove="handleRemove"
         @preview="handlePreview"
+        @preview-action="handlePreviewAction"
         @download="handleDownload"
         @retry="handleRetry"
         @action="handleAction"
@@ -107,38 +121,3 @@ watch(
     <Component :is="renderPreview()" />
   </div>
 </template>
-
-<style lang="less" scoped>
-// 主容器样式
-.tr-attachments {
-  position: relative;
-  border-radius: 8px;
-  color: var(--tr-attachments-title-color);
-
-  // 文件列表容器
-  &__file-list {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    cursor: default;
-
-    // 不换行模式（水平滚动）
-    &.no-wrap {
-      flex-direction: row;
-      overflow-x: auto;
-      padding: 8px 0;
-
-      .tr-file-card {
-        margin-bottom: 0;
-        flex: 0 0 auto;
-      }
-    }
-
-    // 换行模式
-    &.wrap {
-      flex-direction: row;
-      flex-wrap: wrap;
-    }
-  }
-}
-</style>

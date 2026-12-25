@@ -1,10 +1,7 @@
 <script setup lang="ts">
 import { defineComponent, h, onBeforeUnmount, ref, watch, type PropType } from 'vue'
-import Sender from '../../../../components/src/sender/index.vue'
-import Attachments from '../../../../components/src/attachments/index.vue'
-import { useSenderContentRegistration } from '../../../../components/src/shared/composables'
-import type { Attachment } from '../../../../components/src/attachments/index.type'
-import type { SenderSubmitExtra, StructuredData } from '../../../../components/src/sender/index.type'
+import { TrAttachments as Attachments, TrSender as Sender, useSenderContentRegistration } from '@opentiny/tiny-robot'
+import type { Attachment, AttachmentListProps, SenderSubmitExtra, StructuredData } from '@opentiny/tiny-robot'
 
 type PayloadMode = 'empty-string' | 'string' | 'array-empty' | 'array' | 'object-empty' | 'object' | 'zero' | 'number'
 
@@ -87,6 +84,20 @@ const attachmentItems = ref<Attachment[]>([
 ])
 const submitCount = ref(0)
 const lastSubmit = ref('[]')
+const deferAttachmentWriteback = ref(false)
+const attachmentUpdates = ref(0)
+const fileMatchers = ref<AttachmentListProps['fileMatchers']>([])
+const remainingFile = { url: '/summary.txt', hostMetadata: 'local' }
+
+function showAttachmentPair() {
+  deferAttachmentWriteback.value = true
+  attachmentItems.value = [{ url: '/remove.txt' }, remainingFile]
+}
+
+function updateAttachmentItems(items: Attachment[]) {
+  attachmentUpdates.value++
+  if (!deferAttachmentWriteback.value) attachmentItems.value = items
+}
 
 const handleSubmit = (...args: [string, StructuredData?, SenderSubmitExtra?]) => {
   submitCount.value += 1
@@ -124,9 +135,12 @@ const removeAttachment = () => {
         attachments
       </button>
       <button data-testid="clear-attachments" type="button" @click="removeAttachment">clear attachments</button>
+      <button type="button" @click="showAttachmentPair">Publish attachment pair</button>
+      <button type="button" @click="fileMatchers = [{ type: 'summary', matcher: () => true }]">Change matcher</button>
     </div>
     <output data-testid="submit-count">{{ submitCount }}</output>
     <output data-testid="last-submit">{{ lastSubmit }}</output>
+    <output data-testid="attachment-updates">{{ attachmentUpdates }}</output>
 
     <Sender
       data-testid="sender-root"
@@ -137,7 +151,13 @@ const removeAttachment = () => {
       @submit="handleSubmit"
     >
       <template #header>
-        <Attachments v-if="attachmentsMounted" v-model:items="attachmentItems" variant="card" />
+        <Attachments
+          v-if="attachmentsMounted"
+          :items="attachmentItems"
+          :file-matchers="fileMatchers"
+          variant="card"
+          @update:items="updateAttachmentItems"
+        />
       </template>
       <template #footer>
         <RegistrationConsumer v-if="registrationA" id="a" :source="sourceA" :mode="modeA" />

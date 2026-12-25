@@ -3,6 +3,7 @@ import { IconButtonScenarioComponent } from './icon-button-scenario.component'
 import { InfrastructureScenarioComponent } from './infrastructure-scenario.component'
 import { AnchorScenarioComponent } from './anchor-scenario.component'
 import { ModelSelectorScenarioComponent } from './model-selector-scenario.component'
+import { AttachmentsScenarioComponent } from './attachments-scenario.component'
 import { DragOverlayScenarioComponent } from './drag-overlay-scenario.component'
 import { ThemeProviderScenarioComponent } from './theme-provider-scenario.component'
 
@@ -15,6 +16,7 @@ export const ANGULAR_SCENARIOS: Record<string, Type<unknown>> = Object.assign(Ob
   infrastructure: InfrastructureScenarioComponent,
   anchor: AnchorScenarioComponent,
   'model-selector': ModelSelectorScenarioComponent,
+  attachments: AttachmentsScenarioComponent,
   'drag-overlay': DragOverlayScenarioComponent,
   'icon-button': IconButtonScenarioComponent,
   'theme-provider': ThemeProviderScenarioComponent,

@@ -12,6 +12,7 @@
     "./icon-button.css": "./dist/icon-button.css",
     "./anchor.css": "./dist/anchor.css",
     "./model-selector.css": "./dist/model-selector.css",
+    "./attachments.css": "./dist/attachments.css",
     "./drag-overlay.css": "./dist/drag-overlay.css",
     "./src/*": "./src/*"
   },

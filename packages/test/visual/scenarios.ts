@@ -485,7 +485,7 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     scenario: 'files-and-status',
     themes: ['light', 'dark'],
     viewports: ['desktop', 'mobile'],
-    frameworks: ['vue'],
+    frameworks: ['vue', 'react', 'angular'],
   },
   {
     group: 'chat-core',
@@ -493,7 +493,7 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     scenario: 'no-wrap-end',
     themes: ['light', 'dark'],
     viewports: ['mobile'],
-    frameworks: ['vue'],
+    frameworks: ['vue', 'react', 'angular'],
     pendingBaseline: true,
     assertInViewportText: ['quarterly-accounting-report-with-a-long-filename.pdf', '上传失败', '重试'],
     async prepare(page) {

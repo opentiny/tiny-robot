@@ -43,6 +43,7 @@ if (existsSync(componentsDir)) {
     if (existsSync(varsPath)) {
       const tokens = (await compileLess(varsPath)).trim()
       parts.push(tokens)
+      // Keep the Attachments tokens previously shipped in the global token entry.
       componentTokens.push(tokens)
     }
 
