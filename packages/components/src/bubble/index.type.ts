@@ -1,3 +1,4 @@
+import type { BubbleMessageGroup as CoreBubbleMessageGroup } from '@opentiny/tiny-robot-core/bubble'
 import { Component, VNode } from 'vue'
 
 /**
@@ -116,16 +117,7 @@ export type BubbleProps = BubbleMessage & {
   fallbackContentRenderer?: Component<BubbleContentRendererProps>
 }
 
-export type BubbleMessageGroup = {
-  role: string
-  messages: BubbleMessage[]
-  messageIndexes: number[]
-  /**
-   * @deprecated For custom groups with non-contiguous messages, deriving the global index from
-   * startIndex plus a local index can be incorrect. Use messageIndexes for index mapping instead.
-   */
-  startIndex?: number
-}
+export type BubbleMessageGroup = CoreBubbleMessageGroup<BubbleMessage>
 
 export type BubbleAttributes = Record<string, unknown>
 

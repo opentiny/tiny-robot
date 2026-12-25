@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/experimental-ct-vue'
 import type { Locator } from '@playwright/test'
 import { maxScrollDisplacement } from '../../playwright/scroll-position'
 import BubbleUpdates from './BubbleUpdates.fixture.vue'
+import BubbleListDrafts from './BubbleListDrafts.fixture.vue'
 import BubbleListMessages from './BubbleListMessages.fixture.vue'
 import BubbleListFixture from './BubbleList.fixture.vue'
 
@@ -30,6 +31,15 @@ const waitForStableScroll = (scroller: Locator) =>
   )
 
 test.describe('BubbleList', () => {
+  test('keeps local drafts with their messages when a slot reorders the list on mount', async ({ mount }) => {
+    const list = await mount(BubbleListDrafts)
+    const fields = list.getByRole('textbox')
+    await expect(fields.first()).toHaveAccessibleName('South')
+    await expect(fields.first()).toHaveValue('Oslo')
+    await expect(fields.last()).toHaveAccessibleName('North')
+    await expect(fields.last()).toHaveValue('London')
+  })
+
   test('renders each message once after reordering around duplicate IDs', async ({ mount }) => {
     const messages = ['A', 'B', 'C', 'D'].map((content, index) => ({
       role: 'assistant',

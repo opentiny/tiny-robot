@@ -3,22 +3,32 @@ component: Bubble
 status: Active
 packages:
   - '@opentiny/tiny-robot'
-decisions: [DEC-0004]
+  - '@opentiny/tiny-robot-core'
+decisions: [DEC-0001, DEC-0004]
 ---
 
 # Bubble 气泡与消息列表
 
 ## 1. 范围
 
-本文规定 Vue 的气泡、消息列表和内置渲染器如何展示消息、传递交互和保持阅读位置。应用负责消息持久化、流式请求和工具执行。公开类型见 [index.type.ts](../../../components/src/bubble/index.type.ts)。
+本文规定 Core 的消息分组与身份规则，以及 Vue 的气泡、消息列表和内置渲染器如何展示消息、传递交互和保持阅读位置。应用负责消息持久化、流式请求和工具执行。Vue 公开类型见 [index.type.ts](../../../components/src/bubble/index.type.ts)。
 
 ## 2. 数据与公开契约
 
 - 从 `@opentiny/tiny-robot` 导入 `Bubble`、`BubbleList` 和 `BubbleProvider`，各组件都支持 `Tr` 前缀别名和 `install`。根入口还提供 `BubbleRenderers`、`BubbleRendererMatchPriority`、`getBubbleMessageGroups`、`useAutoScroll` 和[渲染器组合式函数](../../../components/src/bubble/index.ts)。
 - 消息由应用传入。`contentResolver` 将内容解析成字符串或内容项数组。空正文仍可显示加载、思考、工具或错误。加载期间，同一条消息中命中内置 Loading 的多项内容共用一个加载图标。同组的不同消息分别显示加载状态。加载结束后按当前消息重新匹配。
 - `single` 共用一个内容框。`split` 仅对单条消息的非空数组逐项分框。配置 `errorRenderer` 时，只要 `state.error` 既非 `undefined` 也非 `null`，就会在对应消息的全部内容之后显示一次错误，正文为空时也生效。未配置时不显示错误。
-- 列表默认用 `user` 分隔消息，每条分隔消息独立成组。`consecutive` 合并连续同角色，隐藏角色与可见角色分组隔离。自定义分组返回的 `messageIndexes` 与组内消息一一对应。角色配置通过 `roleConfigs` 传入。
 - 渲染器事件以 `bubble-event` 传出。有效的 `state:update` 还发出 `state-change`，携带 `key`、`value`。两类事件均保留 `contentIndex`，单气泡的 `messageIndex` 为 0，列表映射到原消息数组。缺失对应索引时不派发到其他消息。应用决定是否把变更写回 `message.state`。
+
+### 2.1 消息分组与身份
+
+从 `@opentiny/tiny-robot-core` 或其 `/bubble` 入口使用以下纯函数。分组保留原消息对象与业务字段，消息与分组的渲染标识独立于事件索引。
+
+- `getBubbleMessageGroups` 默认采用 `divider`，每条分隔角色（默认 `user`）消息独立成组，其余相邻消息合并。`consecutive` 合并连续同角色的消息，也合并连续的隐藏角色。两种策略均按 `roleConfigs` 隔离隐藏与可见消息。缺失角色按空字符串分组，展示层再应用 `fallbackRole`。空列表返回空分组。自定义策略接收原消息数组和分隔角色，按返回顺序展示。
+- `resolveBubbleMessageIndex` 通过组的 `messageIndexes` 将局部索引映射回原数组，允许非连续和逆序映射。缺失时返回 `undefined`，不使用已弃用的 `startIndex` 推算。
+- `createBubbleMessageKeyResolver` 优先使用非空 `renderKey`，其次使用非空 `id`，两类标识互相独立。选择后的标识缺失或重复时按位置渲染。组内消息复用以当前组判断唯一性，分组复用以本轮所有分组中的消息判断唯一性。
+- `reconcileBubbleMessageGroups` 按新分组和组内消息的顺序，复用首个尚未被使用的旧分组标识。只要有可识别的成员保留，替换组首消息仍可复用原组。没有可复用标识时，有唯一成员的组取得新的字符串标识，其余组使用数字位置。
+- 每个列表实例仅保存上一次提交的分组历史。计算产生新历史，保留本轮唯一消息标识与组标识的对应关系，不改写旧历史。列表卸载后释放历史。内容项按 `contentIndex` 定位，索引改变时不保证保留未回写的本地输入。
 
 ## 3. DOM 与可访问性
 
@@ -58,6 +68,7 @@ decisions: [DEC-0004]
 
 | 前提与操作                                           | 可观察结果                                                             | 验收入口                                                                                                                            |
 | ---------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| 切换分组策略、重排消息、替换组首或拆组               | 索引指向原消息，同一旧分组标识最多复用一次                             | [Core 分组](../../tests/bubble-groups.test.ts)、[Core 身份](../../tests/bubble-identity.test.ts)                                    |
 | 从包根消费组件、类型、插槽与辅助函数                 | 兼容签名通过，非法输入被拒绝                                           | [Vue 类型](../../../components/src/bubble/index.type.test.ts)                                                                       |
 | 重排消息、切换分框模式和嵌套渲染器                   | 内容、属性、插槽索引和事件归属跟随当前配置                             | [Vue CT](../../../test/component/bubble/)                                                                                           |
 | 图片失败后换源，多工具乱序返回，交互后切换主题或卸载 | 图片恢复，结果与操作归属正确，主题生效且无残留交互                     | [渲染器 CT](../../../test/component/bubble/BubbleRenderers.spec.ts)、[独立消费端](../../../test/multi-framework/bubble.e2e.spec.ts) |
