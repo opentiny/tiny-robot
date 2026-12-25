@@ -117,6 +117,7 @@ try {
   assert(!stylesPkg.dependencies?.['@angular/core'], 'styles must not depend on @angular/core')
   assert(fs.existsSync(path.join(unpacked.styles, 'dist/index.css')), 'styles dist/index.css missing')
   assert(fs.existsSync(path.join(unpacked.styles, 'dist/tokens.css')), 'styles dist/tokens.css missing')
+  assert(stylesPkg.exports?.['./drag-overlay.css'] === './dist/drag-overlay.css', 'DragOverlay CSS export missing')
   for (const [subpath, target] of Object.entries(stylesPkg.exports ?? {})) {
     if (typeof target === 'string' && !target.includes('*')) {
       assert(fs.existsSync(path.join(unpacked.styles, target)), `styles export "${subpath}" missing (${target})`)
@@ -424,6 +425,7 @@ export const check = [
         "const coreRoot = req('@opentiny/tiny-robot-core');",
         "const coreDom = req('@opentiny/tiny-robot-core/dom');",
         assertDisjointCoreExports,
+        "if (typeof coreRoot.processFiles !== 'function' || typeof coreDom.bindDropzone !== 'function') throw new Error('CJS DragOverlay Core exports missing');",
         "const reactPkg = req('@opentiny/tiny-robot-react');",
         "const themeSubpath = req('@opentiny/tiny-robot-react/theme-provider');",
         "if (reactPkg.ThemeProvider !== themeSubpath.ThemeProvider || reactPkg.useTheme !== themeSubpath.useTheme) throw new Error('CJS ThemeProvider entries must share context');",
@@ -444,6 +446,7 @@ export const check = [
         assertNoDom,
         "const React = (await import('react')).default;",
         "const { renderToString } = await import('react-dom/server');",
+        "const { DragOverlay, useDropzone } = await import('@opentiny/tiny-robot-react/drag-overlay');",
         `for (const spec of ${JSON.stringify(allDualSpecifiers)}) {`,
         '  const mod = await import(spec);',
         "  if (!mod || Object.keys(mod).length === 0) throw new Error('Empty ESM export: ' + spec);",
@@ -468,7 +471,10 @@ export const check = [
         "const anchor = renderToString(React.createElement(Anchor, { items: [{ id: 'intro', label: 'Introduction' }], activeId: 'intro' }));",
         "if (!anchor.includes('Content navigation') || !anchor.includes('aria-current')) throw new Error('Anchor SSR markup missing');",
         "const msHtml = renderToString(React.createElement(reactMs.TrModelSelector, { models: [{ id: 'alpha', label: 'Alpha SSR', icon: svgsReact.IconDeepseek }], defaultValue: 'alpha' }));",
+        "function OverlayProbe() { const ref = useDropzone({ onDraggingChange() {}, onDrop() {}, onError() {} }); return React.createElement('div', { ref }, React.createElement(DragOverlay, { isDragging: true, overlayTitle: 'Drop files' })); }",
+        'const overlayHtml = renderToString(React.createElement(OverlayProbe));',
         'console.error = origError;',
+        "if (!overlayHtml.includes('display:none') || !overlayHtml.includes('Drop files')) throw new Error('DragOverlay SSR markup missing');",
         "if (ssrErrors.length > 0) throw new Error('React SSR emitted console.error warnings: ' + ssrErrors.join(' | '));",
         'if (!/<svg[^>]*aria-label="Deepseek"/.test(svg)) throw new Error(\'React SVG SSR label missing: \' + svg);',
         "if (!/<button[^>]*aria-label=\"Deepseek\"/.test(html) || !html.includes('<svg')) throw new Error('React IconButton SSR failed: ' + html);",
@@ -526,6 +532,9 @@ import {
   TrAnchorComponent,
   TrAnchorItemDirective,
   TrAnchorSearchDirective,
+  TrDragOverlayComponent,
+  TrDragOverlayContentDirective,
+  TrDropzoneDirective,
   TrModelSelectorComponent,
   TrModelSelectorEmptyDirective,
   TrModelSelectorFooterDirective,
@@ -555,6 +564,9 @@ class ThemeToggle {
     TrAnchorComponent,
     TrAnchorItemDirective,
     TrAnchorSearchDirective,
+    TrDragOverlayComponent,
+    TrDragOverlayContentDirective,
+    TrDropzoneDirective,
     TrIconButtonDirective,
     TrThemeProviderComponent,
     ThemeToggle,
@@ -584,6 +596,10 @@ class ThemeToggle {
         <button type="button" (click)="setFeatureValue('search', values['search'] !== true)">Toggle</button>
       </ng-template>
     </tr-model-selector>
+    <div #target [trDropzone]="{ accept: '.txt' }" (dropzoneDrop)="accept($event)"></div>
+    <tr-drag-overlay [isDragging]="true" [dragTarget]="target">
+      <ng-template trDragOverlayContent let-isDragging="isDragging">{{ label(isDragging) }}</ng-template>
+    </tr-drag-overlay>
     <tr-anchor [items]="items" [expanded]="true" expandTrigger="manual" [searchOptions]="{}">
       <ng-template trAnchorItem let-item="item">{{ item.label.toUpperCase() }}</ng-template>
       <ng-template trAnchorSearch let-query="searchQuery" let-setQuery="setSearchQuery">
@@ -597,6 +613,8 @@ export class SmokeComponent {
   readonly icon = IconDeepseek
   readonly trusted = isRawSvgIconDescriptor(IconDeepseek)
   readonly models: readonly AngularModelSelectorOption[] = [{ id: 'alpha', label: 'Alpha', icon: IconDeepseek }]
+  accept(files: File[]) { return files.map((file) => file.name) }
+  label(isDragging: boolean) { return isDragging ? 'Drop files' : '' }
 }
 `,
   )

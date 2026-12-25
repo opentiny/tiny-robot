@@ -39,6 +39,16 @@
         "default": "./dist/model-selector/index.cjs"
       }
     },
+    "./drag-overlay": {
+      "import": {
+        "types": "./dist/drag-overlay/index.d.ts",
+        "default": "./dist/drag-overlay/index.js"
+      },
+      "require": {
+        "types": "./dist/drag-overlay/index.d.cts",
+        "default": "./dist/drag-overlay/index.cjs"
+      }
+    },
     "./icon-button": {
       "import": {
         "types": "./dist/icon-button/index.d.ts",
