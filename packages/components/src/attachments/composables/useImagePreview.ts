@@ -18,16 +18,14 @@ export function useImagePreview(
   fileList: Ref<Attachment[]>,
   emit: AttachmentListEmits,
   getImageSource: (file: Attachment) => string | undefined,
-  hasHostId: (id: string | undefined) => boolean,
+  getAttachmentKey: (file: Attachment) => symbol | undefined,
   options: ImagePreviewOptions = {},
 ) {
   // 状态管理
   const selected = shallowRef<{
-    id: string | undefined
-    hostId: boolean
+    key: symbol | undefined
     rawFile: File | undefined
     url: string | undefined
-    occurrence: number
   }>()
   // 过滤出所有图片类型且非错误状态的文件
   const previewImages = computed(() =>
@@ -36,6 +34,7 @@ export function useImagePreview(
       // 更新文件列表中的文件信息（主要针对新创建的 blob url）
       .map((item) => ({
         id: item.id,
+        key: getAttachmentKey(item),
         name: item.name,
         url: getImageSource(item),
         rawFile: item.rawFile,
@@ -46,14 +45,8 @@ export function useImagePreview(
   const previewCurrentIndex = computed(() => {
     if (!selected.value) return -1
     const selection = selected.value
-    const matchesSource = (item: (typeof previewImages.value)[number]) =>
-      item.rawFile === selection.rawFile && item.hostUrl === selection.url
-    const index = previewImages.value.findIndex((item) => item.id === selection.id)
-    if (index !== -1) return matchesSource(previewImages.value[index]) ? index : -1
-    if (selection.hostId) return -1
-    let occurrence = 0
     return previewImages.value.findIndex(
-      (item) => !hasHostId(item.id) && matchesSource(item) && occurrence++ === selection.occurrence,
+      (item) => item.key === selection.key && item.rawFile === selection.rawFile && item.hostUrl === selection.url,
     )
   })
 
@@ -61,15 +54,10 @@ export function useImagePreview(
   const updateCurrentIndex = (index: number) => {
     const image = previewImages.value[index]
     if (!image) return
-    const occurrence = previewImages.value
-      .slice(0, index)
-      .filter((item) => !hasHostId(item.id) && item.rawFile === image.rawFile && item.hostUrl === image.hostUrl).length
     selected.value = {
-      id: image.id,
-      hostId: hasHostId(image.id),
+      key: image.key,
       rawFile: image.rawFile,
       url: image.hostUrl,
-      occurrence,
     }
   }
 

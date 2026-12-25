@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount, onUpdated, nextTick } from 'vue'
 import { IconArrowLeft, IconArrowRight, IconClose } from '@opentiny/tiny-robot-svgs'
 import type { Attachment } from '../index.type'
 
@@ -16,6 +16,48 @@ const emit = defineEmits(['close'])
 const currentIndex = defineModel<number>('currentIndex', { required: true })
 
 const currentImage = computed(() => props.images[currentIndex.value])
+const previewElement = ref<HTMLElement>()
+const closeButton = ref<HTMLButtonElement>()
+let trigger: HTMLElement | null = null
+
+function containFocus(event: FocusEvent) {
+  if (!previewElement.value?.contains(event.target as Node)) closeButton.value?.focus()
+}
+
+function handleKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    close()
+  }
+  if (event.key !== 'Tab') return
+  const buttons = Array.from(previewElement.value?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || [])
+  const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
+  const next = (index + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length
+  event.preventDefault()
+  buttons[next]?.focus()
+}
+
+onMounted(() => {
+  trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  closeButton.value?.focus()
+  document.addEventListener('focusin', containFocus)
+})
+
+onUpdated(() => {
+  if (
+    !previewElement.value?.contains(document.activeElement) ||
+    (document.activeElement as HTMLButtonElement)?.disabled
+  ) {
+    closeButton.value?.focus()
+  }
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('focusin', containFocus)
+  void nextTick(() => {
+    if (trigger?.isConnected) trigger.focus()
+  })
+})
 
 // 切换图片
 const prevImage = () => {
@@ -41,11 +83,23 @@ function close() {
 </script>
 
 <template>
-  <div class="tr-image-preview" @click.self="close">
-    <button class="tr-image-preview__close" @click="close"><IconClose /></button>
+  <div
+    ref="previewElement"
+    class="tr-image-preview"
+    role="dialog"
+    aria-modal="true"
+    aria-label="图片预览"
+    @keydown.stop="handleKeydown"
+    @click.self="close"
+  >
+    <button ref="closeButton" type="button" class="tr-image-preview__close" aria-label="关闭预览" @click="close">
+      <IconClose />
+    </button>
 
     <div class="tr-image-preview__main">
       <button
+        type="button"
+        aria-label="上一张"
         class="tr-image-preview__nav tr-image-preview__nav--left"
         @click.stop="prevImage"
         :disabled="currentIndex === 0"
@@ -58,6 +112,8 @@ function close() {
       </div>
 
       <button
+        type="button"
+        aria-label="下一张"
         class="tr-image-preview__nav tr-image-preview__nav--right"
         @click.stop="nextImage"
         :disabled="currentIndex === images.length - 1"

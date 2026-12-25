@@ -4,8 +4,73 @@ import AttachmentsFixture from './Attachments.fixture.vue'
 import AttachmentsBehaviorFixture from './AttachmentsBehavior.fixture.vue'
 import AttachmentsFilesFixture from './AttachmentsFiles.fixture.vue'
 import AttachmentsRawImagesFixture from './AttachmentsRawImages.fixture.vue'
+import AttachmentsIdentityFixture from './AttachmentsIdentity.fixture.vue'
 
 const failed = ['retry', 'report', 'error', 'Upload interrupted']
+
+test('contains keyboard focus inside the preview and restores it after closing', async ({ mount, page }) => {
+  const component = await mount(AttachmentsRawImagesFixture)
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  const trigger = component.getByRole('button', { name: '预览 Display.png' })
+  await expect(trigger).toBeFocused()
+  await page.keyboard.press('Space')
+  const preview = component.locator('.tr-image-preview')
+  await expect(preview.locator('.tr-image-preview__close')).toBeFocused()
+  for (const key of ['Shift+Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab']) {
+    await page.keyboard.press(key)
+    await expect.poll(() => preview.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+  }
+  await component
+    .getByRole('button', { name: '移除文件' })
+    .last()
+    .evaluate((button: HTMLButtonElement) => button.focus())
+  await expect(preview.locator('.tr-image-preview__close')).toBeFocused()
+  await preview.locator('.tr-image-preview__close').focus()
+  await page.keyboard.press('Enter')
+  await expect(preview).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+  await expect(component.locator('[data-file-type]')).toHaveCount(2)
+  await page.keyboard.press('Space')
+  await expect(preview.locator('.tr-image-preview__close')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+})
+
+for (const name of ['one.png', 'two.png']) {
+  test('retains the identity of ' + name + ' when a same-source image fails', async ({ mount }) => {
+    const component = await mount(AttachmentsIdentityFixture)
+    await component.getByRole('button', { name: '预览 ' + name }).click()
+    await component.getByRole('button', { name: 'Fail first' }).evaluate((button: HTMLButtonElement) => button.click())
+    const preview = component.locator('.tr-image-preview')
+    if (name === 'one.png') {
+      await expect(preview).toHaveCount(0)
+    } else {
+      await expect(preview.locator('.tr-image-preview__image')).toHaveAttribute('alt', name)
+    }
+  })
+}
+
+test('preserves selection when a host assigns an ID and avoids other same-source attachments', async ({ mount }) => {
+  const component = await mount(AttachmentsIdentityFixture)
+  await component.getByRole('button', { name: '预览 one.png' }).click()
+  const preview = component.locator('.tr-image-preview')
+  await component.getByRole('button', { name: 'Assign ID' }).evaluate((button: HTMLButtonElement) => button.click())
+  await expect(preview.locator('.tr-image-preview__image')).toHaveAttribute('alt', 'one.png')
+  await component
+    .getByRole('button', { name: 'Refresh', exact: true })
+    .evaluate((button: HTMLButtonElement) => button.click())
+  await expect(preview.locator('.tr-image-preview__image')).toHaveAttribute('alt', 'one.png')
+  await component.getByRole('button', { name: 'Remove first' }).evaluate((button: HTMLButtonElement) => button.click())
+  await expect(preview).toHaveCount(0)
+})
+
+test('closes a removed image without selecting an existing host-ID image sharing its source', async ({ mount }) => {
+  const component = await mount(AttachmentsIdentityFixture)
+  await component.getByRole('button', { name: '预览 one.png' }).click()
+  await component.getByRole('button', { name: 'Remove first' }).evaluate((button: HTMLButtonElement) => button.click())
+  await expect(component.locator('.tr-image-preview')).toHaveCount(0)
+})
 
 test('keeps a preview without an explicit ID across unrelated updates and refreshes', async ({ mount }) => {
   const component = await mount(AttachmentsRawImagesFixture, { props: { omitId: true } })
@@ -382,6 +447,11 @@ test('lets the host prevent the default image preview after receiving the event'
     JSON.stringify([['preview', true, 'click', 'first', 'success']]),
   )
   await expect(component.getByRole('img', { name: /.png$/ })).toHaveCount(4)
+  const trigger = component.getByRole('button', { name: '预览 first.png' })
+  await trigger.focus()
+  await page.keyboard.press('Space')
+  await expect(trigger).toBeFocused()
+  await expect(component.locator('.tr-image-preview')).toHaveCount(0)
 })
 
 for (const overrideIcons of [false, true]) {

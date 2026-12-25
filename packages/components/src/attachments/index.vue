@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch, ref, computed, shallowReactive, onMounted, onBeforeUnmount } from 'vue'
+import { watch, ref, computed, shallowReactive, onMounted, onBeforeUnmount, toRaw } from 'vue'
 import { useImagePreview, useListType } from './composables'
 import { AttachmentListEmits, AttachmentListProps, Attachment, ActionButton } from './index.type'
 import FileCard from './components/FileCard.vue'
@@ -25,6 +25,9 @@ const emit = defineEmits<AttachmentListEmits>()
 
 // 文件列表管理
 const fileList = ref<Attachment[]>(props.items || [])
+// 在预览资格过滤前保留内部身份，使状态更新和宿主补 ID 不会改变当前选择。
+const attachmentKeys = new WeakMap<Attachment, symbol>()
+let previousItems: { item: Attachment; id?: string; rawFile?: File; url?: string; name?: string; key: symbol }[] = []
 
 // 自动检测 listType
 const { actualListType } = useListType(fileList, props.variant)
@@ -66,7 +69,7 @@ const { handlePreview, renderPreview } = useImagePreview(
   fileList,
   emit,
   getImageSource,
-  (id) => !!id && !!props.items?.some((item) => item.id === id),
+  (file) => attachmentKeys.get(toRaw(file)),
   { enableDownload: true },
 )
 
@@ -115,7 +118,33 @@ onBeforeUnmount(() => {
 watch(
   () => props.items,
   (newItems) => {
-    fileList.value = normalizeAttachments(newItems || [])
+    const remaining = [...previousItems]
+    previousItems = (newItems || []).map((item) => {
+      let index = remaining.findIndex((previous) => item.id && previous.id === item.id)
+      if (index === -1) {
+        index = remaining.findIndex(
+          (previous) =>
+            (!previous.id || previous.item === item) &&
+            previous.rawFile === item.rawFile &&
+            previous.url === item.url &&
+            (previous.item === item || previous.name === item.name),
+        )
+      }
+      const previous = index === -1 ? undefined : remaining.splice(index, 1)[0]
+      return {
+        item,
+        id: item.id,
+        rawFile: item.rawFile,
+        url: item.url,
+        name: item.name,
+        key: previous?.key || Symbol(),
+      }
+    })
+    fileList.value = previousItems.flatMap(({ item, key }) => {
+      const normalized = normalizeAttachments([item])
+      for (const file of normalized) attachmentKeys.set(file, key)
+      return normalized
+    })
   },
   { deep: true, immediate: true },
 )
