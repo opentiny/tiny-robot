@@ -1,4 +1,4 @@
-import { isReactive, toRaw } from 'vue'
+import { isReactive, isShallow, toRaw } from 'vue'
 import type { BubbleMessageGroup } from '@opentiny/tiny-robot'
 import type { ChatMessageItem, ChatRequestView } from '../../types'
 
@@ -24,21 +24,27 @@ export function createMessageIdentity(scope: string) {
   }
 }
 
+/** Whether every mutation inside the value notifies renderers. Unsupported containers are treated as untracked. */
+function isFullyTracked(value: unknown, visited = new Set<object>()): boolean {
+  if (typeof value !== 'object' || value === null || visited.has(value)) return true
+  if (!isReactive(value) || isShallow(value)) return false
+  const prototype = Object.getPrototypeOf(value)
+  if (!Array.isArray(value) && prototype !== Object.prototype && prototype !== null) return false
+  visited.add(value)
+  return Object.values(value).every((item) => isFullyTracked(item, visited))
+}
+
 /**
  * Return the previously derived message when nothing visible to renderers changed, so that streaming one message does
- * not invalidate the others. Plain nested objects may be mutated in place without notifying renderers, so messages
- * holding them are never reused.
+ * not invalidate the others. Nested data that is not reactive at every level may be mutated in place without notifying
+ * renderers, so messages holding it are never reused.
  */
 export function reuseUnchangedMessage(previous: ChatMessageItem | undefined, next: ChatMessageItem): ChatMessageItem {
   if (!previous) return next
   const entries = Object.entries(next)
   const unchanged =
     entries.length === Object.keys(previous).length &&
-    entries.every(
-      ([key, value]) =>
-        Object.is(previous[key as keyof ChatMessageItem], value) &&
-        (typeof value !== 'object' || value === null || isReactive(value)),
-    )
+    entries.every(([key, value]) => Object.is(previous[key as keyof ChatMessageItem], value) && isFullyTracked(value))
   return unchanged ? previous : next
 }
 
