@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { TrAttachments, type Attachment, type DisplayVariant } from '@opentiny/tiny-robot'
 
-defineProps<{ variant?: DisplayVariant }>()
+const props = defineProps<{ variant?: DisplayVariant; omitId?: boolean }>()
 
 const image = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQbDgBAAIvAWoJhXGmAAAAAElFTkSuQmCC'
 const makeFile = (name: string) =>
@@ -12,7 +12,7 @@ const rawFile = makeFile('original.png')
 const hostedFile = makeFile('hosted.png')
 const items = ref<Attachment[]>([
   { id: 'local', name: 'Display.png', size: 123, fileType: 'image', status: 'success', rawFile },
-  { id: 'hosted', rawFile: hostedFile, url: URL.createObjectURL(hostedFile) },
+  { id: props.omitId ? undefined : 'hosted', rawFile: hostedFile, url: URL.createObjectURL(hostedFile) },
 ])
 const previewed = ref<unknown[]>([])
 
@@ -25,6 +25,16 @@ function replaceFile() {
     file.id === 'local' ? { ...file, rawFile: makeFile('replacement.png') } : file,
   )
 }
+
+function updateOther() {
+  items.value[0].message = 'updated'
+}
+
+function replaceHostedUrl() {
+  items.value = items.value.map((file) =>
+    file.rawFile === hostedFile ? { ...file, url: 'data:image/png;base64,' + image } : file,
+  )
+}
 </script>
 
 <template>
@@ -32,6 +42,9 @@ function replaceFile() {
     <TrAttachments v-model:items="items" :variant="variant" @preview="recordPreview" />
     <button type="button" @click="items = items.map((file) => ({ ...file }))">Refresh images</button>
     <button type="button" @click="replaceFile">Replace image</button>
+    <button type="button" @click="updateOther">Update other</button>
+    <button type="button" @click="replaceHostedUrl">Replace hosted URL</button>
+    <button type="button" @click="items = items.filter((file) => file.rawFile !== hostedFile)">Remove hosted</button>
     <output data-testid="previewed">{{ JSON.stringify(previewed) }}</output>
   </main>
 </template>

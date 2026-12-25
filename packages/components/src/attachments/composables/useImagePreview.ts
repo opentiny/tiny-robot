@@ -18,23 +18,59 @@ export function useImagePreview(
   fileList: Ref<Attachment[]>,
   emit: AttachmentListEmits,
   getImageSource: (file: Attachment) => string | undefined,
+  hasHostId: (id: string | undefined) => boolean,
   options: ImagePreviewOptions = {},
 ) {
   // 状态管理
-  const selectedId = shallowRef<string>()
+  const selected = shallowRef<{
+    id: string | undefined
+    hostId: boolean
+    rawFile: File | undefined
+    url: string | undefined
+    occurrence: number
+  }>()
   // 过滤出所有图片类型且非错误状态的文件
   const previewImages = computed(() =>
     fileList.value
       .filter((item) => item.fileType === 'image' && item.status === 'success')
       // 更新文件列表中的文件信息（主要针对新创建的 blob url）
-      .map((item) => ({ id: item.id, name: item.name, url: getImageSource(item) }))
+      .map((item) => ({
+        id: item.id,
+        name: item.name,
+        url: getImageSource(item),
+        rawFile: item.rawFile,
+        hostUrl: item.url,
+      }))
       .filter((image) => image.url),
   )
-  const previewCurrentIndex = computed(() => previewImages.value.findIndex((item) => item.id === selectedId.value))
+  const previewCurrentIndex = computed(() => {
+    if (!selected.value) return -1
+    const selection = selected.value
+    const matchesSource = (item: (typeof previewImages.value)[number]) =>
+      item.rawFile === selection.rawFile && item.hostUrl === selection.url
+    const index = previewImages.value.findIndex((item) => item.id === selection.id)
+    if (index !== -1) return matchesSource(previewImages.value[index]) ? index : -1
+    if (selection.hostId) return -1
+    let occurrence = 0
+    return previewImages.value.findIndex(
+      (item) => !hasHostId(item.id) && matchesSource(item) && occurrence++ === selection.occurrence,
+    )
+  })
 
   // 更新当前索引
   const updateCurrentIndex = (index: number) => {
-    selectedId.value = previewImages.value[index]?.id
+    const image = previewImages.value[index]
+    if (!image) return
+    const occurrence = previewImages.value
+      .slice(0, index)
+      .filter((item) => !hasHostId(item.id) && item.rawFile === image.rawFile && item.hostUrl === image.hostUrl).length
+    selected.value = {
+      id: image.id,
+      hostId: hasHostId(image.id),
+      rawFile: image.rawFile,
+      url: image.hostUrl,
+      occurrence,
+    }
   }
 
   const defaultShowImagePreviews = (file: Attachment) => {
@@ -44,7 +80,7 @@ export function useImagePreview(
       file.status === 'success' &&
       previewImages.value.some(({ id }) => id === file.id)
     ) {
-      selectedId.value = file.id
+      updateCurrentIndex(previewImages.value.findIndex(({ id }) => id === file.id))
     }
   }
 
@@ -59,7 +95,7 @@ export function useImagePreview(
 
   // 关闭预览
   const close = () => {
-    selectedId.value = undefined
+    selected.value = undefined
   }
 
   watch(previewCurrentIndex, (index) => {
@@ -77,7 +113,7 @@ export function useImagePreview(
 
   // 渲染预览组件
   const renderPreview = () => {
-    return selectedId.value !== undefined && previewCurrentIndex.value >= 0
+    return selected.value !== undefined && previewCurrentIndex.value >= 0
       ? h(ImagePreview, {
           images: previewImages.value,
           currentIndex: previewCurrentIndex.value,

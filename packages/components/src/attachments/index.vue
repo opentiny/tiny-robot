@@ -62,7 +62,13 @@ onMounted(() => {
 })
 
 // 图片预览逻辑
-const { handlePreview, renderPreview } = useImagePreview(fileList, emit, getImageSource, { enableDownload: true })
+const { handlePreview, renderPreview } = useImagePreview(
+  fileList,
+  emit,
+  getImageSource,
+  (id) => !!id && !!props.items?.some((item) => item.id === id),
+  { enableDownload: true },
+)
 
 // 移除文件
 function handleRemove(file: Attachment) {

@@ -7,6 +7,47 @@ import AttachmentsRawImagesFixture from './AttachmentsRawImages.fixture.vue'
 
 const failed = ['retry', 'report', 'error', 'Upload interrupted']
 
+test('keeps a preview without an explicit ID across unrelated updates and refreshes', async ({ mount }) => {
+  const component = await mount(AttachmentsRawImagesFixture, { props: { omitId: true } })
+  await component.getByRole('button', { name: '预览 hosted.png' }).click()
+  const preview = component.locator('.tr-image-preview')
+  await expect(preview).toBeVisible()
+  await component.getByRole('button', { name: 'Update other' }).evaluate((button: HTMLButtonElement) => button.click())
+  await expect(preview).toBeVisible()
+  await component
+    .getByRole('button', { name: 'Refresh images' })
+    .evaluate((button: HTMLButtonElement) => button.click())
+  await expect(preview).toBeVisible()
+  await expect(preview.locator('.tr-image-preview__image')).toHaveAttribute('alt', 'hosted.png')
+})
+
+for (const target of ['local', 'hosted'] as const) {
+  test('closes the preview when the selected ' + target + ' image is replaced', async ({ mount }) => {
+    const component = await mount(AttachmentsRawImagesFixture)
+    const name = target === 'local' ? 'Display.png' : 'hosted.png'
+    await component.getByRole('button', { name: '预览 ' + name }).click()
+    const preview = component.locator('.tr-image-preview')
+    await expect(preview).toBeVisible()
+    const action = target === 'local' ? 'Replace image' : 'Replace hosted URL'
+    await component.getByRole('button', { name: action }).evaluate((button: HTMLButtonElement) => button.click())
+    await expect(preview).toHaveCount(0)
+  })
+}
+
+test('tracks a navigated image and closes when the host removes it', async ({ mount }) => {
+  const component = await mount(AttachmentsRawImagesFixture)
+  await component.getByRole('button', { name: '预览 Display.png' }).click()
+  const preview = component.locator('.tr-image-preview')
+  await preview.locator('.tr-image-preview__nav--right').click()
+  await expect(preview.locator('.tr-image-preview__image')).toHaveAttribute('alt', 'hosted.png')
+  await component
+    .getByRole('button', { name: 'Refresh images' })
+    .evaluate((button: HTMLButtonElement) => button.click())
+  await expect(preview).toBeVisible()
+  await component.getByRole('button', { name: 'Remove hosted' }).evaluate((button: HTMLButtonElement) => button.click())
+  await expect(preview).toHaveCount(0)
+})
+
 for (const variant of ['card', 'picture'] as const) {
   test('previews native images in explicit ' + variant + ' mode', async ({ mount }) => {
     const component = await mount(AttachmentsRawImagesFixture, { props: { variant } })
