@@ -1,0 +1,30 @@
+.theme-provider-demo {
+  --theme-example-background: var(--tr-container-bg-default);
+  --theme-example-text: var(--tr-text-primary);
+
+  padding: 12px;
+  border: 1px solid var(--tr-border-color-default);
+  border-radius: 8px;
+  background: var(--theme-example-background);
+  color: var(--theme-example-text);
+}
+
+.theme-provider-demo[data-tr-theme='custom-theme'] {
+  --theme-example-background: #fff7ed;
+  --theme-example-text: #9a3412;
+}
+
+.theme-provider-demo[data-tr-theme='custom-theme'][data-tr-color-mode='dark'] {
+  --theme-example-background: #431407;
+  --theme-example-text: #fed7aa;
+}
+
+.theme-provider-demo .theme-provider-demo {
+  margin-top: 12px;
+}
+
+.theme-provider-demo-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

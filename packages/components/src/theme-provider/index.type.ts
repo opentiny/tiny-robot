@@ -1,6 +1,6 @@
-export type ColorMode = 'light' | 'dark' | 'auto'
+import type { ColorMode, ThemeStorage } from '@opentiny/tiny-robot-core/theme-provider'
 
-export type ThemeStorage = Pick<Storage, 'getItem' | 'setItem'>
+export type { ColorMode, ThemeStorage }
 
 export interface ThemeProviderProps {
   /**

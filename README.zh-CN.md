@@ -114,7 +114,7 @@ const runtime = useChatRuntime({ modelProviders })
 
 `@opentiny/tiny-robot` 提供 AI 对话所需的基础组件，可以按需组合页面：
 
-- 消息与输入：`TrBubble`、`TrBubbleList`、`TrSender`、`TrSenderCompat`
+- 消息与输入：`TrBubble`、`TrBubbleList`、`TrSender`
 - 页面与扩展：`TrLayout`、`TrContainer`、`TrHistory`、`TrPrompts`、`TrAttachments`、`TrMcpServerPicker`
 
 #### Kit

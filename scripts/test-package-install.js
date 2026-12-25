@@ -1,5 +1,7 @@
+import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
@@ -52,6 +54,9 @@ function packPublishPackages(stagingRoot, tarballDirectory) {
       { cwd: stagingRoot },
     )
     const [{ filename, files }] = JSON.parse(output)
+    if (name === '@opentiny/tiny-robot') {
+      assert.ok(!files.some(({ path }) => path.startsWith('dist/sender-compat/')), 'Unexpected SenderCompat files')
+    }
     if (name === '@opentiny/tiny-robot-cli' && !files.some(({ path }) => path === 'templates/basic/_gitignore')) {
       throw new Error(`${name} tarball must contain templates/basic/_gitignore`)
     }
@@ -168,6 +173,43 @@ function assertInstalledManifests(consumerDirectory) {
   }
 }
 
+function assertInstalledSender(consumerDirectory) {
+  const name = '@opentiny/tiny-robot'
+  const require = createRequire(path.join(consumerDirectory, 'package.json'))
+  assert.throws(() => require.resolve(`${name}/dist/sender-compat/index.js`), { code: 'MODULE_NOT_FOUND' })
+  for (const entry of ['sender/index.js', 'sender-actions/index.js', 'style.css']) {
+    assert.ok(fs.statSync(require.resolve(`${name}/dist/${entry}`)).size > 0)
+  }
+
+  const sourceFile = path.join(consumerDirectory, 'sender-types.ts')
+  fs.writeFileSync(
+    sourceFile,
+    `import {
+  Sender, TrSender, ActionButton, SubmitButton, ClearButton, UploadButton, VoiceButton,
+  WordCounter, DefaultActionButtons, useSenderContentRegistration,
+} from '@opentiny/tiny-robot'
+import type { SenderProps } from '@opentiny/tiny-robot'
+// @ts-expect-error The removed names must not be exposed by the published declarations.
+import type { SenderCompat } from '@opentiny/tiny-robot'
+// @ts-expect-error The removed alias must not be exposed by the published declarations.
+import type { TrSenderCompat } from '@opentiny/tiny-robot'
+// @ts-expect-error The removed deep entry must not have declarations either.
+import type Compat from '@opentiny/tiny-robot/dist/sender-compat/index.js'
+const props: SenderProps = { modelValue: 'Hello' }
+void [Sender, TrSender, ActionButton, SubmitButton, ClearButton, UploadButton, VoiceButton,
+  WordCounter, DefaultActionButtons, useSenderContentRegistration, props]
+`,
+  )
+  const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc')
+  run(
+    process.execPath,
+    [tsc, '--noEmit', '--strict', '--skipLibCheck', '--module', 'esnext', '--moduleResolution', 'bundler', sourceFile],
+    {
+      cwd: consumerDirectory,
+    },
+  )
+}
+
 function installWith(packageManager, tarballs, peerDependencies, temporaryRoot) {
   const consumerDirectory = path.join(temporaryRoot, `${packageManager}-consumer`)
   const tarballDependencies = Object.fromEntries([...tarballs].map(([name, tarball]) => [name, `file:${tarball}`]))
@@ -194,6 +236,7 @@ function installWith(packageManager, tarballs, peerDependencies, temporaryRoot) 
 
   run(packageManager, args, { cwd: consumerDirectory })
   assertInstalledManifests(consumerDirectory)
+  assertInstalledSender(consumerDirectory)
   console.log(`${packageManager} installed all publish tarballs successfully`)
 }
 

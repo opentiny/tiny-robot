@@ -1,3 +1,4 @@
+import { oppositeColorMode } from '@opentiny/tiny-robot-core/theme-provider'
 import { ComputedRef, inject, readonly, type Ref } from 'vue'
 import { COLOR_MODE, RESOLVED_COLOR_MODE, SYSTEM_COLOR_MODE, THEME } from './constants'
 import type { ColorMode } from './index.type'
@@ -36,7 +37,7 @@ export const useTheme = () => {
       return false
     }
 
-    colorMode.value = resolvedColorMode.value === 'light' ? 'dark' : 'light'
+    colorMode.value = oppositeColorMode(resolvedColorMode.value)
 
     return true
   }

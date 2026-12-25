@@ -90,7 +90,7 @@
           ref="senderRef"
           mode="single"
           v-model="inputMessage"
-          :class="{ 'tr-sender-compact': !fullscreen }"
+          :size="fullscreen ? 'normal' : 'small'"
           :placeholder="isProcessing ? '正在思考中...' : '请输入您的问题'"
           :clearable="true"
           :loading="isProcessing"

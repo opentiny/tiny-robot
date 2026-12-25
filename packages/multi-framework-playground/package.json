@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./dependency-presets": "./scripts/dependency-presets.mjs",
     "./demo-project": "./scripts/demo-project.mjs",
     "./project-link": "./src/project-link.mjs",
     "./project-url": "./scripts/project-url.mjs",

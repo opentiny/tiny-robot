@@ -2,10 +2,17 @@ import { basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 
-export async function prepareRuntimes(entryPoints) {
+/**
+ * @param {Record<string, string>} entryPoints
+ * @param {string[]} external
+ * @returns {Promise<[string, string][]>}
+ */
+export async function prepareRuntimes(entryPoints, external = []) {
   const { outputFiles } = await build({
     absWorkingDir: fileURLToPath(new URL('.', import.meta.url)),
     entryPoints,
+    external,
+    loader: { '.css': 'text' },
     outdir: 'vendor',
     write: false,
     bundle: true,

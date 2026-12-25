@@ -43,14 +43,20 @@ const BASIC_COMPONENTS = new Set([
 const CHAT_CORE_COMPONENTS = new Set([
   'bubble',
   'sender',
-  'sender-compat',
   'attachments',
   'suggestion-pills',
   'suggestion-popover',
   'dropdown-menu',
 ])
 
-const LAYOUT_NAV_COMPONENTS = new Set(['history', 'container', 'layout', 'drag-overlay'])
+const LAYOUT_NAV_COMPONENTS = new Set([
+  'history',
+  'container',
+  'layout',
+  'layout-aside-toggle',
+  'layout-proxy-scrollbar',
+  'drag-overlay',
+])
 
 const EXTENSION_COMPONENTS = new Set([
   'model-selector',
@@ -67,6 +73,8 @@ const VANILLA_CHAT_COMPONENTS = new Set(['quick-assist', 'chat'])
 
 const WIDE_COMPONENTS = new Set([
   'layout',
+  'layout-aside-toggle',
+  'layout-proxy-scrollbar',
   'container',
   'extension-manager',
   'skill-extension-detail',
