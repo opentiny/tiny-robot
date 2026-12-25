@@ -15,8 +15,9 @@ test('AT-01 retries report with host writeback and downloads notes', async ({ pa
   await page.getByRole('button', { name: 'Clear attachments' }).hover()
   await expect(host.getByText('PDF', { exact: true })).toBeVisible()
 
-  await host.getByText('notes.txt', { exact: true }).hover()
-  await host.getByRole('link', { name: '下载' }).click()
+  const notes = host.locator('[data-file-type]').filter({ has: page.getByText('notes.txt', { exact: true }) })
+  await notes.hover()
+  await notes.getByRole('link', { name: '下载' }).click()
   await expect(calls).toHaveText(
     JSON.stringify([
       ['retry', 'report'],
