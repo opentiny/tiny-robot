@@ -7,6 +7,9 @@ import {
   TrBubbleProvider,
   TrDropdownMenu,
   TrSender,
+  UploadButton,
+  VoiceButton,
+  type SpeechHandler,
   TrSuggestionPillButton,
   TrSuggestionPills,
   TrSuggestionPopover,
@@ -33,6 +36,11 @@ defineProps<{
 }>()
 
 const senderText = ref('请帮我对比 Vue 3 与 React 18 在深色主题下的边框对比度。')
+const visualSpeechHandler: SpeechHandler = {
+  isSupported: () => true,
+  start: ({ onStart }) => onStart(),
+  stop: () => undefined,
+}
 const markdownContentRenderer = markRaw(BubbleRenderers.Markdown)
 const errorBubbleRenderer = markRaw(BubbleRenderers.Error)
 
@@ -171,6 +179,25 @@ const bubbleRoles = {
     </TrSender>
     <TrSender v-else-if="scenario === 'disabled'" model-value="当前会话为只读归档状态" disabled />
     <TrSender v-else-if="scenario === 'loading'" model-value="正在生成回答..." loading />
+    <div v-else-if="scenario === 'action-states'" class="visual-stage-stack" style="width: 480px">
+      <TrSender model-value="附件和禁用操作">
+        <template #actions-inline>
+          <UploadButton aria-label="上传附件" />
+          <UploadButton disabled aria-label="禁用上传" />
+        </template>
+      </TrSender>
+      <TrSender model-value="语音输入草稿">
+        <template #actions-inline>
+          <div role="group" aria-label="语音输入">
+            <VoiceButton :speech-config="{ customHandler: visualSpeechHandler }">
+              <template #recording-overlay="{ isRecording }">
+                <span v-if="isRecording">录制中</span>
+              </template>
+            </VoiceButton>
+          </div>
+        </template>
+      </TrSender>
+    </div>
     <TrSender v-else v-model="senderText" mode="multiple">
       <template #header>
         <div class="visual-stage-row" style="font-size: 12px; color: var(--tr-text-secondary)">

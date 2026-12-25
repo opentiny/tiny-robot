@@ -11,6 +11,14 @@ const vueBaselineSpecs = [
   '**/action-group.e2e.spec.ts',
   '**/feedback.e2e.spec.ts',
   '**/attachments.e2e.spec.ts',
+  '**/sender.e2e.spec.ts',
+  '**/action-button.e2e.spec.ts',
+  '**/submit-button.e2e.spec.ts',
+  '**/clear-button.e2e.spec.ts',
+  '**/word-counter.e2e.spec.ts',
+  '**/default-action-buttons.e2e.spec.ts',
+  '**/upload-button.e2e.spec.ts',
+  '**/voice-button.e2e.spec.ts',
 ]
 
 export default defineConfig({

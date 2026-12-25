@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { EditorContent as TiptapEditorContent } from '@tiptap/vue-3'
-import Sender from '../../../../components/src/sender/index.vue'
-import type { InputMode } from '../../../../components/src/sender/index.type'
+import { Sender, type InputMode } from '@opentiny/tiny-robot'
 
 interface Props {
   mode?: InputMode

@@ -1,4 +1,5 @@
 import { expect, test as base, type Locator, type Page } from '@playwright/test'
+import { dispatchCompositionEvent, pressComposingKey } from '../../helpers/ime'
 
 export type ColorMode = 'light' | 'dark'
 
@@ -104,21 +105,9 @@ export async function pressKeyDuringImeComposition(
   composingText = 'ni',
 ): Promise<void> {
   await locator.focus()
-  await locator.evaluate(
-    (el, payload) => {
-      el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: payload.composingText }))
-      const keydown = new KeyboardEvent('keydown', {
-        key: payload.key,
-        bubbles: true,
-        cancelable: true,
-        isComposing: true,
-      })
-      Object.defineProperty(keydown, 'keyCode', { value: 229 })
-      el.dispatchEvent(keydown)
-      el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: payload.composingText }))
-    },
-    { key, composingText },
-  )
+  await dispatchCompositionEvent(locator, 'compositionstart', composingText)
+  await pressComposingKey(locator, key)
+  await dispatchCompositionEvent(locator, 'compositionend', composingText)
 }
 
 /**
