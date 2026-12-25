@@ -4,43 +4,31 @@ on:
   workflow_call:
 
 jobs:
-  test-job:
-    name: e2e-test
+  playwright:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: e2e
+          - name: component-1
+            component_shard: '1/2'
+          - name: component-2
+            component_shard: '2/2'
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v5
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          package-manager-cache: false
-
-      - name: Get pnpm store directory
-        id: pnpm-cache
-        run: echo "pnpm_cache_dir=$(pnpm store path)" >> $GITHUB_OUTPUT
-
-      - name: Setup pnpm cache
-        uses: actions/cache@v5
-        with:
-          path: ${{ steps.pnpm-cache.outputs.pnpm_cache_dir }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/package.json', 'pnpm-workspace.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-
-      - name: Install dependencies
-        run: pnpm i --no-frozen-lockfile
+      - name: Set up workspace
+        uses: ./.github/actions/setup-workspace
 
       - name: Download build artifacts
         uses: actions/download-artifact@v7
         with:
-          name: build-${{ github.event.pull_request.head.sha || github.sha }}
-          path: .
+          name: runtime-${{ github.event.pull_request.head.sha || github.sha }}
+          path: packages
 
       - name: Install Playwright Browser
         run: |
@@ -48,57 +36,40 @@ jobs:
           npx playwright install --with-deps chromium
 
       - name: Run Playwright E2E Tests
+        if: matrix.name == 'e2e'
         run: pnpm -F tiny-robot-test test:e2e
 
       - name: Run Playwright Component Tests
-        if: ${{ !cancelled() }}
-        run: pnpm -F tiny-robot-test test:ct
-
-      - name: Checkout Web Component Demos
-        id: checkout-demos
-        if: ${{ !cancelled() }}
-        uses: actions/checkout@v5
-        with:
-          repository: opentiny/tiny-robot
-          # demo/trchat-web-component-apps
-          ref: 404439b452b42855d48bd5da1c671a484fbb044a
-          path: .artifacts/ai-apps/demo
-          persist-credentials: false
-
-      - name: Run Web Component Host Tests
-        if: ${{ !cancelled() && steps.checkout-demos.outcome == 'success' }}
-        run: pnpm test:wc
-
-      - name: Run React StrictMode Development Tests
-        if: ${{ !cancelled() && steps.checkout-demos.outcome == 'success' }}
-        run: pnpm test:wc --project=react --dev --skip-build
-
-      - name: Run Web Component AI App Tests
-        if: ${{ !cancelled() && steps.checkout-demos.outcome == 'success' }}
-        run: pnpm test:wc-apps
-
-      - name: Upload Web Component Host Report
-        uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: web-component-report-${{ github.sha }}
-          path: |
-            .artifacts/web-component/report/
-            .artifacts/web-component/results.json
-            .artifacts/web-component/test-results/
-            .artifacts/web-component/development/
-            .artifacts/web-component/candidates/*/provenance.json
-            .artifacts/ai-apps/report/
-            .artifacts/ai-apps/test-results/
-          include-hidden-files: true
-          retention-days: 13
+        if: matrix.component_shard
+        env:
+          COMPONENT_SHARD: ${{ matrix.component_shard }}
+        run: pnpm -F tiny-robot-test test:ct --shard="$COMPONENT_SHARD"
 
       - name: Upload Playwright Test Report
         uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: playwright-report-${{ github.sha }}
+          name: playwright-report-${{ matrix.name }}-${{ github.sha }}-${{ github.run_attempt }}
           path: |
             packages/test/playwright-report/
             packages/test/component/playwright-report/
           retention-days: 13
+
+  web-component:
+    uses: ./.github/workflows/pr-ci-web-component.yml
+
+  test-job:
+    name: e2e-test
+    runs-on: ubuntu-latest
+    needs: [playwright, web-component]
+    if: ${{ !cancelled() }}
+    steps:
+      - name: Check Playwright results
+        env:
+          PLAYWRIGHT_RESULT: ${{ needs.playwright.result }}
+          WC_RESULT: ${{ needs.web-component.result }}
+        run: |
+          if [ "$PLAYWRIGHT_RESULT" != "success" ] || [ "$WC_RESULT" != "success" ]; then
+            echo "::error::Playwright: $PLAYWRIGHT_RESULT, Web Component: $WC_RESULT"
+            exit 1
+          fi

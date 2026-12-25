@@ -118,4 +118,6 @@ pnpm test:wc
 TR_CHAT_DEMO_DIR=/path/to/demo-checkout pnpm test:wc-apps
 ```
 
-验收入口把三个应用复制到 `.artifacts/ai-apps/projects/`，在副本中安装候选包并运行类型检查、生产构建和 Playwright。CI 将固定的示例提交检出到 `.artifacts/ai-apps/demo/`，三端宿主、React StrictMode 与完整应用共用该检出。本地未设置 `TR_CHAT_DEMO_DIR` 时也从该目录读取源码。
+本地未设置 `TR_CHAT_DEMO_DIR` 时，验收入口从 `.artifacts/ai-apps/demo/` 读取源码。它将三个应用复制到 `.artifacts/ai-apps/projects/`，在副本中安装候选包并运行类型检查、生产构建和 Playwright。
+
+[Web Component CI](../.github/workflows/pr-ci-web-component.yml) 并行运行两组测试。`host` 依次验证三个宿主和 React StrictMode，`ai-app` 验证完整应用。两组任务各自检出同一版本的示例，复用同一次 SDK 构建产物，分别上传测试报告。
