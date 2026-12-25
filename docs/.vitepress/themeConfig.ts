@@ -64,6 +64,7 @@ const sharedSidebarItems = [
     items: [
       { text: 'MCP 与 Skill 扩展管理', link: 'extension-manager-integration' },
       { text: 'MCP Adapter 与 WebMCP', link: 'webmcp-chat-integration' },
+      { text: 'QuickAssist 与 TrChat 联合实践', link: 'quick-assist-with-tr-chat' },
       { text: 'TrChat 接入 GenUI SDK', link: 'genui-sdk-integration' },
       { text: 'TinyPro 接入 TrChat WebMCP', link: 'tinypro-trchat-webmcp' },
     ],
