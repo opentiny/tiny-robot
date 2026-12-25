@@ -186,10 +186,6 @@
   --tr-flow-layout-dropdown-selected-border-color: #191919;
   --tr-flow-layout-dropdown-item-hover-bg-color: rgba(0, 0, 0, 0.04);
 
-  /* ===== Icon Button ===== */
-  --tr-icon-button-bg: transparent;
-  --tr-icon-button-hover-bg: var(--tr-container-bg-hover);
-
   /* ===== Suggestion Popover ===== */
   --tr-suggestion-popover-bg-color: #ffffff;
   --tr-suggestion-popover-box-shadow: 0 0 20px rgba(0, 0, 0, 0.08);
@@ -199,7 +195,7 @@
   --tr-suggestion-popover-item-hover-box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
   --tr-suggestion-popover-item-border-color: #f0f0f0;
   --tr-suggestion-popover-close-bg-color: var(--tr-icon-button-bg);
-  --tr-suggestion-popover-close-hover-bg-color: var(--tr-icon-button-hover-bg);
+  --tr-suggestion-popover-close-hover-bg-color: var(--tr-container-bg-hover);
   --tr-suggestion-popover-close-color: var(--tr-text-secondary);
   --tr-suggestion-popover-loading-color: var(--tr-text-tertiary);
   --tr-suggestion-popover-no-data-color: var(--tr-text-primary);
@@ -404,10 +400,6 @@
   --tr-flow-layout-dropdown-selected-border-color: rgba(255, 255, 255, 0.15);
   --tr-flow-layout-dropdown-item-hover-bg-color: #262626;
 
-  /* ===== Icon Button ===== */
-  --tr-icon-button-bg: transparent;
-  --tr-icon-button-hover-bg: var(--tr-container-bg-hover);
-
   /* ===== Suggestion Popover ===== */
   --tr-suggestion-popover-bg-color: #333333;
   --tr-suggestion-popover-box-shadow: 0 0 20px rgba(0, 0, 0, 0.48);
@@ -417,7 +409,7 @@
   --tr-suggestion-popover-item-hover-box-shadow: 0 4px 16px rgba(0, 0, 0, 0.48);
   --tr-suggestion-popover-item-border-color: rgba(255, 255, 255, 0.08);
   --tr-suggestion-popover-close-bg-color: var(--tr-icon-button-bg);
-  --tr-suggestion-popover-close-hover-bg-color: var(--tr-icon-button-hover-bg);
+  --tr-suggestion-popover-close-hover-bg-color: var(--tr-container-bg-hover);
   --tr-suggestion-popover-close-color: var(--tr-text-secondary);
   --tr-suggestion-popover-loading-color: var(--tr-text-tertiary);
   --tr-suggestion-popover-no-data-color: var(--tr-text-primary);

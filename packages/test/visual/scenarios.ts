@@ -287,7 +287,7 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     scenario: 'variants',
     themes: ['light', 'dark'],
     viewports: ['desktop', 'mobile'],
-    frameworks: ['vue'],
+    frameworks: ['vue', 'react', 'angular'],
   },
   {
     group: 'basic',
@@ -334,7 +334,7 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     scenario: 'scoped',
     themes: ['light', 'dark'],
     viewports: ['desktop', 'mobile'],
-    frameworks: ['vue'],
+    frameworks: ['vue', 'react', 'angular'],
   },
 
   // ===== Chat Core =====

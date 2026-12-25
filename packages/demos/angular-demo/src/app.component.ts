@@ -3,11 +3,13 @@ import { Component, type Type, effect, inject, signal } from '@angular/core'
 import { anchorVisualItems } from '../../anchor-visual'
 import {
   TrAnchorComponent,
+  TrIconButtonDirective,
+  TrThemeProviderComponent,
   TrModelSelectorComponent,
   TrSvgIconDirective,
   type AngularModelSelectorOption,
 } from '@opentiny/tiny-robot-angular'
-import { IconDeepseek } from '@opentiny/tiny-robot-svgs/raw'
+import { IconDeepseek, IconSparkles } from '@opentiny/tiny-robot-svgs/raw'
 import { ANGULAR_SCENARIOS } from './scenarios'
 
 const VISUAL_MOCK_MODELS: readonly AngularModelSelectorOption[] = [
@@ -48,7 +50,14 @@ const VISUAL_MOCK_MODELS: readonly AngularModelSelectorOption[] = [
 
 @Component({
   selector: 'app-root',
-  imports: [NgComponentOutlet, TrAnchorComponent, TrModelSelectorComponent, TrSvgIconDirective],
+  imports: [
+    NgComponentOutlet,
+    TrAnchorComponent,
+    TrIconButtonDirective,
+    TrThemeProviderComponent,
+    TrModelSelectorComponent,
+    TrSvgIconDirective,
+  ],
   template: `
     @if (isVisualMode) {
       <div
@@ -68,6 +77,40 @@ const VISUAL_MOCK_MODELS: readonly AngularModelSelectorOption[] = [
               <span style="color: var(--tr-text-primary); font-size: 14px;">TinyRobot Primary Text</span>
               <span style="color: var(--tr-text-secondary); font-size: 14px;">Secondary Text</span>
             </div>
+          </section>
+        } @else if (activeScenario === 'icon-button') {
+          <section class="visual-stage-box">
+            <div class="visual-stage-row">
+              <button trIconButton size="28" svgSize="16" aria-label="默认图标按钮">
+                <svg [trSvgIcon]="sparkles"></svg>
+              </button>
+              <button trIconButton size="36" svgSize="20" rounded aria-label="圆形图标按钮">
+                <svg [trSvgIcon]="sparkles"></svg>
+              </button>
+              <button trIconButton size="40" svgSize="22" aria-label="大尺寸图标按钮">
+                <svg [trSvgIcon]="icon"></svg>
+              </button>
+              <button trIconButton size="36" svgSize="18" rounded disabled aria-label="禁用图标按钮">
+                <svg [trSvgIcon]="icon"></svg>
+              </button>
+            </div>
+          </section>
+        } @else if (activeScenario === 'theme-provider') {
+          <section class="visual-stage-stack">
+            @for (mode of modes; track mode) {
+              <div [id]="'visual-scoped-theme-' + mode" class="visual-stage-box">
+                <tr-theme-provider [colorMode]="mode" [targetElement]="'#visual-scoped-theme-' + mode">
+                  <div
+                    style="padding: 12px; background: var(--tr-container-bg-default); color: var(--tr-text-primary); border-radius: 8px"
+                  >
+                    <strong>Scoped {{ mode === 'light' ? 'Light' : 'Dark' }} Provider</strong>
+                    <p style="margin: 4px 0 0; color: var(--tr-text-secondary)">
+                      局部{{ mode === 'light' ? '亮' : '暗' }}色主题容器（独立于页面全局主题）
+                    </p>
+                  </div>
+                </tr-theme-provider>
+              </div>
+            }
           </section>
         } @else if (activeScenario === 'anchor') {
           <section
@@ -150,6 +193,8 @@ export class AppComponent {
   readonly colorMode = signal<'light' | 'dark'>('light')
   readonly anchorVisualItems = anchorVisualItems
   readonly icon = IconDeepseek
+  readonly sparkles = IconSparkles
+  readonly modes = ['light', 'dark'] as const
   readonly visualMockModels = VISUAL_MOCK_MODELS
 
   constructor() {

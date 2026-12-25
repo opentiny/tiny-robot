@@ -47,6 +47,26 @@
         "types": "./dist/model-selector/index.d.cts",
         "default": "./dist/model-selector/index.cjs"
       }
+    },
+    "./icon-button": {
+      "import": {
+        "types": "./dist/icon-button/index.d.ts",
+        "default": "./dist/icon-button/index.js"
+      },
+      "require": {
+        "types": "./dist/icon-button/index.d.cts",
+        "default": "./dist/icon-button/index.cjs"
+      }
+    },
+    "./theme-provider": {
+      "import": {
+        "types": "./dist/theme-provider/index.d.ts",
+        "default": "./dist/theme-provider/index.js"
+      },
+      "require": {
+        "types": "./dist/theme-provider/index.d.cts",
+        "default": "./dist/theme-provider/index.cjs"
+      }
     }
   },
   "files": [

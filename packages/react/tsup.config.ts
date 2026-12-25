@@ -18,6 +18,7 @@ function discoverEntries(): string[] {
 export default defineConfig({
   entry: discoverEntries(),
   format: ['esm', 'cjs'],
+  splitting: true,
   dts: true,
   clean: true,
   external: [

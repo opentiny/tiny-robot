@@ -99,6 +99,12 @@ body {
   padding: 20px;
 }
 
+.visual-stage-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
 .visual-stage-row {
   display: flex;
   flex-wrap: wrap;
