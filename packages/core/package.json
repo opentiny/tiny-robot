@@ -28,6 +28,16 @@
         "default": "./dist/attachments/index.cjs"
       }
     },
+    "./drag-overlay": {
+      "import": {
+        "types": "./dist/drag-overlay/index.d.ts",
+        "default": "./dist/drag-overlay/index.js"
+      },
+      "require": {
+        "types": "./dist/drag-overlay/index.d.cts",
+        "default": "./dist/drag-overlay/index.cjs"
+      }
+    },
     "./dom": {
       "import": {
         "types": "./dist/dom/index.d.ts",

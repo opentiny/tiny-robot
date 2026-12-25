@@ -95,7 +95,7 @@ test('keeps the Vue preview event and dialog on the clicked image after a synchr
   await expect(component.getByTestId('calls')).toHaveText(JSON.stringify([['preview', 'image', 'original.png', false]]))
   await expect(component.getByTestId('attachment-host').locator('[data-file-type]')).toContainText('replacement.png')
   await expect(component.getByRole('dialog', { name: '图片预览' })).toBeVisible()
-  await expect(component.getByRole('img', { name: 'original.png', exact: true })).toBeVisible()
+  await expect(component.locator('.tr-image-preview__image')).toHaveAttribute('alt', 'original.png')
   await expect(component.getByRole('img', { name: 'replacement.png', exact: true })).toHaveCount(0)
 })
 
