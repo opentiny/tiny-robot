@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { anchorVisualItems } from '../../anchor-visual'
 import {
   Anchor,
+  IconButton,
+  ThemeProvider,
   TrModelSelector,
   useIsomorphicLayoutEffect,
   type ReactModelSelectorOption,
 } from '@opentiny/tiny-robot-react'
-import { IconDeepseek } from '@opentiny/tiny-robot-svgs/react'
+import { IconDeepseek, IconSparkles } from '@opentiny/tiny-robot-svgs/react'
 import { REACT_SCENARIOS } from './scenarios'
 
 const VISUAL_MOCK_MODELS: readonly ReactModelSelectorOption[] = [
@@ -88,6 +90,37 @@ export function App() {
               <span style={{ color: 'var(--tr-text-primary)', fontSize: '14px' }}>TinyRobot Primary Text</span>
               <span style={{ color: 'var(--tr-text-secondary)', fontSize: '14px' }}>Secondary Text</span>
             </div>
+          </section>
+        ) : activeScenario === 'icon-button' ? (
+          <section className="visual-stage-box">
+            <div className="visual-stage-row">
+              <IconButton icon={<IconSparkles />} size="28" svgSize="16" aria-label="默认图标按钮" />
+              <IconButton icon={<IconSparkles />} size="36" svgSize="20" rounded aria-label="圆形图标按钮" />
+              <IconButton icon={<IconDeepseek />} size="40" svgSize="22" aria-label="大尺寸图标按钮" />
+              <IconButton icon={<IconDeepseek />} size="36" svgSize="18" rounded disabled aria-label="禁用图标按钮" />
+            </div>
+          </section>
+        ) : activeScenario === 'theme-provider' ? (
+          <section className="visual-stage-stack">
+            {(['light', 'dark'] as const).map((mode) => (
+              <div key={mode} id={`visual-scoped-theme-${mode}`} className="visual-stage-box">
+                <ThemeProvider colorMode={mode} targetElement={`#visual-scoped-theme-${mode}`}>
+                  <div
+                    style={{
+                      padding: 12,
+                      background: 'var(--tr-container-bg-default)',
+                      color: 'var(--tr-text-primary)',
+                      borderRadius: 8,
+                    }}
+                  >
+                    <strong>{mode === 'light' ? 'Scoped Light Provider' : 'Scoped Dark Provider'}</strong>
+                    <p style={{ margin: '4px 0 0', color: 'var(--tr-text-secondary)' }}>
+                      {`局部${mode === 'light' ? '亮' : '暗'}色主题容器（独立于页面全局主题）`}
+                    </p>
+                  </div>
+                </ThemeProvider>
+              </div>
+            ))}
           </section>
         ) : activeScenario === 'anchor' ? (
           <section

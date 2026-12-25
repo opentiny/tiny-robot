@@ -1,7 +1,9 @@
 import type { ComponentType } from 'react'
+import { IconButtonScenario } from './IconButtonScenario'
 import { InfrastructureScenario } from './InfrastructureScenario'
 import { AnchorScenario } from './AnchorScenario'
 import { ModelSelectorScenario } from './ModelSelectorScenario'
+import { ThemeProviderScenario } from './ThemeProviderScenario'
 
 /**
  * Component harness scenario registry (`/?component=<name>`).
@@ -12,4 +14,6 @@ export const REACT_SCENARIOS: Record<string, ComponentType> = Object.assign(Obje
   infrastructure: InfrastructureScenario,
   anchor: AnchorScenario,
   'model-selector': ModelSelectorScenario,
+  'icon-button': IconButtonScenario,
+  'theme-provider': ThemeProviderScenario,
 })
