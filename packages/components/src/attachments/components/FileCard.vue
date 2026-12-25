@@ -5,7 +5,7 @@ import { useFileType, useFileCard } from '../composables'
 import type { FileType, FileCardProps } from '../index.type'
 import { IconFileRemove, IconUploadLoading, IconError } from '@opentiny/tiny-robot-svgs'
 
-const props = withDefaults(defineProps<FileCardProps>(), {
+const props = withDefaults(defineProps<FileCardProps & { imageSource?: string }>(), {
   variant: 'card',
   showStatus: true,
 })
@@ -30,6 +30,7 @@ const fileTypeIcon = computed(() => {
 const isUploading = computed(() => props.file.status === 'uploading')
 const isUploadSuccess = computed(() => props.file.status === 'success')
 const isUploadFailed = computed(() => props.file.status === 'error')
+const isIconPreviewButton = computed(() => isImage.value && isUploadSuccess.value)
 
 // 卡片样式类
 const cardClasses = computed(() => {
@@ -53,7 +54,13 @@ const cardClasses = computed(() => {
     @click="variant === 'picture' ? handlePreview($event) : undefined"
   >
     <!-- 关闭按钮 - 通用组件 -->
-    <button v-if="!disabled" class="tr-file-card__close-btn" @click.stop="handleRemove" aria-label="移除文件">
+    <button
+      v-if="!disabled"
+      type="button"
+      class="tr-file-card__close-btn"
+      @click.stop="handleRemove"
+      aria-label="移除文件"
+    >
       <IconFileRemove />
     </button>
 
@@ -61,12 +68,18 @@ const cardClasses = computed(() => {
     <template v-if="variant === 'picture'">
       <div class="tr-file-card__picture-container">
         <!-- 图片预览 -->
-        <img :src="file.url" :alt="file.name" class="tr-file-card__picture-img" />
+        <img :src="imageSource" :alt="file.name" class="tr-file-card__picture-img" />
 
         <!-- 预览遮罩 - 只有上传成功状态才显示 -->
-        <div v-if="isUploadSuccess" class="tr-file-card__picture-overlay">
+        <component
+          :is="isImage ? 'button' : 'div'"
+          v-if="isUploadSuccess"
+          :type="isImage ? 'button' : undefined"
+          :aria-label="isImage ? `预览 ${file.name}` : undefined"
+          class="tr-file-card__picture-overlay"
+        >
           <span class="tr-file-card__picture-overlay-text">预览</span>
-        </div>
+        </component>
 
         <!-- 状态遮罩 -->
         <div
@@ -93,12 +106,16 @@ const cardClasses = computed(() => {
     <template v-else>
       <div class="tr-file-card__default-container">
         <!-- 文件图标区域 -->
-        <div
+        <component
+          :is="isIconPreviewButton ? 'button' : 'div'"
+          :type="isIconPreviewButton ? 'button' : undefined"
+          :tabindex="isIconPreviewButton && props.actions?.some(({ type }) => type === 'preview') ? -1 : undefined"
+          :aria-label="isIconPreviewButton ? `预览 ${file.name}` : undefined"
           class="tr-file-card__icon"
           :class="{ 'tr-file-card__icon--clickable': isImage }"
           @click.stop="isImage ? handlePreview($event) : null"
         >
-          <div class="tr-file-card__icon-wrapper">
+          <span class="tr-file-card__icon-wrapper">
             <!-- 文件类型图标 -->
             <component :is="fileTypeIcon" class="tr-file-card__file-icon" />
 
@@ -118,8 +135,8 @@ const cardClasses = computed(() => {
                 class="tr-file-card__status-icon tr-file-card__status-icon--error"
               />
             </div>
-          </div>
-        </div>
+          </span>
+        </component>
 
         <!-- 文件信息区域 -->
         <div class="tr-file-card__content">
@@ -157,6 +174,7 @@ const cardClasses = computed(() => {
                     >
                     <button
                       v-else
+                      type="button"
                       :class="`tr-file-card__action-btn--${action.type}`"
                       @click="handleCustomAction(action, $event)"
                     >
@@ -174,7 +192,7 @@ const cardClasses = computed(() => {
               <!-- 失败状态 - 显示上传失败和重试 -->
               <div v-else-if="isUploadFailed" class="tr-file-card__status-error">
                 <span class="tr-file-card__error-text">上传失败</span>
-                <button class="tr-file-card__retry-btn" @click="handleRetry">重试</button>
+                <button type="button" class="tr-file-card__retry-btn" @click="handleRetry">重试</button>
               </div>
             </div>
           </div>
@@ -231,6 +249,17 @@ const cardClasses = computed(() => {
     }
   }
 
+  &__close-btn,
+  &__picture-overlay,
+  &__icon,
+  &__retry-btn,
+  &__action-btn > :is(a, button) {
+    &:focus-visible {
+      outline: 2px solid var(--tr-color-primary);
+      outline-offset: 2px;
+    }
+  }
+
   &__close-btn {
     position: absolute;
     top: -8px;
@@ -256,7 +285,9 @@ const cardClasses = computed(() => {
 
     // 悬浮时显示
     .tr-file-card:hover &,
-    .tr-file-card--picture:hover & {
+    .tr-file-card--picture:hover &,
+    .tr-file-card:has(:focus-visible) &,
+    .tr-file-card--picture:has(:focus-visible) & {
       opacity: 1;
     }
 
@@ -287,6 +318,9 @@ const cardClasses = computed(() => {
     left: 0;
     width: 100%;
     height: 100%;
+    padding: 0;
+    border: none;
+    cursor: inherit;
     border-radius: inherit;
     background-color: var(--tr-attachments-status-overlay-bg);
     color: var(--tr-attachments-picture-overlay-color);
@@ -294,6 +328,7 @@ const cardClasses = computed(() => {
     align-items: center;
     justify-content: center;
     flex-direction: column;
+    font: inherit;
     font-size: 12px;
     opacity: 0;
     transition: opacity 0.3s ease;
@@ -303,7 +338,8 @@ const cardClasses = computed(() => {
     }
 
     // 只有成功状态且hover时才显示预览遮罩
-    .tr-file-card--picture.tr-file-card--success:hover & {
+    .tr-file-card--picture.tr-file-card--success:hover &,
+    .tr-file-card--picture.tr-file-card--success:has(:focus-visible) & {
       opacity: 1;
     }
   }
@@ -323,6 +359,10 @@ const cardClasses = computed(() => {
     display: flex;
     align-items: center;
     justify-content: center;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
 
     &-wrapper {
       width: 100%;
@@ -440,12 +480,14 @@ const cardClasses = computed(() => {
 
     // 成功状态容器
     &-success {
-      display: flex;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
       align-items: center;
       width: 100%;
 
       // 默认显示文件信息
       .tr-file-card__status-info {
+        grid-area: 1 / 1;
         display: flex;
         align-items: center;
         gap: 10px;
@@ -453,18 +495,23 @@ const cardClasses = computed(() => {
 
       // 默认隐藏操作按钮
       .tr-file-card__actions {
-        display: none;
+        grid-area: 1 / 1;
+        display: flex;
+        opacity: 0;
+        pointer-events: none;
         align-items: center;
         gap: 12px;
       }
 
       // 悬浮时切换显示
-      .tr-file-card:hover & {
+      .tr-file-card:hover &,
+      .tr-file-card:has(:focus-visible) & {
         .tr-file-card__status-info {
-          display: none;
+          visibility: hidden;
         }
         .tr-file-card__actions {
-          display: flex;
+          opacity: 1;
+          pointer-events: auto;
         }
       }
     }
