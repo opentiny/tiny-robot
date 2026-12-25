@@ -1,4 +1,5 @@
 import { test, expect, type Locator } from '@playwright/test'
+import { maxScrollDisplacement } from '../../playwright/scroll-position'
 
 const metrics = (list: Locator) =>
   list.evaluate((el) => ({
@@ -6,14 +7,6 @@ const metrics = (list: Locator) =>
     height: el.scrollHeight,
     gap: el.scrollHeight - el.clientHeight - el.scrollTop,
   }))
-// Allow the ResizeObserver notification and the subsequent scroll frame to run before checking a paused reader.
-const settledTop = (list: Locator) =>
-  list.evaluate(
-    (el) =>
-      new Promise<number>((resolve) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve(el.scrollTop)))
-      }),
-  )
 const expectFollowing = async (list: Locator) => {
   await expect.poll(async () => (await metrics(list)).gap).toBeLessThanOrEqual(1)
 }
@@ -60,10 +53,10 @@ test('preserves the reading position through a delayed image and resumes followi
   await expect(image).toHaveJSProperty('naturalHeight', 300)
   await expect.poll(async () => (await metrics(list)).height).toBeGreaterThan(placeholder.height)
   const loaded = await metrics(list)
-  expect(await settledTop(list)).toBeCloseTo(reading.top, 0)
+  expect(await maxScrollDisplacement(list, reading.top)).toBeLessThanOrEqual(0.5)
   await stream.click()
   await expect.poll(async () => (await metrics(list)).height).toBeGreaterThan(loaded.height)
-  expect(await settledTop(list)).toBeCloseTo(reading.top, 0)
+  expect(await maxScrollDisplacement(list, reading.top)).toBeLessThanOrEqual(0.5)
 
   await list.hover()
   await page.mouse.wheel(0, 5000)

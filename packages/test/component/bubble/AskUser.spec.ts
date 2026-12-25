@@ -543,6 +543,28 @@ test.describe('AskUser message reordering', () => {
     })
   }
 
+  test('keeps the draft with a stable renderKey when a server ID replaces a temporary ID', async ({ mount }) => {
+    const host = await mount(AskUserReorder, { props: { ids: 'shared', streamed: true } })
+    const cards = host.locator('[data-type="ask-user"]')
+    const north = cards.filter({ hasText: 'North' }).getByRole('textbox')
+    const south = cards.filter({ hasText: 'South' })
+    await north.fill('London')
+    await south.getByRole('textbox').fill('Oslo')
+    await host.getByRole('button', { name: 'Confirm trip ID' }).click()
+    await expect(north).toHaveValue('London')
+    await expect(south.getByRole('textbox')).toHaveValue('Oslo')
+    await south.getByRole('button', { name: '提交' }).click()
+    await expect(host.getByTestId('trip-id')).toHaveText('server-South')
+    expect(JSON.parse(await host.getByTestId('trip-event').innerText())).toMatchObject({
+      name: 'ask-user:submit',
+      messageIndex: 1,
+      contentIndex: 0,
+      payload: { interactionId: 'shared', answers: { city: 'Oslo' } },
+    })
+    await expect(south.getByRole('region', { name: '提交结果' })).toContainText('Oslo')
+    await expect(north).toHaveValue('London')
+  })
+
   test('keeps the second draft when the group head is replaced', async ({ mount }) => {
     const host = await mount(AskUserReorder, { props: { ids: 'distinct' } })
     const south = host.locator('[data-type="ask-user"]').filter({ hasText: 'South' })

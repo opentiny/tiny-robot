@@ -87,6 +87,21 @@ test('submits a composed answer only on confirmation and shows the returned answ
   await expect(result).toContainText('上海')
 })
 
+test('keeps drafts on their own messages when a streamed reply receives its server ID', async ({ page }) => {
+  await openScenario(page, 'bubble')
+  const cards = page.getByTestId('bubble-trips').locator('[data-type="ask-user"]')
+  const north = cards.filter({ hasText: 'North' }).getByRole('textbox')
+  const south = cards.filter({ hasText: 'South' })
+  await north.fill('London')
+  await south.getByRole('textbox').fill('Oslo')
+  await page.getByRole('button', { name: 'Confirm trip ID' }).click()
+  await expect(north).toHaveValue('London')
+  await expect(south.getByRole('textbox')).toHaveValue('Oslo')
+  await south.getByRole('button', { name: '提交' }).click()
+  await expect(page.getByTestId('bubble-confirmed-trip')).toHaveText('server-South: Oslo')
+  await expect(north).toHaveValue('London')
+})
+
 test('routes approval by keyboard to the correct tool and displays its returned result', async ({ page }) => {
   await openScenario(page, 'bubble')
   const tools = page.getByTestId('bubble-tools-messages')

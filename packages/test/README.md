@@ -49,6 +49,8 @@ npx playwright install --with-deps --only-shell chromium
 
 ### 运行测试
 
+首次运行 Vue 组件测试或更新组件公开类型后，先在仓库根目录执行 `pnpm build`，供 Vue 编译器解析从包入口导入的渲染器属性类型。以下命令在 `packages/test` 中运行。
+
 ```bash
 # 运行 Vue E2E + CT 测试
 pnpm test
@@ -100,7 +102,7 @@ pnpm -F tiny-robot-test test:multi-framework --project=vue bubble.e2e.spec.ts
 VISUAL_PROJECTS=vue pnpm test:visual:docker --grep 'bubble/'
 ```
 
-`basic-roles` 保留默认角色布局。`mixed-roles` 使用 `roleConfigs` 验证头像、对齐和分框。亮暗主题下，`tool-call` 和 `loading-error` 仅比对桌面端，其余 6 个场景同时比对桌面端和移动端，共 28 张基线图。更新截图时请按[视觉基线流程](../../.agents/skills/multi-framework-component-dev/references/testing-standard.md#新增和更新视觉基线)生成并审核候选图。
+`basic-roles` 保留默认角色布局。`mixed-roles` 使用 `roleConfigs` 验证头像、对齐和分框。亮暗主题下，`tool-call` 和 `loading-error` 仅比对桌面端，其他场景覆盖桌面端和移动端。`multipart` 验收多段消息中的思考详情、工具状态、分框页脚和错误提示。标记为 `pendingBaseline` 的组合在正式截图入库前只校验场景状态。更新截图时请按[视觉基线流程](../../.agents/skills/multi-framework-component-dev/references/testing-standard.md#新增和更新视觉基线)生成并审核候选图。
 
 ### 运行带界面的测试
 

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
 import type { Locator } from '@playwright/test'
+import { maxScrollDisplacement } from '../../playwright/scroll-position'
 import BubbleUpdates from './BubbleUpdates.fixture.vue'
 import BubbleListMessages from './BubbleListMessages.fixture.vue'
 import BubbleListFixture from './BubbleList.fixture.vue'
@@ -207,7 +208,7 @@ test.describe('BubbleList', () => {
 
     await section.getByRole('button', { name: 'Grow rendered content' }).click()
     await expect(renderedBlock).toHaveCSS('height', '336px')
-    await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBe(before)
+    expect(await maxScrollDisplacement(list, before)).toBeLessThanOrEqual(0.5)
   })
 
   test('reactively disables and restores following', async ({ mount }) => {
@@ -217,8 +218,11 @@ test.describe('BubbleList', () => {
 
     await expectAtBottom(list)
     await section.getByRole('button', { name: 'Toggle BubbleList auto scroll' }).click()
+    const before = await list.evaluate((el) => el.scrollTop)
     await section.getByRole('button', { name: 'Grow rendered content' }).click()
-    await expect.poll(() => distanceToBottom(list)).toBeGreaterThan(100)
+    await expect(section.getByTestId('late-rendered-block')).toHaveCSS('height', '336px')
+    expect(await maxScrollDisplacement(list, before)).toBeLessThanOrEqual(0.5)
+    expect(await distanceToBottom(list)).toBeGreaterThan(100)
     await section.getByRole('button', { name: 'Toggle BubbleList auto scroll' }).click()
     await expectAtBottom(list)
   })
@@ -229,8 +233,11 @@ test('keeps the manual scroll command available while automatic following is dis
   const list = host.getByTestId('scroll-list')
   await expectAtBottom(list)
   await host.getByRole('button', { name: 'Toggle BubbleList auto scroll' }).click()
+  const before = await list.evaluate((el) => el.scrollTop)
   await host.getByRole('button', { name: 'Grow rendered content' }).click()
-  await expect.poll(() => distanceToBottom(list)).toBeGreaterThan(100)
+  await expect(host.getByTestId('late-rendered-block')).toHaveCSS('height', '336px')
+  expect(await maxScrollDisplacement(list, before)).toBeLessThanOrEqual(0.5)
+  expect(await distanceToBottom(list)).toBeGreaterThan(100)
   await host.getByRole('button', { name: 'Scroll to bottom' }).click()
   await expectAtBottom(list)
 })

@@ -84,6 +84,22 @@ const bubbleRoles = {
         content="周三下午可以安排会议。"
       />
       <TrBubble
+        v-else-if="scenario === 'multipart'"
+        role="assistant"
+        content-render-mode="split"
+        reasoning_content="先核对会议室的可用时段。"
+        :tool_calls="[{ id: 'rooms', type: 'function', function: { name: '查找会议室', arguments: '{}' } }]"
+        :state="{ toolCall: { rooms: { status: 'success' } }, error: '邀请发送失败，请重试。' }"
+        :content="[
+          { type: 'text', text: '周三下午有空闲会议室。' },
+          { type: 'text', text: '已预订三楼会议室。' },
+        ]"
+      >
+        <template #content-footer="{ contentIndex }">
+          <small>{{ contentIndex === 0 ? '查询结果' : '预订结果' }}</small>
+        </template>
+      </TrBubble>
+      <TrBubble
         v-else-if="scenario === 'approval'"
         role="assistant"
         content="是否允许检查样式包？"

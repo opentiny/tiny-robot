@@ -225,6 +225,45 @@ test('releases copy handling when a host reuses an unmounted bubble element', as
 })
 
 for (const contentRenderMode of ['single', 'split'] as const) {
+  test(`updates multipart loading and footer indexes as parts change in ${contentRenderMode} mode`, async ({
+    mount,
+  }) => {
+    const props = { contentRenderMode, loading: true }
+    const bubble = await mount(BubbleLoadingOverrides, { props: { ...props, parts: [] } })
+    const loading = bubble.locator('[data-type="loading"]')
+    const boxes = bubble.locator('[data-box-type="box"]')
+    await expect(loading).toBeVisible()
+    const parts = [
+      { type: 'text', text: 'A' },
+      { type: 'text', text: 'B' },
+      { type: 'text', text: 'C' },
+      { type: 'field' },
+    ]
+    await bubble.update({ props: { ...props, parts } })
+    await expect(loading).toBeVisible()
+    await expect(boxes).toHaveCount(contentRenderMode === 'split' ? 4 : 1)
+    await expect(boxes.filter({ visible: true })).toHaveCount(contentRenderMode === 'split' ? 2 : 1)
+    const remaining = parts.slice(1)
+    await bubble.update({ props: { ...props, parts: remaining } })
+    await expect(loading).toBeVisible()
+    await expect(boxes).toHaveCount(contentRenderMode === 'split' ? 3 : 1)
+    await expect(boxes.filter({ visible: true })).toHaveCount(contentRenderMode === 'split' ? 2 : 1)
+    const field = bubble.getByRole('textbox', { name: 'Field 2' })
+    await field.fill('Oslo')
+    const finalParts = [...remaining, { type: 'text', text: 'D' }]
+    await bubble.update({ props: { ...props, parts: finalParts } })
+    await expect(loading).toBeVisible()
+    await expect(field).toHaveValue('Oslo')
+    await expect(boxes.filter({ visible: true })).toHaveCount(contentRenderMode === 'split' ? 2 : 1)
+    await bubble.update({ props: { ...props, parts: finalParts, loading: false } })
+    await expect(loading).toHaveCount(0)
+    await expect(bubble.locator('[data-type="text"]')).toHaveText(['B', 'C', 'D'])
+    await expect(bubble.getByTestId('part-footer')).toHaveText(
+      contentRenderMode === 'split' ? ['0', '1', '2', '3'] : ['all'],
+    )
+    await expect(field).toHaveValue('Oslo')
+  })
+
   test(`respects providers inside custom boxes during loading in ${contentRenderMode} mode`, async ({ mount }) => {
     const props = { contentRenderMode, nested: true, loading: false }
     const bubble = await mount(BubbleLoadingOverrides, { props })

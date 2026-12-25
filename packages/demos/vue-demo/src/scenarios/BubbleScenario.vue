@@ -53,6 +53,20 @@ const questionState = ref<Record<string, unknown>>({})
 function handleAnswer(event: BubbleEvent) {
   if (event.name === 'ask-user:submit') answer.value = (event.payload as { answers: { city: string } }).answers.city
 }
+const trips = ref(
+  ['North', 'South'].map((heading) => ({
+    id: 'temp-' + heading,
+    renderKey: 'turn-' + heading,
+    role: 'assistant',
+    content: [{ type: 'ask_user', id: 'destination', heading, questions: [{ id: 'city', question: 'Which city?' }] }],
+  })),
+)
+const confirmedTrip = ref('')
+function confirmTrip({ name, payload, messageIndex }: IndexedEvent) {
+  if (name !== 'ask-user:submit') return
+  const { answers } = payload as { answers: { city: string } }
+  confirmedTrip.value = trips.value[messageIndex].id + ': ' + answers.city
+}
 const action = ref('')
 const booking = ref<BubbleMessage[]>([
   {
@@ -135,6 +149,11 @@ function returnResult() {
       />
       <label><input type="checkbox" v-model="acceptState" /> Accept question updates</label>
       <output data-testid="bubble-question-result">{{ answer }}</output>
+    </section>
+    <section class="demo-card">
+      <button @click="trips[1] = { ...trips[1], id: 'server-South' }">Confirm trip ID</button>
+      <TrBubbleList data-testid="bubble-trips" :messages="trips" @bubble-event="confirmTrip" />
+      <output data-testid="bubble-confirmed-trip">{{ confirmedTrip }}</output>
     </section>
     <section class="demo-card">
       <TrBubbleList data-testid="bubble-tools-messages" :messages="booking" @bubble-event="recordTool" />
