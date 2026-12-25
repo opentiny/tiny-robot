@@ -69,7 +69,7 @@ test('closes preview when a selected duplicate is removed and the remaining sour
 })
 
 test('closes with Escape after clicking the preview image', async ({ mount, page }) => {
-  const component = await mount(AttachmentsRawImagesFixture)
+  const component = await mount(AttachmentsRawImagesFixture, { props: { variant: 'picture' } })
   const trigger = component.getByRole('button', { name: '预览 Display.png' })
   await trigger.click()
   await component.locator('.tr-image-preview__image').click()

@@ -26,6 +26,7 @@ export function useImagePreview(
     key: symbol | undefined
     rawFile: File | undefined
     url: string | undefined
+    trigger: HTMLElement | null
   }>()
   // 过滤出所有图片类型且非错误状态的文件
   const previewImages = computed(() =>
@@ -58,18 +59,40 @@ export function useImagePreview(
       key: image.key,
       rawFile: image.rawFile,
       url: image.hostUrl,
+      trigger: selected.value?.trigger || null,
     }
   }
 
-  const defaultShowImagePreviews = (file: Attachment) => {
+  const defaultShowImagePreviews = (file: Attachment, trigger: HTMLElement | null) => {
     // 如果是图片，则打开图片预览器
     if (
       file.fileType === 'image' &&
       file.status === 'success' &&
       previewImages.value.some(({ id }) => id === file.id)
     ) {
-      updateCurrentIndex(previewImages.value.findIndex(({ id }) => id === file.id))
+      selected.value = {
+        key: getAttachmentKey(file),
+        rawFile: file.rawFile,
+        url: file.url,
+        trigger,
+      }
     }
+  }
+
+  const getPreviewTrigger = (event: MouseEvent) => {
+    const currentTarget = event.currentTarget
+    if (typeof HTMLElement !== 'undefined' && currentTarget instanceof HTMLElement) {
+      if (currentTarget.matches('button, a')) return currentTarget
+      const button = currentTarget.querySelector<HTMLButtonElement>('.tr-file-card__picture-overlay')
+      if (button) return button
+    }
+    if (typeof HTMLElement !== 'undefined') {
+      return (
+        (event.composedPath().find((target) => target instanceof HTMLElement && target.matches('button, a')) as
+          HTMLElement | undefined) || null
+      )
+    }
+    return null
   }
 
   // 显示预览
@@ -78,7 +101,7 @@ export function useImagePreview(
 
     if (event.defaultPrevented) return
 
-    defaultShowImagePreviews(file)
+    defaultShowImagePreviews(file, getPreviewTrigger(event))
   }
 
   // 关闭预览
@@ -105,6 +128,7 @@ export function useImagePreview(
       ? h(ImagePreview, {
           images: previewImages.value,
           currentIndex: previewCurrentIndex.value,
+          trigger: selected.value.trigger,
           'onUpdate:currentIndex': updateCurrentIndex,
           onClose: close,
           onDownload: handleDownload,

@@ -8,6 +8,7 @@ type Image = Pick<Attachment, 'id' | 'name' | 'url'>
 
 interface ImagePreviewProps {
   images: Image[]
+  trigger?: HTMLElement | null
 }
 
 const props = defineProps<ImagePreviewProps>()
@@ -19,7 +20,7 @@ const currentIndex = defineModel<number>('currentIndex', { required: true })
 const currentImage = computed(() => props.images[currentIndex.value])
 const previewElement = ref<HTMLElement>()
 const closeButton = ref<HTMLButtonElement>()
-let trigger: HTMLElement | null = null
+let triggerElement: HTMLElement | null = null
 let focusRoot: ShadowRoot | undefined
 
 function containFocus() {
@@ -40,8 +41,7 @@ function handleKeydown(event: KeyboardEvent) {
 }
 
 onMounted(() => {
-  const activeElement = getDeepActiveElement(previewElement.value?.ownerDocument)
-  trigger = activeElement instanceof HTMLElement ? activeElement : null
+  triggerElement = props.trigger || (getDeepActiveElement(previewElement.value?.ownerDocument) as HTMLElement | null)
   closeButton.value?.focus()
   const root = previewElement.value?.getRootNode()
   if (root instanceof ShadowRoot) {
@@ -64,7 +64,7 @@ onBeforeUnmount(() => {
   focusRoot?.removeEventListener('focusin', containFocus)
   previewElement.value?.ownerDocument.removeEventListener('focusin', containFocus)
   void nextTick(() => {
-    if (trigger?.isConnected) trigger.focus()
+    if (triggerElement?.isConnected) triggerElement.focus()
   })
 })
 
