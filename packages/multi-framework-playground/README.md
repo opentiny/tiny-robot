@@ -1,6 +1,6 @@
 # TinyRobot 多框架 Playground
 
-Playground 在浏览器里编辑和运行一个 Vue、React 或 Angular 项目。直接打开应用会运行 Vue 气泡示例。默认使用 `@opentiny/tiny-robot@latest` 的独立气泡入口，并保留完整组件库的导入映射。在 TinyRobot 文档的[计数器](../../docs/src/examples/multi-framework.md)、[Anchor](../../docs/src/components/anchor.md) 和 [ModelSelector](../../docs/src/components/model-selector.md) 三端示例中，选择框架，再点击示例下方的 Playground 图标，即可在新标签页编辑并运行当前示例。
+Playground 在浏览器里编辑和运行一个 Vue、React 或 Angular 项目。直接打开应用会运行 Vue 气泡示例。默认使用 `@opentiny/tiny-robot@latest` 的独立气泡入口，并保留完整组件库的导入映射。在 TinyRobot 文档的[计数器](../../docs/src/examples/multi-framework.md)、[Anchor](../../docs/src/components/anchor.md)、[ModelSelector](../../docs/src/components/model-selector.md) 和 [ThemeProvider](../../docs/src/components/theme.md) 三端示例中，选择框架，再点击示例下方的 Playground 图标，即可在新标签页编辑并运行当前示例。
 
 ## 编辑、保存和分享
 
@@ -40,7 +40,7 @@ Playground 从项目 URL 读取框架、入口文件和导入映射。内置项�
 }
 ```
 
-默认情况下，Vue 示例通过 CDN 加载已发布的 TinyRobot 组件、图标和样式。Anchor 和 ModelSelector 的 React、Angular 适配包尚未发布，文档站为这两端[提供组件、图标和共享样式](../../docs/.vitepress/playground/assets.mjs)。这两端的「TinyRobot 版本」固定为「本地构建」，框架版本仍可切换。
+默认情况下，Vue 示例通过 CDN 加载已发布的 TinyRobot 组件、图标和样式。Anchor、ModelSelector 和 ThemeProvider 的 React、Angular 适配包尚未发布，文档站为这两端[提供组件、图标和共享样式](../../docs/.vitepress/playground/assets.mjs)。这两端的「TinyRobot 版本」固定为「本地构建」，框架版本仍可切换。
 
 添加第三方依赖时，使用带固定版本的 HTTPS ESM 地址，模块服务须允许跨源访问。映射支持包名、子路径和以 `/` 结尾的路径前缀。第三方模块的传递依赖也需要能通过自身 URL 或映射解析。
 
@@ -153,9 +153,9 @@ pnpm -F @opentiny/tiny-robot-multi-framework-playground exec playwright test --c
 
 静态检查遍历[已接入的多框架示例](../../docs/.vitepress/plugins/demo-playground.mjs)，核对三端项目快照、入口导出、源码文件、导入映射和本地构建资源。新增示例加入该清单后会自动参与检查。
 
-浏览器默认验证 Counter、Anchor 和 ModelSelector 的三端基础示例、框架联动、编辑分享和旧链接恢复。消息示例使用 useMessage Basic 和 Chat 快速开始验证多文件加载与沙箱回复，同时检查依赖浏览器持久化的示例隐藏 Playground 入口。
+浏览器默认验证 Counter、Anchor、ModelSelector 和 ThemeProvider 的三端基础示例、主题存储与恢复、框架联动、编辑分享和旧链接恢复。消息示例使用 useMessage Basic 和 Chat 快速开始验证多文件加载与沙箱回复，同时检查使用 LocalStorage 或 IndexedDB 的会话示例隐藏 Playground 入口。
 
-在最后一条命令前加上 `PLAYGROUND_FULL_EXAMPLES=1`，可额外运行标有 `@full-example` 的用例，包括 Anchor 搜索、ModelSelector 各变体、其余 useMessage 和 Chat 示例以及 AIClient 兼容示例。已有文档服务时，可为浏览器测试指定 `PLAYGROUND_DOCS_URL=http://127.0.0.1:5173/`。
+在最后一条命令前加上 `PLAYGROUND_FULL_EXAMPLES=1`，可额外运行标有 `@full-example` 的用例，包括 Anchor 搜索、ThemeProvider 亮暗模式与嵌套、ModelSelector 各变体、其余 useMessage 和 Chat 示例以及 AIClient 兼容示例。已有文档服务时，可为浏览器测试指定 `PLAYGROUND_DOCS_URL=http://127.0.0.1:5173/`。
 
 默认 CDN 构建使用 `PLAYGROUND_USE_WORKSPACE=false`，Vue 组件测试通过本地模块模拟 CDN 响应。可设置 `PLAYGROUND_LIVE_CDN=1` 验证线上依赖。在可访问 npm CDN 的环境中，设置 `QUICK_ASSIST_PLAYGROUND_CDN=1` 还可验证 Monaco 选区解释。
 

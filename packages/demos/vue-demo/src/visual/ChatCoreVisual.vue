@@ -22,6 +22,7 @@ import {
   MOCK_AVATAR_AI,
   MOCK_AVATAR_USER,
   MOCK_BUBBLE_BASIC,
+  MOCK_PREVIEW_IMAGE,
   MOCK_BUBBLE_MARKDOWN,
   MOCK_BUBBLE_TOOL_CALLS,
   MOCK_DROPDOWN_ITEMS,
@@ -55,6 +56,16 @@ const userAvatar = h('img', {
   style: { width: '32px', height: '32px', borderRadius: '50%' },
 })
 
+const mixedMessages = [
+  { role: 'user', content: '请预览封面和标题。' },
+  {
+    role: 'assistant',
+    content: [
+      { type: 'image_url', image_url: { url: MOCK_PREVIEW_IMAGE }, text: '封面预览' },
+      { type: 'text', text: '春季旅行指南' },
+    ],
+  },
+]
 const bubbleRoles = {
   user: { placement: 'end' as const, avatar: userAvatar },
   assistant: { placement: 'start' as const, avatar: aiAvatar },
@@ -67,7 +78,62 @@ const bubbleRoles = {
       :fallback-content-renderer="scenario === 'markdown-code' ? markdownContentRenderer : undefined"
       :error-renderer="errorBubbleRenderer"
     >
-      <TrBubbleList v-if="scenario === 'basic-roles'" :messages="MOCK_BUBBLE_BASIC" :roles="bubbleRoles" />
+      <TrBubbleList v-if="scenario === 'basic-roles'" :messages="MOCK_BUBBLE_BASIC" />
+      <TrBubbleList
+        v-else-if="scenario === 'mixed-roles'"
+        :messages="mixedMessages"
+        :role-configs="bubbleRoles"
+        content-render-mode="split"
+      />
+      <TrBubble
+        v-else-if="scenario === 'reasoning'"
+        role="assistant"
+        reasoning_content="整理本周日程，核对会议时间。"
+        content="周三下午可以安排会议。"
+      />
+      <TrBubble
+        v-else-if="scenario === 'multipart'"
+        role="assistant"
+        content-render-mode="split"
+        reasoning_content="先核对会议室的可用时段。"
+        :tool_calls="[{ id: 'rooms', type: 'function', function: { name: '查找会议室', arguments: '{}' } }]"
+        :state="{ toolCall: { rooms: { status: 'success' } }, error: '邀请发送失败，请重试。' }"
+        :content="[
+          { type: 'text', text: '周三下午有空闲会议室。' },
+          { type: 'text', text: '已预订三楼会议室。' },
+        ]"
+      >
+        <template #content-footer="{ contentIndex }">
+          <small>{{ contentIndex === 0 ? '查询结果' : '预订结果' }}</small>
+        </template>
+      </TrBubble>
+      <TrBubble
+        v-else-if="scenario === 'approval'"
+        role="assistant"
+        content="是否允许检查样式包？"
+        :tool_calls="MOCK_BUBBLE_TOOL_CALLS.tool_calls"
+        :state="{ toolCall: { call_styles_01: { status: 'awaiting-approval', open: true } } }"
+      />
+      <TrBubble
+        v-else-if="scenario === 'ask-user'"
+        role="assistant"
+        :content="[
+          {
+            type: 'ask_user',
+            id: 'schedule',
+            heading: '安排会议',
+            questions: [
+              {
+                id: 'time',
+                question: '请选择会议时间',
+                options: [{ label: '周三下午' }, { label: '周四上午' }],
+                multiSelect: false,
+                allowCustom: false,
+              },
+            ],
+          },
+        ]"
+      />
       <TrBubble
         v-else-if="scenario === 'markdown-code'"
         role="assistant"

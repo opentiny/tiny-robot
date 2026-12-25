@@ -88,16 +88,11 @@ test.describe('隔离预览中的 Chat 示例', () => {
   })
 })
 
-test('持久化示例在文档预览中演示', async ({ page }) => {
-  for (const [doc, entries] of [
-    ['components/theme.html', ['theme-provider/Storage.vue']],
-    ['tools/conversation.html', ['tools/conversation/LocalStorage.vue', 'tools/conversation/IndexedDB.vue']],
-  ] as const) {
-    await page.goto(doc)
-    for (const entry of entries) {
-      const demo = page.locator(`[data-demo="${entry}"]`)
-      await expect(demo.getByRole('button', { name: '查看代码' })).toBeVisible()
-      await expect(demo.getByRole('button', { name: '在新标签页打开 Playground' })).toHaveCount(0)
-    }
+test('会话持久化示例仅在文档预览中演示', async ({ page }) => {
+  await page.goto('tools/conversation.html')
+  for (const entry of ['tools/conversation/LocalStorage.vue', 'tools/conversation/IndexedDB.vue']) {
+    const demo = page.locator(`[data-demo="${entry}"]`)
+    await expect(demo.getByRole('button', { name: '查看代码' })).toBeVisible()
+    await expect(demo.getByRole('button', { name: '在新标签页打开 Playground' })).toHaveCount(0)
   }
 })

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import Bubble from '../../../components/src/bubble/Bubble.vue'
-import type { AskUserContent, AskUserState, BubbleEvent } from '../../../components/src/bubble/index.type'
+import { Bubble, type AskUserContent, type AskUserState, type BubbleEvent } from '@opentiny/tiny-robot'
 
 const props = defineProps<{ initialState?: Record<string, unknown>; withOther?: boolean }>()
 
