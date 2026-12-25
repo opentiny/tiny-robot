@@ -5,8 +5,62 @@ import AttachmentsBehaviorFixture from './AttachmentsBehavior.fixture.vue'
 import AttachmentsFilesFixture from './AttachmentsFiles.fixture.vue'
 import AttachmentsRawImagesFixture from './AttachmentsRawImages.fixture.vue'
 import AttachmentsIdentityFixture from './AttachmentsIdentity.fixture.vue'
+import AttachmentsShadowFixture from './AttachmentsShadow.fixture.vue'
 
 const failed = ['retry', 'report', 'error', 'Upload interrupted']
+
+test('closes with Escape after clicking the preview image', async ({ mount, page }) => {
+  const component = await mount(AttachmentsRawImagesFixture)
+  const trigger = component.getByRole('button', { name: '预览 Display.png' })
+  await trigger.click()
+  await component.locator('.tr-image-preview__image').click()
+  await page.keyboard.press('Escape')
+  await expect(component.locator('.tr-image-preview')).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(component.getByRole('button', { name: '移除文件' }).last()).toBeFocused()
+})
+
+test('cycles and restores preview focus inside an open ShadowRoot', async ({ mount, page }) => {
+  const component = await mount(AttachmentsShadowFixture)
+  await component.getByRole('button', { name: '移除文件' }).first().focus()
+  await page.keyboard.press('Tab')
+  const trigger = component.getByRole('button', { name: '预览 Display.png' })
+  await expect(trigger).toBeFocused()
+  await page.keyboard.press('Space')
+  const preview = component.getByRole('dialog', { name: '图片预览' })
+  await expect(preview.getByRole('button', { name: '关闭预览' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(preview.getByRole('button', { name: '下一张' })).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(preview.getByRole('button', { name: '关闭预览' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(preview).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+})
+
+for (const action of ['Rename hosted', 'Rename with ID']) {
+  test('preserves a unique image source on ' + action, async ({ mount }) => {
+    const component = await mount(AttachmentsRawImagesFixture, { props: { omitId: true } })
+    await component.getByRole('button', { name: '预览 hosted.png' }).click()
+    await component
+      .getByRole('button', { name: action, exact: true })
+      .evaluate((button: HTMLButtonElement) => button.click())
+    await expect(component.locator('.tr-image-preview__image')).toHaveAttribute('alt', 'renamed.png')
+  })
+}
+
+test('reserves an original attachment identity before matching a prepended copy', async ({ mount }) => {
+  const component = await mount(AttachmentsRawImagesFixture, { props: { omitId: true } })
+  await component.getByRole('button', { name: '预览 hosted.png' }).click()
+  await component.getByRole('button', { name: 'Prepend copy' }).evaluate((button: HTMLButtonElement) => button.click())
+  const preview = component.locator('.tr-image-preview')
+  await expect(preview.locator('.tr-image-preview__image')).toHaveAttribute('alt', 'hosted.png')
+  await component.getByRole('button', { name: 'Finish copy' }).evaluate((button: HTMLButtonElement) => button.click())
+  await expect(preview.locator('.tr-image-preview__thumbnail').nth(2)).toHaveClass(
+    /tr-image-preview__thumbnail--active/,
+  )
+})
 
 test('contains keyboard focus inside the preview and restores it after closing', async ({ mount, page }) => {
   const component = await mount(AttachmentsRawImagesFixture)

@@ -2,6 +2,7 @@
 import { computed, ref, onMounted, onBeforeUnmount, onUpdated, nextTick } from 'vue'
 import { IconArrowLeft, IconArrowRight, IconClose } from '@opentiny/tiny-robot-svgs'
 import type { Attachment } from '../index.type'
+import { getDeepActiveElement, isFocusInsideElement } from '@opentiny/tiny-robot-core/dom'
 
 type Image = Pick<Attachment, 'id' | 'name' | 'url'>
 
@@ -20,8 +21,8 @@ const previewElement = ref<HTMLElement>()
 const closeButton = ref<HTMLButtonElement>()
 let trigger: HTMLElement | null = null
 
-function containFocus(event: FocusEvent) {
-  if (!previewElement.value?.contains(event.target as Node)) closeButton.value?.focus()
+function containFocus() {
+  if (!isFocusInsideElement(previewElement.value)) closeButton.value?.focus()
 }
 
 function handleKeydown(event: KeyboardEvent) {
@@ -31,29 +32,30 @@ function handleKeydown(event: KeyboardEvent) {
   }
   if (event.key !== 'Tab') return
   const buttons = Array.from(previewElement.value?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || [])
-  const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
+  const index = buttons.indexOf(getDeepActiveElement(previewElement.value?.ownerDocument) as HTMLButtonElement)
   const next = (index + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length
   event.preventDefault()
   buttons[next]?.focus()
 }
 
 onMounted(() => {
-  trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  const activeElement = getDeepActiveElement(previewElement.value?.ownerDocument)
+  trigger = activeElement instanceof HTMLElement ? activeElement : null
   closeButton.value?.focus()
-  document.addEventListener('focusin', containFocus)
+  previewElement.value?.ownerDocument.addEventListener('focusin', containFocus)
 })
 
 onUpdated(() => {
   if (
-    !previewElement.value?.contains(document.activeElement) ||
-    (document.activeElement as HTMLButtonElement)?.disabled
+    !isFocusInsideElement(previewElement.value) ||
+    (getDeepActiveElement(previewElement.value?.ownerDocument) as HTMLButtonElement)?.disabled
   ) {
     closeButton.value?.focus()
   }
 })
 
 onBeforeUnmount(() => {
-  document.removeEventListener('focusin', containFocus)
+  previewElement.value?.ownerDocument.removeEventListener('focusin', containFocus)
   void nextTick(() => {
     if (trigger?.isConnected) trigger.focus()
   })
@@ -90,6 +92,7 @@ function close() {
     aria-modal="true"
     aria-label="图片预览"
     @keydown.stop="handleKeydown"
+    @click="containFocus"
     @click.self="close"
   >
     <button ref="closeButton" type="button" class="tr-image-preview__close" aria-label="关闭预览" @click="close">

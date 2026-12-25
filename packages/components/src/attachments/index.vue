@@ -118,28 +118,39 @@ onBeforeUnmount(() => {
 watch(
   () => props.items,
   (newItems) => {
+    const items = newItems || []
     const remaining = [...previousItems]
-    previousItems = (newItems || []).map((item) => {
-      let index = remaining.findIndex((previous) => item.id && previous.id === item.id)
-      if (index === -1) {
-        index = remaining.findIndex(
-          (previous) =>
-            (!previous.id || previous.item === item) &&
-            previous.rawFile === item.rawFile &&
-            previous.url === item.url &&
-            (previous.item === item || previous.name === item.name),
-        )
-      }
-      const previous = index === -1 ? undefined : remaining.splice(index, 1)[0]
-      return {
-        item,
-        id: item.id,
-        rawFile: item.rawFile,
-        url: item.url,
-        name: item.name,
-        key: previous?.key || Symbol(),
-      }
+    const keys: (symbol | undefined)[] = []
+    const matchItems = (matches: (item: Attachment, previous: (typeof previousItems)[number]) => boolean) => {
+      items.forEach((item, index) => {
+        if (keys[index]) return
+        const match = remaining.findIndex((previous) => matches(item, previous))
+        if (match !== -1) keys[index] = remaining.splice(match, 1)[0].key
+      })
+    }
+    const sameSource = (item: Attachment, other: Pick<Attachment, 'rawFile' | 'url'>) =>
+      item.rawFile === other.rawFile && item.url === other.url
+
+    // 先为整个列表保留明确身份，防止新增的同源项抢占原项。
+    matchItems((item, previous) => Boolean(item.id) && previous.id === item.id)
+    matchItems((item, previous) => previous.item === toRaw(item))
+    matchItems((item, previous) => !previous.id && sameSource(item, previous) && previous.name === item.name)
+    matchItems((item, previous) => {
+      if (previous.id || !(item.rawFile || item.url) || !sameSource(item, previous)) return false
+      // 按完整列表判断唯一性，避免把移除的同源附件当作改名。
+      return (
+        items.filter((other) => sameSource(item, other)).length === 1 &&
+        previousItems.filter((other) => sameSource(item, other)).length === 1
+      )
     })
+    previousItems = items.map((item, index) => ({
+      item: toRaw(item),
+      id: item.id,
+      rawFile: item.rawFile,
+      url: item.url,
+      name: item.name,
+      key: keys[index] ?? Symbol(),
+    }))
     fileList.value = previousItems.flatMap(({ item, key }) => {
       const normalized = normalizeAttachments([item])
       for (const file of normalized) attachmentKeys.set(file, key)

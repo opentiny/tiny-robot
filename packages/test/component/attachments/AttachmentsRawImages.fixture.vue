@@ -35,6 +35,16 @@ function replaceHostedUrl() {
     file.rawFile === hostedFile ? { ...file, url: 'data:image/png;base64,' + image } : file,
   )
 }
+
+function renameHosted(withId: boolean) {
+  items.value = items.value.map((file) =>
+    file.rawFile === hostedFile ? { ...file, name: 'renamed.png', id: withId ? 'assigned' : file.id } : file,
+  )
+}
+
+function prependCopy() {
+  items.value.unshift({ ...items.value[1], id: 'copy', status: 'uploading' })
+}
 </script>
 
 <template>
@@ -44,6 +54,10 @@ function replaceHostedUrl() {
     <button type="button" @click="replaceFile">Replace image</button>
     <button type="button" @click="updateOther">Update other</button>
     <button type="button" @click="replaceHostedUrl">Replace hosted URL</button>
+    <button type="button" @click="renameHosted(false)">Rename hosted</button>
+    <button type="button" @click="renameHosted(true)">Rename with ID</button>
+    <button type="button" @click="prependCopy">Prepend copy</button>
+    <button type="button" @click="items[0].status = 'success'">Finish copy</button>
     <button type="button" @click="items = items.filter((file) => file.rawFile !== hostedFile)">Remove hosted</button>
     <output data-testid="previewed">{{ JSON.stringify(previewed) }}</output>
   </main>
