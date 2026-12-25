@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import { expect, test, type Browser, type BrowserContext, type FrameLocator, type Page } from '@playwright/test'
 import { readProjectSnapshot } from '../src/project-link.mjs'
 import { createVueDemoUrl } from '../scripts/vue-demo.mjs'
 import { tinyRobotImports } from '../scripts/dependency-presets.mjs'
@@ -12,7 +12,7 @@ async function routeVue(context: BrowserContext, base: string) {
   if (workspace || process.env.PLAYGROUND_LIVE_CDN === '1') return
   if (!modules) {
     modules = await buildWorkspaceModules({
-      '@opentiny/tiny-robot': 'TrAnchor, TrModelSelector',
+      '@opentiny/tiny-robot': 'TrAnchor, TrModelSelector, TrThemeProvider, useTheme',
       '@opentiny/tiny-robot-svgs': 'IconAi, IconAtom, IconThink, IconArrowDown',
     })
   }
@@ -21,6 +21,7 @@ async function routeVue(context: BrowserContext, base: string) {
 
 const examples = {
   anchor: ['basic', 'search'],
+  theme: ['basic', 'color-mode', 'nested', 'storage'],
   'model-selector': ['basic', 'search', 'feature', 'variants', 'trigger-text', 'trigger', 'slots', 'controlled'],
 } as const
 
@@ -31,9 +32,13 @@ for (const [framework, label, entry] of [
 ] as const) {
   for (const [component, demos] of Object.entries(examples)) {
     for (const [index, title] of demos.entries()) {
-      const coverage = title === 'basic' ? {} : { tag: '@full-example' }
+      const coverage = title === 'basic' || title === 'storage' ? {} : { tag: '@full-example' }
       const dependency =
-        component === 'anchor' ? 'chapters.ts' : ['basic', 'search'].includes(title) ? undefined : 'data.ts'
+        component === 'anchor'
+          ? 'chapters.ts'
+          : component === 'model-selector' && !['basic', 'search'].includes(title)
+            ? 'data.ts'
+            : undefined
       const testTitle = `${label} ${component} ${title} 在 Playground 运行`
       test(testTitle, coverage, async ({ page: docs, baseURL, browser, context }) => {
         if (framework === 'vue') await routeVue(context, baseURL!)
@@ -54,6 +59,15 @@ for (const [framework, label, entry] of [
             return (await readProjectSnapshot(new URL(href!, docs.url()).hash)).framework
           })
           .toBe(framework)
+        if (component === 'theme' && title === 'storage') {
+          const card = example.locator('iframe[aria-hidden="false"]').contentFrame()
+          await card.getByRole('button', { name: '使用自定义主题' }).click()
+          await card.getByRole('button', { name: '切换亮暗配色' }).click()
+          await expect(card.getByText('当前主题：custom-theme，颜色模式：dark')).toBeVisible()
+          await docs.reload()
+          await example.scrollIntoViewIfNeeded()
+          await expect(card.getByText('当前主题：custom-theme，颜色模式：dark')).toBeVisible()
+        }
         const popup = docs.waitForEvent('popup')
         await link.click()
         const page = await popup
@@ -80,6 +94,11 @@ for (const [framework, label, entry] of [
         if (dependency) await expect(page.getByRole('tab', { name: dependency })).toBeVisible()
 
         const preview = page.getByTitle('Playground 预览').contentFrame()
+        if (component === 'theme') {
+          await expect(page.getByRole('textbox', { name: '源码' })).toContainText('ThemeProvider')
+          await checkTheme(preview, title)
+          return
+        }
         if (component === 'anchor') {
           await expect(preview.locator('.tr-anchor')).toHaveCSS('position', 'absolute')
           if (title === 'search') {
@@ -106,6 +125,35 @@ for (const [framework, label, entry] of [
         await editAndShare(page, browser, file, project.files[file], component === 'anchor' ? '发布' : '通用模型')
       })
     }
+  }
+}
+
+async function checkTheme(preview: FrameLocator, title: string) {
+  if (title === 'color-mode') {
+    await preview.getByRole('button', { name: '暗色' }).click()
+    await expect(preview.getByText('颜色模式：dark，实际配色：dark')).toBeVisible()
+    await preview.getByRole('button', { name: '跟随系统' }).click()
+    await expect(preview.getByText('颜色模式：auto，实际配色：light')).toBeVisible()
+  } else if (title === 'nested') {
+    const inner = preview.getByRole('region', { name: '内层主题' })
+    const outer = preview.getByRole('region', { name: '外层主题' })
+    await expect(inner).toHaveAttribute('data-tr-theme', '')
+    await inner.getByRole('button', { name: '使用自定义主题' }).click()
+    await outer.getByRole('button', { name: '使用默认主题' }).first().click()
+    await expect(outer).toHaveAttribute('data-tr-theme', '')
+    await expect(inner).toHaveAttribute('data-tr-theme', 'custom-theme')
+  } else if (title === 'storage') {
+    await preview.getByRole('button', { name: '使用自定义主题' }).click()
+    await preview.getByRole('button', { name: '切换亮暗配色' }).click()
+    const visible = preview.getByRole('checkbox', { name: '显示主题卡片' })
+    await visible.uncheck()
+    await expect(preview.getByRole('button', { name: '切换亮暗配色' })).toHaveCount(0)
+    await visible.check()
+    await expect(preview.getByText('当前主题：custom-theme，颜色模式：dark')).toBeVisible()
+  } else {
+    await expect(preview.getByText('当前主题：custom-theme')).toBeVisible()
+    await preview.getByRole('button', { name: '使用默认主题' }).click()
+    await expect(preview.getByText('当前主题：默认')).toBeVisible()
   }
 }
 
