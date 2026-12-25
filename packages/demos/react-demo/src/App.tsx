@@ -10,6 +10,7 @@ import {
 } from '@opentiny/tiny-robot-react'
 import { IconDeepseek, IconSparkles } from '@opentiny/tiny-robot-svgs/react'
 import { REACT_SCENARIOS } from './scenarios'
+import { DragOverlayVisual } from './visual/DragOverlayVisual'
 
 const VISUAL_MOCK_MODELS: readonly ReactModelSelectorOption[] = [
   {
@@ -160,6 +161,8 @@ export function App() {
               </div>
             )}
           </section>
+        ) : activeScenario === 'drag-overlay' && scenarioVariant === 'active' ? (
+          <DragOverlayVisual />
         ) : (
           <section className="visual-stage-box" data-testid="unknown-visual-scenario">
             <p>
