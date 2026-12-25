@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { reactive } from 'vue'
+import { markRaw, reactive, shallowReactive } from 'vue'
 import { getBubbleMessageGroups } from '../../../../components/src/bubble/messageGroups'
 import type { ChatMessageItem } from '../../types'
 import {
@@ -144,5 +144,28 @@ describe('Chat message reuse', () => {
     const previous = derive({ role: 'assistant', content })
     const next = derive({ role: 'assistant', content })
     expect(reuseUnchangedMessage(previous, next)).toBe(next)
+  })
+
+  it('keeps the derived object when nested state is reactive at every level', () => {
+    const state = reactive({ error: { message: 'failed' }, steps: [{ done: true }] })
+    const previous = derive({ role: 'assistant', content: 'done', state })
+    expect(reuseUnchangedMessage(previous, derive({ role: 'assistant', content: 'done', state }))).toBe(previous)
+  })
+
+  it.each<[string, Record<string, unknown>]>([
+    ['is shallowly reactive', shallowReactive<Record<string, unknown>>({ error: { message: 'before' } })],
+    ['contains a raw descendant', reactive({ details: { error: markRaw({ message: 'before' }) } })],
+    ['contains a collection', reactive({ steps: new Map([['first', { done: false }]]) })],
+  ])('does not reuse messages whose state %s', (_, state) => {
+    const previous = derive({ role: 'assistant', content: 'done', state })
+    const next = derive({ role: 'assistant', content: 'done', state })
+    expect(reuseUnchangedMessage(previous, next)).toBe(next)
+  })
+
+  it('handles circular reactive state', () => {
+    const state = reactive<Record<string, unknown>>({})
+    state.self = state
+    const previous = derive({ role: 'assistant', content: 'done', state })
+    expect(reuseUnchangedMessage(previous, derive({ role: 'assistant', content: 'done', state }))).toBe(previous)
   })
 })
