@@ -134,7 +134,30 @@ watch(
     // 先为整个列表保留明确身份，防止新增的同源项抢占原项。
     matchItems((item, previous) => Boolean(item.id) && previous.id === item.id)
     matchItems((item, previous) => previous.item === toRaw(item))
-    matchItems((item, previous) => !previous.id && sameSource(item, previous) && previous.name === item.name)
+    if (remaining.some((previous) => !previous.id) && items.some((_, index) => !keys[index])) {
+      const countSourceNames = (list: Pick<Attachment, 'rawFile' | 'url' | 'name'>[]) => {
+        const counts = new Map<File | undefined, Map<string | undefined, Map<string | undefined, number>>>()
+        for (const item of list) {
+          let urls = counts.get(item.rawFile)
+          if (!urls) counts.set(item.rawFile, (urls = new Map()))
+          let names = urls.get(item.url)
+          if (!names) urls.set(item.url, (names = new Map()))
+          names.set(item.name, (names.get(item.name) || 0) + 1)
+        }
+        return counts
+      }
+      const currentSourceNames = countSourceNames(items)
+      const previousSourceNames = countSourceNames(previousItems)
+      matchItems(
+        (item, previous) =>
+          !previous.id &&
+          Boolean(item.rawFile || item.url) &&
+          sameSource(item, previous) &&
+          previous.name === item.name &&
+          currentSourceNames.get(item.rawFile)?.get(item.url)?.get(item.name) === 1 &&
+          previousSourceNames.get(item.rawFile)?.get(item.url)?.get(item.name) === 1,
+      )
+    }
     // 按完整列表判断唯一性，避免把移除的同源附件当作改名。
     if (remaining.some((previous) => !previous.id) && items.some((_, index) => !keys[index])) {
       const countSources = (list: Pick<Attachment, 'rawFile' | 'url'>[]) => {

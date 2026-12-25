@@ -7,6 +7,7 @@ import AttachmentsRawImagesFixture from './AttachmentsRawImages.fixture.vue'
 import AttachmentsIdentityFixture from './AttachmentsIdentity.fixture.vue'
 import AttachmentsShadowFixture from './AttachmentsShadow.fixture.vue'
 import AttachmentsReactiveFixture from './AttachmentsReactive.fixture.vue'
+import AttachmentsDuplicateIdentityFixture from './AttachmentsDuplicateIdentity.fixture.vue'
 
 const failed = ['retry', 'report', 'error', 'Upload interrupted']
 
@@ -64,6 +65,16 @@ test('closes preview when a selected duplicate is removed and the remaining sour
   await component.getByRole('button', { name: '预览 one.png' }).click()
   await component
     .getByRole('button', { name: 'Remove and rename' })
+    .evaluate((button: HTMLButtonElement) => button.click())
+  await expect(component.getByRole('dialog', { name: '图片预览' })).toHaveCount(0)
+})
+
+test('does not transfer the selected key to a recreated same-source and same-name duplicate', async ({ mount }) => {
+  const component = await mount(AttachmentsDuplicateIdentityFixture)
+  await component.getByRole('button', { name: '预览 same.png' }).first().click()
+  await expect(component.getByRole('dialog', { name: '图片预览' })).toBeVisible()
+  await component
+    .getByRole('button', { name: 'Remove first and recreate survivor' })
     .evaluate((button: HTMLButtonElement) => button.click())
   await expect(component.getByRole('dialog', { name: '图片预览' })).toHaveCount(0)
 })
