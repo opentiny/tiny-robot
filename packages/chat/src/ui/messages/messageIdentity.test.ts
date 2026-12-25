@@ -7,6 +7,7 @@ import {
   getAdditionalAnchorIndexes,
   getMessageAnchorText,
   resolveStreamState,
+  reuseUnchangedMessage,
 } from './messageIdentity'
 
 describe('Chat message identity', () => {
@@ -105,5 +106,43 @@ describe('Chat user message anchor targets', () => {
 
     expect(groups.map((group) => group.messageIndexes)).toEqual([[0, 1], [2]])
     expect([...getAdditionalAnchorIndexes(groups, messages)]).toEqual([1])
+  })
+})
+
+describe('Chat message reuse', () => {
+  const derive = (message: ChatMessageItem): ChatMessageItem => ({
+    ...message,
+    renderKey: 'key',
+    streamState: 'finished',
+  })
+
+  it('keeps the derived object when the message is replaced by an equal one', () => {
+    const state = reactive({ open: true })
+    const previous = derive({ role: 'assistant', content: 'done', state })
+    expect(reuseUnchangedMessage(previous, derive({ role: 'assistant', content: 'done', state }))).toBe(previous)
+  })
+
+  it.each<[string, Partial<ChatMessageItem>]>([
+    ['content changes', { content: 'done!' }],
+    ['reasoning grows', { reasoning_content: 'thinking' }],
+    ['stream state changes', { streamState: 'streaming' }],
+    ['identity changes', { renderKey: 'other' }],
+  ])('returns the new object when %s', (_, change) => {
+    const previous = derive({ role: 'assistant', content: 'done' })
+    const next = { ...previous, ...change }
+    expect(reuseUnchangedMessage(previous, next)).toBe(next)
+  })
+
+  it('returns the new object when a field is removed', () => {
+    const previous = derive({ role: 'assistant', content: 'done', loading: true })
+    const next = derive({ role: 'assistant', content: 'done' })
+    expect(reuseUnchangedMessage(previous, next)).toBe(next)
+  })
+
+  it('does not reuse messages holding plain objects that may have been mutated in place', () => {
+    const content = [{ type: 'text', text: 'done' }]
+    const previous = derive({ role: 'assistant', content })
+    const next = derive({ role: 'assistant', content })
+    expect(reuseUnchangedMessage(previous, next)).toBe(next)
   })
 })

@@ -1,0 +1,20 @@
+import { expect, test } from '@playwright/experimental-ct-vue'
+import ChatMessageReuseFixture from './ChatMessageReuse.fixture.vue'
+
+test('streaming one message does not make renderers of other messages recompute', async ({ mount }) => {
+  const component = await mount(ChatMessageReuseFixture)
+  const message = (id: string) => component.locator(`[data-message="${id}"]`)
+  await expect(message('assistant-2')).toHaveText('Streaming')
+
+  await component.getByTestId('append').click()
+  await component.getByTestId('append').click()
+
+  await expect(message('assistant-2')).toHaveText('Streaming..')
+  for (const id of ['user-1', 'assistant-1', 'user-2']) await expect(message(id)).toHaveAttribute('data-count', '1')
+})
+
+test('changing a historical message still updates its renderer', async ({ mount }) => {
+  const component = await mount(ChatMessageReuseFixture)
+  await component.getByTestId('edit-history').click()
+  await expect(component.locator('[data-message="assistant-1"]')).toHaveText('Edited answer')
+})
