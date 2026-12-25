@@ -11,7 +11,7 @@ outline: [1, 3]
 `QuickAssist`（`@opentiny/tiny-robot/vanilla`）负责页面级轻量 AI 触发、推荐问题、有限上下文采集与脱敏；`tr-chat` Web Component（`@opentiny/tiny-robot-chat/experimental`）负责完整的流式多轮对话、会话历史、模型切换、MCP 工具与悬浮/侧栏交互。两者均**不绑定前端技术栈**，可以组合接入原生 JS、React、Angular、Vue 等各类前端工作台。
 
 > [!TIP]
-> 在线示例无需 API Key。完整的原生 JS、React、Angular 工作台可独立运行，Vue 示例嵌入在本页。
+> 在线示例无需 API Key。完整的原生 JS、React、Angular 工作台可独立运行，Vue 示例可在本页体验或独立运行。
 
 ## 在线体验：云运维工作台联动
 
@@ -111,7 +111,7 @@ if (runtime?.activeConversation.value?.requestState === 'processing') {
 
 ## 通用桥接层参考实现
 
-完整的 [`quick-assist-bridge.ts`](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/tr-chat-app-react/src/chat/quick-assist-bridge.ts) 使用 TypeScript 实现，可用于原生 JS、React、Angular 或 Vue 项目。
+完整的 [`quick-assist-bridge.ts`](https://github.com/opentiny/tiny-robot/blob/release/v1.1.x/examples/tr-chat-app-react/src/chat/quick-assist-bridge.ts) 使用 TypeScript 实现，可用于原生 JS、React、Angular 或 Vue 项目。
 
 ## 原生 HTML 接入
 
@@ -163,14 +163,22 @@ if (runtime?.activeConversation.value?.requestState === 'processing') {
 
 | 技术栈 | 示例项目 | 工作台源码 | 开发访问地址 |
 | --- | --- | --- | --- |
-| 原生 JS + Vite | [项目目录](https://github.com/opentiny/tiny-robot/tree/demo/trchat-web-component-apps/examples/tr-chat-app-js) | [页面源码](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/tr-chat-app-js/src/pages/workspace-page.ts) | `http://127.0.0.1:4347/workspace` |
-| Angular 20 | [项目目录](https://github.com/opentiny/tiny-robot/tree/demo/trchat-web-component-apps/examples/tr-chat-app-angular) | [页面源码](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/tr-chat-app-angular/src/pages/workspace-page.component.ts) | `http://127.0.0.1:4348/workspace` |
-| React 19 | [项目目录](https://github.com/opentiny/tiny-robot/tree/demo/trchat-web-component-apps/examples/tr-chat-app-react) | [页面源码](https://github.com/opentiny/tiny-robot/blob/demo/trchat-web-component-apps/examples/tr-chat-app-react/src/pages/workspace-page.tsx) | `http://127.0.0.1:4349/workspace` |
-| Vue 3 | 文档内嵌示例 | 页面顶部的示例代码 | 当前页面 |
+| 原生 JS + Vite | [项目目录](https://github.com/opentiny/tiny-robot/tree/release/v1.1.x/examples/tr-chat-app-js) | [页面源码](https://github.com/opentiny/tiny-robot/blob/release/v1.1.x/examples/tr-chat-app-js/src/pages/workspace-page.ts) | `http://127.0.0.1:4347/workspace` |
+| Angular 20 | [项目目录](https://github.com/opentiny/tiny-robot/tree/release/v1.1.x/examples/tr-chat-app-angular) | [页面源码](https://github.com/opentiny/tiny-robot/blob/release/v1.1.x/examples/tr-chat-app-angular/src/pages/workspace-page.component.ts) | `http://127.0.0.1:4348/workspace` |
+| React 19 | [项目目录](https://github.com/opentiny/tiny-robot/tree/release/v1.1.x/examples/tr-chat-app-react) | [页面源码](https://github.com/opentiny/tiny-robot/blob/release/v1.1.x/examples/tr-chat-app-react/src/pages/workspace-page.tsx) | `http://127.0.0.1:4349/workspace` |
+| Vue 3 | [项目目录](https://github.com/opentiny/tiny-robot/tree/release/v1.1.x/examples/tr-chat-app-vue) | [页面源码](https://github.com/opentiny/tiny-robot/blob/release/v1.1.x/examples/tr-chat-app-vue/src/QuickAssistTrChatDemo.vue) | `http://127.0.0.1:4350/` |
+
+四个示例使用已发布的 TinyRobot 1.1.1，均可在无 API Key 的情况下运行。使用 Node.js 22.12 或更高的 22.x 版本和 pnpm 10.34.5，在仓库根目录执行以下命令。体验其他框架时替换示例目录，并打开表中对应地址。
+
+```sh
+cd examples/tr-chat-app-vue
+pnpm install
+pnpm dev
+```
 
 ### 快速切换到真实大模型
 
-在任一示例目录中复制 `.env.example` 为 `.env`，填写至少一个服务密钥或自有后端代理地址，重启 `pnpm dev` 即可自动从「本地演示模式」切换为真实模型服务：
+在原生 JS、Angular 或 React 示例目录中复制 `.env.example` 为 `.env`，填写至少一个服务密钥或自有后端代理地址，重启 `pnpm dev` 即可自动从「本地演示模式」切换为真实模型服务：
 
 ```env
 VITE_DEEPSEEK_API_KEY=你的开发密钥
