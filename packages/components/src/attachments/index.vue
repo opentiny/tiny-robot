@@ -29,10 +29,10 @@ const actualListType = computed(() => getAttachmentVariant(fileList.value, props
 // 图片预览逻辑
 const { handlePreview, renderPreview } = useImagePreview(fileList, emit, { enableDownload: true })
 
-function handlePreviewAction(event: MouseEvent, file: Attachment, handler: ActionButton['handler']) {
+function handlePreviewAction(event: MouseEvent, file: Attachment, action: ActionButton) {
   // The handler can synchronously unmount the originating FileCard.
   const files = fileList.value.slice()
-  handler?.(file)
+  action.handler?.(file)
   handlePreview(event, file, files)
 }
 

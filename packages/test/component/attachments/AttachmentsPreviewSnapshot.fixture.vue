@@ -2,7 +2,7 @@
 import { h, nextTick, onBeforeUnmount, onMounted, ref, render } from 'vue'
 import { TrAttachments, type Attachment } from '@opentiny/tiny-robot'
 
-const props = defineProps<{ writeback?: 'same-id' | 'different-id' | 'clear'; cancelPreview?: boolean }>()
+const props = defineProps<{ writeback?: 'none' | 'same-id' | 'different-id' | 'clear'; cancelPreview?: boolean }>()
 const host = ref<HTMLElement>()
 const calls = ref<unknown[][]>([])
 const original =
@@ -18,7 +18,8 @@ const actions = [
     type: 'preview',
     label: 'Preview file',
     handler(file: Attachment) {
-      calls.value.push(['handler', file.id, file.name])
+      calls.value.push(['handler', this.label, file.id, file.name])
+      if (props.writeback === 'none') return
       renderAttachments(
         props.writeback === 'clear'
           ? []

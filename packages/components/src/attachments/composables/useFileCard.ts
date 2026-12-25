@@ -3,7 +3,7 @@ import { createAttachmentDownloader } from '@opentiny/tiny-robot-core/dom'
 import type { ActionButton, Attachment, FileCardProps, FileCardEmits } from '../index.type'
 
 export type FileCardInteractionEmits = FileCardEmits &
-  ((e: 'preview-action', event: MouseEvent, file: Attachment, handler: ActionButton['handler']) => void)
+  ((e: 'preview-action', event: MouseEvent, file: Attachment, action: ActionButton) => void)
 
 /**
  * 管理文件卡片交互逻辑
@@ -62,7 +62,7 @@ export function useFileCard(props: FileCardProps, emit: FileCardInteractionEmits
   const handleCustomAction = (action: ActionButton, event: MouseEvent) => {
     event.stopPropagation()
     if (action.type === 'preview') {
-      emit('preview-action', event, props.file, action.handler)
+      emit('preview-action', event, props.file, action)
       return
     }
 

@@ -84,6 +84,7 @@ test('preserves cross-realm File references and declared fields in Vue callbacks
 })
 
 for (const { writeback, cancelPreview } of [
+  { writeback: 'none', cancelPreview: false },
   { writeback: 'same-id', cancelPreview: false },
   { writeback: 'different-id', cancelPreview: false },
   { writeback: 'clear', cancelPreview: false },
@@ -101,11 +102,12 @@ for (const { writeback, cancelPreview } of [
 
     await expect(component.getByTestId('calls')).toHaveText(
       JSON.stringify([
-        ['handler', 'image', 'original.png'],
+        ['handler', 'Preview file', 'image', 'original.png'],
         ['preview', 'image', 'original.png', cancelPreview],
       ]),
     )
     if (writeback === 'clear') await expect(cards).toHaveCount(0)
+    else if (writeback === 'none') await expect(cards).toContainText(['original.png', 'next.png'])
     else await expect(cards).toHaveText(/replacement.png/)
 
     const dialog = component.getByRole('dialog', { name: '图片预览' })
