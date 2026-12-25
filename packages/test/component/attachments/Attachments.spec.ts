@@ -3,8 +3,84 @@ import { readFile } from 'node:fs/promises'
 import AttachmentsFixture from './Attachments.fixture.vue'
 import AttachmentsBehaviorFixture from './AttachmentsBehavior.fixture.vue'
 import AttachmentsFilesFixture from './AttachmentsFiles.fixture.vue'
+import AttachmentsLifecycleFixture from './AttachmentsLifecycle.fixture.vue'
 
 const failed = ['retry', 'report', 'error', 'Upload interrupted']
+
+for (const url of [undefined, '/host-file.txt']) {
+  test(`skips download after synchronous unmount and preserves the link contract (url: ${url})`, async ({
+    mount,
+    page,
+  }) => {
+    const component = await mount(AttachmentsLifecycleFixture, { props: { url } })
+    const downloads: string[] = []
+    page.on('download', (download) => downloads.push(download.suggestedFilename()))
+    const initialUrl = page.url()
+    await component.locator('[data-file-type]').filter({ hasText: 'custom.txt' }).hover()
+    const result = await component
+      .getByRole('link', { name: '下载' })
+      .first()
+      .evaluate((link) => {
+        const created: (Blob | MediaSource)[] = []
+        const frames: FrameRequestCallback[] = []
+        const create = URL.createObjectURL
+        const frame = window.requestAnimationFrame
+        URL.createObjectURL = (blob) => {
+          created.push(blob)
+          return 'blob:unexpected'
+        }
+        window.requestAnimationFrame = (callback) => {
+          frames.push(callback)
+          return 1
+        }
+        try {
+          const event = new MouseEvent('click', { bubbles: true, cancelable: true })
+          link.dispatchEvent(event)
+          return { prevented: event.defaultPrevented, created: created.length, frames: frames.length }
+        } finally {
+          URL.createObjectURL = create
+          window.requestAnimationFrame = frame
+        }
+      })
+    expect(result).toEqual({ prevented: !url, created: 0, frames: 0 })
+    await expect(component.getByRole('link', { name: '下载' })).toHaveCount(0)
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
+    expect(page.url()).toBe(initialUrl)
+    expect(downloads).toEqual([])
+    await expect(page.locator('a[download]')).toHaveCount(0)
+  })
+}
+
+test('preserves cross-realm File references and declared fields in Vue callbacks', async ({ mount }) => {
+  const component = await mount(AttachmentsLifecycleFixture, {
+    props: { url: '/host-file.txt', crossRealm: true },
+  })
+  const local = component.locator('[data-file-type]').filter({ hasText: 'custom.txt' })
+  await local.hover()
+  await local.getByRole('link', { name: '下载' }).click()
+  const file = {
+    id: 'local',
+    name: 'custom.txt',
+    status: 'success',
+    message: 'host message',
+    fileType: 'pdf',
+    size: 42,
+    url: '/host-file.txt',
+  }
+  await expect(component.getByTestId('calls')).toHaveText(JSON.stringify([['download', true, false, file]]))
+  await component.locator('[data-file-type]').filter({ hasText: 'remote.txt' }).hover()
+  await component
+    .locator('[data-file-type]')
+    .filter({ hasText: 'remote.txt' })
+    .getByRole('button', { name: '移除文件' })
+    .click()
+  await local.hover()
+  await local.getByRole('button', { name: '移除文件' }).click()
+  await expect(component.getByTestId('calls')).toContainText(JSON.stringify(['remaining', true, false, file]))
+  await expect(component.getByTestId('calls')).toContainText(JSON.stringify(['remove', true, false, file]))
+})
 
 test('AT-01 retries the failed file, waits for host writeback, and downloads notes', async ({ mount }) => {
   const component = await mount(AttachmentsFixture)

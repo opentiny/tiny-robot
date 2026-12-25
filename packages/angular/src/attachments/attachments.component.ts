@@ -334,8 +334,8 @@ export class TrAttachmentsComponent {
     this.itemsChange.emit(remaining)
   }
 
-  protected showPreview(event: MouseEvent, file: Attachment) {
-    const selected = getAttachmentPreview(this.files(), file)
+  protected showPreview(event: MouseEvent, file: Attachment, files: readonly Attachment[] = this.files()) {
+    const selected = getAttachmentPreview(files, file)
     this.preview.emit({ event, file })
     if (event.defaultPrevented || this.disposed) return
     if (selected) this.activePreview.set(selected)
@@ -358,12 +358,14 @@ export class TrAttachmentsComponent {
 
   protected runAction(event: MouseEvent, action: AttachmentAction, file: Attachment) {
     event.stopPropagation()
+    const files = this.files()
     action.handler?.(file)
     if (action.type === 'download') {
       this.download.emit({ event, file })
       if (!this.disposed) this.downloader.download(event, file)
+      else if (file.rawFile && !file.url) event.preventDefault()
     } else if (action.type === 'preview') {
-      this.showPreview(event, file)
+      this.showPreview(event, file, files)
     } else {
       this.action.emit({ action, file })
     }

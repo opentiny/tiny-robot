@@ -1,5 +1,5 @@
 import { StrictMode } from 'react'
-import { cleanup, fireEvent, render, within } from '@testing-library/react'
+import { cleanup, createEvent, fireEvent, render, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Attachments, type Attachment, type AttachmentAction } from '../src'
 
@@ -118,7 +118,10 @@ describe('Attachments native React adapter', () => {
       fireEvent.click(getAllByRole('link', { name: '下载' })[0])
       expect(create).not.toHaveBeenCalled()
       rerender(view(false))
-      fireEvent.click(getAllByRole('link', { name: '下载' })[0])
+      const link = getAllByRole('link', { name: '下载' })[0]
+      const event = createEvent.click(link)
+      fireEvent(link, event)
+      expect(event.defaultPrevented).toBe(true)
       if (unmountOnDownload) {
         expect(create).not.toHaveBeenCalled()
         expect(frame).not.toHaveBeenCalled()

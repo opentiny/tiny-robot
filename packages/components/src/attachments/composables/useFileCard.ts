@@ -10,6 +10,7 @@ import type { ActionButton, FileCardProps, FileCardEmits } from '../index.type'
  */
 export function useFileCard(props: FileCardProps, emit: FileCardEmits) {
   const downloader = createAttachmentDownloader()
+  let disposed = false
 
   const isImage = computed(() => props.file.fileType === 'image')
 
@@ -33,7 +34,8 @@ export function useFileCard(props: FileCardProps, emit: FileCardEmits) {
     emit('download', event, props.file)
 
     // 对于本地文件，执行内部下载逻辑（除非外部使用了 .prevent）
-    downloader.download(event, props.file)
+    if (!disposed) downloader.download(event, props.file)
+    else if (props.file.rawFile && !props.file.url) event.preventDefault()
   }
 
   /**
@@ -70,7 +72,10 @@ export function useFileCard(props: FileCardProps, emit: FileCardEmits) {
     }
   }
 
-  onBeforeUnmount(downloader.dispose)
+  onBeforeUnmount(() => {
+    disposed = true
+    downloader.dispose()
+  })
 
   return {
     isImage,

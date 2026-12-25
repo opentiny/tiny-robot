@@ -185,6 +185,7 @@ function FileCard({
     if (action.type === 'download') {
       onDownload(event.nativeEvent)
       if (mounted.current) downloader.download(event.nativeEvent, file)
+      else if (file.rawFile && !file.url) event.preventDefault()
     } else if (action.type === 'preview') {
       onPreview(event.nativeEvent)
     } else {
