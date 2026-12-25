@@ -1,5 +1,5 @@
 import { makeProjectLink } from '../src/project-link.mjs'
-import { echartsPreset, tinyRobotImports } from './dependency-presets.mjs'
+import { tinyRobotImports, tinyRobotPeers } from './dependency-presets.mjs'
 import { bundledRuntimes } from './runtime-assets.mjs'
 
 /**
@@ -25,15 +25,7 @@ export function createPlaygroundProject({ tinyRobotVersion, importMap, component
     if (project.framework !== 'vue' || !/^(?:latest|\d+\.\d+\.\d+(?:-[\w.-]+)?)$/.test(tinyRobotVersion)) {
       throw new Error('TinyRobot 组件库版本需要 Vue 项目和 latest 或完整版本号。')
     }
-    const tinyVue = 'https://cdn.jsdelivr.net/npm/@opentiny/vue-runtime@3/dist3/'
-    componentImports = {
-      ...tinyRobotImports(tinyRobotVersion),
-      '@opentiny/vue': tinyVue + 'tiny-vue-pc.mjs',
-      '@opentiny/vue-common': tinyVue + 'tiny-vue-common.mjs',
-      '@opentiny/vue-icon': tinyVue + 'tiny-vue-icon.mjs',
-      '@opentiny/vue-locale': tinyVue + 'tiny-vue-locale.mjs',
-      echarts: echartsPreset('5.6.0'),
-    }
+    componentImports = { ...tinyRobotImports(tinyRobotVersion), ...tinyRobotPeers }
   }
 
   const savedMap = JSON.parse(project.files['import-map.json'] ?? '{}')

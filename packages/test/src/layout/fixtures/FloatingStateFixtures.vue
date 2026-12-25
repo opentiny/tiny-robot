@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { TrLayout } from '@opentiny/tiny-robot'
-import type { LayoutFloatingOptions, LayoutFloatingState } from '@opentiny/tiny-robot'
+import type { LayoutFloatingOptions, LayoutFloatingState, LayoutProps } from '@opentiny/tiny-robot'
 
 const blockedFloatingState = ref<LayoutFloatingState>({
   placement: 'top-left',
@@ -113,26 +113,26 @@ const placementDefaults: Array<{ marker: string; config: LayoutFloatingState }> 
   },
 ]
 
-const blockedFloatingLayoutProps = computed<Record<string, unknown>>(() => ({
+const blockedFloatingLayoutProps = computed<LayoutProps>(() => ({
   mode: 'floating',
   floatingState: blockedFloatingState.value,
   floatingOptions: blockedFloatingOptions,
 }))
 
-const uncontrolledFloatingLayoutProps = computed<Record<string, unknown>>(() => ({
+const uncontrolledFloatingLayoutProps = computed<LayoutProps>(() => ({
   mode: 'floating',
   defaultFloatingState: uncontrolledDefaultFloatingState.value,
   floatingOptions: uncontrolledFloatingOptions,
 }))
 
-const undefinedFloatingLayoutProps = computed<Record<string, unknown>>(() => ({
+const undefinedFloatingLayoutProps = computed<LayoutProps>(() => ({
   mode: 'floating',
   floatingState: undefined,
   defaultFloatingState: undefinedFloatingDefaultState.value,
   floatingOptions: uncontrolledFloatingOptions,
 }))
 
-function getPlacementLayoutProps(config: LayoutFloatingState): Record<string, unknown> {
+function getPlacementLayoutProps(config: LayoutFloatingState): LayoutProps {
   return {
     mode: 'floating',
     defaultFloatingState: config,

@@ -3,6 +3,7 @@ import type { Plugin } from 'vue'
 import MultiFrameworkSwitcher from './components/FrameworkSwitcher.vue'
 import { createFrameworkState, frameworkStateKey, syncFrameworkOnNavigation } from './framework-state.js'
 
+export { default as PlaygroundIcon } from './components/PlaygroundIcon.vue'
 export { default as MultiFrameworkExamplePreview } from './components/ExamplePreview.vue'
 
 export const multiFrameworkDemoClient: Plugin<[Router]> = {

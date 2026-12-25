@@ -1,10 +1,53 @@
 <script setup lang="ts">
+import { inBrowser, onContentUpdated } from 'vitepress'
+import { onMounted, onUnmounted, shallowRef, useTemplateRef, watchPostEffect } from 'vue'
 import { useSharedFramework, useStandaloneFramework } from '../framework-state'
-import { frameworks, resolveFramework } from '../frameworks'
+import { frameworks, resolveFramework, type Framework } from '../frameworks'
 
 const { variant = 'buttons' } = defineProps<{ variant?: 'buttons' | 'select' }>()
 
 const { framework, selectFramework } = useSharedFramework() ?? useStandaloneFramework()
+
+const picker = useTemplateRef<HTMLDivElement>('picker')
+const frameworkIds = Object.keys(frameworks) as Framework[]
+
+const codeTabs = shallowRef<{ input: HTMLInputElement; block: Element; id: Framework }[]>([])
+let listeners: AbortController | undefined
+
+function bindCodeGroups() {
+  listeners?.abort()
+  listeners = new AbortController()
+  const { signal } = listeners
+  const article = picker.value?.closest('.vp-doc')
+  if (!article) return
+  codeTabs.value = Array.from(article.querySelectorAll('.vp-code-group')).flatMap((group) => {
+    if (group.closest('.example-source')) return []
+    const inputs = Array.from(group.querySelectorAll<HTMLInputElement>(':scope > .tabs > input[type="radio"]'))
+    const blocks = group.querySelector(':scope > .blocks')?.children
+    if (!blocks || blocks.length !== frameworkIds.length || inputs.length !== frameworkIds.length) return []
+    const tabs = inputs.flatMap((input, index) => {
+      const label = input.nextElementSibling?.getAttribute('data-title')
+      const id = frameworkIds.find((key) => frameworks[key] === label)
+      return id ? [{ input, block: blocks[index], id }] : []
+    })
+    if (new Set(tabs.map(({ id }) => id)).size !== frameworkIds.length) return []
+    for (const { input, id } of tabs) input.addEventListener('change', () => selectFramework(id), { signal })
+    return tabs
+  })
+}
+
+onMounted(bindCodeGroups)
+if (inBrowser) onContentUpdated(bindCodeGroups)
+onUnmounted(() => listeners?.abort())
+
+// VitePress tracks the selected radio and visible block separately. Synthetic
+// clicks would also scroll the page to each of the other code groups.
+watchPostEffect(() => {
+  for (const { input, block, id } of codeTabs.value) {
+    input.checked = id === framework.value
+    block.classList.toggle('active', input.checked)
+  }
+})
 
 function selectFromDropdown(event: Event) {
   selectFramework(resolveFramework((event.currentTarget as HTMLSelectElement).value))
@@ -12,12 +55,12 @@ function selectFromDropdown(event: Event) {
 </script>
 
 <template>
-  <div v-if="variant === 'select'" class="framework-picker framework-picker--select">
+  <div v-if="variant === 'select'" ref="picker" class="framework-picker framework-picker--select">
     <select aria-label="示例框架" :value="framework" @change="selectFromDropdown">
       <option v-for="(label, id) in frameworks" :key="id" :value="id">{{ label }}</option>
     </select>
   </div>
-  <div v-else class="framework-picker framework-picker--buttons" role="group" aria-label="示例框架">
+  <div v-else ref="picker" class="framework-picker framework-picker--buttons" role="group" aria-label="示例框架">
     <button
       v-for="(label, id) in frameworks"
       :key="id"

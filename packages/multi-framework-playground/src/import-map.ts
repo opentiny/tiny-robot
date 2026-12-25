@@ -1,5 +1,5 @@
 import type { Framework } from './project-link.mjs'
-import { bundledRuntimeAssets, frameworkModules, frameworkPackages } from './runtime-presets'
+import { bundledRuntimeAssets, frameworkModules, frameworkPackages, isBundledModule } from './runtime-presets'
 
 export const importMapFile = 'import-map.json'
 export const emptyImportMapSource = '{\n  "imports": {}\n}\n'
@@ -55,11 +55,10 @@ function moduleURL(name: string, target: unknown, base: string) {
       // Invalid URLs get the same message as unsupported protocols.
     }
   }
-  const preset =
-    typeof target === 'string' && target.startsWith('./') && Object.hasOwn(bundledRuntimeAssets, target.slice(2))
   if (
     !url ||
-    (!preset && (typeof target !== 'string' || !target.startsWith('https://') || !httpsOrigin.test(url.origin))) ||
+    (!isBundledModule(target) &&
+      (typeof target !== 'string' || !target.startsWith('https://') || !httpsOrigin.test(url.origin))) ||
     url.username ||
     url.password
   ) {

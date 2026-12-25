@@ -3,10 +3,10 @@ import { createStarterHash } from './tinyrobot-starter.mjs'
 
 const style = 'button { font: inherit; padding: 0.5rem 0.75rem; }\n'
 
-export async function createStarterLinks() {
+export async function createStarterLinks({ workspace = false } = {}) {
   const base = 'https://playground.invalid/'
   const [vue, react, angular] = await Promise.all([
-    createStarterHash(),
+    createStarterHash(workspace),
     createDemoUrl(base, {
       framework: 'react',
       entry: 'Counter.tsx',

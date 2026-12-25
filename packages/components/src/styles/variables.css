@@ -176,7 +176,7 @@
   --tr-suggestion-popover-item-hover-box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
   --tr-suggestion-popover-item-border-color: #f0f0f0;
   --tr-suggestion-popover-close-bg-color: var(--tr-icon-button-bg);
-  --tr-suggestion-popover-close-hover-bg-color: var(--tr-icon-button-hover-bg);
+  --tr-suggestion-popover-close-hover-bg-color: var(--tr-icon-button-hover-bg, var(--tr-container-bg-hover));
   --tr-suggestion-popover-close-color: var(--tr-text-secondary);
   --tr-suggestion-popover-loading-color: var(--tr-text-tertiary);
   --tr-suggestion-popover-no-data-color: var(--tr-text-primary);
@@ -371,7 +371,7 @@
   --tr-suggestion-popover-item-hover-box-shadow: 0 4px 16px rgba(0, 0, 0, 0.48);
   --tr-suggestion-popover-item-border-color: rgba(255, 255, 255, 0.08);
   --tr-suggestion-popover-close-bg-color: var(--tr-icon-button-bg);
-  --tr-suggestion-popover-close-hover-bg-color: var(--tr-icon-button-hover-bg);
+  --tr-suggestion-popover-close-hover-bg-color: var(--tr-icon-button-hover-bg, var(--tr-container-bg-hover));
   --tr-suggestion-popover-close-color: var(--tr-text-secondary);
   --tr-suggestion-popover-loading-color: var(--tr-text-tertiary);
   --tr-suggestion-popover-no-data-color: var(--tr-text-primary);
