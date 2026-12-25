@@ -1,5 +1,6 @@
 import { onBeforeUnmount, computed } from 'vue'
 import { createAttachmentDownloader } from '@opentiny/tiny-robot-core/dom'
+import type { Attachment } from '@opentiny/tiny-robot-core/attachments'
 import type { ActionButton, FileCardProps, FileCardEmits } from '../index.type'
 
 /**
@@ -17,8 +18,8 @@ export function useFileCard(props: FileCardProps, emit: FileCardEmits) {
   /**
    * 处理文件预览
    */
-  const handlePreview = (event: MouseEvent) => {
-    emit('preview', event, props.file)
+  const handlePreview = (event: MouseEvent, file = props.file, files?: readonly Attachment[]) => {
+    emit('preview', event, file, files)
   }
 
   /**
@@ -58,13 +59,15 @@ export function useFileCard(props: FileCardProps, emit: FileCardEmits) {
    */
   const handleCustomAction = (action: ActionButton, event: MouseEvent) => {
     event.stopPropagation()
+    const file = props.file
+    const previewFiles = props.previewFiles
 
     if (action.handler) {
-      action.handler(props.file)
+      action.handler(file)
     }
 
     if (action.type === 'preview') {
-      handlePreview(event)
+      handlePreview(event, file, previewFiles)
     } else if (action.type === 'download') {
       downloadFile(event)
     } else {

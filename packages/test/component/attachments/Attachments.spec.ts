@@ -4,6 +4,7 @@ import AttachmentsFixture from './Attachments.fixture.vue'
 import AttachmentsBehaviorFixture from './AttachmentsBehavior.fixture.vue'
 import AttachmentsFilesFixture from './AttachmentsFiles.fixture.vue'
 import AttachmentsLifecycleFixture from './AttachmentsLifecycle.fixture.vue'
+import AttachmentsPreviewSnapshotFixture from './AttachmentsPreviewSnapshot.fixture.vue'
 
 const failed = ['retry', 'report', 'error', 'Upload interrupted']
 
@@ -80,6 +81,22 @@ test('preserves cross-realm File references and declared fields in Vue callbacks
   await local.getByRole('button', { name: '移除文件' }).click()
   await expect(component.getByTestId('calls')).toContainText(JSON.stringify(['remaining', true, false, file]))
   await expect(component.getByTestId('calls')).toContainText(JSON.stringify(['remove', true, false, file]))
+})
+
+test('keeps the Vue preview event and dialog on the clicked image after a synchronous same-id replacement', async ({
+  mount,
+}) => {
+  const component = await mount(AttachmentsPreviewSnapshotFixture)
+  const card = component.locator('[data-file-type]').filter({ hasText: 'original.png' })
+
+  await card.hover()
+  await card.getByRole('button', { name: 'Preview file' }).click()
+
+  await expect(component.getByTestId('calls')).toHaveText(JSON.stringify([['preview', 'image', 'original.png', false]]))
+  await expect(component.getByTestId('attachment-host').locator('[data-file-type]')).toContainText('replacement.png')
+  await expect(component.getByRole('dialog', { name: '图片预览' })).toBeVisible()
+  await expect(component.getByRole('img', { name: 'original.png', exact: true })).toBeVisible()
+  await expect(component.getByRole('img', { name: 'replacement.png', exact: true })).toHaveCount(0)
 })
 
 test('AT-01 retries the failed file, waits for host writeback, and downloads notes', async ({ mount }) => {

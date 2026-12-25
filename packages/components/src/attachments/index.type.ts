@@ -58,13 +58,14 @@ type BaseCardProps = Pick<AttachmentListProps, 'fileIcons' | 'disabled' | 'actio
 export interface FileCardProps extends BaseCardProps {
   file: Attachment
   variant: 'picture' | 'card' // FileCard组件中variant不支持auto，必须是具体的类型
+  previewFiles?: Attachment[]
   showStatus?: boolean
 }
 
 // FileCard 组件事件
 export interface FileCardEmits {
   (e: 'remove', file: Attachment): void
-  (e: 'preview', event: MouseEvent, file: Attachment): void
+  (e: 'preview', event: MouseEvent, file: Attachment, files?: readonly Attachment[]): void
   (e: 'download', event: MouseEvent, file: Attachment): void
   (e: 'retry', file: Attachment): void
   (e: 'action', payload: { action: ActionButton; file: Attachment }): void

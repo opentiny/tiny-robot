@@ -95,6 +95,7 @@ watch(
         v-for="file in fileList"
         :key="file.id"
         :file="file"
+        :preview-files="fileList.slice()"
         :variant="actualListType"
         :file-icons="fileIcons"
         :disabled="disabled"
