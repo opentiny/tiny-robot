@@ -1,3 +1,4 @@
+import { createSubmitFeedback, submitToBoundConversation } from './bound-submit'
 import type {
   AIRequest,
   BuildPromptInput,
@@ -141,6 +142,8 @@ export async function createQuickAssistTrChatBridge(params: CreateBridgeParams):
     import('@opentiny/tiny-robot-chat/experimental'),
   ])
 
+  let disposed = false
+  const feedback = createSubmitFeedback()
   const quickAssist = createQuickAssist({
     include: [params.scopeSelector],
     exclude: ['tr-chat', 'tr-chat-ui', '[data-sensitive]', '[data-ai-selection="false"]'],
@@ -168,30 +171,33 @@ export async function createQuickAssistTrChatBridge(params: CreateBridgeParams):
     buildPrompt: buildDemoPrompt,
     adapter: {
       submit: async (request: AIRequest) => {
-        params.onContextChange({
-          source: request.source,
-          selectedText: request.context.text,
-          query: request.query,
-          sanitizedTenant:
-            typeof request.context.businessContext?.tenantId === 'string'
-              ? request.context.businessContext.tenantId
-              : '[已脱敏]',
-          prompt: request.prompt,
-          context: request.context,
-        })
-
-        await params.openPanel()
-        const chatEl = await waitForChatElement(params.getChatElement)
-        await whenTrChatReady(chatEl)
-
-        const runtime = params.getRuntime() ?? chatEl.runtime
-        if (runtime?.activeConversation.value?.requestState === 'processing') {
-          await runtime.actions.abort?.()
+        feedback.clear()
+        try {
+          await submitToBoundConversation({
+            getRuntime: params.getRuntime,
+            getChatElement: params.getChatElement,
+            openPanel: params.openPanel,
+            waitForElement: () => waitForChatElement(params.getChatElement),
+            ready: whenTrChatReady,
+            isDisposed: () => disposed,
+            text: request.prompt,
+            beforeSend: () =>
+              params.onContextChange({
+                source: request.source,
+                selectedText: request.context.text,
+                query: sanitizeText(request.query),
+                sanitizedTenant:
+                  typeof request.context.businessContext?.tenantId === 'string'
+                    ? request.context.businessContext.tenantId
+                    : '[已脱敏]',
+                prompt: request.prompt,
+                context: request.context,
+              }),
+          })
+        } catch (error) {
+          if (!disposed) feedback.show()
+          throw error
         }
-
-        const accepted = await chatEl.send({ text: request.prompt })
-        if (!accepted) throw new Error('tr-chat 未接受本次发送请求')
-        void chatEl.focusInput()
       },
     },
   })
@@ -207,6 +213,10 @@ export async function createQuickAssistTrChatBridge(params: CreateBridgeParams):
         suggestions: metric.suggestions,
       })
     },
-    destroy: () => quickAssist.destroy(),
+    destroy: () => {
+      disposed = true
+      feedback.clear()
+      quickAssist.destroy()
+    },
   }
 }

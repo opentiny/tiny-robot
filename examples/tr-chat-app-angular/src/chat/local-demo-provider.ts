@@ -22,7 +22,7 @@ function extractLastUserText(requestBody: MessageRequestBody): string {
 
 function buildDemoMarkdownReply(prompt: string): string {
   const text = prompt.trim()
-  if (/CPU|94%|负载/i.test(text)) {
+  if (/CPU|94%|负载偏高|负载过高/i.test(text)) {
     return [
       '### ECS 集群 CPU 使用率告警排查建议',
       '',

@@ -29,6 +29,8 @@ pnpm type-check
 pnpm build
 ```
 
+本地演示历史保存在独立 localStorage 命名空间，刷新可恢复；真实模型模式在当前 Runtime 保留历史，刷新不会恢复，也不会读取旧的混合历史，以避免旧服务或账号上下文被发送给新配置。
+
 ## 3 核心结构
 
 - `src/chat/quick-assist-bridge.ts`：框架无关的 QuickAssist ↔ `tr-chat` 桥接器，处理 Light DOM 选区隔离、上下文脱敏、`whenTrChatReady` 时序、并发流控与发送聚焦。

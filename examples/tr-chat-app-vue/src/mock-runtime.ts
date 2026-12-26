@@ -1,3 +1,4 @@
+import { createSessionStorage } from './session-storage'
 import { createChatRuntime, type ChatRuntimeHandle } from '@opentiny/tiny-robot-chat'
 import type { ChatCompletion, MessageRequestBody } from '@opentiny/tiny-robot-kit'
 
@@ -54,7 +55,7 @@ function buildReply(prompt: string): string {
 export function createDemoChatRuntime(): ChatRuntimeHandle {
   return createChatRuntime({
     conversation: {
-      autoSaveMessages: false,
+      storage: createSessionStorage(),
       useMessageOptions: {
         responseProvider: async function* (requestBody, abortSignal): AsyncGenerator<ChatCompletion> {
           const reply = buildReply(lastUserText(requestBody))

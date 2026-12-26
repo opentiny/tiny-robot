@@ -64,7 +64,7 @@ const quickAssist = createQuickAssist({
 
 ### 2. 面板冷启动与 `whenTrChatReady` 时序
 
-业务工作台中 `tr-chat` 通常默认收起（例如隐藏在悬浮窗或侧边抽屉中）。在未就绪前调用 `chat.send()` 会抛出 `tr-chat is not ready` 错误。桥接层应统一遵循以下顺序：
+业务工作台中 `tr-chat` 通常默认收起（例如隐藏在悬浮窗或侧边抽屉中）。在未就绪前调用 `chat.send()` 会抛出 `tr-chat is not ready` 错误。桥接层在提交入口先绑定当前运行时、会话 ID 及 `conversationNavigationRevision`（包括切走又切回），每次异步面板展开、就绪、停止生成后都检查目标未改变；目标变化则停止并提示重新提交。以下为顺序示意，完整实现见通用桥接层：
 
 ```ts
 await openChatPanel() // 1. 通知宿主展开浮窗或抽屉
@@ -84,13 +84,14 @@ QuickAssist 默认生成的 `request.prompt` 等于 `suggestion?.prompt ?? query
 
 ### 4. 正在流式生成时的并发处理
 
-如果用户在上一个回答尚未结束（`runtime.activeConversation.value?.requestState === 'processing'`）时再次划词提交，直接调用 `chat.send()` 会因为回合未结束而返回 `false`。桥接层应明确处理策略：
+如果用户在上一个回答尚未结束（`runtime.activeConversation.value?.requestState === 'processing'`）时再次划词提交，直接调用 `chat.send()` 会因为回合未结束而返回 `false`。桥接层应明确处理策略，并且只在目标仍有效时中止生成：
 
 ```ts
-const runtime = getRuntime?.() ?? chatEl.runtime
+// runtime 在提交入口绑定，不从等待后的活跃会话重新读取
 if (runtime?.activeConversation.value?.requestState === 'processing') {
   // 策略 A：中止当前生成并发送新问题（默认）
   await runtime.actions.abort?.()
+  // 再次校验绑定目标及导航 revision 后才发送
   // 策略 B：或调用 await runtime.actions.createConversation() 在新会话中提问
 }
 ```
@@ -143,6 +144,8 @@ VITE_ALIYUN_DASHSCOPE_KEY=你的开发密钥
 VITE_DEEPSEEK_API_URL=/api/deepseek/chat/completions
 ```
 
+原生 JS、React、Angular 的本地模拟历史使用独立的新存储命名空间，不读取此前的混合历史。真实模型模式仅保留当前运行时会话（刷新后不恢复历史），避免将旧账号或模型服务中的会话自动发送给新服务。Vue 演示仅保留当前运行时会话，不读取旧混合存储。
+
 ## 本地回归验证（无模型网络请求）
 
 在仓库根目录安装工作区依赖并安装 Playwright Chromium（`pnpm -F tiny-robot-test exec playwright install chromium`），在四个独立示例中安装依赖。以 Node.js 22 构建四个示例并运行冒烟脚本：
@@ -155,9 +158,12 @@ for app in js react angular vue; do
   (cd "examples/tr-chat-app-$app" && pnpm type-check && pnpm build) || exit 1
 done
 node examples/verify-quick-assist-tr-chat.cjs
+for app in js react angular vue; do
+  APP="$app" node --experimental-strip-types --test examples/verify-bound-submit.test.mjs || exit 1
+done
 ```
 
-脚本仅启动本机临时静态服务和 Chromium，阻止所有非本机请求，放慢本地模拟流式回复以稳定覆盖生成中二次划词。每个技术栈检查首次请求已进入 processing、第二次划词中止第一轮并在同一会话完成第二轮，且没有重复消息、未脱敏租户值、浏览器异常或外部请求。
+脚本仅启动本机临时静态服务和 Chromium，阻止所有非本机请求，放慢本地模拟流式回复以稳定覆盖生成中二次划词。每个技术栈检查首次请求已进入 processing、第二次划词中止第一轮并在同一会话完成第二轮，且没有重复消息、未脱敏租户值、浏览器异常或外部请求。另模拟真实 abort 等待期间切换 A→B→A，检查旧请求停止且不会向任一会话追加错误消息。需要时可设置 `QA_CHROME_PATH` 指定本机 Chrome 路径。
 
 ## 相关文档
 
