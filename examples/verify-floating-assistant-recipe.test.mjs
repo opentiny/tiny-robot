@@ -106,3 +106,14 @@ test('best-practice verification exits when browser smoke fails', () => {
   )
   assert.match(guide, /^node examples\/verify-quick-assist-tr-chat\.cjs \|\| exit 1$/m)
 })
+
+test('best-practice guide states the custom runtime navigation contract', () => {
+  const guide = readFileSync(
+    new URL('../docs/src/best-practices/quick-assist-with-tr-chat.md', import.meta.url),
+    'utf8',
+  )
+  assert.match(guide, /自定义 Runtime 必须提供 `conversationNavigationRevision`/)
+  assert.match(guide, /每次会话切换[^。]*同步递增 1/)
+  assert.match(guide, /A→B→A/)
+  assert.match(guide, /`useChatRuntimeFromConversation`[^。]*已满足/)
+})

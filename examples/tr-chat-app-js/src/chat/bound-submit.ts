@@ -13,12 +13,21 @@ interface BoundSubmitOptions {
   isDisposed?: () => boolean
 }
 
+class NavigationRevisionError extends Error {
+  constructor() {
+    super('对话接入配置错误：Runtime 必须提供有效的 conversationNavigationRevision，请联系应用维护者。')
+  }
+}
+
 // Bind to the runtime and navigation revision before any asynchronous UI operation.
 export async function submitToBoundConversation(options: BoundSubmitOptions): Promise<void> {
   const runtime = options.getRuntime()
-  if (!runtime || !runtime.conversationNavigationRevision) throw new Error('对话未就绪，请稍后重试。')
+  if (!runtime) throw new Error('对话未就绪，请稍后重试。')
+  let revision = runtime.conversationNavigationRevision?.value
+  if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0) {
+    throw new NavigationRevisionError()
+  }
   let conversationId = runtime.activeConversation.value?.id ?? null
-  let revision = runtime.conversationNavigationRevision.value
   let element = options.getChatElement()
   const assertTarget = () => {
     if (
@@ -87,12 +96,13 @@ export function createSubmitFeedback() {
       removeAlert()
       return generation
     },
-    show(submission: number) {
+    show(submission: number, error?: unknown) {
       if (submission !== generation) return
       removeAlert()
       alert = document.createElement('div')
       alert.setAttribute('role', 'alert')
-      alert.textContent = '对话目标已变化或发送未成功，请在当前会话重新提交。'
+      alert.textContent =
+        error instanceof NavigationRevisionError ? error.message : '对话目标已变化或发送未成功，请在当前会话重新提交。'
       Object.assign(alert.style, {
         position: 'fixed',
         top: '16px',

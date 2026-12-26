@@ -65,7 +65,7 @@ const quickAssist = createQuickAssist({
 
 ### 2. 面板冷启动与 `whenTrChatReady` 时序
 
-业务工作台中 `tr-chat` 通常默认收起（例如隐藏在悬浮窗或侧边抽屉中）。在未就绪前调用 `chat.send()` 会抛出 `tr-chat is not ready` 错误。桥接层在提交入口先绑定当前运行时、会话 ID 及 `conversationNavigationRevision`（包括切走又切回），每次异步面板展开、就绪、停止生成后都检查目标未改变；目标变化则停止并提示重新提交。宿主必须在接入桥接层时提供 `getRuntime`，即使面板/元素尚未挂载也要能取得当前 Runtime；不要等面板挂载后再从元素推断目标。下面以共享辅助函数展示接入方式：
+业务工作台中 `tr-chat` 通常默认收起（例如隐藏在悬浮窗或侧边抽屉中）。在未就绪前调用 `chat.send()` 会抛出 `tr-chat is not ready` 错误。桥接层在提交入口先绑定当前运行时、会话 ID 及 `conversationNavigationRevision`（包括切走又切回），每次异步面板展开、就绪、停止生成后都检查目标未改变；目标变化则停止并提示重新提交。宿主必须在接入桥接层时提供 `getRuntime`，即使面板/元素尚未挂载也要能取得当前 Runtime；不要等面板挂载后再从元素推断目标。自定义 Runtime 必须提供 `conversationNavigationRevision`（初始值为非负安全整数），每次会话切换（包括 A→B→A，以及显式创建并切换到新会话）都必须同步递增 1；使用 `useChatRuntimeFromConversation` 创建的 Runtime 已满足此要求。缺少有效 revision 时，桥接层会在面板打开前拒绝提交并提示接入配置错误，不应通过重试绕过。下面以共享辅助函数展示接入方式：
 
 ```ts
 await submitToBoundConversation({

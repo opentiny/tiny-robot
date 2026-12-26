@@ -173,3 +173,44 @@ test('cold-mounted chat without a host runtime cannot open or send', async () =>
   assert.equal(opened, 0)
   assert.deepEqual(f.counts, { aborted: 0, sent: 0 })
 })
+
+test('custom runtime without a valid navigation revision fails with an integration diagnostic before any side effect', async () => {
+  for (const navigationRevision of [undefined, { value: undefined }, { value: NaN }]) {
+    const f = fixture('')
+    f.options.getRuntime().conversationNavigationRevision = navigationRevision
+    let opened = 0
+    f.options.openPanel = async () => {
+      opened++
+    }
+    await assert.rejects(submitToBoundConversation(f.options), /conversationNavigationRevision/)
+    assert.equal(opened, 0)
+    assert.deepEqual(f.counts, { aborted: 0, sent: 0 })
+  }
+})
+
+test('current integration failure has a specific alert without exposing arbitrary provider errors', async (t) => {
+  const alerts = new Set()
+  const original = globalThis.document
+  t.after(() => {
+    if (original === undefined) delete globalThis.document
+    else globalThis.document = original
+  })
+  globalThis.document = {
+    body: { append: (element) => alerts.add(element) },
+    createElement: () => {
+      const element = { style: {}, setAttribute() {}, remove: () => alerts.delete(element) }
+      return element
+    },
+  }
+  const f = fixture('')
+  delete f.options.getRuntime().conversationNavigationRevision
+  const feedback = createSubmitFeedback()
+  const attempt = feedback.clear()
+  await assert.rejects(submitToBoundConversation(f.options), (error) => {
+    feedback.show(attempt, error)
+    return true
+  })
+  assert.match([...alerts][0].textContent, /conversationNavigationRevision/)
+  feedback.show(feedback.clear(), new Error('synthetic secret'))
+  assert.doesNotMatch([...alerts][0].textContent, /synthetic secret/)
+})
