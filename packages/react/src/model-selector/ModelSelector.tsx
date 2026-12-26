@@ -578,14 +578,14 @@ export function ModelSelector(props: ModelSelectorProps) {
     if (!snapshot.isOpen) {
       return
     }
-    const ownerDoc = referenceRef.current?.ownerDocument ?? document
+    const ownerDoc = floatingEl?.ownerDocument
     return observeFocusInside(floatingEl, ownerDoc, (inside) => {
       focusInsideFloatingRef.current = inside
       if (inside) {
         closeFocusIntent.clear()
       }
     })
-  }, [snapshot.isOpen, floatingEl, closeFocusIntent])
+  }, [snapshot.isOpen, floatingEl, portalTarget, closeFocusIntent])
 
   // Focus restoration on confirmed open -> closed transition only.
   useEffect(() => {

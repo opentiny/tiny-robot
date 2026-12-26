@@ -202,21 +202,23 @@ const listboxId = `${idPrefix}-listbox`
 const referenceEl = shallowRef<HTMLElement | null>(null)
 const floatingEl = shallowRef<HTMLElement | null>(null)
 const closeFocusIntent = createCloseFocusIntent()
+const teleportTarget = useResolvedOverlayTarget(
+  referenceEl,
+  () => props.appendTo,
+  () => snapshot.value.isOpen,
+)
 watch(
-  floatingEl,
-  (el, _previous, onCleanup) => {
+  [floatingEl, teleportTarget],
+  ([el], _previous, onCleanup) => {
     if (!el) return
-    const stop = observeFocusInside(el, referenceEl.value?.ownerDocument, (inside) => {
+    // Teleport may move the same DOM node to a new root (or ownerDocument).
+    // Rebind once the DOM move has completed so the observer tracks its actual ancestry.
+    const stop = observeFocusInside(el, el.ownerDocument, (inside) => {
       if (inside) closeFocusIntent.clear()
     })
     onCleanup(stop)
   },
   { flush: 'post' },
-)
-const teleportTarget = useResolvedOverlayTarget(
-  referenceEl,
-  () => props.appendTo,
-  () => snapshot.value.isOpen,
 )
 
 const triggerText = computed(() => {
@@ -308,9 +310,7 @@ watch(
   async (open, previous) => {
     if (!open) {
       if (previous) {
-        const shouldRestoreFocus = closeFocusIntent.consume(
-          isFocusInsideElement(floatingEl.value, referenceEl.value?.ownerDocument),
-        )
+        const shouldRestoreFocus = closeFocusIntent.consume(isFocusInsideElement(floatingEl.value))
 
         if (shouldRestoreFocus) {
           await nextTick()

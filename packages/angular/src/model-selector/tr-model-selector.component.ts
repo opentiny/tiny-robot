@@ -725,7 +725,7 @@ export class TrModelSelectorComponent implements OnInit {
     this.portalRootEl = rootEl
     this.portalMountTarget = target
 
-    const ownerDoc = referenceEl.ownerDocument
+    const ownerDoc = rootEl.ownerDocument
     this.stopFocusInListener = observeFocusInside(this.portalRootEl, ownerDoc, (inside) => {
       this.focusInsideFloating = inside
       if (inside) {
