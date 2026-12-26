@@ -340,6 +340,16 @@ const prepareRangeSelection = (kind: 'block-partial' | 'cross-block') => {
   revision.value += 1
 }
 
+const prepareDocumentSelection = (side: 'start' | 'end') => {
+  const editor = getEditor()
+  if (!editor) return
+
+  const position = side === 'start' ? 1 : editor.state.doc.content.size - 1
+  editor.commands.setTextSelection({ from: position, to: position })
+  editor.commands.focus()
+  revision.value += 1
+}
+
 const prepareSelectBoundary = (side: 'before' | 'after') => {
   const editor = getEditor()
   const select = getTemplateNodes().selects[0]
@@ -585,6 +595,22 @@ onBeforeUnmount(() => {
         @click="prepareSelection('block-range')"
       >
         block range
+      </button>
+      <button
+        v-if="props.kind === 'template'"
+        data-testid="select-doc-start"
+        type="button"
+        @click="prepareDocumentSelection('start')"
+      >
+        doc start
+      </button>
+      <button
+        v-if="props.kind === 'template'"
+        data-testid="select-doc-end"
+        type="button"
+        @click="prepareDocumentSelection('end')"
+      >
+        doc end
       </button>
       <button
         v-if="props.kind === 'template'"
