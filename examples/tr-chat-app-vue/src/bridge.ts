@@ -196,7 +196,7 @@ export async function createQuickAssistTrChatBridge(params: CreateBridgeParams):
               }),
           })
         } catch (error) {
-          if (!disposed) feedback.show(submission)
+          if (!disposed) feedback.show(submission, error)
           throw error
         }
       },

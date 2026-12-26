@@ -244,7 +244,7 @@ export function createQuickAssistChatBridge(options: QuickAssistChatBridgeOption
             beforeSend: () => options.onContextChange?.(summary, { ...request, query: summary.query }),
           })
         } catch (error) {
-          if (!disposed) feedback.show(submission)
+          if (!disposed) feedback.show(submission, error)
           throw error
         }
       },
