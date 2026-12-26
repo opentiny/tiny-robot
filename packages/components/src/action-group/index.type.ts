@@ -12,7 +12,7 @@ export interface ActionGroupEvents {
 
 export interface ActionGroupSlots {
   default: () => VNode | VNode[]
-  moreBtn: () => VNode
+  moreBtn?: () => VNode
 }
 
 export interface ActionGroupItemProps {

@@ -1,5 +1,7 @@
 import type { ChatCompletion, MessageRequestBody } from '@opentiny/tiny-robot-kit'
 import { sseStreamToGenerator } from '@opentiny/tiny-robot-kit'
+import { demoChatReply } from '../chat/shared/demoChatReply'
+import { isIsolatedPreview } from '../chat/shared/mockConversationStorage'
 import { extractSearchQuery, hasMcpTriggerKeyword } from './mockMcp'
 
 /**
@@ -21,6 +23,7 @@ export async function assistantResponseProvider(
   if (useMockMcp) {
     return mockMcpStream(requestBody, abortSignal)
   }
+  if (isIsolatedPreview) return demoChatReply(requestBody, abortSignal)
 
   const response = await fetch('/api/chat/completions', {
     method: 'POST',

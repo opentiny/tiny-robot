@@ -5,6 +5,17 @@ const chat = '@opentiny/tiny-robot-chat'
 const kit = '@opentiny/tiny-robot-kit'
 const svgs = '@opentiny/tiny-robot-svgs'
 
+export const workspaceImports = {
+  [tinyRobot]: './vendor/workspace-components.js',
+  [kit]: './vendor/workspace-kit.js',
+  [chat]: './vendor/workspace-chat.js',
+  [svgs]: './vendor/workspace-svgs.js',
+  [`${tinyRobot}/vanilla`]: './vendor/workspace-vanilla.js',
+  [`${tinyRobot}/dist/style.css`]: './vendor/workspace-components.css',
+  [`${tinyRobot}/vanilla/style.css`]: './vendor/workspace-vanilla.css',
+  [`${chat}/dist/style.css`]: './vendor/workspace-chat.css',
+}
+
 export const tinyRobotPackages = [tinyRobot, chat, kit, svgs]
 
 /** @param {string} version */
@@ -28,3 +39,12 @@ export function tinyRobotImports(version) {
 }
 
 export const echartsPreset = (version) => `${esm}echarts@${version}?bundle&target=es2022`
+
+const tinyVue = 'https://cdn.jsdelivr.net/npm/@opentiny/vue-runtime@3/dist3/'
+export const tinyRobotPeers = {
+  '@opentiny/vue': tinyVue + 'tiny-vue-pc.mjs',
+  '@opentiny/vue-common': tinyVue + 'tiny-vue-common.mjs',
+  '@opentiny/vue-icon': tinyVue + 'tiny-vue-icon.mjs',
+  '@opentiny/vue-locale': tinyVue + 'tiny-vue-locale.mjs',
+  echarts: echartsPreset('5.6.0'),
+}

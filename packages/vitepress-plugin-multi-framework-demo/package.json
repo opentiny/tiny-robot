@@ -53,11 +53,11 @@
     }
   },
   "devDependencies": {
-    "@angular/common": "20.3.35",
-    "@angular/compiler": "20.3.35",
-    "@angular/compiler-cli": "20.3.35",
-    "@angular/core": "20.3.35",
-    "@angular/platform-browser": "20.3.35",
+    "@angular/common": "catalog:angular",
+    "@angular/compiler": "catalog:angular",
+    "@angular/compiler-cli": "catalog:angular",
+    "@angular/core": "catalog:angular",
+    "@angular/platform-browser": "catalog:angular",
     "@types/node": "^22.0.0",
     "@types/react": "18.3.32",
     "react": "18.3.1",

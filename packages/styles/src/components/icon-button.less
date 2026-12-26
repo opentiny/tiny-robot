@@ -1,0 +1,33 @@
+button.tr-icon-button {
+  --tr-icon-button-border-radius: 8px;
+  --tr-icon-button-border-radius-rounded: 999px;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--tr-icon-button-border-radius);
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 0.3s;
+  background-color: var(--tr-icon-button-bg);
+
+  &:hover {
+    background-color: var(--tr-icon-button-hover-bg, var(--tr-icon-button-default-hover-bg));
+  }
+
+  &.rounded {
+    border-radius: var(--tr-icon-button-border-radius-rounded);
+  }
+
+  &.tr-icon-button--sized-icon {
+    --tr-icon-button-icon-size: 16px;
+
+    // Match Vue: svgSize takes precedence over inline dimensions on the icon.
+    > * {
+      width: var(--tr-icon-button-icon-size) !important;
+      height: var(--tr-icon-button-icon-size) !important;
+      font-size: var(--tr-icon-button-icon-size) !important;
+    }
+  }
+}

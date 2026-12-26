@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
 import type { Locator } from '@playwright/test'
+import AutoScrollLifecycle from './AutoScrollLifecycle.fixture.vue'
 import AutoScrollFixture from './AutoScroll.fixture.vue'
 
 const distanceToBottom = (scroller: Locator) =>
@@ -167,4 +168,49 @@ test.describe('useAutoScroll', () => {
     await expect(component.getByTestId('delayed-content')).toHaveCSS('height', '520px')
     await expectAtBottom(scroller)
   })
+})
+
+test('releases pending and future resize scrolling when the host detaches following', async ({ mount, page }) => {
+  const errors: Error[] = []
+  page.on('pageerror', (error) => errors.push(error))
+  const host = await mount(AutoScrollLifecycle)
+  const viewport = host.getByTestId('viewport')
+  const content = host.getByTestId('transcript')
+  // Start without overflow so mount-time smooth scrolling cannot overlap the resize under test.
+  await content.evaluate((el) => {
+    el.style.height = '600px'
+  })
+  await expect(viewport).toHaveJSProperty('scrollHeight', 600)
+  await expectAtBottom(viewport)
+  const before = await viewport.evaluate((el) => el.scrollTop)
+  expect(before).toBeGreaterThan(0)
+
+  // Resize and detach in the same rendering cycle, before the queued follow frame runs.
+  const atDetach = await content.evaluate(
+    (el) =>
+      new Promise<number>((resolve) => {
+        requestAnimationFrame(() => {
+          const observer = new ResizeObserver(() => {
+            observer.disconnect()
+            const top = el.parentElement!.scrollTop
+            el.closest('section')!.querySelector('button')!.click()
+            resolve(top)
+          })
+          observer.observe(el)
+          el.style.height = '900px'
+        })
+      }),
+  )
+  expect(atDetach).toBe(before)
+  await expect(host.getByRole('button', { name: 'Attach' })).toBeVisible()
+  await expect(viewport).toHaveJSProperty('scrollTop', before)
+  await content.evaluate(async (el) => {
+    el.style.height = '1200px'
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+  })
+  await expect(viewport).toHaveJSProperty('scrollHeight', 1200)
+  await expect(viewport).toHaveJSProperty('scrollTop', before)
+  await host.getByRole('button', { name: 'Attach' }).click()
+  await expectAtBottom(viewport)
+  expect(errors).toEqual([])
 })

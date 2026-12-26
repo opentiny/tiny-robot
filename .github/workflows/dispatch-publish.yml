@@ -78,15 +78,14 @@ jobs:
         run: pnpm i --no-frozen-lockfile
 
       # 步骤7: 构建组件
-      - name: Run Build Components
-        run: pnpm build
+      - name: Build docs dependencies
+        run: pnpm build:docs:deps
 
       # 步骤8: 构建文档
       - name: Build VitePress
         run: pnpm build:docs --nocomponents
         env:
           VITEPRESS_BASE: /tiny-robot/${{ inputs.tag }}/
-          PLAYGROUND_BASE: /tiny-robot/${{ inputs.tag }}/playground
 
       - name: Verify build output
         run: ls -la ./docs/dist

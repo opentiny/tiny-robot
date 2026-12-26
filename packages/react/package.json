@@ -19,6 +19,16 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./anchor": {
+      "import": {
+        "types": "./dist/anchor/index.d.ts",
+        "default": "./dist/anchor/index.js"
+      },
+      "require": {
+        "types": "./dist/anchor/index.d.cts",
+        "default": "./dist/anchor/index.cjs"
+      }
+    },
     "./model-selector": {
       "import": {
         "types": "./dist/model-selector/index.d.ts",
@@ -27,6 +37,36 @@
       "require": {
         "types": "./dist/model-selector/index.d.cts",
         "default": "./dist/model-selector/index.cjs"
+      }
+    },
+    "./drag-overlay": {
+      "import": {
+        "types": "./dist/drag-overlay/index.d.ts",
+        "default": "./dist/drag-overlay/index.js"
+      },
+      "require": {
+        "types": "./dist/drag-overlay/index.d.cts",
+        "default": "./dist/drag-overlay/index.cjs"
+      }
+    },
+    "./icon-button": {
+      "import": {
+        "types": "./dist/icon-button/index.d.ts",
+        "default": "./dist/icon-button/index.js"
+      },
+      "require": {
+        "types": "./dist/icon-button/index.d.cts",
+        "default": "./dist/icon-button/index.cjs"
+      }
+    },
+    "./theme-provider": {
+      "import": {
+        "types": "./dist/theme-provider/index.d.ts",
+        "default": "./dist/theme-provider/index.js"
+      },
+      "require": {
+        "types": "./dist/theme-provider/index.d.cts",
+        "default": "./dist/theme-provider/index.cjs"
       }
     }
   },

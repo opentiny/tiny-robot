@@ -58,8 +58,8 @@ jobs:
         run: pnpm i --no-frozen-lockfile
 
       # 步骤7: 构建组件
-      - name: Run Build Components
-        run: pnpm build
+      - name: Build docs dependencies
+        run: pnpm build:docs:deps
 
       - name: Parse Publish tag
         id: parse_tag
@@ -95,7 +95,6 @@ jobs:
         run: pnpm build:docs --nocomponents
         env:
           VITEPRESS_BASE: /tiny-robot/${{ steps.parse_tag.outputs.dist_tag }}/
-          PLAYGROUND_BASE: /tiny-robot/${{ steps.parse_tag.outputs.dist_tag }}/playground
 
       - name: Verify build output
         run: ls -la ./docs/dist

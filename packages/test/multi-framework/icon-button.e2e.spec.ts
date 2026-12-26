@@ -9,6 +9,8 @@ test('IC-01 honors accessible names, keyboard activation, and the disabled state
   const after = page.getByRole('button', { name: 'After icon buttons' })
   const editClicks = page.getByTestId('icon-button-edit-clicks')
 
+  await expect(edit).toHaveJSProperty('tagName', 'BUTTON')
+  await expect(edit).toHaveAttribute('type', 'button')
   await before.focus()
   await page.keyboard.press('Tab')
   await expect(edit).toBeFocused()
@@ -44,4 +46,24 @@ test('IC-02 applies numeric and CSS unit sizing and renders a custom icon', asyn
   await expect(customIcon).toBeVisible()
   await expect(customIcon).toHaveCSS('width', '20px')
   await expect(customIcon).toHaveCSS('height', '20px')
+  await expect(customIcon).toHaveCSS('font-size', '20px')
+})
+
+test('IC-03 inherits the custom background while hover follows the nested color mode', async ({ page }) => {
+  await openScenario(page, 'icon-button', { theme: 'light' })
+  const edit = page.getByRole('button', { name: 'Edit message', exact: true })
+  await page.addStyleTag({ content: 'body { --tr-icon-button-bg: rgb(18, 52, 86) }' })
+  for (const [mode, hover] of [
+    ['light', 'rgba(0, 0, 0, 0.04)'],
+    ['dark', 'rgba(255, 255, 255, 0.1)'],
+  ]) {
+    await page.mouse.move(0, 0)
+    await edit.evaluate((button, value) => button.parentElement!.setAttribute('data-tr-color-mode', value), mode)
+    await expect(edit).toHaveCSS('background-color', 'rgb(18, 52, 86)')
+    await edit.hover()
+    await expect(edit).toHaveCSS('background-color', hover)
+    const override = await page.addStyleTag({ content: 'body { --tr-icon-button-hover-bg: red }' })
+    await expect(edit).toHaveCSS('background-color', 'rgb(255, 0, 0)')
+    await override.evaluate((style) => style.remove())
+  }
 })

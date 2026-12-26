@@ -1,6 +1,10 @@
 import type { ComponentType } from 'react'
+import { IconButtonScenario } from './IconButtonScenario'
 import { InfrastructureScenario } from './InfrastructureScenario'
+import { AnchorScenario } from './AnchorScenario'
 import { ModelSelectorScenario } from './ModelSelectorScenario'
+import { DragOverlayScenario } from './DragOverlayScenario'
+import { ThemeProviderScenario } from './ThemeProviderScenario'
 
 /**
  * Component harness scenario registry (`/?component=<name>`).
@@ -9,5 +13,9 @@ import { ModelSelectorScenario } from './ModelSelectorScenario'
  */
 export const REACT_SCENARIOS: Record<string, ComponentType> = Object.assign(Object.create(null), {
   infrastructure: InfrastructureScenario,
+  anchor: AnchorScenario,
   'model-selector': ModelSelectorScenario,
+  'drag-overlay': DragOverlayScenario,
+  'icon-button': IconButtonScenario,
+  'theme-provider': ThemeProviderScenario,
 })

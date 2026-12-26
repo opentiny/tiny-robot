@@ -130,6 +130,7 @@ try {
   assert(!stylesPkg.dependencies?.['@angular/core'], 'styles must not depend on @angular/core')
   assert(fs.existsSync(path.join(unpacked.styles, 'dist/index.css')), 'styles dist/index.css missing')
   assert(fs.existsSync(path.join(unpacked.styles, 'dist/tokens.css')), 'styles dist/tokens.css missing')
+  assert(stylesPkg.exports?.['./drag-overlay.css'] === './dist/drag-overlay.css', 'DragOverlay CSS export missing')
   for (const [subpath, target] of Object.entries(stylesPkg.exports ?? {})) {
     if (typeof target === 'string' && !target.includes('*')) {
       assert(fs.existsSync(path.join(unpacked.styles, target)), `styles export "${subpath}" missing (${target})`)
@@ -256,6 +257,32 @@ try {
   const reactNm = path.join(reactAppDir, 'node_modules')
   fs.mkdirSync(reactNm, { recursive: true })
   copyPackage(reactNm, '@opentiny/tiny-robot-core', unpacked.core)
+  // Headless consumers must be able to check the published declarations without lib.dom.
+  fs.writeFileSync(
+    path.join(reactAppDir, 'headless.ts'),
+    `
+    import { createModelSelectorStore } from '@opentiny/tiny-robot-core'
+    import { createAnchorStore } from '@opentiny/tiny-robot-core/anchor'
+    void [createModelSelectorStore, createAnchorStore]
+  `,
+  )
+  fs.writeFileSync(
+    path.join(reactAppDir, 'tsconfig.headless.json'),
+    JSON.stringify({
+      compilerOptions: {
+        target: 'ES2022',
+        module: 'ESNext',
+        moduleResolution: 'bundler',
+        types: [],
+        lib: ['ES2022'],
+        strict: true,
+        skipLibCheck: false,
+        noEmit: true,
+      },
+      files: ['headless.ts'],
+    }),
+  )
+  run(process.execPath, [tsc, '-p', 'tsconfig.headless.json'], reactAppDir)
   // Load the root entry in Node before making the DOM dependencies available.
   const assertNoDom =
     "if (typeof globalThis.window !== 'undefined' || typeof globalThis.document !== 'undefined') throw new Error('Expected no-DOM Node environment');"
@@ -311,11 +338,16 @@ try {
 import { resolveOverlayTarget } from '@opentiny/tiny-robot-core/dom'
 import { createModelSelectorStore } from '@opentiny/tiny-robot-core/model-selector'
 import {
+  Anchor,
   TrModelSelector,
   useIsomorphicLayoutEffect,
   type ReactModelSelectorOption,
 } from '@opentiny/tiny-robot-react'
 import { ModelSelector } from '@opentiny/tiny-robot-react/model-selector'
+import { createAnchorStore } from '@opentiny/tiny-robot-core/anchor'
+import { Anchor as AnchorSubpath } from '@opentiny/tiny-robot-react/anchor'
+import { IconButton } from '@opentiny/tiny-robot-react/icon-button'
+import { ThemeProvider } from '@opentiny/tiny-robot-react/theme-provider'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/react'
 
 const models: readonly ReactModelSelectorOption[] = [{ id: 'alpha', label: 'Alpha', icon: IconDeepseek }]
@@ -326,10 +358,11 @@ export function App() {
     void createModelSelectorStore({ models })
   }, [])
   return (
-    <>
+    <ThemeProvider defaultColorMode="dark">
+      <IconButton type="button" aria-label="Deepseek" icon={<IconDeepseek />} />
       <TrModelSelector models={models} defaultValue="alpha" />
       <ModelSelector models={models} defaultValue="alpha" />
-    </>
+    </ThemeProvider>
   )
 }
 `,
@@ -372,8 +405,10 @@ import {
   resolveOverlayTarget,
 } from '@opentiny/tiny-robot-core/dom'
 import { createModelSelectorStore } from '@opentiny/tiny-robot-core/model-selector'
-import { TrModelSelector, useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
+import { Anchor, TrModelSelector, useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
 import { ModelSelector } from '@opentiny/tiny-robot-react/model-selector'
+import { createAnchorStore } from '@opentiny/tiny-robot-core/anchor'
+import { Anchor as AnchorSubpath } from '@opentiny/tiny-robot-react/anchor'
 import { IconDeepseek as ReactIcon } from '@opentiny/tiny-robot-svgs/react'
 import { IconDeepseek as RawIcon } from '@opentiny/tiny-robot-svgs/raw'
 
@@ -388,6 +423,9 @@ export const check = [
   TrModelSelector,
   ModelSelector,
   useIsomorphicLayoutEffect,
+  createAnchorStore,
+  Anchor,
+  AnchorSubpath,
   ReactIcon,
   RawIcon,
 ]
@@ -399,8 +437,6 @@ export const check = [
     `[verify-tarballs] Isolated Node16 ESM (.mts) & CommonJS (.cts) declaration check (${allDualSpecifiers.length} entrypoints) PASSED!`,
   )
 
-  // The Core root may be empty until it has platform-independent exports.
-  const nonemptySpecifiers = allDualSpecifiers.filter((specifier) => specifier !== '@opentiny/tiny-robot-core')
   const assertDisjointCoreExports = [
     'const overlappingExports = Object.keys(coreDom).filter((name) => Object.hasOwn(coreRoot, name));',
     "if (overlappingExports.length > 0) throw new Error('Core root and /dom share exports: ' + overlappingExports.join(', '));",
@@ -414,14 +450,20 @@ export const check = [
       [
         "const { createRequire } = require('node:module');",
         "const req = createRequire(process.cwd() + '/package.json');",
-        `for (const spec of ${JSON.stringify(nonemptySpecifiers)}) {`,
+        `for (const spec of ${JSON.stringify(allDualSpecifiers)}) {`,
         '  const mod = req(spec);',
         "  if (!mod || typeof mod !== 'object' || Object.keys(mod).length === 0) throw new Error('Empty CJS export: ' + spec);",
         '}',
+        "const { createAnchorStore } = req('@opentiny/tiny-robot-core/anchor');",
+        "if (createAnchorStore({ items: [] }).getSnapshot().expanded) throw new Error('CJS Anchor initial state invalid');",
+        "if (typeof req('@opentiny/tiny-robot-react/anchor').Anchor !== 'function') throw new Error('CJS Anchor export missing');",
         "const coreRoot = req('@opentiny/tiny-robot-core');",
         "const coreDom = req('@opentiny/tiny-robot-core/dom');",
         assertDisjointCoreExports,
+        "if (typeof coreRoot.processFiles !== 'function' || typeof coreDom.bindDropzone !== 'function') throw new Error('CJS DragOverlay Core exports missing');",
         "const reactPkg = req('@opentiny/tiny-robot-react');",
+        "const themeSubpath = req('@opentiny/tiny-robot-react/theme-provider');",
+        "if (reactPkg.ThemeProvider !== themeSubpath.ThemeProvider || reactPkg.useTheme !== themeSubpath.useTheme) throw new Error('CJS ThemeProvider entries must share context');",
         "const svgsRaw = req('@opentiny/tiny-robot-svgs/raw');",
         "if (typeof coreDom.resolveOverlayTarget !== 'function') throw new Error('CJS resolveOverlayTarget missing');",
         "if (typeof coreDom.observeFocusInside !== 'function') throw new Error('CJS observeFocusInside missing');",
@@ -441,7 +483,8 @@ export const check = [
         assertNoDom,
         "const React = (await import('react')).default;",
         "const { renderToString } = await import('react-dom/server');",
-        `for (const spec of ${JSON.stringify(nonemptySpecifiers)}) {`,
+        "const { DragOverlay, useDropzone } = await import('@opentiny/tiny-robot-react/drag-overlay');",
+        `for (const spec of ${JSON.stringify(allDualSpecifiers)}) {`,
         '  const mod = await import(spec);',
         "  if (!mod || Object.keys(mod).length === 0) throw new Error('Empty ESM export: ' + spec);",
         '}',
@@ -454,11 +497,24 @@ export const check = [
         "if (coreDom.resolveOverlayTarget(null) !== null) throw new Error('SSR resolveOverlayTarget(null) must return null without DOM');",
         "if (svgsRaw.IconDeepseek[Symbol.for('@opentiny/tiny-robot-svgs/raw-icon')] !== true) throw new Error('ESM raw SVG brand missing');",
         "const ssrErrors = []; const origError = console.error; console.error = (...a) => ssrErrors.push(a.join(' '));",
-        "const html = renderToString(React.createElement(svgsReact.IconDeepseek, { 'aria-label': 'Deepseek' }));",
+        "const { IconButton, ThemeProvider, useTheme } = await import('@opentiny/tiny-robot-react');",
+        "const { useTheme: useThemeSubpath } = await import('@opentiny/tiny-robot-react/theme-provider');",
+        "if (useTheme !== useThemeSubpath) throw new Error('ESM ThemeProvider entries must share context');",
+        "const svg = renderToString(React.createElement(svgsReact.IconDeepseek, { 'aria-label': 'Deepseek' }));",
+        'const icon = React.createElement(svgsReact.IconDeepseek);',
+        "const button = React.createElement(IconButton, { icon, 'aria-label': 'Deepseek' });",
+        "const html = renderToString(React.createElement(ThemeProvider, { defaultColorMode: 'dark' }, button));",
+        "const { Anchor } = await import('@opentiny/tiny-robot-react/anchor');",
+        "const anchor = renderToString(React.createElement(Anchor, { items: [{ id: 'intro', label: 'Introduction' }], activeId: 'intro' }));",
+        "if (!anchor.includes('Content navigation') || !anchor.includes('aria-current')) throw new Error('Anchor SSR markup missing');",
         "const msHtml = renderToString(React.createElement(reactMs.TrModelSelector, { models: [{ id: 'alpha', label: 'Alpha SSR', icon: svgsReact.IconDeepseek }], defaultValue: 'alpha' }));",
+        "function OverlayProbe() { const ref = useDropzone({ onDraggingChange() {}, onDrop() {}, onError() {} }); return React.createElement('div', { ref }, React.createElement(DragOverlay, { isDragging: true, overlayTitle: 'Drop files' })); }",
+        'const overlayHtml = renderToString(React.createElement(OverlayProbe));',
         'console.error = origError;',
+        "if (!overlayHtml.includes('display:none') || !overlayHtml.includes('Drop files')) throw new Error('DragOverlay SSR markup missing');",
         "if (ssrErrors.length > 0) throw new Error('React SSR emitted console.error warnings: ' + ssrErrors.join(' | '));",
-        "if (!html.includes('<svg') || !html.includes('aria-label=\"Deepseek\"')) throw new Error('React SSR renderToString failed: ' + html);",
+        'if (!/<svg[^>]*aria-label="Deepseek"/.test(svg)) throw new Error(\'React SVG SSR label missing: \' + svg);',
+        "if (!/<button[^>]*aria-label=\"Deepseek\"/.test(html) || !html.includes('<svg')) throw new Error('React IconButton SSR failed: ' + html);",
         "if (!msHtml.includes('Alpha SSR') || !msHtml.includes('aria-haspopup=\"listbox\"')) throw new Error('React ModelSelector SSR failed: ' + msHtml);",
       ].join(' '),
     ],
@@ -596,12 +652,21 @@ export const check = [
     path.join(ngAppDir, 'app.ts'),
     `import { Component } from '@angular/core'
 import {
+  TrAnchorComponent,
+  TrAnchorItemDirective,
+  TrAnchorSearchDirective,
+  TrDragOverlayComponent,
+  TrDragOverlayContentDirective,
+  TrDropzoneDirective,
   TrModelSelectorComponent,
   TrModelSelectorEmptyDirective,
   TrModelSelectorFooterDirective,
   TrModelSelectorHeaderDirective,
   TrModelSelectorItemDirective,
   TrModelSelectorTriggerDirective,
+  TrIconButtonDirective,
+  TrThemeProviderComponent,
+  useTheme,
   TrSvgIconDirective,
   isRawSvgIconDescriptor,
   type AngularModelSelectorOption,
@@ -609,8 +674,25 @@ import {
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/raw'
 
 @Component({
+  selector: 'theme-toggle',
+  template: '<button (click)="theme.toggleColorMode()">{{ theme.resolvedColorMode() }}</button>',
+})
+class ThemeToggle {
+  readonly theme = useTheme()!
+}
+
+@Component({
   selector: 'app-smoke',
   imports: [
+    TrAnchorComponent,
+    TrAnchorItemDirective,
+    TrAnchorSearchDirective,
+    TrDragOverlayComponent,
+    TrDragOverlayContentDirective,
+    TrDropzoneDirective,
+    TrIconButtonDirective,
+    TrThemeProviderComponent,
+    ThemeToggle,
     TrSvgIconDirective,
     TrModelSelectorComponent,
     TrModelSelectorTriggerDirective,
@@ -620,7 +702,10 @@ import { IconDeepseek } from '@opentiny/tiny-robot-svgs/raw'
     TrModelSelectorFooterDirective,
   ],
   template: \`
-    <svg [trSvgIcon]="icon"></svg>
+    <tr-theme-provider defaultColorMode="dark">
+      <button trIconButton [svgSize]="20" aria-label="Deepseek"><svg [trSvgIcon]="icon"></svg></button>
+      <theme-toggle />
+    </tr-theme-provider>
     <tr-model-selector [models]="models" defaultValue="alpha">
       <ng-template trModelSelectorTrigger let-text="text">{{ text }}</ng-template>
       <ng-template trModelSelectorHeader let-query="query" let-close="close">
@@ -634,12 +719,25 @@ import { IconDeepseek } from '@opentiny/tiny-robot-svgs/raw'
         <button type="button" (click)="setFeatureValue('search', values['search'] !== true)">Toggle</button>
       </ng-template>
     </tr-model-selector>
+    <div #target [trDropzone]="{ accept: '.txt' }" (dropzoneDrop)="accept($event)"></div>
+    <tr-drag-overlay [isDragging]="true" [dragTarget]="target">
+      <ng-template trDragOverlayContent let-isDragging="isDragging">{{ label(isDragging) }}</ng-template>
+    </tr-drag-overlay>
+    <tr-anchor [items]="items" [expanded]="true" expandTrigger="manual" [searchOptions]="{}">
+      <ng-template trAnchorItem let-item="item">{{ item.label.toUpperCase() }}</ng-template>
+      <ng-template trAnchorSearch let-query="searchQuery" let-setQuery="setSearchQuery">
+        <button (click)="setQuery(query.trim())">Search</button>
+      </ng-template>
+    </tr-anchor>
   \`,
 })
 export class SmokeComponent {
+  readonly items = [{ id: 'intro', label: 'Introduction' }]
   readonly icon = IconDeepseek
   readonly trusted = isRawSvgIconDescriptor(IconDeepseek)
   readonly models: readonly AngularModelSelectorOption[] = [{ id: 'alpha', label: 'Alpha', icon: IconDeepseek }]
+  accept(files: File[]) { return files.map((file) => file.name) }
+  label(isDragging: boolean) { return isDragging ? 'Drop files' : '' }
 }
 `,
   )

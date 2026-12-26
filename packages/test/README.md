@@ -5,7 +5,7 @@
 - **E2E 集成测试**（`pnpm test:e2e`，配置：`playwright.config.ts`）：覆盖 Vue 测试应用、Vanilla QuickAssist 与 Vanilla Theme。
 - **Vue 组件测试（CT）**（`pnpm test:ct`，配置：`playwright-ct.config.ts`）：基于 `@playwright/experimental-ct-vue` 验证 `@opentiny/tiny-robot` 组件行为。
 - **跨框架共享行为契约测试**（`pnpm test:multi-framework`，配置：`playwright-multi-framework.config.ts`）：用 `multi-framework/**/*.spec.ts` 中**同一份**黑盒 Playwright 契约验证 `demo-vue`（`:4101`）、`demo-react`（`:4102`）与 `demo-angular`（`:4103`）中已注册场景的行为。
-- **跨框架视觉回归基线测试**（`pnpm test:visual` / 根目录 `pnpm test:visual:docker`，配置：`playwright-visual.config.ts`）：在固定 Linux AMD64 Docker 容器中以 `toHaveScreenshot()` 校验全量组件核心态、`light`/`dark` 主题与桌面/窄屏视口像素基线。
+- **跨框架视觉回归基线测试**（`pnpm test:visual` / 根目录 `pnpm test:visual:docker`，配置：`playwright-visual.config.ts`）：在固定 Linux AMD64 Docker 容器中通过[严格截图比较器](./visual/helpers/strictScreenshot.ts)校验全量组件核心态、`light`/`dark` 主题与桌面/窄屏视口像素基线。
 
 > 跨框架分层测试规范、薄宿主契约、模板与评审清单请参阅 [TinyRobot 跨框架组件测试规范](../../.agents/skills/multi-framework-component-dev/references/testing-standard.md)。
 
@@ -49,6 +49,8 @@ npx playwright install --with-deps --only-shell chromium
 
 ### 运行测试
 
+首次运行 Vue 组件测试或更新组件公开类型后，先在仓库根目录执行 `pnpm build`，供 Vue 编译器解析从包入口导入的渲染器属性类型。以下命令在 `packages/test` 中运行。
+
 ```bash
 # 运行 Vue E2E + CT 测试
 pnpm test
@@ -70,6 +72,8 @@ pnpm test:visual
 >
 > 正式 PNG 基线（`packages/test/visual/baselines/`）仅允许通过 GitHub Actions 受控工作流 `.github/workflows/visual-update.yml` 生成并经维护者审核后提交。
 
+视觉测试使用 `pixelmatch` 的 `threshold: 0`、`includeAA: true`，保留浏览器的抗锯齿渲染并计入边缘像素。尺寸不符或存在任一差异像素即失败。首张截图与基线不同时会等待连续两帧稳定，再比较并在失败报告中附上基线图、实际图和差异图。升级 TinyVue 时同步更新组件、文档和测试包的精确版本以及工作区的 `@opentiny/vue-theme` 覆盖版本，并在容器内核对视觉差异。
+
 VIS-03（`attachments/no-wrap-end`）在只读模式下先验收亮暗窄屏的横滚末端状态。候选图使用 `visual-update.yml`，指定受信任提交、项目 `vue`、模式 `all` 和过滤器 `attachments/no-wrap-end`。正式图纳入仓库后移除场景的 `pendingBaseline` 标记。
 
 > 运行 `pnpm test:multi-framework` 前，需先在仓库根目录构建主包、多框架适配包与三个消费 Demo：
@@ -84,6 +88,21 @@ VIS-03（`attachments/no-wrap-end`）在只读模式下先验收亮暗窄屏的�
 三个消费端的场景都接入后，先在 [Playwright 配置](./playwright-multi-framework.config.ts) 中解除对应 spec 仅在 Vue 项目运行的限制。运行 `pnpm test:multi-framework`，确认同一份 spec 分别在 `vue`、`react` 和 `angular` 项目通过。
 
 Attachments 与 DragOverlay 的共享用例当前只运行 `vue` 项目。PR3、PR4 接入对应 React 和 Angular 场景后，分别从 `vueBaselineSpecs` 移除对应 spec。
+
+### 验证 Bubble 迁移前基线
+
+按[气泡组件契约](../core/src/bubble/SPEC.md)核对消息、渲染器、列表及调用方。在仓库根目录完成 `pnpm build:multi-framework` 后运行以下命令。
+
+```bash
+pnpm type-check
+pnpm -F tiny-robot-test type-check:ct
+pnpm -F tiny-robot-test test:ct component/bubble/ component/chat/ChatBubble component/chat/ChatRendererScroll component/chat/ChatRenderContext
+pnpm -F tiny-robot-test test:e2e src/bubble/ src/layout/specs/main-scrollbar.spec.ts
+pnpm -F tiny-robot-test test:multi-framework --project=vue bubble.e2e.spec.ts
+VISUAL_PROJECTS=vue pnpm test:visual:docker --grep 'bubble/'
+```
+
+`basic-roles` 保留默认角色布局。`mixed-roles` 使用 `roleConfigs` 验证头像、对齐和分框。亮暗主题下，`tool-call` 和 `loading-error` 仅比对桌面端，其他 7 个场景覆盖桌面端和移动端，共 32 张基线图。`multipart` 验收多段消息中的思考详情、工具状态、分框页脚和错误提示。更新截图时请按[视觉基线流程](../../.agents/skills/multi-framework-component-dev/references/testing-standard.md#新增和更新视觉基线)生成并审核候选图。
 
 ### 运行带界面的测试
 

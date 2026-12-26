@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
+import BubbleLoadingOverrides from './BubbleLoadingOverrides.fixture.vue'
+import BubbleMultiPart from './BubbleMultiPart.fixture.vue'
 import BubbleFixture from './Bubble.fixture.vue'
 
 test.describe('Bubble', () => {
@@ -39,15 +41,15 @@ test.describe('Bubble', () => {
     const bubble = component.getByTestId('reasoning-bubble')
 
     await expect(bubble.locator('[data-type="reasoning"]')).toContainText('正在思考')
-    await expect(bubble.locator('.detail-content')).toHaveText('第一段思考')
+    await expect(bubble.locator('[data-type=reasoning]').getByText(/第一段思考/)).toHaveText('第一段思考')
 
     await component.getByTestId('append-reasoning').click()
-    await expect(bubble.locator('.detail-content')).toHaveText('第一段思考\n第二段思考')
+    await expect(bubble.locator('[data-type=reasoning]').getByText(/第一段思考/)).toHaveText('第一段思考\n第二段思考')
 
     await component.getByTestId('finish-reasoning').click()
     await expect(bubble.locator('[data-type="reasoning"]')).toContainText('已思考')
     await expect(bubble.locator('[data-type="text"]')).toHaveText('最终回答')
-    await expect(bubble.locator('.detail-content')).toHaveText('第一段思考\n第二段思考')
+    await expect(bubble.locator('[data-type=reasoning]').getByText(/第一段思考/)).toHaveText('第一段思考\n第二段思考')
   })
 
   test('keeps fenced and indented Markdown code blocks keyboard-scrollable within a narrow bubble', async ({
@@ -180,3 +182,143 @@ test.describe('Bubble', () => {
     )
   })
 })
+
+test('copies plain text with repeated line breaks collapsed only within the selected bubble', async ({ mount }) => {
+  const host = await mount(BubbleFixture)
+  const selected = host.getByTestId('copy-bubble')
+  const result = await selected.evaluate((bubble) => {
+    const selection = window.getSelection()!
+    const copy = () => {
+      const data = new DataTransfer()
+      bubble.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: data }))
+      return data.getData('text/plain')
+    }
+    selection.selectAllChildren(bubble.querySelector('[data-type=text]')!)
+    const inside = copy()
+    selection.selectAllChildren(document.querySelector('[data-testid=bubble-prefix]')!)
+    const outside = copy()
+    selection.removeAllRanges()
+    return { inside, outside }
+  })
+  expect(result).toEqual({ inside: 'One\nTwo', outside: '' })
+})
+
+test('releases copy handling when a host reuses an unmounted bubble element', async ({ mount }) => {
+  const host = await mount(BubbleFixture)
+  const oldBubble = await host.getByTestId('copy-bubble').elementHandle()
+  await host.unmount()
+  const handled = await oldBubble.evaluate((el) => {
+    document.body.append(el)
+    const selection = window.getSelection()!
+    try {
+      el.textContent = 'Archived message'
+      selection.selectAllChildren(el)
+      const event = new ClipboardEvent('copy', { cancelable: true, bubbles: true, clipboardData: new DataTransfer() })
+      el.dispatchEvent(event)
+      return event.defaultPrevented
+    } finally {
+      selection.removeAllRanges()
+      el.remove()
+    }
+  })
+  expect(handled).toBe(false)
+})
+
+for (const contentRenderMode of ['single', 'split'] as const) {
+  test(`updates multipart loading and footer indexes as parts change in ${contentRenderMode} mode`, async ({
+    mount,
+  }) => {
+    const props = { contentRenderMode, loading: true }
+    const bubble = await mount(BubbleLoadingOverrides, { props: { ...props, parts: [] } })
+    const loading = bubble.locator('[data-type="loading"]')
+    const boxes = bubble.locator('[data-box-type="box"]')
+    await expect(loading).toBeVisible()
+    const parts = [
+      { type: 'text', text: 'A' },
+      { type: 'text', text: 'B' },
+      { type: 'text', text: 'C' },
+      { type: 'field' },
+    ]
+    await bubble.update({ props: { ...props, parts } })
+    await expect(loading).toBeVisible()
+    await expect(boxes).toHaveCount(contentRenderMode === 'split' ? 4 : 1)
+    await expect(boxes.filter({ visible: true })).toHaveCount(contentRenderMode === 'split' ? 2 : 1)
+    const remaining = parts.slice(1)
+    await bubble.update({ props: { ...props, parts: remaining } })
+    await expect(loading).toBeVisible()
+    await expect(boxes).toHaveCount(contentRenderMode === 'split' ? 3 : 1)
+    await expect(boxes.filter({ visible: true })).toHaveCount(contentRenderMode === 'split' ? 2 : 1)
+    const field = bubble.getByRole('textbox', { name: 'Field 2' })
+    await field.fill('Oslo')
+    const finalParts = [...remaining, { type: 'text', text: 'D' }]
+    await bubble.update({ props: { ...props, parts: finalParts } })
+    await expect(loading).toBeVisible()
+    await expect(field).toHaveValue('Oslo')
+    await expect(boxes.filter({ visible: true })).toHaveCount(contentRenderMode === 'split' ? 2 : 1)
+    await bubble.update({ props: { ...props, parts: finalParts, loading: false } })
+    await expect(loading).toHaveCount(0)
+    await expect(bubble.locator('[data-type="text"]')).toHaveText(['B', 'C', 'D'])
+    await expect(bubble.getByTestId('part-footer')).toHaveText(
+      contentRenderMode === 'split' ? ['0', '1', '2', '3'] : ['all'],
+    )
+    await expect(field).toHaveValue('Oslo')
+  })
+
+  test(`respects providers inside custom boxes during loading in ${contentRenderMode} mode`, async ({ mount }) => {
+    const props = { contentRenderMode, nested: true, loading: false }
+    const bubble = await mount(BubbleLoadingOverrides, { props })
+    const field = bubble.getByRole('textbox', { name: 'Field 3' })
+    await field.fill('Oslo')
+    const footer = bubble.getByRole('textbox', { name: 'Footer 2' })
+    if (contentRenderMode === 'split') await footer.fill('Saved')
+    await bubble.update({ props: { ...props, loading: true } })
+    await expect.soft(bubble.locator('[data-box-type="custom"]')).toHaveCount(contentRenderMode === 'split' ? 4 : 1)
+    await expect(bubble.locator('[data-type="loading"]')).toHaveCount(1)
+    await expect(bubble.getByRole('textbox', { name: 'Field 0' })).toBeVisible()
+    await expect(field).toHaveValue('Oslo')
+    if (contentRenderMode === 'split') await expect(footer).toHaveValue('Saved')
+    await bubble.update({ props })
+    await expect(field).toHaveValue('Oslo')
+    if (contentRenderMode === 'split') await expect(footer).toHaveValue('Saved')
+  })
+
+  test(`preserves loading overrides and original content indexes in ${contentRenderMode} mode`, async ({ mount }) => {
+    const bubble = await mount(BubbleLoadingOverrides, { props: { contentRenderMode, loading: false } })
+    const last = bubble.getByRole('textbox', { name: 'Field 3' })
+    await last.fill('Oslo')
+
+    await bubble.update({ props: { contentRenderMode, loading: true } })
+    await expect(bubble.getByRole('textbox', { name: 'Field 0' })).toBeVisible()
+    await expect(last).toHaveValue('Oslo')
+    await expect(bubble.locator('[data-type="loading"]')).toHaveCount(1)
+    await expect(bubble.locator('[data-box-type="box"]')).toHaveCount(contentRenderMode === 'split' ? 4 : 1)
+    await expect(bubble.locator('[data-box-type="box"]:visible')).toHaveCount(contentRenderMode === 'split' ? 3 : 1)
+
+    await bubble.update({ props: { contentRenderMode, loading: false } })
+    await expect(last).toHaveValue('Oslo')
+    await expect(bubble.locator('[data-type="text"]')).toHaveText(['A', 'B'])
+  })
+
+  test(`renders loading and reasoning once for multi-part content in ${contentRenderMode} mode`, async ({ mount }) => {
+    const bubble = await mount(BubbleMultiPart, { props: { contentRenderMode, loading: true } })
+
+    await expect.soft(bubble.locator('[data-type="loading"]')).toHaveCount(1)
+    await expect(bubble.locator('[data-type="loading"]')).toBeVisible()
+    await expect(bubble.locator('[data-type="reasoning"], [data-type="text"]')).toHaveCount(0)
+    await expect(bubble.locator('[data-box-type="box"]')).toHaveCount(contentRenderMode === 'split' ? 2 : 1)
+    await expect(bubble.locator('[data-box-type="box"]:visible')).toHaveCount(1)
+    await expect(bubble).not.toContainText('Draft')
+    await bubble.update({ props: { contentRenderMode, loading: false } })
+
+    await expect(bubble.locator('[data-type="loading"]')).toHaveCount(0)
+    await expect(bubble.locator('[data-type="reasoning"], [data-type="text"]')).toHaveText([
+      /Compare routes/,
+      'Final A',
+      'Final B',
+    ])
+    await expect(bubble.getByText('Compare routes')).toBeVisible()
+    await expect(bubble.locator('[data-type="text"]:visible')).toHaveText(['Final A', 'Final B'])
+    await expect(bubble.locator('[data-type="tool-call"]')).toHaveCount(1)
+    await expect(bubble.locator('[data-box-type="box"]')).toHaveCount(contentRenderMode === 'split' ? 2 : 1)
+  })
+}

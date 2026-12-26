@@ -1,4 +1,4 @@
-import type { AnchorItem } from '../../../components/src/anchor/index.type'
+import type { AnchorItem } from '@opentiny/tiny-robot'
 
 export const anchorItems: AnchorItem[] = [
   {

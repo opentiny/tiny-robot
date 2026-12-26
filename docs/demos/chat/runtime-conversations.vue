@@ -1,12 +1,8 @@
 <script setup lang="ts">
 import { computed, onUnmounted, shallowRef } from 'vue'
-import {
-  TrChat,
-  useChatRuntime,
-  type ChatRuntimeActionErrorPayload,
-  type ChatUIOptions,
-} from '@opentiny/tiny-robot-chat'
+import { TrChat, type ChatRuntimeActionErrorPayload, type ChatUIOptions } from '@opentiny/tiny-robot-chat'
 import '@opentiny/tiny-robot-chat/dist/style.css'
+import { useDemoChatRuntime } from './shared/useDemoChatRuntime'
 import { modelProviders } from './shared/modelProviders'
 import { createMockConversationStorage } from './shared/mockConversationStorage'
 
@@ -14,7 +10,7 @@ const ready = shallowRef(false)
 const pending = shallowRef(false)
 const title = shallowRef('项目问答')
 const actionError = shallowRef('')
-const runtime = useChatRuntime({
+const runtime = useDemoChatRuntime({
   modelProviders,
   conversation: {
     storage: createMockConversationStorage('tiny-robot-demo-runtime-conversations-v1', [

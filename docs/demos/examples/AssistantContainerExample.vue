@@ -90,7 +90,7 @@
           ref="senderRef"
           mode="single"
           v-model="inputMessage"
-          :class="{ 'tr-sender-compact': !fullscreen }"
+          :size="fullscreen ? 'normal' : 'small'"
           :placeholder="isProcessing ? '正在思考中...' : '请输入您的问题'"
           :clearable="true"
           :loading="isProcessing"
@@ -173,6 +173,7 @@ import {
 } from './assistantConstants'
 import { callMcpTool, MCP_TOOLS } from './mockMcp'
 import { assistantResponseProvider } from './responseProvider'
+import { createDemoConversationStorage } from '../chat/shared/mockConversationStorage'
 
 const fullscreen = ref(false)
 const show = ref(false)
@@ -200,6 +201,7 @@ const {
   updateConversationTitle,
   abortActiveRequest,
 } = useConversation({
+  storage: createDemoConversationStorage(),
   useMessageOptions: {
     responseProvider: assistantResponseProvider,
     plugins: [

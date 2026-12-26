@@ -144,16 +144,6 @@
   --tr-attachments-error-color:  var(--tr-color-error);
   --tr-attachments-loading-text-color: #ffffff;
 
-  /* ===== Anchor ===== */
-  --tr-anchor-bg: #ffffff;
-  --tr-anchor-border: transparent;
-  --tr-anchor-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
-  --tr-anchor-item-color: var(--tr-text-primary);
-  --tr-anchor-marker-color: var(--tr-text-disabled);
-  --tr-anchor-tooltip-bg: #ffffff;
-  --tr-anchor-tooltip-color: var(--tr-text-primary);
-  --tr-anchor-tooltip-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
-
   /* ===== MCP Server Picker ===== */
   --tr-mcp-server-picker-bg-default: #ffffff;
   --tr-mcp-server-picker-tabs-border-color-active: #191919;
@@ -205,7 +195,7 @@
   --tr-suggestion-popover-item-hover-box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
   --tr-suggestion-popover-item-border-color: #f0f0f0;
   --tr-suggestion-popover-close-bg-color: var(--tr-icon-button-bg);
-  --tr-suggestion-popover-close-hover-bg-color: var(--tr-icon-button-hover-bg);
+  --tr-suggestion-popover-close-hover-bg-color: var(--tr-icon-button-hover-bg, var(--tr-container-bg-hover));
   --tr-suggestion-popover-close-color: var(--tr-text-secondary);
   --tr-suggestion-popover-loading-color: var(--tr-text-tertiary);
   --tr-suggestion-popover-no-data-color: var(--tr-text-primary);
@@ -364,16 +354,6 @@
   --tr-attachments-error-color:  var(--tr-color-error);
   --tr-attachments-loading-text-color: #ffffff;
 
-  /* ===== Anchor ===== */
-  --tr-anchor-bg: #333333;
-  --tr-anchor-border: transparent;
-  --tr-anchor-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
-  --tr-anchor-item-color: var(--tr-text-primary);
-  --tr-anchor-marker-color: var(--tr-text-secondary);
-  --tr-anchor-tooltip-bg: #484848;
-  --tr-anchor-tooltip-color: var(--tr-text-primary);
-  --tr-anchor-tooltip-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
-
   /* ===== 阴影系统 ===== */
   --tr-shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.48);
   --tr-shadow-md: 0 4px 12px 0 rgba(0, 0, 0, 0.02);
@@ -429,7 +409,7 @@
   --tr-suggestion-popover-item-hover-box-shadow: 0 4px 16px rgba(0, 0, 0, 0.48);
   --tr-suggestion-popover-item-border-color: rgba(255, 255, 255, 0.08);
   --tr-suggestion-popover-close-bg-color: var(--tr-icon-button-bg);
-  --tr-suggestion-popover-close-hover-bg-color: var(--tr-icon-button-hover-bg);
+  --tr-suggestion-popover-close-hover-bg-color: var(--tr-icon-button-hover-bg, var(--tr-container-bg-hover));
   --tr-suggestion-popover-close-color: var(--tr-text-secondary);
   --tr-suggestion-popover-loading-color: var(--tr-text-tertiary);
   --tr-suggestion-popover-no-data-color: var(--tr-text-primary);

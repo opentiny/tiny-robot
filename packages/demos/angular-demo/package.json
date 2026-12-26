@@ -8,9 +8,9 @@
     "preview": "npx vite preview --outDir dist/demo-angular/browser --port 4103 --strictPort"
   },
   "dependencies": {
-    "@angular/common": "^20.0.0",
-    "@angular/core": "^20.0.0",
-    "@angular/platform-browser": "^20.0.0",
+    "@angular/common": "catalog:angular",
+    "@angular/core": "catalog:angular",
+    "@angular/platform-browser": "catalog:angular",
     "@opentiny/tiny-robot-angular": "workspace:*",
     "@opentiny/tiny-robot-styles": "workspace:*",
     "@opentiny/tiny-robot-svgs": "workspace:*",
@@ -20,7 +20,7 @@
   "devDependencies": {
     "@angular/build": "^20.0.0",
     "@angular/cli": "^20.0.0",
-    "@angular/compiler-cli": "^20.0.0",
+    "@angular/compiler-cli": "catalog:angular",
     "typescript": "~5.8.2"
   }
 }
