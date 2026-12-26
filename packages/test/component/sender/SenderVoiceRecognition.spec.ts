@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
 import type { Locator, Page } from '@playwright/test'
 import ExportedSpeechHookFixture from './fixtures/ExportedSpeechHook.fixture.vue'
+import SharedSpeechHookFixture from './fixtures/SharedSpeechHook.fixture.vue'
 import SenderActionsFixture from './fixtures/SenderActions.fixture.vue'
 import VoiceContinuousDemo from '../../../../docs/demos/sender/voice-continuous.vue'
 
@@ -97,6 +98,75 @@ test.afterEach(async ({ page }) => {
 })
 
 const config = { continuous: true, interimResults: true }
+
+for (const secondOwner of ['idle', 'rejected'] as const) {
+  test('preserves the shared session when the ' + secondOwner + ' owner unmounts', async ({ mount, page }) => {
+    await installRecognition(page)
+    const component = await mount(SharedSpeechHookFixture)
+    const first = component.getByTestId('owner-0')
+    const second = component.getByTestId('owner-1')
+    await first.getByTestId('start-voice').click()
+    if (secondOwner === 'rejected') {
+      await second.getByTestId('start-voice').click()
+      await expect(second.getByTestId('voice-events')).toHaveText('["error:语音识别已在运行"]')
+      await second.getByTestId('stop-voice').click()
+    }
+    await second.getByTestId('unmount').click()
+    expect(await page.evaluate(() => window.senderSpeechMock!.instances[0].stops)).toBe(0)
+    await page.evaluate(() => {
+      const recognition = window.senderSpeechMock!.instances[0]
+      recognition.result(0, ['尾段', true])
+      recognition.onend?.()
+    })
+    await expect(first.getByTestId('voice-events')).toHaveText('["start","final:尾段","end"]')
+    await first.getByTestId('start-voice').click()
+    await expect(first.getByTestId('recording')).toHaveText('true')
+  })
+}
+
+test('allows a rejected shared owner to start after the active session ends', async ({ mount, page }) => {
+  await installRecognition(page)
+  const component = await mount(SharedSpeechHookFixture)
+  const first = component.getByTestId('owner-0')
+  const second = component.getByTestId('owner-1')
+  await first.getByTestId('start-voice').click()
+  await second.getByTestId('start-voice').click()
+  await expect(second.getByTestId('voice-events')).toHaveText('["error:语音识别已在运行"]')
+  await second.getByTestId('stop-voice').click()
+  await first.getByTestId('unmount').click()
+  expect(await page.evaluate(() => window.senderSpeechMock!.instances[0].stops)).toBe(1)
+  await page.evaluate(() => window.senderSpeechMock!.instances[0].onend?.())
+  await second.getByTestId('start-voice').click()
+  await expect(second.getByTestId('recording')).toHaveText('true')
+  await page.evaluate(() => window.senderSpeechMock!.instances[1].onend?.())
+  await expect(second.getByTestId('voice-events')).toHaveText('["error:语音识别已在运行","start","end"]')
+})
+
+test('preserves synchronous stop and restart for a WebSpeechHandler subclass', async ({ mount, page }) => {
+  await installRecognition(page)
+  const component = await mount(ExportedSpeechHookFixture, { props: { recognition: 'subclass' } })
+  await component.getByTestId('start-voice').click()
+  await component.getByTestId('stop-voice').click()
+  await expect(component.getByTestId('recording')).toHaveText('false')
+  await expect(component.getByTestId('voice-events')).toHaveText('["start","cleanup","end"]')
+  await component.getByTestId('start-voice').click()
+  await component.getByTestId('start-voice').click()
+  await expect(component.getByTestId('voice-events')).toHaveText(
+    '["start","cleanup","end","start","cleanup","end","start"]',
+  )
+})
+
+test('calls the supplied subclass stop contract on unmount', async ({ mount, page }) => {
+  await installRecognition(page)
+  let cleanups = 0
+  const component = await mount(ExportedSpeechHookFixture, {
+    props: { recognition: 'subclass' },
+    on: { cleanup: () => cleanups++ },
+  })
+  await component.getByTestId('start-voice').click()
+  await component.unmount()
+  expect(cleanups).toBe(1)
+})
 
 test('keeps the exported speech hook compatible with a single argument', async ({ mount, page }) => {
   await mount(ExportedSpeechHookFixture)

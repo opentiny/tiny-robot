@@ -100,7 +100,10 @@ export class WebSpeechHandler implements SpeechHandler {
    * @param callbacks 语音识别回调函数集合
    */
   start(callbacks: SpeechCallbacks): void {
-    if (this.recognition) return
+    if (this.recognition) {
+      callbacks.onError(new Error('语音识别已在运行'))
+      return
+    }
     if (!this.isSupported()) {
       callbacks.onError(new Error('浏览器不支持语音识别'))
       return

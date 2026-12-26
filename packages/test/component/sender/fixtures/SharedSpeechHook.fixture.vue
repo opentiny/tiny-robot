@@ -1,0 +1,16 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+// @ts-expect-error The built JavaScript subpath has no declaration file.
+import { WebSpeechHandler } from '@opentiny/tiny-robot/dist/sender-actions/index.js'
+import ExportedSpeechHook from './ExportedSpeechHook.fixture.vue'
+
+const handler = new WebSpeechHandler({})
+const visible = ref([true, true])
+</script>
+
+<template>
+  <div v-for="(_, index) in visible" :key="index" :data-testid="'owner-' + index">
+    <button type="button" data-testid="unmount" @click="visible[index] = false">unmount</button>
+    <ExportedSpeechHook v-if="visible[index]" recognition="custom" :handler="handler" />
+  </div>
+</template>

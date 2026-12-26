@@ -2,17 +2,39 @@
 import { ref, shallowRef } from 'vue'
 // @ts-expect-error The built JavaScript subpath has no declaration file.
 import { useSpeechHandler, WebSpeechHandler } from '@opentiny/tiny-robot/dist/sender-actions/index.js'
-import type { SpeechHookOptions } from '@opentiny/tiny-robot'
+import type { SpeechCallbacks, SpeechHandler, SpeechHookOptions } from '@opentiny/tiny-robot'
 
-const props = defineProps<{ recognition?: 'default' | 'custom' }>()
+const props = defineProps<{ recognition?: 'default' | 'custom' | 'subclass'; handler?: SpeechHandler }>()
+const emit = defineEmits<{ cleanup: [] }>()
 const starts = shallowRef(0)
 const events = ref<string[]>([])
+class CustomSpeechHandler extends WebSpeechHandler {
+  constructor() {
+    super({})
+  }
+
+  start(callbacks: SpeechCallbacks) {
+    callbacks.onStart()
+  }
+
+  stop() {
+    events.value.push('cleanup')
+    emit('cleanup')
+  }
+}
 const options: SpeechHookOptions = props.recognition
   ? {
-      customHandler: props.recognition === 'custom' ? ref(new WebSpeechHandler({ lang: 'zh-CN' })).value : undefined,
+      customHandler:
+        props.handler ??
+        (props.recognition === 'subclass'
+          ? new CustomSpeechHandler()
+          : props.recognition === 'custom'
+            ? ref(new WebSpeechHandler({ lang: 'zh-CN' })).value
+            : undefined),
       onStart: () => events.value.push('start'),
       onFinal: (transcript) => events.value.push('final:' + transcript),
       onEnd: () => events.value.push('end'),
+      onError: (error) => events.value.push('error:' + error.message),
     }
   : {
       customHandler: {
