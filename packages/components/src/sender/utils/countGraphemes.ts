@@ -40,21 +40,18 @@ export function getGraphemeLengthAt(text: string | null | undefined, fromEnd: bo
   if (!text) return 0
 
   if (graphemeSegmenter) {
-    const lengths: number[] = []
-    for (const { segment } of graphemeSegmenter.segment(text)) {
-      lengths.push(segment.length)
-    }
-    if (lengths.length > 0) return fromEnd ? lengths[lengths.length - 1] : lengths[0]
+    // 直接定位目标字素簇，避免遍历整个长文本节点
+    const segment = graphemeSegmenter.segment(text).containing(fromEnd ? text.length - 1 : 0)
+    return segment?.segment.length ?? 0
   }
 
-  // unicode-segmenter 的降级路径：可正确处理代理对与 ZWJ 序列
-  let first = ''
+  // unicode-segmenter 的降级路径：取首簇时立即返回，取尾簇时只保留最近一次长度
   let last = ''
   for (const { segment } of graphemeSegments(text)) {
-    if (!first) first = segment
+    if (!fromEnd) return segment.length
     last = segment
   }
-  if (first) return fromEnd ? last.length : first.length
+  if (last) return last.length
 
   // 最终兜底：至少按 code point 切分，避免拆开代理对
   const points = [...text]
