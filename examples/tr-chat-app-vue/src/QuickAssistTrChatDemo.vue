@@ -120,8 +120,10 @@ function onAskMetric(event: MouseEvent, metric: MetricItem) {
   }
 }
 
+let disposed = false
 onMounted(async () => {
   const { defineTrChatElements } = await import('@opentiny/tiny-robot-chat/experimental')
+  if (disposed) return
   defineTrChatElements()
 
   ownedRuntime = createDemoChatRuntime()
@@ -151,7 +153,7 @@ onMounted(async () => {
   chatElement = el
   chatMountRef.value?.replaceChildren(el)
 
-  bridge = await createQuickAssistTrChatBridge({
+  const createdBridge = await createQuickAssistTrChatBridge({
     scopeSelector: '[data-qa-docs-scope]',
     openPanel: async () => {
       panelOpen.value = true
@@ -164,9 +166,12 @@ onMounted(async () => {
       renderContextBar(summary)
     },
   })
+  if (disposed) createdBridge.destroy()
+  else bridge = createdBridge
 })
 
 onBeforeUnmount(() => {
+  disposed = true
   bridge?.destroy()
   chatElement?.remove()
   chatElement = null

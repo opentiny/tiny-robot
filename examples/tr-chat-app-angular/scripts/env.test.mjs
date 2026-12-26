@@ -37,3 +37,24 @@ test('缺少.env时提供空配置，服务端专用变量不会进入客户端�
     rmSync(root, { recursive: true, force: true })
   }
 })
+test('test mode generates replacement and original in a fresh directory and ignores real credentials', async () => {
+  const { mkdirSync, copyFileSync, readFileSync } = await import('node:fs')
+  const { execFileSync } = await import('node:child_process')
+  const { fileURLToPath } = await import('node:url')
+  const root = mkdtempSync(join(tmpdir(), 'tr-chat-clean-test-'))
+  try {
+    mkdirSync(join(root, 'scripts'))
+    copyFileSync(fileURLToPath(new URL('./env.mjs', import.meta.url)), join(root, 'scripts/env.mjs'))
+    writeFileSync(join(root, '.env'), 'VITE_DEEPSEEK_API_KEY=synthetic-should-not-build\n')
+    execFileSync(process.execPath, [join(root, 'scripts/env.mjs'), '--test'], {
+      env: { ...process.env, VITE_ALIYUN_DASHSCOPE_KEY: 'synthetic-shell-should-not-build' },
+    })
+    for (const name of ['env.generated.ts', 'env.test.generated.ts']) {
+      const content = readFileSync(join(root, 'src/environments', name), 'utf8')
+      assert.ok(content.includes('"VITE_DEEPSEEK_API_KEY": ""'))
+      assert.ok(!content.includes('should-not-build'))
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

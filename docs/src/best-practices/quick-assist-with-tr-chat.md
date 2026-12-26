@@ -95,7 +95,7 @@ QuickAssist 默认生成的 `request.prompt` 等于 `suggestion?.prompt ?? query
 如果用户在上一个回答尚未结束（`runtime.activeConversation.value?.requestState === 'processing'`）时再次划词提交，直接调用 `chat.send()` 会因为回合未结束而返回 `false`。桥接层应明确处理策略：
 
 ```ts
-const runtime = getRuntime?.() ?? chatEl.runtime
+// runtime 在提交入口绑定，不在等待完成后重新读取
 if (runtime?.activeConversation.value?.requestState === 'processing') {
   // 策略 A：中止当前生成并发送新问题（默认）
   await runtime.actions.abort?.()
@@ -115,47 +115,7 @@ if (runtime?.activeConversation.value?.requestState === 'processing') {
 
 ## 原生 HTML 接入
 
-```html
-<!-- 适合已有传统页面：QuickAssist 通过全局脚本引入，提交后驱动页面里的 tr-chat 元素 -->
-<script src="https://cdn.jsdelivr.net/npm/@opentiny/tiny-robot@0.5.2/dist/vanilla/vanilla.global.js"></script>
-<script type="module">
-  import { createChatRuntime } from '@opentiny/tiny-robot-chat'
-  import { defineTrChatElements, whenTrChatReady } from '@opentiny/tiny-robot-chat/experimental'
-  import '@opentiny/tiny-robot-chat/experimental/web-component.css'
-
-  defineTrChatElements()
-  const chat = document.querySelector('tr-chat')
-  const owned = createChatRuntime({
-    modelProviders: [
-      {
-        type: 'openai',
-        apiUrl: new URL('/api/chat/completions', location.origin).href,
-        models: [{ id: 'your-model-id', label: '运维助手' }],
-      },
-    ],
-  })
-  chat.runtime = owned.runtime
-
-  const quickAssist = window.TinyRobotVanilla.createQuickAssist({
-    include: ['[data-qa-scope]'],
-    exclude: ['tr-chat', 'tr-chat-ui', '[data-sensitive]'],
-    buildPrompt: ({ query, context }) => `[选中内容] ${context.text}\n[提问] ${query}`,
-    adapter: {
-      async submit(request) {
-        chat.hidden = false
-        await whenTrChatReady(chat)
-        await chat.send({ text: request.prompt })
-        void chat.focusInput()
-      },
-    },
-  })
-
-  window.addEventListener('pagehide', () => {
-    quickAssist.destroy()
-    void owned.dispose()
-  })
-</script>
-```
+原生 JS 示例的 [bridge](https://github.com/opentiny/tiny-robot/blob/release/v1.1.x/examples/tr-chat-app-js/src/chat/quick-assist-bridge.ts) 与 [bound-submit](https://github.com/opentiny/tiny-robot/blob/release/v1.1.x/examples/tr-chat-app-js/src/chat/bound-submit.ts) 提供完整的可运行接入实现，包括导航校验、脱敏和发送失败处理。使用下方 **1.1.1** 示例依赖，而不是混用旧版全局脚本。
 
 ## 可独立运行的示例工程
 
@@ -190,6 +150,8 @@ VITE_ALIYUN_DASHSCOPE_KEY=你的开发密钥
 VITE_DEEPSEEK_API_URL=/api/deepseek/chat/completions
 ```
 
+提交入口应绑定运行时、会话 ID 和导航 revision；等待面板、就绪或停止生成期间发生切换（包括切走再切回）则停止并提示重新提交。模拟历史使用独立存储命名空间，不读取此前混合历史；真实模型模式仅保留当前运行时会话，刷新不恢复旧历史，以免未经选择将旧账号/服务上下文发送给新服务。Vue 演示仅保留当前运行时会话，不读取旧混合存储。
+
 ## 本地回归验证（无模型网络请求）
 
 在仓库根目录安装工作区依赖并安装 Playwright Chromium（`pnpm -F tiny-robot-test exec playwright install chromium`），在四个独立示例中安装依赖。以 Node.js 22 构建四个示例并运行冒烟脚本：
@@ -202,9 +164,12 @@ for app in js react angular vue; do
   (cd "examples/tr-chat-app-$app" && pnpm type-check && pnpm build) || exit 1
 done
 node examples/verify-quick-assist-tr-chat.cjs
+for app in js react angular vue; do
+  APP="$app" node --experimental-strip-types --test examples/verify-bound-submit.test.mjs || exit 1
+done
 ```
 
-脚本仅启动本机临时静态服务和 Chromium，阻止所有非本机请求，放慢本地模拟流式回复以稳定覆盖生成中二次划词。每个技术栈检查首次请求已进入 processing、第二次划词中止第一轮并在同一会话完成第二轮，且没有重复消息、未脱敏租户值、浏览器异常或外部请求。
+脚本仅启动本机临时静态服务和 Chromium，阻止所有非本机请求，放慢本地模拟流式回复以稳定覆盖生成中二次划词。每个技术栈检查首次请求已进入 processing、第二次划词中止第一轮并在同一会话完成第二轮，且没有重复消息、未脱敏租户值、浏览器异常或外部请求。另模拟真实 abort 等待期间切换 A→B→A，检查旧请求停止且不会向任一会话追加错误消息。需要时可设置 `QA_CHROME_PATH` 指定本机 Chrome 路径。
 
 ## 相关文档
 

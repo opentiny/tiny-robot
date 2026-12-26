@@ -24,35 +24,51 @@ async function run(browser, framework) {
     res.setHeader('Content-Type', types[path.extname(f)] || 'application/octet-stream')
     fs.createReadStream(f).pipe(res)
   })
-  await new Promise((r) => server.listen(0, '127.0.0.1', r))
-  const url = 'http://127.0.0.1:' + server.address().port
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' })
-  let external = 0
-  let errors = 0
-  await context.route('**/*', (route) =>
-    route
-      .request()
-      .url()
-      .startsWith(url + '/')
-      ? route.continue()
-      : (external++, route.abort()),
-  )
-  const page = await context.newPage()
-  page.on('pageerror', () => errors++)
-  // Test-only stabilization for the local providers’ 24/26 ms chunks.
-  // Assertions require a nonempty first partial reply and an aborted first turn.
-  await page.addInitScript(() => {
-    const original = window.setTimeout
-    window.setTimeout = function (fn, ms, ...args) {
-      return original.call(this, fn, ms === 24 || ms === 26 ? 180 : ms, ...args)
-    }
+  await new Promise((r, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', r)
   })
+  let context
   try {
+    const url = 'http://127.0.0.1:' + server.address().port
+    context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' })
+    let external = 0
+    let errors = 0
+    await context.route('**/*', (route) =>
+      route
+        .request()
+        .url()
+        .startsWith(url + '/')
+        ? route.continue()
+        : (external++, route.abort()),
+    )
+    const page = await context.newPage()
+    page.on('pageerror', () => errors++)
+    // Test-only stabilization for the local providers’ 24/26 ms chunks.
+    // Assertions require a nonempty first partial reply and an aborted first turn.
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'tiny-robot-ai-conversations',
+        JSON.stringify([
+          { id: 'old-mixed', title: '旧混合历史', messages: [{ role: 'user', content: 'old-history-sentinel' }] },
+        ]),
+      )
+      const original = window.setTimeout
+      window.setTimeout = function (fn, ms, ...args) {
+        return original.call(this, fn, ms === 24 || ms === 26 ? 180 : ms, ...args)
+      }
+    })
     await page.goto(url + (framework === 'vue' ? '/' : '/workspace'))
     const first = page.locator('p').filter({ hasText: '竞价计费' }).first()
     const second = page.locator('p').filter({ hasText: '最小权限原则' }).first()
     await first.waitFor()
-    await page.waitForFunction(() => customElements.get('tr-chat') && document.querySelector('tr-chat'))
+    await page.waitForFunction(() => customElements.get('tr-chat') && document.querySelector('tr-chat')?.runtime)
+    if (
+      await page.evaluate(() =>
+        document.querySelector('tr-chat').runtime.conversations.value.some((c) => c.id === 'old-mixed'),
+      )
+    )
+      throw new Error('old mixed history imported')
     if (framework === 'vue') await page.getByRole('button', { name: '收起 AI 助手', exact: true }).click()
     async function select(locator) {
       await locator.scrollIntoViewIfNeeded()
@@ -66,7 +82,7 @@ async function run(browser, framework) {
       })
       await page.getByRole('button', { name: '智能帮助', exact: true }).click()
       const pop = page.locator('.tr-quick-assist__popover')
-      await pop.locator('textarea').fill('请分析选中文本')
+      await pop.locator('textarea').fill('请分析选中文本 sk-demo-test-redact')
       await pop.locator('textarea').press('Enter')
     }
     await select(first)
@@ -74,7 +90,7 @@ async function run(browser, framework) {
       const c = document.querySelector('tr-chat')?.runtime?.activeConversation?.value
       return (
         c?.requestState === 'processing' &&
-        c.messages.some((m) => m.role === 'assistant' && typeof m.content === 'string' && m.content.length > 0)
+        c.messages.some((m) => m.role === 'assistant' && typeof m.content === 'string' && m.content.includes('计费'))
       )
     })
     const started = Date.now()
@@ -109,7 +125,9 @@ async function run(browser, framework) {
       users[0].content.includes('竞价') &&
       users[1].content.includes('最小权限') &&
       assistants[1].content.includes('最小权限') &&
-      users.every((m) => !m.content.includes('tenant-demo-4812'))
+      assistants[0].content.includes('计费') &&
+      users.every((m) => !m.content.includes('tenant-demo-4812') && !m.content.includes('sk-demo-test-redact')) &&
+      !(await page.locator('body').innerText()).includes('sk-demo-test-redact')
     console.log(
       JSON.stringify({
         framework,
@@ -124,13 +142,61 @@ async function run(browser, framework) {
       }),
     )
     if (!ok) throw new Error('offline/errors/content assertion failed')
+    // Seed a second empty conversation, then force A -> B -> A during
+    // the actual runtime's awaited abort. A stale QuickAssist submit must
+    // not append its prompt to either conversation.
+    await page.evaluate(async () => {
+      const runtime = document.querySelector('tr-chat').runtime
+      const a = runtime.activeConversation.value.id
+      await runtime.actions.createConversation({ title: '隔离目标' })
+      const b = runtime.activeConversation.value.id
+      await runtime.actions.switchConversation(a)
+      window.__qaRace = { a, b }
+    })
+    await select(first)
+    await page.waitForFunction(
+      () => document.querySelector('tr-chat').runtime.activeConversation.value?.requestState === 'processing',
+    )
+    await page.evaluate(() => {
+      const runtime = document.querySelector('tr-chat').runtime
+      const original = runtime.actions.abort
+      const { a, b } = window.__qaRace
+      runtime.actions.abort = async () => {
+        await original()
+        await runtime.actions.switchConversation(b)
+        await runtime.actions.switchConversation(a)
+        window.__qaRace.switched = true
+      }
+    })
+    await select(second)
+    await page.waitForFunction(() => window.__qaRace.switched)
+    // QuickAssist displays adapter error and keeps input available for retry.
+    await page
+      .getByText('对话目标已变化或发送未成功，请在当前会话重新提交。', { exact: false })
+      .first()
+      .waitFor({ timeout: 10000 })
+    const race = await page.evaluate(async () => {
+      const runtime = document.querySelector('tr-chat').runtime
+      const { a, b } = window.__qaRace
+      const aMessages = runtime.activeConversation.value.messages.length
+      await runtime.actions.switchConversation(b)
+      const bMessages = runtime.activeConversation.value.messages.length
+      return { aMessages, bMessages }
+    })
+    if (race.aMessages !== 6 || race.bMessages !== 0 || external !== 0 || errors !== 0) {
+      throw new Error('conversation navigation race sent to unexpected target')
+    }
+    console.log(JSON.stringify({ framework, navigationRace: 'passed', ...race }))
   } finally {
-    await context.close()
-    await new Promise((r) => server.close(r))
+    try {
+      await context?.close()
+    } finally {
+      await new Promise((r) => server.close(r))
+    }
   }
 }
 ;(async () => {
-  const browser = await chromium.launch({ headless: true })
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.QA_CHROME_PATH || undefined })
   let failed = false
   try {
     for (const f of apps) {

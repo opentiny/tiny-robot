@@ -1,3 +1,4 @@
+import { createSubmitFeedback, submitToBoundConversation } from './bound-submit'
 import {
   createQuickAssist,
   type AIRequest,
@@ -191,6 +192,8 @@ export function createQuickAssistChatBridge(options: QuickAssistChatBridgeOption
     ...(options.exclude ?? []),
   ]
 
+  let disposed = false
+  const feedback = createSubmitFeedback()
   const quickAssistOptions: QuickAssistOptions = {
     include,
     exclude,
@@ -221,7 +224,7 @@ export function createQuickAssistChatBridge(options: QuickAssistChatBridgeOption
         const summary: QuickAssistContextSummary = {
           source: request.source,
           selectedText: request.context.text,
-          query: request.query,
+          query: sanitizeSensitiveText(request.query),
           moduleName:
             typeof request.context.businessContext?.module === 'string'
               ? request.context.businessContext.module
@@ -231,26 +234,23 @@ export function createQuickAssistChatBridge(options: QuickAssistChatBridgeOption
               ? request.context.businessContext.tenantId
               : '[已脱敏]',
         }
-        options.onContextChange?.(summary, request)
-
-        await options.openChatPanel()
-        const chatElement = await waitForChatElement(options.getChatElement)
-        await whenTrChatReady(chatElement)
-
-        const runtime = options.getRuntime?.() ?? chatElement.runtime
-        if (runtime?.activeConversation.value?.requestState === 'processing') {
-          if (options.busyStrategy === 'new-conversation') {
-            await runtime.actions.createConversation()
-          } else {
-            await runtime.actions.abort?.()
-          }
+        feedback.clear()
+        try {
+          await submitToBoundConversation({
+            getRuntime: () => options.getRuntime?.() ?? options.getChatElement()?.runtime,
+            getChatElement: options.getChatElement,
+            openPanel: options.openChatPanel,
+            waitForElement: () => waitForChatElement(options.getChatElement),
+            ready: whenTrChatReady,
+            isDisposed: () => disposed,
+            busyStrategy: options.busyStrategy,
+            text: request.prompt,
+            beforeSend: () => options.onContextChange?.(summary, { ...request, query: summary.query }),
+          })
+        } catch (error) {
+          if (!disposed) feedback.show()
+          throw error
         }
-
-        const accepted = await chatElement.send({ text: request.prompt })
-        if (!accepted) {
-          throw new Error('tr-chat 未接受本次消息发送，请稍后重试。')
-        }
-        void chatElement.focusInput()
       },
     },
     onEvent: (event) => {
@@ -276,6 +276,10 @@ export function createQuickAssistChatBridge(options: QuickAssistChatBridgeOption
       })
     },
     close: () => quickAssist.close(),
-    destroy: () => quickAssist.destroy(),
+    destroy: () => {
+      disposed = true
+      feedback.clear()
+      quickAssist.destroy()
+    },
   }
 }
