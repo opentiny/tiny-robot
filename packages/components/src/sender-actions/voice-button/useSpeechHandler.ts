@@ -1,4 +1,4 @@
-import { reactive, onUnmounted, ref } from 'vue'
+import { reactive, onUnmounted, ref, toRaw } from 'vue'
 import type {
   SpeechHookOptions,
   SpeechHandlerResult,
@@ -41,8 +41,14 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
   speechState.isSupported = options.customHandler ? options.customHandler.isSupported() : isBuiltinSupported
 
   // 选择语音处理器：如果提供了 customHandler，直接使用；否则在支持的情况下创建 WebSpeechHandler
-  const nativeHandler = !options.customHandler && isBuiltinSupported ? new WebSpeechHandler(options) : null
-  const handler: SpeechHandler | null = options.customHandler ?? nativeHandler
+  const customHandler = options.customHandler
+  const nativeHandler =
+    customHandler instanceof WebSpeechHandler
+      ? toRaw(customHandler)
+      : !customHandler && isBuiltinSupported
+        ? new WebSpeechHandler(options)
+        : null
+  const handler: SpeechHandler | null = nativeHandler ?? customHandler ?? null
 
   const stopSession = () => {
     const callbacks = activeCallbacks

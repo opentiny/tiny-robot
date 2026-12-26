@@ -191,6 +191,33 @@ test('retains the final result after stop and waits for one native end before be
   await expect(component.getByTestId('voice-events')).toHaveText('["start","final:最后一句","end","start"]')
 })
 
+for (const recognition of ['default', 'custom'] as const) {
+  test('waits for native end before restarting with ' + recognition + ' WebSpeechHandler', async ({ mount, page }) => {
+    await installRecognition(page)
+    const component = await mount(ExportedSpeechHookFixture, { props: { recognition } })
+    const events = component.getByTestId('voice-events')
+    await component.getByTestId('start-voice').click()
+    await component.getByTestId('stop-voice').click()
+    await component.getByTestId('start-voice').click()
+    await expect(events).toHaveText('["start"]')
+    const stops = await page.evaluate(() => {
+      const recognition = window.senderSpeechMock!.instances[0]
+      recognition.result(0, ['尾段', true])
+      const end = recognition.onend
+      end?.()
+      end?.()
+      return recognition.stops
+    })
+    expect(stops).toBe(1)
+    await expect(events).toHaveText('["start","final:尾段","end","start"]')
+    await expect(component.getByTestId('recording')).toHaveText('true')
+    expect(await page.evaluate(() => window.senderSpeechMock!.instances.length)).toBe(2)
+    await page.evaluate(() => window.senderSpeechMock!.instances[1].onend?.())
+    await expect(events).toHaveText('["start","final:尾段","end","start","end"]')
+    await expect(component.getByTestId('recording')).toHaveText('false')
+  })
+}
+
 test('starts the next session at index zero and ignores an old result listener', async ({ mount, page }) => {
   await installRecognition(page)
   const component = await mount(SenderActionsFixture, { props: { nativeSpeechConfig: config } })
@@ -439,6 +466,46 @@ test('review-2: synchronous input edits survive subsequent replacement finals', 
   await expect(component.getByTestId('model-value')).toHaveText('新草稿')
   await expect(component.getByTestId('voice-events')).toHaveText('["start","final:第一句","final:第二句"]')
 })
+
+for (const mode of ['plain', 'template', 'new draft'] as const) {
+  test(
+    'keeps continuous speech insertion aligned after the first final in ' + mode + ' mode',
+    async ({ mount, page }) => {
+      await installRecognition(page)
+      const templateContent = mode !== 'plain'
+      const component = await mount(SenderActionsFixture, {
+        props: {
+          nativeSpeechConfig: config,
+          templateContent,
+          initialValue: templateContent
+            ? '<p><span data-template>保留模板</span></p><p>\u200b<span data-template>待替换</span>旧文</p>'
+            : '<p>保留文字</p><p>待替换</p>',
+          switchDraftOnInput: mode === 'new draft',
+        },
+      })
+      const editor = component.locator('.ProseMirror')
+      const target = editor.locator('p').last()
+      if (templateContent) await expect(editor.locator('.template-block')).toHaveCount(2)
+      await editor.press('Control+End')
+      await editor.press('Shift+Home')
+      await voiceButton(component).click()
+      await page.evaluate(() => window.senderSpeechMock!.instances[0].result(0, ['第一句', true]))
+      await expect(target).toHaveText(mode === 'new draft' ? '新草稿' : '第一句')
+      if (mode === 'template') {
+        expect(
+          await editor
+            .locator('p')
+            .first()
+            .evaluate((element) => element.firstChild?.textContent),
+        ).toBe('\u200b')
+        await expect(editor.locator('.template-block')).toHaveCount(1)
+      }
+      await page.evaluate(() => window.senderSpeechMock!.instances[0].result(1, ['第一句', true], ['第二句', true]))
+      await expect(component.getByTestId('voice-events')).toHaveText('["start","final:第一句","final:第二句"]')
+      await expect(target).toHaveText(mode === 'new draft' ? '新草稿' : '第一句第二句')
+    },
+  )
+}
 
 test('review-2: stopped append results cannot modify a successor draft', async ({ mount, page }) => {
   await installRecognition(page)
