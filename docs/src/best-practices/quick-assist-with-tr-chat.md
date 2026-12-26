@@ -73,15 +73,18 @@ const quickAssist = createQuickAssist({
 
 ### 2. 面板冷启动与 `whenTrChatReady` 时序
 
-业务工作台中 `tr-chat` 通常默认收起（例如隐藏在悬浮窗或侧边抽屉中）。在未就绪前调用 `chat.send()` 会抛出 `tr-chat is not ready` 错误。桥接层应统一遵循以下顺序：
+业务工作台中 `tr-chat` 通常默认收起（例如隐藏在悬浮窗或侧边抽屉中）。在未就绪前调用 `chat.send()` 会抛出 `tr-chat is not ready` 错误。桥接层在提交入口先绑定当前运行时、会话 ID 和导航 revision（包括切走又切回），每次异步面板展开、就绪和停止生成后检查目标未改变。宿主必须提供 `getRuntime`，即使面板尚未挂载也能取得当前 Runtime；不要等面板挂载后再推断目标。下面以共享辅助函数展示接入方式：
 
 ```ts
-await openChatPanel() // 1. 通知宿主展开浮窗或抽屉
-const chatEl = await waitForChatElement(getChatElement) // 2. 等待元素挂载
-await whenTrChatReady(chatEl) // 3. 等待 tr-chat 首次就绪
-const accepted = await chatEl.send({ text: request.prompt }) // 4. 发送并检查返回值
-if (!accepted) throw new Error('tr-chat 未接受本次消息发送')
-void chatEl.focusInput() // 5. 聚焦输入框方便继续追问
+await submitToBoundConversation({
+  getRuntime: () => ownedRuntime.runtime, // 必须先有宿主 Runtime，而非打开面板后取得
+  getChatElement,
+  openPanel: openChatPanel,
+  waitForElement: () => waitForChatElement(getChatElement),
+  ready: whenTrChatReady,
+  beforeSend: () => updateContextSummary(request), // 更新宿主上下文条
+  text: request.prompt,
+})
 ```
 
 ### 3. 上下文脱敏与 `buildPrompt` 构造
@@ -93,13 +96,14 @@ QuickAssist 默认生成的 `request.prompt` 等于 `suggestion?.prompt ?? query
 
 ### 4. 正在流式生成时的并发处理
 
-如果用户在上一个回答尚未结束（`runtime.activeConversation.value?.requestState === 'processing'`）时再次划词提交，直接调用 `chat.send()` 会因为回合未结束而返回 `false`。桥接层应明确处理策略：
+如果用户在上一个回答尚未结束（`runtime.activeConversation.value?.requestState === 'processing'`）时再次划词提交，直接调用 `chat.send()` 会因为回合未结束而返回 `false`。桥接层应明确处理策略，并且只在目标仍有效时中止生成：
 
 ```ts
 // runtime 在提交入口绑定，不在等待完成后重新读取
 if (runtime?.activeConversation.value?.requestState === 'processing') {
   // 策略 A：中止当前生成并发送新问题（默认）
   await runtime.actions.abort?.()
+  // 再次校验绑定目标及导航 revision 后才发送
   // 策略 B：或调用 await runtime.actions.createConversation() 在新会话中提问
 }
 ```
@@ -112,7 +116,7 @@ if (runtime?.activeConversation.value?.requestState === 'processing') {
 
 ## 通用桥接层参考实现
 
-完整的 [`quick-assist-bridge.ts`](https://github.com/opentiny/tiny-robot/blob/release/v1.1.x/examples/tr-chat-app-react/src/chat/quick-assist-bridge.ts) 使用 TypeScript 实现，可用于原生 JS、React、Angular 或 Vue 项目。
+纯 TypeScript 桥接代码可用于原生 JS、React、Angular 或 Vue 项目。请将 [`quick-assist-bridge.ts`](https://github.com/opentiny/tiny-robot/blob/release/v1.1.x/examples/tr-chat-app-react/src/chat/quick-assist-bridge.ts)、[`bound-submit.ts`](https://github.com/opentiny/tiny-robot/blob/release/v1.1.x/examples/tr-chat-app-react/src/chat/bound-submit.ts)、[`quick-assist-context.ts`](https://github.com/opentiny/tiny-robot/blob/release/v1.1.x/examples/tr-chat-app-react/src/chat/quick-assist-context.ts) 三个文件一并复制到同一目录；宿主创建 Runtime 后提供 `getRuntime`，不能只提供尚未挂载的聊天元素。反馈仅由最近一次提交更新，较早提交失败不会覆盖新的提交状态。
 
 ## 原生 HTML 接入
 
@@ -164,14 +168,14 @@ export VITE_ALIYUN_DASHSCOPE_KEY= VITE_DEEPSEEK_API_KEY=
 for app in js react angular vue; do
   (cd "examples/tr-chat-app-$app" && pnpm type-check && pnpm build) || exit 1
 done
-node examples/verify-quick-assist-tr-chat.cjs
+node examples/verify-quick-assist-tr-chat.cjs || exit 1
 for app in js react angular vue; do
   APP="$app" node --experimental-strip-types --test examples/verify-bound-submit.test.mjs || exit 1
 done
 node --test examples/verify-floating-assistant-recipe.test.mjs
 ```
 
-脚本仅启动本机临时静态服务和 Chromium，阻止所有非本机请求，放慢本地模拟流式回复以稳定覆盖生成中二次划词。每个技术栈检查首次请求已进入 processing、第二次划词中止第一轮并在同一会话完成第二轮，且没有重复消息、未脱敏租户值、浏览器异常或外部请求。另模拟真实 abort 等待期间切换 A→B→A，检查旧请求停止且不会向任一会话追加错误消息。需要时可设置 `QA_CHROME_PATH` 指定本机 Chrome 路径。 浮窗接入回归脚本按 React、Angular README 的复制清单创建独立的临时宿主，分别用 TypeScript 和 Angular 编译器校验，不读取模型配置。
+脚本仅启动本机临时静态服务和 Chromium，阻止所有非本机请求，放慢本地模拟流式回复以稳定覆盖生成中二次划词。每个技术栈检查首次请求已进入 processing、第二次划词中止第一轮并在同一会话完成第二轮，且没有重复消息、未脱敏租户值、浏览器异常或外部请求。另模拟真实 abort 等待期间切换 A→B→A，检查旧请求停止且不会向任一会话追加错误消息。 再让较早的提交延迟失败、较新的会话先完成，检查不会留下过期错误提示或误写会话。需要时可设置 `QA_CHROME_PATH` 指定本机 Chrome 路径。 浮窗接入回归脚本按 React、Angular README 的复制清单创建独立的临时宿主，分别用 TypeScript 和 Angular 编译器校验，不读取模型配置。
 
 ## 相关文档
 

@@ -95,8 +95,8 @@ export interface QuickAssistChatBridgeOptions {
   openChatPanel: () => void | Promise<void>
   /** 获取当前已挂载的 tr-chat 元素 */
   getChatElement: () => TrChatHTMLElement | null
-  /** 获取当前 ChatRuntime（用于并发流控） */
-  getRuntime?: () => ChatRuntime | undefined
+  /** 即使聊天面板尚未挂载，也必须能获取宿主当前 ChatRuntime，用于在展开前绑定会话。 */
+  getRuntime: () => ChatRuntime | undefined
   /** 当前会话正在生成时的处理策略，默认先中止当前回复再发送 */
   busyStrategy?: 'abort-and-send' | 'new-conversation'
   /** 提交时同步脱敏后的引用摘要，供宿主在 sender-header 等位置展示 */
@@ -241,10 +241,10 @@ export function createQuickAssistChatBridge(options: QuickAssistChatBridgeOption
               ? request.context.businessContext.tenantId
               : '[已脱敏]',
         }
-        feedback.clear()
+        const submission = feedback.clear()
         try {
           await submitToBoundConversation({
-            getRuntime: () => options.getRuntime?.() ?? options.getChatElement()?.runtime,
+            getRuntime: options.getRuntime,
             getChatElement: options.getChatElement,
             openPanel: options.openChatPanel,
             waitForElement: () => waitForChatElement(options.getChatElement),
@@ -255,7 +255,7 @@ export function createQuickAssistChatBridge(options: QuickAssistChatBridgeOption
             beforeSend: () => options.onContextChange?.(summary, { ...request, query: summary.query }),
           })
         } catch (error) {
-          if (!disposed) feedback.show()
+          if (!disposed) feedback.show(submission)
           throw error
         }
       },

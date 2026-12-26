@@ -128,6 +128,7 @@ export interface CreateBridgeParams {
   scopeSelector: string
   openPanel: () => void | Promise<void>
   getChatElement: () => TrChatHTMLElement | null
+  /** 面板未挂载时也必须能获取宿主当前 Runtime，在展开前绑定会话。 */
   getRuntime: () => ChatRuntime | undefined
   onContextChange: (summary: AssistContextSummary) => void
 }
@@ -171,7 +172,7 @@ export async function createQuickAssistTrChatBridge(params: CreateBridgeParams):
     buildPrompt: buildDemoPrompt,
     adapter: {
       submit: async (request: AIRequest) => {
-        feedback.clear()
+        const submission = feedback.clear()
         try {
           await submitToBoundConversation({
             getRuntime: params.getRuntime,
@@ -195,7 +196,7 @@ export async function createQuickAssistTrChatBridge(params: CreateBridgeParams):
               }),
           })
         } catch (error) {
-          if (!disposed) feedback.show()
+          if (!disposed) feedback.show(submission)
           throw error
         }
       },

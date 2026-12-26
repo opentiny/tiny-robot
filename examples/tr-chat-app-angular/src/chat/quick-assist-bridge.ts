@@ -93,7 +93,8 @@ export type { QuickAssistContextSummary } from './quick-assist-context'
 export interface QuickAssistChatBridgeOptions {
   openChatPanel: () => void | Promise<void>
   getChatElement: () => TrChatHTMLElement | null
-  getRuntime?: () => ChatRuntime | undefined
+  /** 即使聊天面板尚未挂载，也必须能获取宿主当前 ChatRuntime，用于在展开前绑定会话。 */
+  getRuntime: () => ChatRuntime | undefined
   busyStrategy?: 'abort-and-send' | 'new-conversation'
   onContextChange?: (summary: QuickAssistContextSummary, request: AIRequest) => void
   onEvent?: (event: QuickAssistEvent) => void
@@ -229,10 +230,10 @@ export function createQuickAssistChatBridge(options: QuickAssistChatBridgeOption
               ? request.context.businessContext.tenantId
               : '[已脱敏]',
         }
-        feedback.clear()
+        const submission = feedback.clear()
         try {
           await submitToBoundConversation({
-            getRuntime: () => options.getRuntime?.() ?? options.getChatElement()?.runtime,
+            getRuntime: options.getRuntime,
             getChatElement: options.getChatElement,
             openPanel: options.openChatPanel,
             waitForElement: () => waitForChatElement(options.getChatElement),
@@ -243,7 +244,7 @@ export function createQuickAssistChatBridge(options: QuickAssistChatBridgeOption
             beforeSend: () => options.onContextChange?.(summary, { ...request, query: summary.query }),
           })
         } catch (error) {
-          if (!disposed) feedback.show()
+          if (!disposed) feedback.show(submission)
           throw error
         }
       },
