@@ -329,6 +329,15 @@ export function assertCoreStoreInvariants<
     unsubscribe()
 
     expect(silentNotifications, 'silentConfigOnly sync must not notify subscribers').toBe(0)
+    expect(readObservable(beforeDeriveSnap), 'Retained public snapshot must not be mutated by syncConfig()').toEqual(
+      beforeDeriveObservableCopy,
+    )
+    if (beforeDeriveInternal !== undefined) {
+      expect(beforeDeriveInternal, 'Retained internal snapshot must not be mutated by syncConfig()').toEqual(
+        beforeDeriveInternalCopy,
+      )
+    }
+
     const postSyncSnapshot = silentStore.getSnapshot()
     const postSyncDerived = silentStore.deriveSnapshot(spec.silentSyncConsistency.nextConfig)
 

@@ -604,4 +604,38 @@ describe('assertCoreStoreInvariants helper', () => {
       })
     }).toThrow(/must not mutate internal snapshot in place before syncConfig\(\)/)
   })
+  it.each(['public', 'internal'] as const)(
+    'fails when silentConfigOnly sync mutates a retained %s snapshot',
+    (kind) => {
+      expect(() => {
+        assertCoreStoreInvariants<ToggleSnapshot, ToggleStore, ToggleConfig>({
+          createUncontrolled: () => createReferenceToggleStore({ defaultOpen: false }),
+          triggerNoop: (store) => store.close(),
+          triggerChange: (store) => store.open(),
+          readValue: (snapshot) => snapshot.open,
+          silentSyncConsistency: {
+            createStore: () => {
+              const base = createReferenceToggleStore({ open: true })
+              base.setDraft('typed')
+              const retainedPublic = { ...base.getSnapshot() }
+              const retainedInternal = { draft: 'typed' }
+              let synced = false
+              return {
+                ...base,
+                getSnapshot: () => (synced ? base.getSnapshot() : retainedPublic),
+                getInternalSnapshot: () => (synced ? base.getInternalSnapshot!() : retainedInternal),
+                syncConfig: (cfg, opts) => {
+                  if (kind === 'public') retainedPublic.draft = ''
+                  else retainedInternal.draft = ''
+                  synced = true
+                  base.syncConfig!(cfg, opts)
+                },
+              }
+            },
+            nextConfig: { open: false },
+          },
+        })
+      }).toThrow(new RegExp('Retained ' + kind + ' snapshot must not be mutated'))
+    },
+  )
 })
