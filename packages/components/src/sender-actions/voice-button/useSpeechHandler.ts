@@ -14,11 +14,20 @@ import { WebSpeechHandler } from './webSpeechHandler'
  * 通过 customHandler 参数切换实现，默认使用内置的 Web Speech API
  *
  * @param options 语音识别配置
+ * @param onSessionStart 初始化本轮状态，浏览器启动事件可能晚于停止请求
  * @returns 语音识别控制器
  */
-export function useSpeechHandler(options: SpeechHookOptions): SpeechHandlerResult {
+export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: () => void): SpeechHandlerResult {
   // 使用 ref 存储 options，确保能获取最新值
   const optionsRef = ref(options)
+  let disposed = false
+  let activeCallbacks: SpeechCallbacks | undefined
+  let stopping = false
+  let restartRequested = false
+  let restartTimer: ReturnType<typeof setTimeout> | undefined
+  let completeStop: (() => void) | undefined
+  let cancelSession: (() => void) | undefined
+  let stopCompleted = false
 
   // 语音识别状态
   const speechState = reactive<SpeechState>({
@@ -27,42 +36,41 @@ export function useSpeechHandler(options: SpeechHookOptions): SpeechHandlerResul
     error: undefined,
   })
 
-  // 创建回调函数集合 - 使用函数形式，每次调用时获取最新的 options
-  const callbacks: SpeechCallbacks = {
-    onStart: () => {
-      speechState.isRecording = true
-      speechState.error = undefined
-      optionsRef.value.onStart?.()
-    },
-    onInterim: (transcript: string) => {
-      optionsRef.value.onInterim?.(transcript)
-    },
-    onFinal: (transcript: string) => {
-      optionsRef.value.onFinal?.(transcript)
-    },
-    onEnd: (transcript?: string) => {
-      if (speechState.isRecording) {
-        speechState.isRecording = false
-        optionsRef.value.onEnd?.(transcript)
-      }
-    },
-    onError: (error: Error) => {
-      speechState.error = error
-      speechState.isRecording = false
-      optionsRef.value.onError?.(error)
-    },
-  }
-
   // 检查是否支持（对于内置 Handler，提前检查避免无效创建）
   const isBuiltinSupported = WebSpeechHandler.isSupported()
   speechState.isSupported = options.customHandler ? options.customHandler.isSupported() : isBuiltinSupported
 
   // 选择语音处理器：如果提供了 customHandler，直接使用；否则在支持的情况下创建 WebSpeechHandler
-  const handler: SpeechHandler | null =
-    options.customHandler ?? (isBuiltinSupported ? new WebSpeechHandler(options) : null)
+  const nativeHandler = !options.customHandler && isBuiltinSupported ? new WebSpeechHandler(options) : null
+  const handler: SpeechHandler | null = options.customHandler ?? nativeHandler
+
+  const stopSession = () => {
+    const callbacks = activeCallbacks
+    if (!callbacks || !handler || stopping || stopCompleted) return
+    stopping = true
+    const onStopError = (error: unknown) => {
+      callbacks.onError(error instanceof Error ? error : new Error('停止语音识别失败'))
+    }
+    try {
+      const finish = completeStop
+      const completion = handler.stop()
+      // 原生识别器通过 onEnd 收尾，自定义处理器也可以通过返回 Promise 等待尾段。
+      if (nativeHandler) return
+      if (completion) void completion.then(finish, onStopError)
+      else finish?.()
+    } catch (error) {
+      onStopError(error)
+    }
+  }
 
   // 开始录音
   const start = () => {
+    if (disposed) return
+    if (restartTimer !== undefined) {
+      if (activeCallbacks && stopCompleted) return
+      clearTimeout(restartTimer)
+      restartTimer = undefined
+    }
     if (!speechState.isSupported || !handler) {
       const error = new Error('语音识别不受支持')
       speechState.error = error
@@ -71,42 +79,142 @@ export function useSpeechHandler(options: SpeechHookOptions): SpeechHandlerResul
     }
 
     // 如果正在录音，先停止再重新开始
-    if (speechState.isRecording) {
-      handler.stop()
-      speechState.isRecording = false
-      // 短暂延迟后重新开始
-      setTimeout(() => {
-        handler.start(callbacks)
-      }, 200)
-      return
+    if (activeCallbacks) {
+      if (speechState.isRecording || stopping) {
+        restartRequested = true
+        stopSession()
+        return
+      }
+      if (!stopCompleted) return
     }
 
+    restartRequested = false
+    // 创建回调函数集合 - 使用函数形式，每次调用时获取最新的 options
+    const isCurrent = () => !disposed && activeCallbacks === callbacks
+    let ended = false
+    const notifyEnd = (transcript?: string) => {
+      if (ended) return
+      ended = true
+      speechState.isRecording = false
+      if (!disposed) optionsRef.value.onEnd?.(transcript)
+    }
+    const callbacks: SpeechCallbacks = {
+      onStart: () => {
+        if (!isCurrent() || stopping || ended || speechState.isRecording) return
+        speechState.isRecording = true
+        speechState.error = undefined
+        optionsRef.value.onStart?.()
+      },
+      onInterim: (transcript) => {
+        if (isCurrent()) optionsRef.value.onInterim?.(transcript)
+      },
+      onFinal: (transcript) => {
+        if (isCurrent()) optionsRef.value.onFinal?.(transcript)
+      },
+      onEnd: (transcript) => {
+        if (!isCurrent()) return
+        clearTimeout(restartTimer)
+        activeCallbacks = undefined
+        stopping = false
+        notifyEnd(transcript)
+        // speech-end 的监听方仍可取消重启或主动开始下一轮。
+        if (!restartRequested || disposed || activeCallbacks) return
+        restartRequested = false
+        if (nativeHandler) start()
+        // 短暂延迟后重新开始
+        else restartTimer = setTimeout(start, 200)
+      },
+      onError: (error) => {
+        if (!isCurrent()) return
+        activeCallbacks = undefined
+        stopping = false
+        restartRequested = false
+        speechState.error = error
+        speechState.isRecording = false
+        optionsRef.value.onError?.(error)
+      },
+    }
+    const onStartError = (error: unknown) => {
+      callbacks.onError(error instanceof Error ? error : new Error('启动失败'))
+    }
+    activeCallbacks = callbacks
+    stopCompleted = false
+    completeStop = () => {
+      if (!isCurrent()) return
+      if (restartRequested) {
+        // 重启等待期间保留旧回调，兼容处理器在停止返回后交付尾段。
+        stopping = false
+        stopCompleted = true
+        restartTimer = setTimeout(() => {
+          if (!isCurrent() || !restartRequested) return
+          restartTimer = undefined
+          activeCallbacks = undefined
+          stopping = false
+          restartRequested = false
+          start()
+        }, 200)
+        notifyEnd()
+        if (!restartRequested || !isCurrent()) {
+          clearTimeout(restartTimer)
+          restartTimer = undefined
+          stopping = false
+        }
+      } else {
+        stopping = false
+        stopCompleted = true
+        // 兼容停止返回后才通过回调交付尾段的处理器。
+        notifyEnd()
+      }
+    }
+    cancelSession = () => {
+      activeCallbacks = undefined
+      stopping = false
+      try {
+        void handler.stop()?.catch(() => undefined)
+      } catch {
+        // 取消等待后，旧处理器的失败不能影响下一轮。
+      }
+      notifyEnd()
+    }
+    onSessionStart?.()
     try {
-      handler.start(callbacks)
+      void handler.start(callbacks)?.catch(onStartError)
     } catch (error) {
-      speechState.error = error instanceof Error ? error : new Error('启动失败')
-      optionsRef.value.onError?.(speechState.error)
+      onStartError(error)
     }
   }
 
   // 停止录音
   const stop = () => {
-    if (!speechState.isRecording || !handler) {
+    const waitingForRestart = restartTimer !== undefined
+    restartRequested = false
+    clearTimeout(restartTimer)
+    restartTimer = undefined
+    if (waitingForRestart) {
+      stopping = false
       return
     }
-
-    handler.stop()
-    callbacks.onEnd()
+    if (stopping && !nativeHandler) {
+      cancelSession?.()
+      return
+    }
+    stopSession()
   }
 
   // 组件卸载时清理资源
   onUnmounted(() => {
+    disposed = true
+    clearTimeout(restartTimer)
     // 如果正在录音，先停止
-    if (speechState.isRecording && handler) {
-      handler.stop()
+    if (nativeHandler) {
+      nativeHandler.dispose()
+    } else {
+      if (stopping) cancelSession?.()
+      else stopSession()
       // 卸载时不触发 onEnd 回调，避免不必要的副作用
-      speechState.isRecording = false
     }
+    activeCallbacks = undefined
+    speechState.isRecording = false
   })
 
   return {

@@ -22,6 +22,11 @@ defineProps<BubbleBoxRendererProps>()
   border: var(--tr-bubble-box-border);
   overflow: hidden;
 
+  // 重复的 Loading 不占位，有页脚内容的分框仍然可见。
+  &--loading:empty {
+    display: none;
+  }
+
   &[data-shape='rounded'] {
     border-radius: var(--tr-bubble-box-shape-rounded-radius);
   }
