@@ -75,14 +75,21 @@ export async function submitToBoundConversation(options: BoundSubmitOptions): Pr
 // status for recoverable errors rather than only logging the rejected promise.
 export function createSubmitFeedback() {
   let alert: HTMLElement | undefined
-  const clear = () => {
+  let generation = 0
+  const removeAlert = () => {
     alert?.remove()
     alert = undefined
   }
   return {
-    clear,
-    show() {
-      clear()
+    // Starting a new submission or disposing invalidates older pending feedback.
+    clear() {
+      generation++
+      removeAlert()
+      return generation
+    },
+    show(submission: number) {
+      if (submission !== generation) return
+      removeAlert()
       alert = document.createElement('div')
       alert.setAttribute('role', 'alert')
       alert.textContent = '对话目标已变化或发送未成功，请在当前会话重新提交。'

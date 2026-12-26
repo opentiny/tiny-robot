@@ -2,7 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 const app = process.env.APP || 'js'
 const helper = app === 'vue' ? 'src/bound-submit.ts' : 'src/chat/bound-submit.ts'
-const { submitToBoundConversation } = await import(new URL('./tr-chat-app-' + app + '/' + helper, import.meta.url))
+const { submitToBoundConversation, createSubmitFeedback } = await import(
+  new URL('./tr-chat-app-' + app + '/' + helper, import.meta.url)
+)
 function fixture(stage, back = false) {
   let aborted = 0,
     sent = 0
@@ -117,4 +119,57 @@ test('session history is local to the current runtime, even if conversation ids 
   assert.deepEqual(b.loadMessages('same-id'), [])
   a.deleteConversation('same-id')
   assert.deepEqual(a.loadConversations(), [])
+})
+
+test('superseded submissions cannot publish or replace visible feedback', (t) => {
+  const alerts = new Set()
+  const original = globalThis.document
+  t.after(() => {
+    if (original === undefined) delete globalThis.document
+    else globalThis.document = original
+  })
+  globalThis.document = {
+    body: { append: (element) => alerts.add(element) },
+    createElement: () => {
+      const element = { style: {}, setAttribute() {}, remove: () => alerts.delete(element) }
+      return element
+    },
+  }
+  const feedback = createSubmitFeedback()
+  const older = feedback.clear()
+  const newer = feedback.clear()
+  feedback.show(older)
+  assert.equal(alerts.size, 0, 'older failure must not appear after a new submission starts')
+  feedback.show(newer)
+  assert.equal(alerts.size, 1)
+  const current = [...alerts][0]
+  feedback.show(older)
+  assert.deepEqual([...alerts], [current], 'older failure must not replace the latest one')
+  feedback.clear()
+  feedback.show(newer)
+  assert.equal(alerts.size, 0, 'destroying or starting another submission invalidates pending feedback')
+})
+
+test('cold-mounted chat uses the host-owned runtime before opening', async () => {
+  const f = fixture('')
+  const chat = f.options.getChatElement()
+  f.options.getChatElement = () => null
+  f.options.openPanel = async () => {
+    f.options.getChatElement = () => chat
+  }
+  await submitToBoundConversation(f.options)
+  assert.deepEqual(f.counts, { aborted: 1, sent: 1 })
+})
+
+test('cold-mounted chat without a host runtime cannot open or send', async () => {
+  const f = fixture('')
+  let opened = 0
+  f.options.getRuntime = () => undefined
+  f.options.getChatElement = () => null
+  f.options.openPanel = async () => {
+    opened++
+  }
+  await assert.rejects(submitToBoundConversation(f.options), /对话未就绪/)
+  assert.equal(opened, 0)
+  assert.deepEqual(f.counts, { aborted: 0, sent: 0 })
 })

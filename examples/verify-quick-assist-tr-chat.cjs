@@ -160,6 +160,7 @@ async function run(browser, framework) {
     await page.evaluate(() => {
       const runtime = document.querySelector('tr-chat').runtime
       const original = runtime.actions.abort
+      window.__qaRace.originalAbort = original
       const { a, b } = window.__qaRace
       runtime.actions.abort = async () => {
         await original()
@@ -187,6 +188,63 @@ async function run(browser, framework) {
       throw new Error('conversation navigation race sent to unexpected target')
     }
     console.log(JSON.stringify({ framework, navigationRace: 'passed', ...race }))
+    // B starts a new turn; suspend the next B submission at its actual awaited abort.
+    // Complete a newer submission in A before the stale B submission resumes.
+    await page.evaluate(() => {
+      const runtime = document.querySelector('tr-chat').runtime
+      runtime.actions.abort = window.__qaRace.originalAbort
+    })
+    await select(first)
+    await page.waitForFunction(() => {
+      const c = document.querySelector('tr-chat').runtime.activeConversation.value
+      return c?.requestState === 'processing' && c.messages.length === 2
+    })
+    await page.evaluate(() => {
+      const runtime = document.querySelector('tr-chat').runtime
+      const original = runtime.actions.abort
+      window.__qaFeedbackRace = {}
+      runtime.actions.abort = async () => {
+        await original()
+        await new Promise((resolve) => {
+          window.__qaFeedbackRace.release = resolve
+        })
+        window.__qaFeedbackRace.resumed = true
+      }
+    })
+    await select(second)
+    await page.waitForFunction(() => typeof window.__qaFeedbackRace.release === 'function')
+    await page.evaluate(async () => {
+      const runtime = document.querySelector('tr-chat').runtime
+      await runtime.actions.switchConversation(window.__qaRace.a)
+      runtime.actions.abort = window.__qaRace.originalAbort
+    })
+    await select(first)
+    await page.waitForFunction(
+      () => {
+        const c = document.querySelector('tr-chat').runtime.activeConversation.value
+        return c?.id === window.__qaRace.a && c.requestState === 'completed' && c.messages.length === 8
+      },
+      {},
+      { timeout: 30000 },
+    )
+    await page.evaluate(() => window.__qaFeedbackRace.release())
+    await page.waitForFunction(() => window.__qaFeedbackRace.resumed)
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    if (
+      await page.getByRole('alert').filter({ hasText: '对话目标已变化或发送未成功，请在当前会话重新提交。' }).count()
+    ) {
+      throw new Error('superseded submission displayed stale failure feedback')
+    }
+    const feedbackRace = await page.evaluate(async () => {
+      const runtime = document.querySelector('tr-chat').runtime
+      const aMessages = runtime.activeConversation.value.messages.length
+      await runtime.actions.switchConversation(window.__qaRace.b)
+      return { aMessages, bMessages: runtime.activeConversation.value.messages.length }
+    })
+    if (feedbackRace.aMessages !== 8 || feedbackRace.bMessages !== 2 || external !== 0 || errors !== 0) {
+      throw new Error('superseded submission mutated the wrong conversation')
+    }
+    console.log(JSON.stringify({ framework, feedbackRace: 'passed', ...feedbackRace }))
   } finally {
     try {
       await context?.close()
