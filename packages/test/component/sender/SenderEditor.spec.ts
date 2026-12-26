@@ -53,34 +53,32 @@ test.describe('Sender editor behavior', () => {
       .toBe('first second')
   })
 
-  test('EDITOR-05 preserves pasted line breaks in multiple mode', async ({ mount }) => {
+  test('EDITOR-05 preserves pasted lines and blank lines after typing', async ({ mount }) => {
     const component = await mount(SenderEditorFixture, { props: { mode: 'multiple' } })
     const editor = component.getByTestId('sender-root').locator('.ProseMirror')
 
     await editor.click()
-    await dispatchPaste(editor, 'first\r\nsecond')
+    await dispatchPaste(editor, 'first\r\n\r\nsecond\rthird\n')
+    await editor.pressSequentially('!')
+    await expect(editor.locator(':scope > p')).toHaveText(['first', '', 'second', 'third', '!'])
     await expect
-      .poll(() => component.getByTestId('model-value').evaluate((element) => element.textContent))
-      .toBe('first\nsecond')
+      .poll(() => component.getByTestId('model-value').textContent())
+      .toBe('first\n\n\n\nsecond\n\nthird\n\n!')
   })
 
-  for (const lineBreak of ['a\rb', 'a\nb']) {
-    test(`EDITOR-05 normalizes ${JSON.stringify(lineBreak)} to one paragraph`, async ({ mount }) => {
-      const component = await mount(SenderEditorFixture, { props: { mode: 'multiple' } })
-      const editor = component.getByTestId('sender-root').locator('.ProseMirror')
+  test('EDITOR-05 replaces a selection with multiple paragraphs and undoes the paste', async ({ mount }) => {
+    const component = await mount(SenderEditorFixture, { props: { mode: 'multiple' } })
+    const editor = component.getByTestId('sender-root').locator('.ProseMirror')
 
-      await editor.click()
-      await dispatchPaste(editor, lineBreak)
-      await expect
-        .poll(() =>
-          editor.evaluate((element) => ({
-            text: element.textContent,
-            paragraphCount: element.querySelectorAll(':scope > p').length,
-          })),
-        )
-        .toEqual({ text: 'a\nb', paragraphCount: 1 })
-    })
-  }
+    await editor.pressSequentially('a-b')
+    await editor.press('ArrowLeft')
+    await editor.press('Shift+ArrowLeft')
+    await dispatchPaste(editor, 'first\nsecond')
+    await expect(editor.locator(':scope > p')).toHaveText(['afirst', 'secondb'])
+
+    await editor.press('ControlOrMeta+Z')
+    await expect(editor.locator(':scope > p')).toHaveText(['a-b'])
+  })
 
   test('EDITOR-06 prefers clipboard text/plain when HTML is also present', async ({ mount }) => {
     const component = await mount(SenderEditorFixture)
