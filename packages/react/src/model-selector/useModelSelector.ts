@@ -7,15 +7,10 @@ import {
 } from '@opentiny/tiny-robot-core/model-selector'
 import { useMemo, useRef, useSyncExternalStore } from 'react'
 import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect'
+import { isDevEnvironment } from '../utils/isDev'
 import type { ModelSelectorProps, ReactModelSelectorIcon, ReactModelSelectorOption } from './types'
 
-declare const process: { env?: { NODE_ENV?: string } } | undefined
-
 const EMPTY_MODELS: readonly ReactModelSelectorOption[] = Object.freeze([])
-
-function isDevEnvironment(): boolean {
-  return typeof process !== 'undefined' && process?.env != null && process.env.NODE_ENV !== 'production'
-}
 
 export interface UseModelSelectorResult {
   store: ModelSelectorStore<ReactModelSelectorIcon>
