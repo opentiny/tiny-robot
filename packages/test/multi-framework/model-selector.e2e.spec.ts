@@ -104,6 +104,47 @@ test.describe('ModelSelector Cross-Framework Contract (Vue 3 / React 18 / Angula
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
   })
 
+  test('Rejected close followed by nested ShadowRoot focus and blur does not steal focus on parent close', async ({
+    page,
+  }) => {
+    await openScenario(page, 'model-selector')
+    const trigger = page.getByTestId('model-selector-controlled').getByRole('button')
+    const parentToggle = page.getByTestId('model-selector-controlled-open-btn')
+    await page.getByTestId('model-selector-controlled-reject-toggle').click()
+    await parentToggle.click()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    const panel = await getPanel(page, 'model-selector-controlled')
+    await panel.evaluate((el) => {
+      const outer = document.createElement('div')
+      el.appendChild(outer)
+      const inner = document.createElement('div')
+      outer.attachShadow({ mode: 'open' }).appendChild(inner)
+      const root = inner.attachShadow({ mode: 'open' })
+      for (const label of ['Nested first', 'Nested second']) {
+        const button = document.createElement('button')
+        button.textContent = label
+        root.appendChild(button)
+      }
+    })
+    const first = panel.getByRole('button', { name: 'Nested first' })
+    const second = panel.getByRole('button', { name: 'Nested second' })
+    await first.focus()
+    await expect(first).toBeFocused()
+
+    // The parent rejects Escape: a focus-restoration intent must not outlive a later intra-root focus shift.
+    await first.press('Escape')
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    await second.focus()
+    await expect(second).toBeFocused()
+    await second.evaluate((el) => (el as HTMLElement).blur())
+    await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true)
+
+    // Emulate a delayed parent-driven close without a new pointer event resetting the intent.
+    await parentToggle.evaluate((el) => (el as HTMLElement).click())
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(trigger).not.toBeFocused()
+  })
+
   test('3. Contextual dynamic renderers (header, item, empty, footer with setFeatureValue & close)', async ({
     page,
   }) => {
