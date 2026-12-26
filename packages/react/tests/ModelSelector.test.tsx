@@ -301,6 +301,51 @@ describe('TrModelSelector (React 18+)', () => {
     unmount()
   })
 
+  it('uses the actual portal document when clearing a rejected close intent', () => {
+    const frame = document.createElement('iframe')
+    document.body.appendChild(frame)
+    const frameDoc = frame.contentDocument!
+    const onOpenChange = vi.fn()
+    const renderSelector = (open: boolean) => (
+      <TrModelSelector
+        models={MODELS}
+        defaultValue="alpha"
+        open={open}
+        onOpenChange={onOpenChange}
+        appendTo={frameDoc.body}
+        renderHeader={() => (
+          <>
+            <button type="button" data-testid="frame-first">
+              First
+            </button>
+            <button type="button" data-testid="frame-second">
+              Second
+            </button>
+          </>
+        )}
+      />
+    )
+    const view = render(renderSelector(true))
+    try {
+      const trigger = screen.getByRole('button', { name: 'Alpha model' })
+      const first = frameDoc.querySelector<HTMLElement>('[data-testid="frame-first"]')!
+      const second = frameDoc.querySelector<HTMLElement>('[data-testid="frame-second"]')!
+      act(() => first.focus())
+      expect(frameDoc.activeElement).toBe(first)
+      fireEvent.keyDown(first, { key: 'Escape' })
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+      expect(trigger.getAttribute('aria-expanded')).toBe('true')
+      act(() => second.focus())
+      expect(frameDoc.activeElement).toBe(second)
+      act(() => second.blur())
+      view.rerender(renderSelector(false))
+      expect(document.activeElement).not.toBe(trigger)
+    } finally {
+      view.unmount()
+      frame.remove()
+    }
+  })
+
   it('wraps Fragment icons, resolves newly mounted appendTo targets, recovers from throwing close callbacks, and warns on mode switches', () => {
     // 1. Fragment icon gets wrapped with className + aria-hidden
     const { unmount } = render(

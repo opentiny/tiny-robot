@@ -83,6 +83,7 @@ decisions:
   - 面板打开时将焦点移至搜索框（`searchable=true`）或 `listbox`（`searchable=false`），`searchable` 动态切换时清空查询并重新聚焦主目标。
   - 通过 `Escape`、选择模型关闭（`closeOnSelect=true`）或自定义插槽 `close()` 关闭时，将焦点恢复至触发按钮；通过点击面板外部关闭时不得抢占外部目标焦点。
   - 受控关闭请求被拒绝时，之后面板内新的焦点移动（含嵌套 open ShadowRoot）须清除旧的恢复意图；焦点离开面板后，父级延迟关闭不能重新抢占焦点。
+  - 打开态切换浮层挂载目标时，焦点监听须随实际面板重新绑定并清理原监听（包括改挂至 open ShadowRoot 或同源文档中的显式元素）；焦点判断以面板当前 ownerDocument 为准。此规则不等于承诺跨文档定位或外部点击行为。
 
 ## 4. Interaction, Keyboard & IME
 
