@@ -1,4 +1,5 @@
 import { createSubmitFeedback, submitToBoundConversation } from './bound-submit'
+import type { QuickAssistContextSummary } from './quick-assist-context'
 import {
   createQuickAssist,
   type AIRequest,
@@ -87,13 +88,7 @@ export const WORKSPACE_METRICS: readonly WorkspaceMetric[] = [
   },
 ]
 
-export interface QuickAssistContextSummary {
-  source: string
-  selectedText: string
-  query: string
-  moduleName: string
-  sanitizedTenant: string
-}
+export type { QuickAssistContextSummary } from './quick-assist-context'
 
 export interface QuickAssistChatBridgeOptions {
   /** 展开 tr-chat 面板（悬浮窗或侧边抽屉） */

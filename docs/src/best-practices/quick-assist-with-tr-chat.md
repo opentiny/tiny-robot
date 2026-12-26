@@ -19,6 +19,7 @@ pnpm dev
 其他技术栈的启动方式相同，目录与访问地址见下方表格。
 
 体验以下 4 个典型动作：
+
 1. **划词即问**：正向划选左侧正文（如「竞价计费」「最小权限原则」），点击「智能帮助」并选择推荐或手动输入，右侧 `<tr-chat>` 自动接收脱敏上下文并流式回复；
 2. **指标卡片主动提问**：点击监控卡片上的「问 AI」，通过 `activate({ open: 'popover' })` 直接弹出带专属推荐的输入浮层；
 3. **敏感区域拦截与脱敏**：尝试划选黄色敏感凭据区不会触发入口；业务上下文中的 `tenant-demo-4812` 已通过 `sanitizeContext` 替换为 `[已脱敏]`；
@@ -123,12 +124,12 @@ if (runtime?.activeConversation.value?.requestState === 'processing') {
 
 ## 可独立运行的示例工程
 
-| 技术栈 | 示例目录 | 开发访问地址 | 说明 |
-| --- | --- | --- | --- |
-| 原生 JS + Vite | `examples/tr-chat-app-js` | `http://127.0.0.1:4347/workspace` | 零框架依赖，原生 DOM 实现浮窗助手与 QuickAssist 联动 |
-| Angular 20 | `examples/tr-chat-app-angular` | `http://127.0.0.1:4348/workspace` | Standalone 组件 + `afterNextRender` + `DestroyRef` + Angular Template Renderer |
-| React 19 | `examples/tr-chat-app-react` | `http://127.0.0.1:4349/workspace` | `useEffect` / `useImperativeHandle` + JSX `composer-before` Renderer 与浮窗联动 |
-| Vue 3 | `examples/tr-chat-app-vue` | `http://127.0.0.1:4350/` | 内嵌对话面板与本地流式回复 |
+| 技术栈         | 示例目录                       | 开发访问地址                      | 说明                                                                            |
+| -------------- | ------------------------------ | --------------------------------- | ------------------------------------------------------------------------------- |
+| 原生 JS + Vite | `examples/tr-chat-app-js`      | `http://127.0.0.1:4347/workspace` | 零框架依赖，原生 DOM 实现浮窗助手与 QuickAssist 联动                            |
+| Angular 20     | `examples/tr-chat-app-angular` | `http://127.0.0.1:4348/workspace` | Standalone 组件 + `afterNextRender` + `DestroyRef` + Angular Template Renderer  |
+| React 19       | `examples/tr-chat-app-react`   | `http://127.0.0.1:4349/workspace` | `useEffect` / `useImperativeHandle` + JSX `composer-before` Renderer 与浮窗联动 |
+| Vue 3          | `examples/tr-chat-app-vue`     | `http://127.0.0.1:4350/`          | 内嵌对话面板与本地流式回复                                                      |
 
 ### 快速切换到真实大模型
 
@@ -161,9 +162,10 @@ node examples/verify-quick-assist-tr-chat.cjs
 for app in js react angular vue; do
   APP="$app" node --experimental-strip-types --test examples/verify-bound-submit.test.mjs || exit 1
 done
+node --test examples/verify-floating-assistant-recipe.test.mjs
 ```
 
-脚本仅启动本机临时静态服务和 Chromium，阻止所有非本机请求，放慢本地模拟流式回复以稳定覆盖生成中二次划词。每个技术栈检查首次请求已进入 processing、第二次划词中止第一轮并在同一会话完成第二轮，且没有重复消息、未脱敏租户值、浏览器异常或外部请求。另模拟真实 abort 等待期间切换 A→B→A，检查旧请求停止且不会向任一会话追加错误消息。需要时可设置 `QA_CHROME_PATH` 指定本机 Chrome 路径。
+脚本仅启动本机临时静态服务和 Chromium，阻止所有非本机请求，放慢本地模拟流式回复以稳定覆盖生成中二次划词。每个技术栈检查首次请求已进入 processing、第二次划词中止第一轮并在同一会话完成第二轮，且没有重复消息、未脱敏租户值、浏览器异常或外部请求。另模拟真实 abort 等待期间切换 A→B→A，检查旧请求停止且不会向任一会话追加错误消息。需要时可设置 `QA_CHROME_PATH` 指定本机 Chrome 路径。 浮窗接入回归脚本按 React、Angular README 的复制清单创建独立的临时宿主，分别用 TypeScript 和 Angular 编译器校验，不读取模型配置。
 
 ## 相关文档
 

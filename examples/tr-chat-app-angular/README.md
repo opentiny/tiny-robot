@@ -56,7 +56,7 @@ Angular CLI 通过 `scripts/env.mjs` 在启动、类型检查和构建前读取 
 
 工作台集成 **QuickAssist（`@opentiny/tiny-robot/vanilla`）** 与右下角圆形 AI 头像浮窗（`tr-chat`）：支持业务正文划词提问（自动隔离 `tr-chat` 与敏感区域、脱敏租户 ID）、指标卡片点击「问 AI」主动调用 `activate()`、提交后自动展开浮窗并在 `sender-header` 展示引用上下文条。打开后窗口头部提供新建会话、历史、全屏和关闭操作。历史面板支持搜索、切换、重命名和删除。浮窗支持拖动、缩放，全屏后按 Escape 或点击恢复按钮返回原位置和尺寸；历史面板打开时 Escape 先关闭面板。关闭再打开会保留当前会话与草稿。
 
-在已有应用中接入时，先安装 `markdown-it`、`dompurify` 和开发依赖 `@types/markdown-it`，将本项目 `src/chat/` 中的 `floating-assistant.component.ts`、`floating-assistant.component.html`、`floating-assistant.css`、`markdown.ts`、`markdown.css`、`reply-actions.ts`、`template-renderer.ts` 放入宿主的 `src/chat/`。在业务页面挂载 `FloatingAssistantComponent`，传入所属应用创建的 `runtime`、`ui`。组件自动加载自己的样式，样式作用于助手区域。创建 Runtime 的组件销毁时调用 `dispose()`。
+在已有应用中接入时，先安装 `markdown-it`、`dompurify` 和开发依赖 `@types/markdown-it`，将本项目 `src/chat/` 中的 `floating-assistant.component.ts`、`floating-assistant.component.html`、`floating-assistant.css`、`markdown.ts`、`markdown.css`、`reply-actions.ts`、`template-renderer.ts`、`quick-assist-context.ts` 放入宿主的 `src/chat/`。在宿主入口调用 `@opentiny/tiny-robot-chat/experimental` 导出的 `defineTrChatElements()`，并引入 `@opentiny/tiny-robot-chat/experimental/web-component.css`（Angular 也可在 `angular.json` 的 `styles` 中配置）。在业务页面挂载 `FloatingAssistantComponent`，传入所属应用创建的 `runtime`、`ui`。组件自动加载自己的样式，样式作用于助手区域。创建 Runtime 的组件销毁时调用 `dispose()`。
 
 将 `public/assistant.svg` 放入宿主静态资源目录，确保 `/assistant.svg` 可访问，或替换组件中的图片地址。部署服务需要将 `/chat` 和 `/workspace` 的页面请求回退到 `index.html`，保留已有 API 路由。
 
