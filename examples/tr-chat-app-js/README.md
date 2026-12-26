@@ -22,6 +22,8 @@ pnpm dev
 
 未配置 `.env` 时自动启用**本地流式演示模式**；复制 `.env.example` 为 `.env` 并填写 `VITE_DEEPSEEK_API_KEY` / `VITE_ALIYUN_DASHSCOPE_KEY` 或 OpenAI 兼容代理地址后，重启即自动切换为真实大模型与 MCP 工具。
 
+> **安全提示：** `VITE_*` 配置会进入客户端构建产物，浏览器用户可以读取。仅在本地开发时使用短期、低权限测试密钥，不要提交 `.env` 或部署带密钥的产物；生产环境应使用服务端代理保管密钥。
+
 ```sh
 pnpm type-check
 pnpm build
