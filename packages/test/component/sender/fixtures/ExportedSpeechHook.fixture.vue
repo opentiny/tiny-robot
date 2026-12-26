@@ -1,23 +1,60 @@
 <script setup lang="ts">
-import { shallowRef } from 'vue'
+import { ref, shallowRef } from 'vue'
 // @ts-expect-error The built JavaScript subpath has no declaration file.
-import { useSpeechHandler } from '@opentiny/tiny-robot/dist/sender-actions/index.js'
-import type { SpeechHookOptions } from '@opentiny/tiny-robot'
+import { useSpeechHandler, WebSpeechHandler } from '@opentiny/tiny-robot/dist/sender-actions/index.js'
+import type { SpeechCallbacks, SpeechHandler, SpeechHookOptions } from '@opentiny/tiny-robot'
 
+const props = defineProps<{ recognition?: 'default' | 'custom' | 'subclass'; handler?: SpeechHandler }>()
+const emit = defineEmits<{ cleanup: [] }>()
 const starts = shallowRef(0)
-const options: SpeechHookOptions = {
-  customHandler: {
-    isSupported: () => true,
-    start: () => {
-      starts.value++
-    },
-    stop: () => undefined,
-  },
-  onError: () => undefined,
+const events = ref<string[]>([])
+class CustomSpeechHandler extends WebSpeechHandler {
+  constructor() {
+    super({})
+  }
+
+  start(callbacks: SpeechCallbacks) {
+    callbacks.onStart()
+  }
+
+  stop() {
+    events.value.push('cleanup')
+    emit('cleanup')
+  }
 }
-const { start } = useSpeechHandler(options)
+const options: SpeechHookOptions = props.recognition
+  ? {
+      customHandler:
+        props.handler ??
+        (props.recognition === 'subclass'
+          ? new CustomSpeechHandler()
+          : props.recognition === 'custom'
+            ? ref(new WebSpeechHandler({ lang: 'zh-CN' })).value
+            : undefined),
+      onStart: () => events.value.push('start'),
+      onFinal: (transcript) => events.value.push('final:' + transcript),
+      onEnd: () => events.value.push('end'),
+      onError: (error) => events.value.push('error:' + error.message),
+    }
+  : {
+      customHandler: {
+        isSupported: () => true,
+        start: () => {
+          starts.value++
+        },
+        stop: () => undefined,
+      },
+      onError: () => undefined,
+    }
+const { start, stop, speechState } = useSpeechHandler(options)
 </script>
 
 <template>
-  <button type="button" @click="start">启动次数 {{ starts }}</button>
+  <div v-if="props.recognition">
+    <button type="button" data-testid="start-voice" @click="start">start</button>
+    <button type="button" data-testid="stop-voice" @click="stop">stop</button>
+    <output data-testid="voice-events">{{ JSON.stringify(events) }}</output>
+    <output data-testid="recording">{{ speechState.isRecording }}</output>
+  </div>
+  <button v-else type="button" @click="start">启动次数 {{ starts }}</button>
 </template>

@@ -49,10 +49,12 @@ const autoReplace = ref(props.autoReplace ?? props.nativeSpeechConfig?.autoRepla
 const baseExtensions = props.templateContent
   ? [
       Sender.Template.configure({
-        items: ref<TemplateItem[]>([
-          { type: 'text', content: '已有文字' },
-          { type: 'block', content: '模板内容' },
-        ]),
+        items: props.initialValue
+          ? undefined
+          : ref<TemplateItem[]>([
+              { type: 'text', content: '已有文字' },
+              { type: 'block', content: '模板内容' },
+            ]),
       }),
     ]
   : props.mentionContent

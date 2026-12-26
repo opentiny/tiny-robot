@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
 import type { Locator, Page } from '@playwright/test'
 import ExportedSpeechHookFixture from './fixtures/ExportedSpeechHook.fixture.vue'
+import SharedSpeechHookFixture from './fixtures/SharedSpeechHook.fixture.vue'
 import SenderActionsFixture from './fixtures/SenderActions.fixture.vue'
 import VoiceContinuousDemo from '../../../../docs/demos/sender/voice-continuous.vue'
 
@@ -98,6 +99,75 @@ test.afterEach(async ({ page }) => {
 
 const config = { continuous: true, interimResults: true }
 
+for (const secondOwner of ['idle', 'rejected'] as const) {
+  test('preserves the shared session when the ' + secondOwner + ' owner unmounts', async ({ mount, page }) => {
+    await installRecognition(page)
+    const component = await mount(SharedSpeechHookFixture)
+    const first = component.getByTestId('owner-0')
+    const second = component.getByTestId('owner-1')
+    await first.getByTestId('start-voice').click()
+    if (secondOwner === 'rejected') {
+      await second.getByTestId('start-voice').click()
+      await expect(second.getByTestId('voice-events')).toHaveText('["error:语音识别已在运行"]')
+      await second.getByTestId('stop-voice').click()
+    }
+    await second.getByTestId('unmount').click()
+    expect(await page.evaluate(() => window.senderSpeechMock!.instances[0].stops)).toBe(0)
+    await page.evaluate(() => {
+      const recognition = window.senderSpeechMock!.instances[0]
+      recognition.result(0, ['尾段', true])
+      recognition.onend?.()
+    })
+    await expect(first.getByTestId('voice-events')).toHaveText('["start","final:尾段","end"]')
+    await first.getByTestId('start-voice').click()
+    await expect(first.getByTestId('recording')).toHaveText('true')
+  })
+}
+
+test('allows a rejected shared owner to start after the active session ends', async ({ mount, page }) => {
+  await installRecognition(page)
+  const component = await mount(SharedSpeechHookFixture)
+  const first = component.getByTestId('owner-0')
+  const second = component.getByTestId('owner-1')
+  await first.getByTestId('start-voice').click()
+  await second.getByTestId('start-voice').click()
+  await expect(second.getByTestId('voice-events')).toHaveText('["error:语音识别已在运行"]')
+  await second.getByTestId('stop-voice').click()
+  await first.getByTestId('unmount').click()
+  expect(await page.evaluate(() => window.senderSpeechMock!.instances[0].stops)).toBe(1)
+  await page.evaluate(() => window.senderSpeechMock!.instances[0].onend?.())
+  await second.getByTestId('start-voice').click()
+  await expect(second.getByTestId('recording')).toHaveText('true')
+  await page.evaluate(() => window.senderSpeechMock!.instances[1].onend?.())
+  await expect(second.getByTestId('voice-events')).toHaveText('["error:语音识别已在运行","start","end"]')
+})
+
+test('preserves synchronous stop and restart for a WebSpeechHandler subclass', async ({ mount, page }) => {
+  await installRecognition(page)
+  const component = await mount(ExportedSpeechHookFixture, { props: { recognition: 'subclass' } })
+  await component.getByTestId('start-voice').click()
+  await component.getByTestId('stop-voice').click()
+  await expect(component.getByTestId('recording')).toHaveText('false')
+  await expect(component.getByTestId('voice-events')).toHaveText('["start","cleanup","end"]')
+  await component.getByTestId('start-voice').click()
+  await component.getByTestId('start-voice').click()
+  await expect(component.getByTestId('voice-events')).toHaveText(
+    '["start","cleanup","end","start","cleanup","end","start"]',
+  )
+})
+
+test('calls the supplied subclass stop contract on unmount', async ({ mount, page }) => {
+  await installRecognition(page)
+  let cleanups = 0
+  const component = await mount(ExportedSpeechHookFixture, {
+    props: { recognition: 'subclass' },
+    on: { cleanup: () => cleanups++ },
+  })
+  await component.getByTestId('start-voice').click()
+  await component.unmount()
+  expect(cleanups).toBe(1)
+})
+
 test('keeps the exported speech hook compatible with a single argument', async ({ mount, page }) => {
   await mount(ExportedSpeechHookFixture)
   await page.getByRole('button', { name: '启动次数 0', exact: true }).click()
@@ -190,6 +260,33 @@ test('retains the final result after stop and waits for one native end before be
   await button.click()
   await expect(component.getByTestId('voice-events')).toHaveText('["start","final:最后一句","end","start"]')
 })
+
+for (const recognition of ['default', 'custom'] as const) {
+  test('waits for native end before restarting with ' + recognition + ' WebSpeechHandler', async ({ mount, page }) => {
+    await installRecognition(page)
+    const component = await mount(ExportedSpeechHookFixture, { props: { recognition } })
+    const events = component.getByTestId('voice-events')
+    await component.getByTestId('start-voice').click()
+    await component.getByTestId('stop-voice').click()
+    await component.getByTestId('start-voice').click()
+    await expect(events).toHaveText('["start"]')
+    const stops = await page.evaluate(() => {
+      const recognition = window.senderSpeechMock!.instances[0]
+      recognition.result(0, ['尾段', true])
+      const end = recognition.onend
+      end?.()
+      end?.()
+      return recognition.stops
+    })
+    expect(stops).toBe(1)
+    await expect(events).toHaveText('["start","final:尾段","end","start"]')
+    await expect(component.getByTestId('recording')).toHaveText('true')
+    expect(await page.evaluate(() => window.senderSpeechMock!.instances.length)).toBe(2)
+    await page.evaluate(() => window.senderSpeechMock!.instances[1].onend?.())
+    await expect(events).toHaveText('["start","final:尾段","end","start","end"]')
+    await expect(component.getByTestId('recording')).toHaveText('false')
+  })
+}
 
 test('starts the next session at index zero and ignores an old result listener', async ({ mount, page }) => {
   await installRecognition(page)
@@ -439,6 +536,46 @@ test('review-2: synchronous input edits survive subsequent replacement finals', 
   await expect(component.getByTestId('model-value')).toHaveText('新草稿')
   await expect(component.getByTestId('voice-events')).toHaveText('["start","final:第一句","final:第二句"]')
 })
+
+for (const mode of ['plain', 'template', 'new draft'] as const) {
+  test(
+    'keeps continuous speech insertion aligned after the first final in ' + mode + ' mode',
+    async ({ mount, page }) => {
+      await installRecognition(page)
+      const templateContent = mode !== 'plain'
+      const component = await mount(SenderActionsFixture, {
+        props: {
+          nativeSpeechConfig: config,
+          templateContent,
+          initialValue: templateContent
+            ? '<p><span data-template>保留模板</span></p><p>\u200b<span data-template>待替换</span>旧文</p>'
+            : '<p>保留文字</p><p>待替换</p>',
+          switchDraftOnInput: mode === 'new draft',
+        },
+      })
+      const editor = component.locator('.ProseMirror')
+      const target = editor.locator('p').last()
+      if (templateContent) await expect(editor.locator('.template-block')).toHaveCount(2)
+      await editor.press('Control+End')
+      await editor.press('Shift+Home')
+      await voiceButton(component).click()
+      await page.evaluate(() => window.senderSpeechMock!.instances[0].result(0, ['第一句', true]))
+      await expect(target).toHaveText(mode === 'new draft' ? '新草稿' : '第一句')
+      if (mode === 'template') {
+        expect(
+          await editor
+            .locator('p')
+            .first()
+            .evaluate((element) => element.firstChild?.textContent),
+        ).toBe('\u200b')
+        await expect(editor.locator('.template-block')).toHaveCount(1)
+      }
+      await page.evaluate(() => window.senderSpeechMock!.instances[0].result(1, ['第一句', true], ['第二句', true]))
+      await expect(component.getByTestId('voice-events')).toHaveText('["start","final:第一句","final:第二句"]')
+      await expect(target).toHaveText(mode === 'new draft' ? '新草稿' : '第一句第二句')
+    },
+  )
+}
 
 test('review-2: stopped append results cannot modify a successor draft', async ({ mount, page }) => {
   await installRecognition(page)
