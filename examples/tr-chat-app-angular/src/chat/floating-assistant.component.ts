@@ -29,7 +29,7 @@ import type { ChatRenderers, TrChatHTMLElement } from '@opentiny/tiny-robot-chat
 import { bubbleRenderers } from './markdown'
 import { copyReply, replyText } from './reply-actions'
 import { fromTemplate } from './template-renderer'
-import type { QuickAssistContextSummary } from './quick-assist-bridge'
+import type { QuickAssistContextSummary } from './quick-assist-context'
 
 @Component({
   selector: 'app-floating-assistant',

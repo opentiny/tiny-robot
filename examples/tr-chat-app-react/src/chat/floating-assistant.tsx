@@ -6,7 +6,7 @@ import type { ChatRenderers, TrChatHTMLElement } from '@opentiny/tiny-robot-chat
 import { bubbleRenderers } from './markdown'
 import { CopyReply, replyText } from './reply-actions'
 import { fromReact } from './react-renderer'
-import type { QuickAssistContextSummary } from './quick-assist-bridge'
+import type { QuickAssistContextSummary } from './quick-assist-context'
 
 export interface FloatingAssistantHandle {
   open: () => Promise<void>

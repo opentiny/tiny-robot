@@ -16,6 +16,7 @@ outline: [1, 3]
 ## 在线体验：云运维工作台联动
 
 体验以下 4 个典型动作：
+
 1. **划词即问**：正向划选左侧正文（如「竞价计费」「最小权限原则」），点击「智能帮助」并选择推荐或手动输入，右侧 `<tr-chat>` 自动接收脱敏上下文并流式回复；
 2. **指标卡片主动提问**：点击监控卡片上的「问 AI」，通过 `activate({ open: 'popover' })` 直接弹出带专属推荐的输入浮层；
 3. **敏感区域拦截与脱敏**：尝试划选黄色敏感凭据区不会触发入口；业务上下文中的 `tenant-demo-4812` 已通过 `sanitizeContext` 替换为 `[已脱敏]`；
@@ -121,12 +122,12 @@ if (runtime?.activeConversation.value?.requestState === 'processing') {
 
 三个独立应用使用相同的 Runtime 配置方式。未设置模型服务时使用本地流式演示数据；配置密钥或代理地址后接入真实模型。工作台源码展示各宿主如何挂载 QuickAssist 并驱动聊天。
 
-| 技术栈 | 示例项目 | 工作台源码 | 开发访问地址 |
-| --- | --- | --- | --- |
-| 原生 JS + Vite | [项目目录](https://github.com/opentiny/tiny-robot/tree/release/v1.1.x/examples/tr-chat-app-js) | [页面源码](https://github.com/opentiny/tiny-robot/blob/release/v1.1.x/examples/tr-chat-app-js/src/pages/workspace-page.ts) | `http://127.0.0.1:4347/workspace` |
-| Angular 20 | [项目目录](https://github.com/opentiny/tiny-robot/tree/release/v1.1.x/examples/tr-chat-app-angular) | [页面源码](https://github.com/opentiny/tiny-robot/blob/release/v1.1.x/examples/tr-chat-app-angular/src/pages/workspace-page.component.ts) | `http://127.0.0.1:4348/workspace` |
-| React 19 | [项目目录](https://github.com/opentiny/tiny-robot/tree/release/v1.1.x/examples/tr-chat-app-react) | [页面源码](https://github.com/opentiny/tiny-robot/blob/release/v1.1.x/examples/tr-chat-app-react/src/pages/workspace-page.tsx) | `http://127.0.0.1:4349/workspace` |
-| Vue 3 | [项目目录](https://github.com/opentiny/tiny-robot/tree/release/v1.1.x/examples/tr-chat-app-vue) | [页面源码](https://github.com/opentiny/tiny-robot/blob/release/v1.1.x/examples/tr-chat-app-vue/src/QuickAssistTrChatDemo.vue) | `http://127.0.0.1:4350/` |
+| 技术栈         | 示例项目                                                                                            | 工作台源码                                                                                                                                | 开发访问地址                      |
+| -------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| 原生 JS + Vite | [项目目录](https://github.com/opentiny/tiny-robot/tree/release/v1.1.x/examples/tr-chat-app-js)      | [页面源码](https://github.com/opentiny/tiny-robot/blob/release/v1.1.x/examples/tr-chat-app-js/src/pages/workspace-page.ts)                | `http://127.0.0.1:4347/workspace` |
+| Angular 20     | [项目目录](https://github.com/opentiny/tiny-robot/tree/release/v1.1.x/examples/tr-chat-app-angular) | [页面源码](https://github.com/opentiny/tiny-robot/blob/release/v1.1.x/examples/tr-chat-app-angular/src/pages/workspace-page.component.ts) | `http://127.0.0.1:4348/workspace` |
+| React 19       | [项目目录](https://github.com/opentiny/tiny-robot/tree/release/v1.1.x/examples/tr-chat-app-react)   | [页面源码](https://github.com/opentiny/tiny-robot/blob/release/v1.1.x/examples/tr-chat-app-react/src/pages/workspace-page.tsx)            | `http://127.0.0.1:4349/workspace` |
+| Vue 3          | [项目目录](https://github.com/opentiny/tiny-robot/tree/release/v1.1.x/examples/tr-chat-app-vue)     | [页面源码](https://github.com/opentiny/tiny-robot/blob/release/v1.1.x/examples/tr-chat-app-vue/src/QuickAssistTrChatDemo.vue)             | `http://127.0.0.1:4350/`          |
 
 四个示例使用已发布的 TinyRobot 1.1.1，均可在无 API Key 的情况下运行。使用 Node.js 22.12 或更高的 22.x 版本和 pnpm 10.34.5，在仓库根目录执行以下命令。体验其他框架时替换示例目录，并打开表中对应地址。
 
@@ -167,9 +168,10 @@ node examples/verify-quick-assist-tr-chat.cjs
 for app in js react angular vue; do
   APP="$app" node --experimental-strip-types --test examples/verify-bound-submit.test.mjs || exit 1
 done
+node --test examples/verify-floating-assistant-recipe.test.mjs
 ```
 
-脚本仅启动本机临时静态服务和 Chromium，阻止所有非本机请求，放慢本地模拟流式回复以稳定覆盖生成中二次划词。每个技术栈检查首次请求已进入 processing、第二次划词中止第一轮并在同一会话完成第二轮，且没有重复消息、未脱敏租户值、浏览器异常或外部请求。另模拟真实 abort 等待期间切换 A→B→A，检查旧请求停止且不会向任一会话追加错误消息。需要时可设置 `QA_CHROME_PATH` 指定本机 Chrome 路径。
+脚本仅启动本机临时静态服务和 Chromium，阻止所有非本机请求，放慢本地模拟流式回复以稳定覆盖生成中二次划词。每个技术栈检查首次请求已进入 processing、第二次划词中止第一轮并在同一会话完成第二轮，且没有重复消息、未脱敏租户值、浏览器异常或外部请求。另模拟真实 abort 等待期间切换 A→B→A，检查旧请求停止且不会向任一会话追加错误消息。需要时可设置 `QA_CHROME_PATH` 指定本机 Chrome 路径。 浮窗接入回归脚本按 React、Angular README 的复制清单创建独立的临时宿主，分别用 TypeScript 和 Angular 编译器校验，不读取模型配置。
 
 ## 相关文档
 
