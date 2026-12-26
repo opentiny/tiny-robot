@@ -26,7 +26,7 @@ test.describe('BubbleList auto-scroll demo', () => {
     await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000)
     const region = component.locator('.async-content')
     const button = component.getByRole('button', { name: '模拟图片异步加载' })
-    const list = component.locator('.tr-bubble-list')
+    const list = component.getByRole('region', { name: '对话消息' })
     const initialScrollHeight = await list.evaluate((element) => element.scrollHeight)
 
     await button.click()
@@ -61,7 +61,7 @@ test.describe('BubbleList auto-scroll demo', () => {
   test('creates one asynchronous region per source message', async ({ mount, page }) => {
     const component = await mount(BubbleListAutoScrollDemo)
     await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000)
-    const sourceBubble = component.locator('.tr-bubble').filter({
+    const sourceBubble = component.locator('[data-role]:not([data-shape])').filter({
       hasText: '当然，这是 Apollo 8 拍摄的 Earthrise：',
     })
     const loadButton = component.getByRole('button', { name: '模拟图片异步加载' })
@@ -71,7 +71,7 @@ test.describe('BubbleList auto-scroll demo', () => {
     await expect(sourceBubble.getByRole('img', { name: '从月球地平线上升起的地球' })).toBeVisible()
 
     await component.getByRole('button', { name: '添加消息' }).click()
-    const laterBubble = component.locator('.tr-bubble').filter({ hasText: '第 3 条消息' })
+    const laterBubble = component.locator('[data-role]:not([data-shape])').filter({ hasText: '第 3 条消息' })
     await loadButton.click()
 
     await expect(laterBubble).toBeVisible()
@@ -107,17 +107,17 @@ test.describe('BubbleList auto-scroll demo', () => {
     await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000)
 
     await component.getByRole('button', { name: '添加消息' }).click()
-    const userBubble = component.locator('.tr-bubble').filter({ hasText: '第 3 条消息' })
+    const userBubble = component.locator('[data-role]:not([data-shape])').filter({ hasText: '第 3 条消息' })
     await component.getByRole('button', { name: '模拟图片异步加载' }).click()
     await page.clock.runFor(500)
     await expect(userBubble.getByRole('img', { name: '从月球地平线上升起的地球' })).toBeVisible()
 
     const alignment = await userBubble.evaluate((bubble) => {
-      const after = bubble.querySelector<HTMLElement>('.tr-bubble__after')!.getBoundingClientRect()
+      const box = bubble.querySelector<HTMLElement>('[data-box-type]')!.getBoundingClientRect()
       const region = bubble.querySelector<HTMLElement>('.async-content')!.getBoundingClientRect()
-      return { afterRight: after.right, regionRight: region.right }
+      return { boxRight: box.right, regionRight: region.right }
     })
 
-    expect(Math.abs(alignment.afterRight - alignment.regionRight)).toBeLessThanOrEqual(1)
+    expect(Math.abs(alignment.boxRight - alignment.regionRight)).toBeLessThanOrEqual(1)
   })
 })

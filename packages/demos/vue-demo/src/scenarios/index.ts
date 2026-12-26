@@ -1,6 +1,7 @@
 import type { Component } from 'vue'
 import ActionGroupScenario from './ActionGroupScenario.vue'
 import BasePopperScenario from './BasePopperScenario.vue'
+import BubbleScenario from './BubbleScenario.vue'
 import DropdownMenuScenario from './DropdownMenuScenario.vue'
 import FeedbackScenario from './FeedbackScenario.vue'
 import AnchorScenario from './AnchorScenario.vue'
@@ -21,6 +22,7 @@ import ThemeProviderScenario from './ThemeProviderScenario.vue'
  */
 export const VUE_SCENARIOS: Record<string, Component> = Object.assign(Object.create(null), {
   infrastructure: InfrastructureScenario,
+  bubble: BubbleScenario,
   layout: LayoutScenario,
   'layout-aside-toggle': LayoutAsideToggleScenario,
   'layout-proxy-scrollbar': LayoutProxyScrollbarScenario,

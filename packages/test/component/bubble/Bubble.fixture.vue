@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { defineComponent, h, reactive } from 'vue'
-import Bubble from '../../../components/src/bubble/Bubble.vue'
-import BubbleProvider from '../../../components/src/bubble/BubbleProvider.vue'
-import { BubbleRenderers } from '../../../components/src/bubble/renderers/allRenderers'
-import type {
-  BubbleContentRendererMatch,
-  BubbleMessage,
-  ChatMessageContentItem,
-  ToolCall,
-} from '../../../components/src/bubble/index.type'
+import {
+  Bubble,
+  BubbleProvider,
+  BubbleRenderers,
+  type BubbleContentRendererMatch,
+  type BubbleMessage,
+  type ChatMessageContentItem,
+  type ToolCall,
+} from '@opentiny/tiny-robot'
 import FallbackContentRenderer from './FallbackContentRenderer.vue'
 
 const avatar = h('span', { 'data-testid': 'bubble-avatar', 'aria-hidden': 'true' }, 'U')
@@ -105,6 +105,7 @@ const messageOnlyMatches: BubbleContentRendererMatch[] = [
       </template>
     </Bubble>
 
+    <Bubble data-testid="copy-bubble" role="assistant" :content="'One\n\nTwo'" />
     <Bubble data-testid="empty-bubble" role="assistant" />
     <Bubble data-testid="empty-array-bubble" role="assistant" :content="[]" />
     <Bubble data-testid="empty-split-array-bubble" role="assistant" :content="[]" content-render-mode="split" />

@@ -11,6 +11,7 @@ import {
 } from '@opentiny/tiny-robot-angular'
 import { IconDeepseek, IconSparkles } from '@opentiny/tiny-robot-svgs/raw'
 import { ANGULAR_SCENARIOS } from './scenarios'
+import { DragOverlayVisualComponent } from './visual/drag-overlay-visual.component'
 
 const VISUAL_MOCK_MODELS: readonly AngularModelSelectorOption[] = [
   {
@@ -57,6 +58,7 @@ const VISUAL_MOCK_MODELS: readonly AngularModelSelectorOption[] = [
     TrThemeProviderComponent,
     TrModelSelectorComponent,
     TrSvgIconDirective,
+    DragOverlayVisualComponent,
   ],
   template: `
     @if (isVisualMode) {
@@ -148,6 +150,8 @@ const VISUAL_MOCK_MODELS: readonly AngularModelSelectorOption[] = [
               </div>
             }
           </section>
+        } @else if (activeScenario === 'drag-overlay' && scenarioVariant === 'active') {
+          <app-drag-overlay-visual />
         } @else {
           <section class="visual-stage-box" data-testid="unknown-visual-scenario">
             <p>No Angular visual fixture registered for "{{ activeScenario }}/{{ scenarioVariant }}".</p>
