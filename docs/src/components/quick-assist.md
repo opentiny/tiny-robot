@@ -102,6 +102,8 @@ QuickAssist 的 `/vanilla` 运行时代码不依赖 Vue、Angular 等框架运�
 
 ### 接入对话面板 {#example-chat-panel}
 
+使用 `tr-chat` Web Component 时，可参考[QuickAssist 与 TrChat 联合实践](/best-practices/quick-assist-with-tr-chat)，包含原生 JS、React、Angular 和 Vue 示例。
+
 下面的示例将 QuickAssist 与 TinyRobot 的 `TrBubbleList`、`TrSender` 联动，并用本地模拟回复代替后端：选中示例正文中的文字并提交后，对话面板自动展开并发送 `prompt` 与经过 `sanitizeContext` 脱敏后的 `context`。
 
 <DocsDemo
