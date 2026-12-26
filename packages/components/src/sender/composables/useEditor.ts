@@ -11,6 +11,8 @@ import History from '@tiptap/extension-history'
 import Placeholder from '@tiptap/extension-placeholder'
 import CharacterCount from '@tiptap/extension-character-count'
 import type { AnyExtension } from '@tiptap/core'
+import { closeHistory } from '@tiptap/pm/history'
+import { Fragment, Slice } from '@tiptap/pm/model'
 import type { SenderEmits, UseEditorReturn } from '../index.type'
 import type { SenderPropsWithDefaults } from '../index.vue'
 import { countGraphemes } from '../utils/countGraphemes'
@@ -112,7 +114,15 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
         // 插入纯文本
         const { state } = view
         const { tr } = state
-        tr.insertText(processedText)
+        if (processedText.includes('\n')) {
+          const { schema } = state
+          const paragraphs = processedText
+            .split('\n')
+            .map((line) => schema.nodes.paragraph.create(null, line ? schema.text(line) : null))
+          closeHistory(tr).replaceSelection(new Slice(Fragment.fromArray(paragraphs), 1, 1))
+        } else {
+          tr.insertText(processedText)
+        }
         view.dispatch(tr)
 
         nextTick(() => {
