@@ -133,6 +133,8 @@ if (runtime?.activeConversation.value?.requestState === 'processing') {
 
 在原生 JS、React 或 Angular 示例目录中复制 `.env.example` 为 `.env`，填写至少一个服务密钥或自有后端代理地址，重启 `pnpm dev` 即可自动从「本地演示模式」切换为真实模型服务：
 
+> **安全提示：** `VITE_*` 配置会进入客户端构建产物，浏览器用户可以读取。开发时仅使用短期、低权限测试密钥，不要提交 `.env` 或将带密钥的产物部署到公网；生产环境应通过服务端代理保管模型服务密钥，客户端只配置代理地址。
+
 ```env
 VITE_DEEPSEEK_API_KEY=你的开发密钥
 # 或
@@ -140,6 +142,22 @@ VITE_ALIYUN_DASHSCOPE_KEY=你的开发密钥
 # 或配置免前端密钥的后端转发地址
 VITE_DEEPSEEK_API_URL=/api/deepseek/chat/completions
 ```
+
+## 本地回归验证（无模型网络请求）
+
+在仓库根目录安装工作区依赖并安装 Playwright Chromium（`pnpm -F tiny-robot-test exec playwright install chromium`），在四个独立示例中安装依赖。以 Node.js 22 构建四个示例并运行冒烟脚本：
+
+```sh
+# 显式覆盖本地 .env 中的模型配置，保证只使用本地演示回复
+export VITE_QWEN_API_URL= VITE_DEEPSEEK_API_URL=
+export VITE_ALIYUN_DASHSCOPE_KEY= VITE_DEEPSEEK_API_KEY=
+for app in js react angular vue; do
+  (cd "examples/tr-chat-app-$app" && pnpm type-check && pnpm build) || exit 1
+done
+node examples/verify-quick-assist-tr-chat.cjs
+```
+
+脚本仅启动本机临时静态服务和 Chromium，阻止所有非本机请求，放慢本地模拟流式回复以稳定覆盖生成中二次划词。每个技术栈检查首次请求已进入 processing、第二次划词中止第一轮并在同一会话完成第二轮，且没有重复消息、未脱敏租户值、浏览器异常或外部请求。
 
 ## 相关文档
 
