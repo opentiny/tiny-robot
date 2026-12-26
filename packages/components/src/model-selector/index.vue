@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { createCloseFocusIntent, isFocusInsideElement } from '@opentiny/tiny-robot-core/dom'
+import { createCloseFocusIntent, isFocusInsideElement, observeFocusInside } from '@opentiny/tiny-robot-core/dom'
 import {
   createModelSelectorStore,
   focusTriggerInRoot,
@@ -202,6 +202,17 @@ const listboxId = `${idPrefix}-listbox`
 const referenceEl = shallowRef<HTMLElement | null>(null)
 const floatingEl = shallowRef<HTMLElement | null>(null)
 const closeFocusIntent = createCloseFocusIntent()
+watch(
+  floatingEl,
+  (el, _previous, onCleanup) => {
+    if (!el) return
+    const stop = observeFocusInside(el, referenceEl.value?.ownerDocument, (inside) => {
+      if (inside) closeFocusIntent.clear()
+    })
+    onCleanup(stop)
+  },
+  { flush: 'post' },
+)
 const teleportTarget = useResolvedOverlayTarget(
   referenceEl,
   () => props.appendTo,
@@ -346,7 +357,6 @@ onScopeDispose(() => {
         ref="floatingEl"
         class="tr-model-selector__dropdown-wrapper"
         :class="{ 'is-positioned': isPositioned }"
-        @focusin="closeFocusIntent.clear()"
       >
         <div class="tr-model-selector__dropdown-surface">
           <ModelSelectorPanel
