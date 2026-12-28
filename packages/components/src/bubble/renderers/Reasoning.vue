@@ -24,9 +24,14 @@ const renderer = useBubbleContentRenderer(restMessage, props.contentIndex)
 
 const open = ref(true)
 const displayedReasoningContent = ref(props.message.reasoning_content ?? '')
-// Render each line as its own block so that appending text only re-lays out the last line instead of the whole content.
-// Lines keep their line breaks, which preserves blank lines, textContent and copied text.
-const reasoningLines = computed(() => displayedReasoningContent.value.match(/[^\n]*\n|[^\n]+$/g) ?? [])
+// Completed lines are rendered as their own blocks so that appending text only lays out the last line again. The last line
+// stays a bare text node, because WebKit adds a line break to the copied text when the selection ends with a block.
+// The template must not add whitespace before the last line, because it would be displayed.
+const reasoningLines = computed(() => {
+  const completed = displayedReasoningContent.value.split('\n')
+  const last = completed.pop()
+  return { completed, last }
+})
 const detailRef = ref<HTMLParagraphElement | null>(null)
 
 let renderFrame: number | null = null
@@ -112,7 +117,9 @@ onBeforeUnmount(() => {
         <div class="border-line"></div>
       </div>
       <p class="detail-content" ref="detailRef">
-        <span v-for="(line, index) in reasoningLines" :key="index" class="detail-line">{{ line }}</span>
+        <span v-for="(line, index) in reasoningLines.completed" :key="index" class="detail-line">{{
+          line + '\n'
+        }}</span>{{ reasoningLines.last }}
       </p>
     </div>
   </div>
