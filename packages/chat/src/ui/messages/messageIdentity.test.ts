@@ -115,10 +115,11 @@ describe('Chat message reuse', () => {
     renderKey: 'key',
     streamState: 'finished',
   })
+  const deriveFirst = (message: ChatMessageItem) => reuseUnchangedMessage(undefined, derive(message))
 
   it('keeps the derived object when the message is replaced by an equal one', () => {
     const state = reactive({ open: true })
-    const previous = derive({ role: 'assistant', content: 'done', state })
+    const previous = deriveFirst({ role: 'assistant', content: 'done', state })
     expect(reuseUnchangedMessage(previous, derive({ role: 'assistant', content: 'done', state }))).toBe(previous)
   })
 
@@ -127,51 +128,58 @@ describe('Chat message reuse', () => {
     ['reasoning grows', { reasoning_content: 'thinking' }],
     ['stream state changes', { streamState: 'streaming' }],
     ['identity changes', { renderKey: 'other' }],
+    ['nested data is replaced by an equal object', { metadata: { source: 'fixture' } }],
   ])('returns the new object when %s', (_, change) => {
-    const previous = derive({ role: 'assistant', content: 'done' })
+    const previous = deriveFirst({ role: 'assistant', content: 'done', metadata: { source: 'fixture' } })
     const next = { ...previous, ...change }
     expect(reuseUnchangedMessage(previous, next)).toBe(next)
   })
 
   it('returns the new object when a field is removed', () => {
-    const previous = derive({ role: 'assistant', content: 'done', loading: true })
+    const previous = deriveFirst({ role: 'assistant', content: 'done', loading: true })
     const next = derive({ role: 'assistant', content: 'done' })
     expect(reuseUnchangedMessage(previous, next)).toBe(next)
   })
 
   it('returns the new object when a field is replaced by another undefined field', () => {
-    const previous = derive({ role: 'assistant', content: 'done', state: reactive({ thinking: true }) })
+    const previous = deriveFirst({ role: 'assistant', content: 'done', name: undefined })
     const next = derive({ role: 'assistant', content: 'done', loading: undefined })
     expect(reuseUnchangedMessage(previous, next)).toBe(next)
   })
 
-  it('does not reuse messages holding plain objects that may have been mutated in place', () => {
-    const content = [{ type: 'text', text: 'done' }]
-    const previous = derive({ role: 'assistant', content })
-    const next = derive({ role: 'assistant', content })
-    expect(reuseUnchangedMessage(previous, next)).toBe(next)
-  })
+  const detailsKey = Symbol('details')
+  it.each<[string, (details: { text: string }) => Record<PropertyKey, unknown>]>([
+    ['a plain object', (details) => ({ details })],
+    ['the source of a reactive object', (details) => reactive({ details })],
+    ['a shallowly reactive object', (details) => shallowReactive({ details })],
+    ['a raw descendant of a reactive object', (details) => reactive({ details: markRaw(details) })],
+    ['a non-enumerable property', (details) => Object.defineProperty({}, 'details', { value: details })],
+    ['a symbol property', (details) => ({ [detailsKey]: details })],
+  ])('detects in-place mutations of %s', (_, createState) => {
+    const details = { text: 'before' }
+    const message = { role: 'assistant', content: 'done', state: createState(details) }
+    const previous = deriveFirst(message)
+    expect(reuseUnchangedMessage(previous, derive(message))).toBe(previous)
 
-  it('keeps the derived object when nested state is reactive at every level', () => {
-    const state = reactive({ error: { message: 'failed' }, steps: [{ done: true }] })
-    const previous = derive({ role: 'assistant', content: 'done', state })
-    expect(reuseUnchangedMessage(previous, derive({ role: 'assistant', content: 'done', state }))).toBe(previous)
+    details.text = 'after'
+    const next = derive(message)
+    expect(reuseUnchangedMessage(previous, next)).toBe(next)
+    expect(reuseUnchangedMessage(next, derive(message))).toBe(next)
   })
 
   it.each<[string, Record<string, unknown>]>([
-    ['is shallowly reactive', shallowReactive<Record<string, unknown>>({ error: { message: 'before' } })],
-    ['contains a raw descendant', reactive({ details: { error: markRaw({ message: 'before' }) } })],
-    ['contains a collection', reactive({ steps: new Map([['first', { done: false }]]) })],
-  ])('does not reuse messages whose state %s', (_, state) => {
-    const previous = derive({ role: 'assistant', content: 'done', state })
+    ['a collection', { steps: new Map([['first', { done: false }]]) }],
+    ['more data than can be checked cheaply', { results: Array.from({ length: 1000 }, (_, id) => ({ id })) }],
+  ])('does not reuse messages holding %s', (_, state) => {
+    const previous = deriveFirst({ role: 'assistant', content: 'done', state })
     const next = derive({ role: 'assistant', content: 'done', state })
     expect(reuseUnchangedMessage(previous, next)).toBe(next)
   })
 
-  it('handles circular reactive state', () => {
+  it('handles circular state', () => {
     const state = reactive<Record<string, unknown>>({})
     state.self = state
-    const previous = derive({ role: 'assistant', content: 'done', state })
+    const previous = deriveFirst({ role: 'assistant', content: 'done', state })
     expect(reuseUnchangedMessage(previous, derive({ role: 'assistant', content: 'done', state }))).toBe(previous)
   })
 })

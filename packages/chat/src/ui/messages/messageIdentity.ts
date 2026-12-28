@@ -1,4 +1,4 @@
-import { isReactive, isShallow, toRaw } from 'vue'
+import { toRaw } from 'vue'
 import type { BubbleMessageGroup } from '@opentiny/tiny-robot'
 import type { ChatMessageItem, ChatRequestView } from '../../types'
 
@@ -24,33 +24,50 @@ export function createMessageIdentity(scope: string) {
   }
 }
 
-/** Whether every mutation inside the value notifies renderers. Unsupported containers are treated as untracked. */
-function isFullyTracked(value: unknown, visited = new Set<object>()): boolean {
-  if (typeof value !== 'object' || value === null || visited.has(value)) return true
-  if (!isReactive(value) || isShallow(value)) return false
-  const prototype = Object.getPrototypeOf(value)
-  if (!Array.isArray(value) && prototype !== Object.prototype && prototype !== null) return false
-  visited.add(value)
-  return Object.values(value).every((item) => isFullyTracked(item, visited))
+/** Limits the keys and values recorded per message. Larger messages are not reused, which bounds the cost per update. */
+const MAX_SNAPSHOT_ENTRIES = 500
+const messageSnapshots = new WeakMap<ChatMessageItem, readonly unknown[]>()
+
+/**
+ * Flatten the keys, values and object identities of a message and its nested data. Nested data is read from the raw
+ * objects, which avoids proxy overhead and detects mutations that do not notify renderers. Returns undefined when the
+ * message exceeds the limit or holds objects other than arrays and plain objects.
+ */
+function takeMessageSnapshot(message: ChatMessageItem): readonly unknown[] | undefined {
+  const snapshot: unknown[] = []
+  const visited = new Set<object>()
+  const visitProperties = (target: object): boolean => {
+    if (Array.isArray(target) && snapshot.length + target.length * 2 > MAX_SNAPSHOT_ENTRIES) return false
+    return Reflect.ownKeys(target).every((key) => {
+      const value: unknown = Reflect.get(target, key)
+      if (snapshot.push(key, value) > MAX_SNAPSHOT_ENTRIES) return false
+      if (typeof value !== 'object' || value === null) return true
+      const raw = toRaw(value)
+      if (visited.has(raw)) return true
+      visited.add(raw)
+      const prototype = Object.getPrototypeOf(raw)
+      return (Array.isArray(raw) || prototype === Object.prototype || prototype === null) && visitProperties(raw)
+    })
+  }
+  return visitProperties(message) ? snapshot : undefined
 }
 
 /**
- * Return the previously derived message when nothing visible to renderers changed, so that streaming one message does
- * not invalidate the others. Nested data that is not reactive at every level may be mutated in place without notifying
- * renderers, so messages holding it are never reused.
+ * Return the previously derived message when its data has not changed since it was derived, so that streaming one
+ * message does not invalidate the others. `previous` must be a message returned by this function.
  */
 export function reuseUnchangedMessage(previous: ChatMessageItem | undefined, next: ChatMessageItem): ChatMessageItem {
-  if (!previous) return next
-  const entries = Object.entries(next)
-  const unchanged =
-    entries.length === Object.keys(previous).length &&
-    entries.every(
-      ([key, value]) =>
-        Object.prototype.hasOwnProperty.call(previous, key) &&
-        Object.is(previous[key as keyof ChatMessageItem], value) &&
-        isFullyTracked(value),
-    )
-  return unchanged ? previous : next
+  const snapshot = takeMessageSnapshot(next)
+  if (!snapshot) return next
+  const previousSnapshot = previous && messageSnapshots.get(previous)
+  if (
+    previousSnapshot?.length === snapshot.length &&
+    snapshot.every((value, index) => Object.is(value, previousSnapshot[index]))
+  ) {
+    return previous!
+  }
+  messageSnapshots.set(next, snapshot)
+  return next
 }
 
 export function resolveStreamState(

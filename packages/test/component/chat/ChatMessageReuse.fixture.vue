@@ -5,7 +5,9 @@ import ChatMessages from '../../../chat/src/ui/messages/ChatMessages.vue'
 import { resolveChatUIOptions } from '../../../chat/src/ui/resolveOptions'
 import type { ChatMessageItem } from '../../../chat/src/types'
 
+const error = { message: 'Request failed' }
 const messages = ref<ChatMessageItem[]>([
+  { id: 'assistant-error', role: 'assistant', content: '', state: { error } },
   { id: 'user-1', role: 'user', content: 'Question', metadata: { source: 'fixture' } },
   { id: 'assistant-1', role: 'assistant', content: 'Finished answer' },
   { id: 'user-2', role: 'user', content: 'Follow-up' },
@@ -29,14 +31,21 @@ const DerivedRenderer = defineComponent({
 })
 const options = resolveChatUIOptions({
   bubble: {
-    bubbleProvider: { contentRendererMatches: [{ find: () => true, renderer: DerivedRenderer, priority: -100 }] },
+    bubbleProvider: {
+      contentRendererMatches: [{ find: (message) => !message.state?.error, renderer: DerivedRenderer, priority: -100 }],
+    },
   },
 })
 const append = () => {
-  messages.value[3]!.content += '.'
+  messages.value[4]!.content += '.'
 }
 const editHistory = () => {
-  messages.value[1]!.content = 'Edited answer'
+  messages.value[2]!.content = 'Edited answer'
+}
+/** Hosts may update data they own and then submit new message objects that still share it. */
+const resubmitWithUpdatedError = () => {
+  error.message = 'Request timed out'
+  messages.value = messages.value.map((message) => ({ ...message }))
 }
 </script>
 
@@ -44,6 +53,7 @@ const editHistory = () => {
   <div>
     <button type="button" data-testid="append" @click="append">Append</button>
     <button type="button" data-testid="edit-history" @click="editHistory">Edit history</button>
+    <button type="button" data-testid="resubmit" @click="resubmitWithUpdatedError">Resubmit</button>
     <ChatMessages
       :messages="messages"
       :scroll-target="null"
