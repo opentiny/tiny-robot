@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { formatFileSize } from '@opentiny/tiny-robot-core/attachments'
 import { TinyTooltip } from '@opentiny/vue'
 import { useFileType, useFileCard } from '../composables'
-import type { FileType, FileCardProps } from '../index.type'
+import type { FileCardProps } from '../index.type'
+import type { FileCardInteractionEmits } from '../composables/useFileCard'
 import { IconFileRemove, IconUploadLoading, IconError } from '@opentiny/tiny-robot-svgs'
 
 const props = withDefaults(defineProps<FileCardProps>(), {
@@ -10,21 +12,16 @@ const props = withDefaults(defineProps<FileCardProps>(), {
   showStatus: true,
 })
 
-const emit = defineEmits(['remove', 'preview', 'action', 'retry', 'download'])
+const emit = defineEmits<FileCardInteractionEmits>()
 
 // 文件相关工具 & 图标
-const { formatFileSize, getIconComponent } = useFileType({
-  customIcons: props.fileIcons,
-  fileMatchers: props.fileMatchers,
-})
+const { getIconComponent } = useFileType(props)
 
 // 卡片交互相关
 const { isImage, handlePreview, handleRemove, handleCustomAction, handleRetry } = useFileCard(props, emit)
 
 // 获取当前文件类型对应的图标组件
-const fileTypeIcon = computed(() => {
-  return getIconComponent(props.file.fileType as FileType).value
-})
+const fileTypeIcon = getIconComponent()
 
 // 判断文件状态
 const isUploading = computed(() => props.file.status === 'uploading')
@@ -149,7 +146,7 @@ const cardClasses = computed(() => {
                     <a
                       v-if="action.type === 'download'"
                       class="tr-file-card__action-btn--download"
-                      :href="file.url ?? 'javascript:void(0)'"
+                      :href="file.url || '#'"
                       :target="file.url ? '_blank' : '_self'"
                       @click="handleCustomAction(action, $event)"
                     >
