@@ -18,6 +18,8 @@ test('touch rename preserves a clipped title on cancel and confirms only the tar
   }
   await expect(label).toHaveText(title)
   expect(await label.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  await expect(label).toHaveCSS('overflow-x', 'hidden')
+  await expect(label).toHaveCSS('text-overflow', 'ellipsis')
   await edit()
   await editor.fill('Discard')
   await host.getByRole('button', { name: '取消重命名' }).tap()

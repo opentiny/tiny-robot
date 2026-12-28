@@ -92,12 +92,15 @@ test('Feedback reveals all remaining links from a single line of sources', async
   await expect(more).toBeVisible()
   const shown = await links.count()
   expect(shown).toBeGreaterThan(0)
-  expect(await links.evaluateAll((nodes) => new Set(nodes.map((node) => node.getBoundingClientRect().top)).size)).toBe(
-    1,
-  )
+  const rowTops = await links.or(more).evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top))
+  expect(new Set(rowTops).size).toBe(1)
   await expect(more).toHaveText(`${10 - shown}+`)
   await more.click()
   await expect(links).toHaveCount(10)
-  await expect(host.getByRole('link', { name: 'Source 10' })).toHaveAttribute('href', 'https://example.com/10')
+  for (let i = 0; i < 10; i++) {
+    const link = links.nth(i)
+    await expect(link).toHaveAccessibleName(`Source ${i + 1}`)
+    await expect(link).toHaveAttribute('href', `https://example.com/${i + 1}`)
+  }
   await expect(more).toBeHidden()
 })
