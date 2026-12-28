@@ -1,12 +1,21 @@
 <script setup lang="ts">
-import { computed, defineComponent, h, ref, type PropType } from 'vue'
+import { computed, defineComponent, h, reactive, ref, type PropType } from 'vue'
 import type { BubbleContentRendererProps } from '@opentiny/tiny-robot'
 import ChatMessages from '../../../chat/src/ui/messages/ChatMessages.vue'
 import { resolveChatUIOptions } from '../../../chat/src/ui/resolveOptions'
 import type { ChatMessageItem } from '../../../chat/src/types'
 
 const error = { message: 'Request failed' }
+/** The accessor only works through the reactive proxy, which unwraps `title`. */
+const accessorMetadata = reactive({
+  get summary(): string {
+    return (this.title as unknown as string).toUpperCase()
+  },
+  title: ref('ready'),
+})
 const messages = ref<ChatMessageItem[]>([
+  { id: 'assistant-accessor', role: 'assistant', content: 'Accessor answer', metadata: accessorMetadata },
+  { id: 'assistant-loading', role: 'assistant', content: 'Loaded answer', state: {}, loading: true },
   { id: 'assistant-error', role: 'assistant', content: '', state: { error } },
   { id: 'user-1', role: 'user', content: 'Question', metadata: { source: 'fixture' } },
   { id: 'assistant-1', role: 'assistant', content: 'Finished answer' },
@@ -32,15 +41,23 @@ const DerivedRenderer = defineComponent({
 const options = resolveChatUIOptions({
   bubble: {
     bubbleProvider: {
-      contentRendererMatches: [{ find: (message) => !message.state?.error, renderer: DerivedRenderer, priority: -100 }],
+      contentRendererMatches: [
+        { find: (message) => !message.loading && !message.state?.error, renderer: DerivedRenderer, priority: -100 },
+      ],
     },
   },
 })
+const getMessage = (id: string) => messages.value.find((message) => message.id === id)!
 const append = () => {
-  messages.value[4]!.content += '.'
+  getMessage('assistant-2').content += '.'
 }
 const editHistory = () => {
-  messages.value[2]!.content = 'Edited answer'
+  getMessage('assistant-1').content = 'Edited answer'
+}
+const moveLoadingIntoState = () => {
+  const message = getMessage('assistant-loading')
+  message.state!.loading = true
+  delete message.loading
 }
 /** Hosts may update data they own and then submit new message objects that still share it. */
 const resubmitWithUpdatedError = () => {
@@ -53,6 +70,7 @@ const resubmitWithUpdatedError = () => {
   <div>
     <button type="button" data-testid="append" @click="append">Append</button>
     <button type="button" data-testid="edit-history" @click="editHistory">Edit history</button>
+    <button type="button" data-testid="move-loading" @click="moveLoadingIntoState">Move loading</button>
     <button type="button" data-testid="resubmit" @click="resubmitWithUpdatedError">Resubmit</button>
     <ChatMessages
       :messages="messages"

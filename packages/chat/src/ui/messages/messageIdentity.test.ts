@@ -167,13 +167,83 @@ describe('Chat message reuse', () => {
     expect(reuseUnchangedMessage(next, derive(message))).toBe(next)
   })
 
+  it.each<[string, () => { state: Record<string, unknown>; move: () => void }]>([
+    [
+      'a nested object to its parent',
+      () => {
+        const details: { text?: string } = { text: 'done' }
+        const state: Record<string, unknown> = { details }
+        return {
+          state,
+          move: () => {
+            state.text = details.text
+            delete details.text
+          },
+        }
+      },
+    ],
+    [
+      'an object to its nested object',
+      () => {
+        const details: Record<string, unknown> = {}
+        const state: Record<string, unknown> = { details, text: 'done' }
+        return {
+          state,
+          move: () => {
+            details.text = state.text
+            delete state.text
+          },
+        }
+      },
+    ],
+  ])('detects a property moved from %s', (_, create) => {
+    const { state, move } = create()
+    const message = { role: 'assistant', content: 'done', state }
+    const previous = deriveFirst(message)
+    move()
+    const next = derive(message)
+    expect(reuseUnchangedMessage(previous, next)).toBe(next)
+  })
+
+  it('does not run nested accessors', () => {
+    let reads = 0
+    const metadata = {
+      get summary() {
+        reads++
+        throw new Error('not readable outside its proxy')
+      },
+    }
+    const previous = deriveFirst({ role: 'assistant', content: 'done', metadata })
+    const next = derive({ role: 'assistant', content: 'done', metadata })
+    expect(reuseUnchangedMessage(previous, next)).toBe(next)
+    expect(reads).toBe(0)
+  })
+
   it.each<[string, Record<string, unknown>]>([
     ['a collection', { steps: new Map([['first', { done: false }]]) }],
-    ['more data than can be checked cheaply', { results: Array.from({ length: 1000 }, (_, id) => ({ id })) }],
+    ['a class instance', { startedAt: new Date(0) }],
+    ['an array subclass', { steps: new (class extends Array<string> {})() }],
+    ['a function', { getLabel: () => 'label' }],
+    ['a large array', { results: Array.from({ length: 1000 }, (_, id) => ({ id })) }],
+    ['a large record', { results: Object.fromEntries(Array.from({ length: 1000 }, (_, id) => [`id-${id}`, id])) }],
   ])('does not reuse messages holding %s', (_, state) => {
     const previous = deriveFirst({ role: 'assistant', content: 'done', state })
     const next = derive({ role: 'assistant', content: 'done', state })
     expect(reuseUnchangedMessage(previous, next)).toBe(next)
+  })
+
+  it('does not enumerate a large record again on later updates', () => {
+    let enumerations = 0
+    const results = new Proxy(Object.fromEntries(Array.from({ length: 1000 }, (_, id) => [`id-${id}`, id])), {
+      ownKeys(target) {
+        enumerations++
+        return Reflect.ownKeys(target)
+      },
+    })
+    const message = { role: 'assistant', content: 'done', metadata: { results } }
+    let previous = deriveFirst(message)
+    for (let update = 0; update < 3; update++) previous = reuseUnchangedMessage(previous, derive(message))
+    expect(enumerations).toBe(1)
   })
 
   it('handles circular state', () => {

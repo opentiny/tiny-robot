@@ -24,32 +24,52 @@ export function createMessageIdentity(scope: string) {
   }
 }
 
-/** Limits the keys and values recorded per message. Larger messages are not reused, which bounds the cost per update. */
-const MAX_SNAPSHOT_ENTRIES = 500
+/** Limits the entries recorded per message, which bounds the cost of checking messages that carry large data. */
+const MAX_SNAPSHOT_ENTRIES = 200
 const messageSnapshots = new WeakMap<ChatMessageItem, readonly unknown[]>()
+/** Raw field values that cannot be recorded. They are never inspected again, so their messages are never reused. */
+const unsupportedValues = new WeakSet<object>()
+
+const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null
 
 /**
- * Flatten the keys, values and object identities of a message and its nested data. Nested data is read from the raw
- * objects, which avoids proxy overhead and detects mutations that do not notify renderers. Returns undefined when the
- * message exceeds the limit or holds objects other than arrays and plain objects.
+ * Flatten a message and its nested data into a list of values, object identities, key counts and keys. Two equal lists
+ * describe the same data. Nested data is read from the raw objects, which avoids proxy overhead and detects mutations
+ * that do not notify renderers.
+ *
+ * Only plain data is supported. Accessors, functions and class instances can return different results without any
+ * recorded value changing, and accessors must not run outside their proxy, so messages holding them return undefined.
  */
 function takeMessageSnapshot(message: ChatMessageItem): readonly unknown[] | undefined {
+  const fields = Reflect.ownKeys(message).map((key) => [key, Reflect.get(message, key) as unknown] as const)
+  if (fields.some(([, value]) => isObject(value) && unsupportedValues.has(toRaw(value)))) return undefined
+
   const snapshot: unknown[] = []
   const visited = new Set<object>()
-  const visitProperties = (target: object): boolean => {
-    if (Array.isArray(target) && snapshot.length + target.length * 2 > MAX_SNAPSHOT_ENTRIES) return false
-    return Reflect.ownKeys(target).every((key) => {
-      const value: unknown = Reflect.get(target, key)
-      if (snapshot.push(key, value) > MAX_SNAPSHOT_ENTRIES) return false
-      if (typeof value !== 'object' || value === null) return true
-      const raw = toRaw(value)
-      if (visited.has(raw)) return true
-      visited.add(raw)
-      const prototype = Object.getPrototypeOf(raw)
-      return (Array.isArray(raw) || prototype === Object.prototype || prototype === null) && visitProperties(raw)
+  const record = (value: unknown): boolean => {
+    snapshot.push(value)
+    if (!isObject(value)) return typeof value !== 'function'
+    const target = toRaw(value)
+    if (visited.has(target)) return true
+    visited.add(target)
+    const prototype = Object.getPrototypeOf(target)
+    if (prototype !== Object.prototype && prototype !== Array.prototype && prototype !== null) return false
+    const keys = Reflect.ownKeys(target)
+    snapshot.push(keys.length)
+    if (snapshot.length + keys.length * 2 > MAX_SNAPSHOT_ENTRIES) return false
+    return keys.every((key) => {
+      const descriptor = Reflect.getOwnPropertyDescriptor(target, key)
+      snapshot.push(key)
+      return descriptor !== undefined && 'value' in descriptor && record(descriptor.value)
     })
   }
-  return visitProperties(message) ? snapshot : undefined
+  for (const [key, value] of fields) {
+    snapshot.push(key)
+    if (record(value)) continue
+    if (isObject(value)) unsupportedValues.add(toRaw(value))
+    return undefined
+  }
+  return snapshot
 }
 
 /**

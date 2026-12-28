@@ -28,3 +28,19 @@ test('resubmitting messages shows data that was updated through its original ref
   await expect(component.getByRole('alert')).toHaveText('Request timed out')
   await expect(component.locator('[data-message="assistant-1"]')).toHaveAttribute('data-count', '1')
 })
+
+test('moving a field into nested state updates the renderer', async ({ mount }) => {
+  const component = await mount(ChatMessageReuseFixture)
+  const message = component.locator('[data-message="assistant-loading"]')
+  await expect(component.locator('[data-message="assistant-1"]')).toBeVisible()
+  await expect(message).toHaveCount(0)
+
+  await component.getByTestId('move-loading').click()
+
+  await expect(message).toHaveText('Loaded answer')
+})
+
+test('messages holding accessors that depend on their reactive proxy are rendered', async ({ mount }) => {
+  const component = await mount(ChatMessageReuseFixture)
+  await expect(component.locator('[data-message="assistant-accessor"]')).toHaveText('Accessor answer')
+})
