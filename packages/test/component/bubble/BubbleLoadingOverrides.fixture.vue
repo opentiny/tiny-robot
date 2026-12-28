@@ -2,7 +2,12 @@
 import { Bubble, BubbleProvider, type BubbleContentRendererMatch } from '@opentiny/tiny-robot'
 import { defineComponent, h } from 'vue'
 
-const props = defineProps<{ contentRenderMode: 'single' | 'split'; loading: boolean; nested?: boolean }>()
+const props = defineProps<{
+  contentRenderMode: 'single' | 'split'
+  loading: boolean
+  nested?: boolean
+  parts?: { type: string; text?: string }[]
+}>()
 const content = [{ type: 'field' }, { type: 'text', text: 'A' }, { type: 'text', text: 'B' }, { type: 'field' }]
 const matches: BubbleContentRendererMatch[] = [
   {
@@ -37,6 +42,10 @@ const NestedBox = defineComponent({
     </template>
   </Bubble>
   <BubbleProvider v-else :content-renderer-matches="matches">
-    <Bubble role="assistant" v-bind="props" :content="content" />
+    <Bubble role="assistant" :content-render-mode="contentRenderMode" :loading="loading" :content="parts ?? content">
+      <template #content-footer="{ contentIndex }">
+        <small v-if="parts && !loading" data-testid="part-footer">{{ contentIndex ?? 'all' }}</small>
+      </template>
+    </Bubble>
   </BubbleProvider>
 </template>

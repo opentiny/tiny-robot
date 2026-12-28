@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import Bubble from '../../../components/src/bubble/Bubble.vue'
-import type { BubbleMessage } from '../../../components/src/bubble/index.type'
+import { computed, ref } from 'vue'
+import { Bubble, type BubbleMessage } from '@opentiny/tiny-robot'
 
+const change = ref()
 const props = defineProps<{ names: string[] }>()
 
 const message = computed<BubbleMessage>(() => ({
@@ -31,6 +31,7 @@ const message = computed<BubbleMessage>(() => ({
 
 <template>
   <main style="width: 320px">
-    <Bubble v-bind="message" />
+    <Bubble v-bind="message" @state-change="change = $event" />
+    <output hidden data-testid="tool-change">{{ JSON.stringify(change) }}</output>
   </main>
 </template>

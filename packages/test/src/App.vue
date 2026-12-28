@@ -5,6 +5,7 @@
       <ul>
         <li><a href="/" @click.prevent="currentComponent = 'Home'">首页</a></li>
         <li><a href="/attachments" @click.prevent="currentComponent = 'Attachments'">Attachments 组件</a></li>
+        <li><a href="/bubble" @click.prevent="currentComponent = 'Bubble'">Bubble 组件</a></li>
         <li><a href="/container" @click.prevent="currentComponent = 'Container'">Container 组件</a></li>
         <li><a href="/layout" @click.prevent="currentComponent = 'Layout'">Layout 组件</a></li>
         <li><a href="/sender" @click.prevent="currentComponent = 'Sender'">Sender 组件</a></li>
@@ -22,17 +23,19 @@ import { computed, ref } from 'vue'
 import type { Component } from 'vue'
 import Home from './home/index.vue'
 import AttachmentsDemo from './attachments/index.vue'
+import BubbleDemo from './bubble/index.vue'
 import ContainerDemo from './container/index.vue'
 import LayoutDemo from './layout/index.vue'
 import SenderDemo from './sender/index.vue'
 
-type ComponentName = 'Home' | 'Attachments' | 'Container' | 'Layout' | 'Sender'
+type ComponentName = 'Home' | 'Attachments' | 'Bubble' | 'Container' | 'Layout' | 'Sender'
 
 const currentComponent = ref<ComponentName>('Home')
 
 const components: Record<ComponentName, Component> = {
   Home,
   Attachments: AttachmentsDemo,
+  Bubble: BubbleDemo,
   Container: ContainerDemo,
   Layout: LayoutDemo,
   Sender: SenderDemo,

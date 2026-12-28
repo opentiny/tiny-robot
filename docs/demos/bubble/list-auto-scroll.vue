@@ -15,7 +15,14 @@
       class="scroll-container"
       style="height: 300px; border: 1px solid #ddd; border-radius: 4px; overflow-y: auto; padding: 8px"
     >
-      <tr-bubble-list :messages="messages" :role-configs="roles" :auto-scroll="autoScroll" style="max-height: 100%">
+      <tr-bubble-list
+        role="region"
+        aria-label="对话消息"
+        :messages="messages"
+        :role-configs="roles"
+        :auto-scroll="autoScroll"
+        style="max-height: 100%"
+      >
         <template #after="{ messages: groupMessages }">
           <div
             v-for="message in getAsyncMessages(groupMessages)"

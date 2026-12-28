@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import Bubble from '../../../components/src/bubble/Bubble.vue'
-import type { BubbleMessage } from '../../../components/src/bubble/index.type'
+import { Bubble, type BubbleMessage } from '@opentiny/tiny-robot'
 import FallbackContentRenderer from './FallbackContentRenderer.vue'
 
 const props = defineProps<{
