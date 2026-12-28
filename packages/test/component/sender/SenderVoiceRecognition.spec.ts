@@ -233,6 +233,28 @@ test('stops only the deferred session owned by an unmounted hook', async ({ moun
   expect(await page.evaluate(() => window.senderSpeechMock!.instances.map(({ stops }) => stops))).toEqual([0, 1])
 })
 
+for (const action of ['stop', 'unmount'] as const) {
+  test('stops an async rebuilt native session after startup on ' + action, async ({ mount, page }) => {
+    await installRecognition(page)
+    const component = await mount(SharedSpeechHookFixture, { props: { concurrent: true, rebuilt: true } })
+    const owner = component.getByTestId('owner-0')
+    const events = owner.getByTestId('voice-events')
+    await owner.getByTestId('start-voice').click()
+    await component.getByTestId('release-first').click()
+    await expect(events).toHaveText('["start"]')
+    if (action === 'stop') await owner.getByTestId('stop-voice').click()
+    else await owner.getByTestId('unmount').click()
+    expect(await page.evaluate(() => window.senderSpeechMock!.instances.map(({ stops }) => stops))).toEqual([1])
+    if (action === 'stop') await expect(events).toHaveText('["start"]')
+    await page.evaluate(() => {
+      const recognition = window.senderSpeechMock!.instances[0]
+      recognition.result(0, [' 尾段 ', true])
+      recognition.onend?.()
+    })
+    if (action === 'stop') await expect(events).toHaveText('["start","final: 尾段 ","end"]')
+  })
+}
+
 for (const recognition of ['delegating', 'wrapped', 'rebuilt', 'stored', 'async-wrapped'] as const) {
   test('waits for a ' + recognition + ' subclass native session to end before restarting', async ({ mount, page }) => {
     await installRecognition(page)

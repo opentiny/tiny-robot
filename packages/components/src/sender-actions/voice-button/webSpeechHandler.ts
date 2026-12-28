@@ -3,6 +3,7 @@ import type { SpeechCallbacks, SpeechHandler, SpeechConfig } from './speech.type
 
 const nativeCallbacks = new WeakMap<WebSpeechHandler, SpeechCallbacks>()
 const startingCallbacks = new WeakMap<WebSpeechHandler, SpeechCallbacks>()
+const callbackOwners = new WeakMap<() => void, SpeechCallbacks>()
 const sessionOwner = Symbol('speech session owner')
 type SessionCallbacks = SpeechCallbacks & { [sessionOwner]?: SpeechCallbacks }
 
@@ -11,6 +12,7 @@ export function startWithNativeOwner(handler: WebSpeechHandler, callbacks: Speec
   // 可枚举标识随回调对象展开复制，在异步初始化后仍关联原始会话。
   const sessionCallbacks: SessionCallbacks = callbacks
   sessionCallbacks[sessionOwner] = callbacks
+  callbackOwners.set(callbacks.onStart, callbacks)
   const rawHandler = toRaw(handler)
   const previousCallbacks = startingCallbacks.get(rawHandler)
   startingCallbacks.set(rawHandler, callbacks)
@@ -143,7 +145,12 @@ export class WebSpeechHandler implements SpeechHandler {
       handler.recognition = recognition
       nativeCallbacks.set(
         handler,
-        toRaw((callbacks as SessionCallbacks)[sessionOwner] ?? startingCallbacks.get(handler) ?? callbacks),
+        toRaw(
+          (callbacks as SessionCallbacks)[sessionOwner] ??
+            callbackOwners.get(callbacks.onStart) ??
+            startingCallbacks.get(handler) ??
+            callbacks,
+        ),
       )
       handler.setupEventHandlers(recognition, callbacks)
       recognition.start()

@@ -5,7 +5,7 @@ import { WebSpeechHandler } from '@opentiny/tiny-robot/dist/sender-actions/index
 import type { SpeechCallbacks } from '@opentiny/tiny-robot'
 import ExportedSpeechHook from './ExportedSpeechHook.fixture.vue'
 
-const props = defineProps<{ concurrent?: boolean }>()
+const props = defineProps<{ concurrent?: boolean; rebuilt?: boolean }>()
 const pending: (() => void)[] = []
 class AsyncSpeechHandler extends WebSpeechHandler {
   constructor() {
@@ -14,7 +14,10 @@ class AsyncSpeechHandler extends WebSpeechHandler {
 
   async start(callbacks: SpeechCallbacks) {
     await new Promise<void>((resolve) => pending.push(resolve))
-    super.start({ ...callbacks, onFinal: (transcript: string) => callbacks.onFinal(transcript.trim()) })
+    if (props.rebuilt) {
+      const { onStart, onInterim, onFinal, onEnd, onError } = callbacks
+      super.start({ onStart, onInterim, onFinal, onEnd, onError })
+    } else super.start({ ...callbacks, onFinal: (transcript: string) => callbacks.onFinal(transcript.trim()) })
   }
 }
 const handler = props.concurrent ? new AsyncSpeechHandler() : new WebSpeechHandler({})
