@@ -1,11 +1,21 @@
 <script setup lang="ts">
-import { computed, reactive, ref, shallowRef } from 'vue'
+import { computed, nextTick, reactive, ref, shallowRef } from 'vue'
 // @ts-expect-error The built JavaScript subpath has no declaration file.
 import { useSpeechHandler, WebSpeechHandler } from '@opentiny/tiny-robot/dist/sender-actions/index.js'
-import type { SpeechCallbacks, SpeechHandler, SpeechHookOptions } from '@opentiny/tiny-robot'
-import type { WebSpeechHandler as SourceWebSpeechHandler } from '../../../../components/src/sender-actions/voice-button/webSpeechHandler'
-
-const BuiltWebSpeechHandler: typeof SourceWebSpeechHandler = WebSpeechHandler
+import type {
+  SpeechCallbacks,
+  SpeechConfig,
+  SpeechHandler,
+  SpeechHookOptions,
+  SpeechStartContext,
+} from '@opentiny/tiny-robot'
+type BuiltNativeHandler = {
+  start(callbacks: SpeechCallbacks, context?: SpeechStartContext): Promise<void> | void
+  stop(): Promise<void> | void
+  isSupported(): boolean
+  dispose(): void
+}
+const BuiltWebSpeechHandler: new (options: SpeechConfig) => BuiltNativeHandler = WebSpeechHandler
 
 const props = defineProps<{
   recognition?:
@@ -17,6 +27,8 @@ const props = defineProps<{
     | 'rebuilt'
     | 'stored'
     | 'async-wrapped'
+    | 'async-all-wrapped'
+    | 'wrapped-end'
     | 'custom-start'
     | 'custom-stop'
   handler?: SpeechHandler
@@ -52,18 +64,29 @@ class DelegatingSpeechHandler extends BuiltWebSpeechHandler {
     super({})
   }
 
-  start(callbacks: SpeechCallbacks) {
+  start(callbacks: SpeechCallbacks, context?: SpeechStartContext) {
     this.active = true
     if (props.recognition === 'custom-start') callbacks.onStart()
     else if (props.recognition === 'wrapped') {
-      super.start({ ...callbacks, onFinal: (transcript) => callbacks.onFinal(transcript.trim()) })
+      super.start({ ...callbacks, onFinal: (transcript: string) => callbacks.onFinal(transcript.trim()) }, context)
     } else if (props.recognition === 'rebuilt') {
       const { onStart, onInterim, onFinal, onEnd, onError } = callbacks
-      super.start({ onStart, onInterim, onFinal, onEnd, onError })
+      super.start({ onStart, onInterim, onFinal, onEnd, onError }, context)
     } else if (props.recognition === 'stored') {
       this.callbacks = callbacks
-      super.start(this.callbacks)
-    } else super.start(callbacks)
+      super.start(this.callbacks, context)
+    } else if (props.recognition === 'wrapped-end') {
+      super.start(
+        {
+          ...callbacks,
+          onEnd: (transcript?: string) => {
+            callbacks.onEnd(transcript)
+            this.active = false
+          },
+        },
+        context,
+      )
+    } else super.start(callbacks, context)
   }
 }
 class CustomStopSpeechHandler extends DelegatingSpeechHandler {
@@ -75,10 +98,23 @@ class CustomStopSpeechHandler extends DelegatingSpeechHandler {
 class AsyncSpeechHandler extends BuiltWebSpeechHandler {
   callbacks!: SpeechCallbacks
 
-  async start(callbacks: SpeechCallbacks) {
+  async start(callbacks: SpeechCallbacks, context?: SpeechStartContext) {
     this.callbacks = callbacks
-    await Promise.resolve()
-    super.start({ ...this.callbacks, onFinal: (transcript) => callbacks.onFinal(transcript.trim()) })
+    if (props.recognition === 'async-all-wrapped') await nextTick()
+    else await Promise.resolve()
+    if (props.recognition === 'async-all-wrapped') {
+      super.start(
+        {
+          onStart: () => callbacks.onStart(),
+          onInterim: (transcript: string) => callbacks.onInterim(transcript),
+          onFinal: (transcript: string) => callbacks.onFinal(transcript.trim()),
+          onEnd: (transcript?: string) => callbacks.onEnd(transcript),
+          onError: (error: Error) => callbacks.onError(error),
+        },
+        context,
+      )
+    } else
+      super.start({ ...this.callbacks, onFinal: (transcript: string) => callbacks.onFinal(transcript.trim()) }, context)
   }
 }
 const delegatingHandler = reactive(
@@ -94,6 +130,8 @@ const handlers = {
   rebuilt: delegatingHandler,
   stored: delegatingHandler,
   'async-wrapped': reactive(new AsyncSpeechHandler({})),
+  'async-all-wrapped': reactive(new AsyncSpeechHandler({})),
+  'wrapped-end': reactive(new DelegatingSpeechHandler()),
   'custom-start': delegatingHandler,
   'custom-stop': delegatingHandler,
 }
@@ -116,12 +154,17 @@ const options: SpeechHookOptions = props.recognition
       onError: () => undefined,
     }
 const { start, stop, speechState } = useSpeechHandler(options)
+const disposeNative = () => {
+  const handler = props.handler ?? handlers[props.recognition ?? 'custom']
+  if (handler instanceof BuiltWebSpeechHandler) handler.dispose()
+}
 </script>
 
 <template>
   <div v-if="props.recognition">
     <button type="button" data-testid="start-voice" @click="start">start</button>
     <button type="button" data-testid="stop-voice" @click="stop">stop</button>
+    <button type="button" data-testid="dispose-voice" @click="disposeNative">dispose</button>
     <output data-testid="voice-events">{{ JSON.stringify(events) }}</output>
     <output data-testid="recording">{{ speechState.isRecording }}</output>
     <output data-testid="subclass-active">{{ subclassActive }}</output>

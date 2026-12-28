@@ -11,13 +11,21 @@ export interface SpeechCallbacks {
   onError: (error: Error) => void
 }
 
+/**
+ * 用于跨异步自定义 Handler 转发本轮启动归属的上下文。
+ */
+export interface SpeechStartContext {
+  readonly sessionId: symbol
+}
+
 // 语音处理器接口（统一接口，支持内置和自定义实现）
 // 职责说明：
 // - start: 启动语音识别，接收 callbacks 用于通知识别过程中的各种事件
 // - stop: 清理资源
 // - isSupported: 检查当前环境是否支持该语音识别方式
 export interface SpeechHandler {
-  start: (callbacks: SpeechCallbacks) => Promise<void> | void
+  /** WebSpeechHandler 子类异步委托启动时，应将 context 原样传递给 super.start。 */
+  start: (callbacks: SpeechCallbacks, context?: SpeechStartContext) => Promise<void> | void
   /** 若异步处理尾段，返回的 Promise 应在结果和结束回调发出后完成。 */
   stop: () => Promise<void> | void
   isSupported: () => boolean

@@ -348,6 +348,96 @@ for (const recognition of ['delegating', 'wrapped', 'rebuilt', 'stored', 'async-
   })
 }
 
+for (const action of ['stop', 'unmount'] as const) {
+  test('stops an asynchronously rebuilt session before native onstart on ' + action, async ({ mount, page }) => {
+    await installRecognition(page, { deferStart: true })
+    const component = await mount(ExportedSpeechHookFixture, { props: { recognition: 'async-all-wrapped' } })
+    const events = component.getByTestId('voice-events')
+    await component.getByTestId('start-voice').click()
+    expect(await page.evaluate(() => window.senderSpeechMock!.instances.length)).toBe(1)
+    if (action === 'stop') await component.getByTestId('stop-voice').click()
+    else await component.unmount()
+    expect(await page.evaluate(() => window.senderSpeechMock!.instances.map(({ stops }) => stops))).toEqual([1])
+    await page.evaluate(() => {
+      const recognition = window.senderSpeechMock!.instances[0]
+      recognition.result(0, ['尾段', true])
+      recognition.onend?.()
+    })
+    if (action === 'stop') await expect(events).toHaveText('["final:尾段","end"]')
+  })
+}
+
+test('stops an asynchronously rebuilt session when every callback is wrapped while recording', async ({
+  mount,
+  page,
+}) => {
+  await installRecognition(page)
+  const component = await mount(ExportedSpeechHookFixture, { props: { recognition: 'async-all-wrapped' } })
+  const events = component.getByTestId('voice-events')
+  await component.getByTestId('start-voice').click()
+  await expect(events).toHaveText('["start"]')
+  await component.getByTestId('stop-voice').click()
+  expect(await page.evaluate(() => window.senderSpeechMock!.instances.map(({ stops }) => stops))).toEqual([1])
+  await page.evaluate(() => {
+    const recognition = window.senderSpeechMock!.instances[0]
+    recognition.result(0, ['尾段', true])
+    recognition.onend?.()
+  })
+  await expect(events).toHaveText('["start","final:尾段","end"]')
+})
+
+test('external disposal ends the owned session and cancels a queued restart', async ({ mount, page }) => {
+  await installRecognition(page)
+  const component = await mount(ExportedSpeechHookFixture, { props: { recognition: 'custom' } })
+  const events = component.getByTestId('voice-events')
+  await component.getByTestId('start-voice').click()
+  await component.getByTestId('stop-voice').click()
+  await component.getByTestId('start-voice').click()
+  await component.getByTestId('dispose-voice').click()
+  await expect(component.getByTestId('recording')).toHaveText('false')
+  await page.evaluate(() => window.senderSpeechMock!.instances[0].onend?.())
+  await expect(events).toHaveText('["start"]')
+  await component.getByTestId('start-voice').click()
+  await expect(events).toHaveText('["start","start"]')
+  expect(await page.evaluate(() => window.senderSpeechMock!.instances.length)).toBe(2)
+})
+
+test('keeps concurrent asynchronously wrapped starts associated with their requesting hook', async ({
+  mount,
+  page,
+}) => {
+  await installRecognition(page)
+  const component = await mount(SharedSpeechHookFixture, {
+    props: { concurrent: true, wrappedCallbacks: true },
+  })
+  const first = component.getByTestId('owner-0')
+  const second = component.getByTestId('owner-1')
+  await first.getByTestId('start-voice').click()
+  await second.getByTestId('start-voice').click()
+  await component.getByTestId('release-second').click()
+  await expect(second.getByTestId('voice-events')).toHaveText('["start"]')
+  await component.getByTestId('release-first').click()
+  await expect(first.getByTestId('voice-events')).toHaveText('["error:语音识别已在运行"]')
+  await first.getByTestId('unmount').click()
+  expect(await page.evaluate(() => window.senderSpeechMock!.instances[0].stops)).toBe(0)
+  await second.getByTestId('stop-voice').click()
+  expect(await page.evaluate(() => window.senderSpeechMock!.instances[0].stops)).toBe(1)
+  await page.evaluate(() => window.senderSpeechMock!.instances[0].onend?.())
+  await expect(second.getByTestId('voice-events')).toHaveText('["start","end"]')
+})
+
+test('starts a queued restart after the wrapped onEnd cleanup returns', async ({ mount, page }) => {
+  await installRecognition(page)
+  const component = await mount(ExportedSpeechHookFixture, { props: { recognition: 'wrapped-end' } })
+  const events = component.getByTestId('voice-events')
+  await component.getByTestId('start-voice').click()
+  await component.getByTestId('stop-voice').click()
+  await component.getByTestId('start-voice').click()
+  await page.evaluate(() => window.senderSpeechMock!.instances[0].onend?.())
+  await expect(events).toHaveText('["start","end","start"]')
+  expect(await page.evaluate(() => window.senderSpeechMock!.instances.length)).toBe(2)
+})
+
 test('completes inherited stop synchronously when the subclass starts no native session', async ({ mount, page }) => {
   await installRecognition(page)
   const component = await mount(ExportedSpeechHookFixture, { props: { recognition: 'custom-start' } })

@@ -9,6 +9,7 @@ import type {
 import {
   claimNativeSessionOnStart,
   ownsNativeSession,
+  registerNativeDispose,
   startWithNativeOwner,
   WebSpeechHandler,
 } from './webSpeechHandler'
@@ -29,6 +30,7 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
   let activeCallbacks: SpeechCallbacks | undefined
   let pendingStart: SpeechCallbacks | undefined
   let stopping = false
+  let notifyingEnd = false
   let nativeStopPending = false
   let restartRequested = false
   let restartTimer: ReturnType<typeof setTimeout> | undefined
@@ -84,6 +86,10 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
   // 开始录音
   const start = () => {
     if (disposed) return
+    if (notifyingEnd) {
+      restartRequested = true
+      return
+    }
     if (restartTimer !== undefined) {
       if (activeCallbacks && stopCompleted) return
       clearTimeout(restartTimer)
@@ -137,13 +143,25 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
         activeCallbacks = undefined
         stopping = false
         nativeStopPending = false
-        notifyEnd(transcript)
+        notifyingEnd = true
+        try {
+          notifyEnd(transcript)
+        } finally {
+          notifyingEnd = false
+        }
         // speech-end 的监听方仍可取消重启或主动开始下一轮。
         if (!restartRequested || disposed || activeCallbacks) return
-        restartRequested = false
-        if (restartImmediately) start()
-        // 短暂延迟后重新开始
-        else restartTimer = setTimeout(start, 200)
+        if (restartImmediately) {
+          queueMicrotask(() => {
+            if (disposed || activeCallbacks || !restartRequested) return
+            restartRequested = false
+            start()
+          })
+        } else {
+          restartRequested = false
+          // 短暂延迟后重新开始
+          restartTimer = setTimeout(start, 200)
+        }
       },
       onError: (error) => {
         if (!isCurrent()) return
@@ -157,6 +175,19 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
       },
     }
     activeCallbacks = callbacks
+    if (usesNativeStop) {
+      registerNativeDispose(callbacks, () => {
+        if (!isCurrent()) return
+        clearTimeout(restartTimer)
+        restartTimer = undefined
+        activeCallbacks = undefined
+        stopping = false
+        nativeStopPending = false
+        restartRequested = false
+        stopCompleted = true
+        speechState.isRecording = false
+      })
+    }
     stopCompleted = false
     completeStop = () => {
       if (!isCurrent()) return
