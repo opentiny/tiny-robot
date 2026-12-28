@@ -232,17 +232,23 @@ describe('Chat message reuse', () => {
     expect(reuseUnchangedMessage(previous, next)).toBe(next)
   })
 
-  it('does not enumerate a large record again on later updates', () => {
+  const items = Array.from({ length: 1000 }, (_, id) => id)
+  it.each<[string, object]>([
+    ['array', items],
+    ['record', Object.fromEntries(items.map((id) => [`id-${id}`, id]))],
+  ])('enumerates a large %s only once, even when the object holding it is copied', (_, source) => {
     let enumerations = 0
-    const results = new Proxy(Object.fromEntries(Array.from({ length: 1000 }, (_, id) => [`id-${id}`, id])), {
+    const results = new Proxy(source, {
       ownKeys(target) {
         enumerations++
         return Reflect.ownKeys(target)
       },
     })
-    const message = { role: 'assistant', content: 'done', metadata: { results } }
-    let previous = deriveFirst(message)
-    for (let update = 0; update < 3; update++) previous = reuseUnchangedMessage(previous, derive(message))
+    const metadata = { results }
+    let previous = deriveFirst({ role: 'assistant', content: 'done', metadata })
+    for (const nextMetadata of [metadata, { ...metadata }, { ...metadata }]) {
+      previous = reuseUnchangedMessage(previous, derive({ role: 'assistant', content: 'done', metadata: nextMetadata }))
+    }
     expect(enumerations).toBe(1)
   })
 

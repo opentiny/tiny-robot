@@ -27,7 +27,10 @@ export function createMessageIdentity(scope: string) {
 /** Limits the entries recorded per message, which bounds the cost of checking messages that carry large data. */
 const MAX_SNAPSHOT_ENTRIES = 200
 const messageSnapshots = new WeakMap<ChatMessageItem, readonly unknown[]>()
-/** Raw field values that cannot be recorded. They are never inspected again, so their messages are never reused. */
+/**
+ * Raw field values that cannot be recorded, and nested objects that exceed the limit on their own. They are never
+ * inspected again, so messages holding them are never reused.
+ */
 const unsupportedValues = new WeakSet<object>()
 
 const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null
@@ -50,11 +53,13 @@ function takeMessageSnapshot(message: ChatMessageItem): readonly unknown[] | und
     snapshot.push(value)
     if (!isObject(value)) return typeof value !== 'function'
     const target = toRaw(value)
+    if (unsupportedValues.has(target)) return false
     if (visited.has(target)) return true
     visited.add(target)
     const prototype = Object.getPrototypeOf(target)
     if (prototype !== Object.prototype && prototype !== Array.prototype && prototype !== null) return false
     const keys = Reflect.ownKeys(target)
+    if (keys.length > MAX_SNAPSHOT_ENTRIES) unsupportedValues.add(target)
     snapshot.push(keys.length)
     if (snapshot.length + keys.length * 2 > MAX_SNAPSHOT_ENTRIES) return false
     return keys.every((key) => {
