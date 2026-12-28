@@ -56,6 +56,15 @@ test.describe('BubbleList', () => {
     await expect(fields.last()).toHaveValue('London')
   })
 
+  test('retains a locally restored draft across reordering before Suspense resolves', async ({ mount }) => {
+    const list = await mount(BubbleListDrafts, { props: { pending: true, restoredDraft: 'Edinburgh' } })
+    const fields = list.getByRole('textbox')
+    await expect(fields.first()).toHaveAccessibleName('South')
+    await expect(fields.first()).toHaveValue('Oslo')
+    await expect(fields.last()).toHaveAccessibleName('North')
+    await expect(fields.last()).toHaveValue('Edinburgh')
+  })
+
   test('renders each message once after reordering around duplicate IDs', async ({ mount }) => {
     const messages = ['A', 'B', 'C', 'D'].map((content, index) => ({
       role: 'assistant',
