@@ -3,7 +3,7 @@ import type { SpeechCallbacks, SpeechHandler, SpeechConfig } from './speech.type
 
 const nativeCallbacks = new WeakMap<WebSpeechHandler, SpeechCallbacks>()
 const startingCallbacks = new WeakMap<WebSpeechHandler, SpeechCallbacks>()
-const callbackOwners = new WeakMap<() => void, SpeechCallbacks>()
+const callbackOwners = new WeakMap<SpeechCallbacks[keyof SpeechCallbacks], SpeechCallbacks>()
 const notifyingStart = new WeakSet<WebSpeechHandler>()
 const sessionOwner = Symbol('speech session owner')
 type SessionCallbacks = SpeechCallbacks & { [sessionOwner]?: SpeechCallbacks }
@@ -14,6 +14,10 @@ export function startWithNativeOwner(handler: WebSpeechHandler, callbacks: Speec
   const sessionCallbacks: SessionCallbacks = callbacks
   sessionCallbacks[sessionOwner] = callbacks
   callbackOwners.set(callbacks.onStart, callbacks)
+  callbackOwners.set(callbacks.onInterim, callbacks)
+  callbackOwners.set(callbacks.onFinal, callbacks)
+  callbackOwners.set(callbacks.onEnd, callbacks)
+  callbackOwners.set(callbacks.onError, callbacks)
   const rawHandler = toRaw(handler)
   const previousCallbacks = startingCallbacks.get(rawHandler)
   startingCallbacks.set(rawHandler, callbacks)
@@ -160,6 +164,10 @@ export class WebSpeechHandler implements SpeechHandler {
         toRaw(
           (callbacks as SessionCallbacks)[sessionOwner] ??
             callbackOwners.get(callbacks.onStart) ??
+            callbackOwners.get(callbacks.onInterim) ??
+            callbackOwners.get(callbacks.onFinal) ??
+            callbackOwners.get(callbacks.onEnd) ??
+            callbackOwners.get(callbacks.onError) ??
             startingCallbacks.get(handler) ??
             callbacks,
         ),
