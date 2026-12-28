@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
 import type { Locator } from '@playwright/test'
+import { maxScrollDisplacement } from '../../playwright/scroll-position'
 import AutoScrollLifecycle from './AutoScrollLifecycle.fixture.vue'
 import AutoScrollFixture from './AutoScroll.fixture.vue'
 
@@ -14,6 +15,42 @@ const expectAtBottom = async (scroller: Locator) => {
 test.use({ launchOptions: { args: ['--enable-smooth-scrolling'] } })
 
 test.describe('useAutoScroll', () => {
+  test('honors a manual command from an earlier mount hook while disabled', async ({ mount }) => {
+    const host = await mount(AutoScrollLifecycle, { props: { manualOnMount: true } })
+    const viewport = host.getByTestId('viewport')
+    await expect(viewport).toHaveJSProperty('scrollHeight', 600)
+    await expectAtBottom(viewport)
+  })
+
+  test('stops following when the effect scope ends while the host stays mounted', async ({ mount }) => {
+    const host = await mount(AutoScrollLifecycle)
+    const viewport = host.getByTestId('viewport')
+    const content = host.getByTestId('transcript')
+    await content.evaluate((el) => (el.style.height = '600px'))
+    await expect(viewport).toHaveJSProperty('scrollTop', 440)
+    await host.getByRole('button', { name: 'Stop scope' }).click()
+    await content.evaluate((el) => (el.style.height = '900px'))
+    await expect(viewport).toHaveJSProperty('scrollHeight', 900)
+    expect(await maxScrollDisplacement(viewport, 440)).toBe(0)
+  })
+
+  test('preserves the first visible layout when scrollOnMount is false', async ({ mount }) => {
+    const host = await mount(AutoScrollFixture, { props: { initiallyHidden: true } })
+    const viewport = host.getByTestId('no-mount-scroll')
+    await expect(viewport).toHaveJSProperty('scrollHeight', 520)
+    expect(await maxScrollDisplacement(viewport, 0)).toBe(0)
+  })
+
+  test('reports actual scroll edges reactively even while following is paused', async ({ mount }) => {
+    const host = await mount(AutoScrollFixture)
+    const scroller = host.getByTestId('observed-scroll')
+    const edges = async () => JSON.parse(await host.getByTestId('scroll-edges').innerText())
+    await expect.poll(edges).toEqual({ top: false, bottom: true, left: true, right: true })
+    await host.getByRole('button', { name: 'Pause auto scroll' }).click()
+    await scroller.evaluate((element) => (element.scrollTop = 0))
+    await expect.poll(edges).toEqual({ top: true, bottom: false, left: true, right: true })
+  })
+
   test('follows repeated large content growth while at the bottom', async ({ mount }) => {
     const component = await mount(AutoScrollFixture)
     const scroller = component.getByTestId('observed-scroll')

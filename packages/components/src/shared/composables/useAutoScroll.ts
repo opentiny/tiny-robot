@@ -1,40 +1,15 @@
-import {
-  type MaybeComputedElementRef,
-  type UseScrollReturn,
-  unrefElement,
-  useEventListener,
-  useResizeObserver,
-  useScroll,
-  watchThrottled,
-} from '@vueuse/core'
+import { createAutoScrollController } from '@opentiny/tiny-robot-core/dom'
+import { type MaybeComputedElementRef, type UseScrollReturn, unrefElement, watchThrottled } from '@vueuse/core'
 import {
   type MaybeRefOrGetter,
   nextTick,
   onMounted,
-  onUnmounted,
-  type Ref,
-  ref,
+  onScopeDispose,
+  reactive,
   toValue,
   watch,
-  type WatchHandle,
   type WatchSource,
 } from 'vue'
-
-/**
- * 监听下降沿 (True -> False)，且只触发一次
- * @param source 监听的 boolean ref
- * @param cb 触发的回调函数
- */
-function useOnceFallingEdge(source: Ref<boolean>, cb: () => void) {
-  const stop = watch(source, (newVal, oldVal) => {
-    if (oldVal === true && newVal === false) {
-      cb()
-      stop() // 触发后自毁
-    }
-  })
-
-  return stop
-}
 
 interface AutoScrollBehaviorOptions {
   /** 是否在组件挂载时滚动到底部，默认为 true */
@@ -114,174 +89,40 @@ export function useAutoScroll(
 
   const { scrollOnMount = true, bottomThreshold = 20, scrollThrottle = 0, enabled = true } = options ?? {}
 
-  const isFollowing = ref(true)
-  let explicitlyPaused = false
-  let scheduledFrame: number | null = null
-  const stopWatches = new Set<WatchHandle>()
-  let scrollRevision = 0
+  const arrivedState = reactive({ left: true, right: false, top: true, bottom: false })
+  const controller = createAutoScrollController({
+    scrollOnMount,
+    bottomThreshold,
+    scrollThrottle,
+    enabled: toValue(enabled),
+    afterRender: () => nextTick(),
+    onArrivedChange: (edges) => Object.assign(arrivedState, edges),
+  })
 
-  const pause = () => {
-    scrollRevision++
-    explicitlyPaused = true
-    isFollowing.value = false
-    if (scheduledFrame !== null) cancelAnimationFrame(scheduledFrame)
-    scheduledFrame = null
-    stopWatches.forEach((stop) => stop())
-    stopWatches.clear()
+  const targetElement = () => unrefElement(scrollRef) ?? null
+  const contentElement = () => (contentRef ? (unrefElement(contentRef) ?? null) : null)
+  function syncElements() {
+    controller.setElements(targetElement(), contentElement())
   }
 
-  const targetElement = () => unrefElement(scrollRef)
-  const contentElement = () => (contentRef ? unrefElement(contentRef) : null)
-  const automaticScrollingEnabled = () => toValue(enabled)
-
-  const { y, isScrolling, arrivedState } = useScroll(targetElement, { throttle: scrollThrottle })
-
-  /** 判断是否接近底部 */
-  const isNearBottom = (el: HTMLElement) => {
-    return el.scrollHeight - el.scrollTop - el.clientHeight <= bottomThreshold
+  function scrollToBottom(behavior?: ScrollBehavior) {
+    // An earlier mount hook may already have a usable external viewport.
+    syncElements()
+    return controller.scrollToBottom(behavior)
   }
 
-  const syncFollowingFromScrollPosition = () => {
-    const el = toValue(targetElement)
-    if (el) isFollowing.value = isNearBottom(el as HTMLElement)
-  }
-
-  const scrollToBottom = async (behavior: ScrollBehavior = 'auto') => {
-    const revision = ++scrollRevision
-    explicitlyPaused = false
-    isFollowing.value = true
-    const el = toValue(targetElement)
-    if (!el) return
-
-    await nextTick()
-    if (revision !== scrollRevision || el !== toValue(targetElement)) return
-    el.scrollTo({ top: el.scrollHeight, behavior })
-
-    if (behavior === 'smooth' && !isNearBottom(el as HTMLElement)) {
-      const stopWatch = useOnceFallingEdge(isScrolling, () => {
-        stopWatches.delete(stopWatch)
-        if (!isFollowing.value) return
-        el.scrollTo({ top: el.scrollHeight, behavior: 'auto' })
-      })
-      stopWatches.add(stopWatch)
-    }
-  }
-
-  const scheduleScroll = () => {
-    if (scheduledFrame !== null || !automaticScrollingEnabled() || !isFollowing.value) return
-
-    scheduledFrame = requestAnimationFrame(async () => {
-      scheduledFrame = null
-      if (!automaticScrollingEnabled() || !isFollowing.value) return
-      await scrollToBottom('auto')
-    })
-  }
-
-  let initialized = false
-  const handleResize = () => {
-    if (!initialized) {
-      initialized = true
-      if (!scrollOnMount) {
-        syncFollowingFromScrollPosition()
-        return
-      }
-    }
-    scheduleScroll()
-  }
-
-  /** 用户向上离开底部时停止跟随；内容增长本身不会清除跟随意图 */
-  watch(
-    y,
-    (newY, oldY) => {
-      const el = toValue(targetElement)
-      if (!el) return
-
-      if (explicitlyPaused) return
-      if (isNearBottom(el as HTMLElement) && (isFollowing.value || newY > oldY)) {
-        isFollowing.value = true
-      } else if (newY < oldY) {
-        isFollowing.value = false
-      }
-    },
-    { flush: 'post' },
-  )
-
-  useResizeObserver(contentElement, handleResize)
-  useResizeObserver(targetElement, handleResize)
-
-  /** 保留旧版业务信号驱动方式 */
+  // Chat can issue a command synchronously when its external scroll root changes.
+  watch(targetElement, syncElements, { flush: 'sync' })
+  watch(contentElement, syncElements, { flush: 'post' })
+  watch(() => toValue(enabled), controller.setEnabled, { flush: 'sync' })
   if (source !== undefined) {
-    watchThrottled(source as WatchSource<unknown>, scheduleScroll, { flush: 'post', throttle: 100 })
+    watchThrottled(source as WatchSource<unknown>, controller.scheduleScroll, { flush: 'post', throttle: 100 })
   }
 
-  watch(
-    automaticScrollingEnabled,
-    (value) => {
-      if (value && isFollowing.value) scheduleScroll()
-    },
-    { flush: 'post' },
-  )
+  onMounted(syncElements)
+  onScopeDispose(controller.destroy)
 
-  onMounted(() => {
-    if (scrollOnMount && automaticScrollingEnabled()) {
-      scrollToBottom('smooth')
-    }
-  })
-
-  onUnmounted(() => {
-    if (scheduledFrame !== null) {
-      cancelAnimationFrame(scheduledFrame)
-      scheduledFrame = null
-    }
-    stopWatches.forEach((stopWatch) => {
-      stopWatch()
-    })
-    stopWatches.clear()
-  })
-
-  const isEditableTarget = (target: EventTarget | null) => {
-    const element = target instanceof HTMLElement ? target : null
-    return Boolean(element?.isContentEditable || element?.closest('input, textarea, select'))
-  }
-
-  const isScrollableElement = (element: HTMLElement) => {
-    if (element.scrollHeight <= element.clientHeight) return false
-    const overflowY = getComputedStyle(element).overflowY
-    return overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay'
-  }
-
-  const hasNestedScrollableTarget = (target: EventTarget | null, root: HTMLElement) => {
-    let element = target instanceof HTMLElement ? target : null
-    while (element && element !== root) {
-      if (isScrollableElement(element)) return true
-      element = element.parentElement
-    }
-    return false
-  }
-
-  // 处理用户按下 End 键的滚动行为
-  useEventListener('keydown', (e) => {
-    if (e.key !== 'End' || e.defaultPrevented || isFollowing.value || isEditableTarget(e.target)) return
-    const root = toValue(targetElement)
-    if (
-      !(root instanceof HTMLElement) ||
-      !(e.target instanceof Node) ||
-      !root.contains(e.target) ||
-      hasNestedScrollableTarget(e.target, root)
-    )
-      return
-    const stopWatch = useOnceFallingEdge(isScrolling, () => {
-      scrollToBottom('auto')
-      stopWatches.delete(stopWatch)
-    })
-    stopWatches.add(stopWatch)
-  })
-
-  return {
-    pause,
-    scrollToBottom,
-    arrivedState,
-  }
+  return { pause: controller.pause, scrollToBottom, arrivedState }
 }
 
 export default useAutoScroll
