@@ -5,6 +5,7 @@ import AttachmentsBehaviorFixture from './AttachmentsBehavior.fixture.vue'
 import AttachmentsFilesFixture from './AttachmentsFiles.fixture.vue'
 import AttachmentsLifecycleFixture from './AttachmentsLifecycle.fixture.vue'
 import AttachmentsPreviewSnapshotFixture from './AttachmentsPreviewSnapshot.fixture.vue'
+import AttachmentsPreviewWritebackFixture from './AttachmentsPreviewWriteback.fixture.vue'
 
 import AttachmentsRawImagesFixture from './AttachmentsRawImages.fixture.vue'
 import AttachmentsIdentityFixture from './AttachmentsIdentity.fixture.vue'
@@ -499,6 +500,24 @@ for (const { writeback, cancelPreview } of [
       await dialog.getByRole('button', { name: '下一张' }).click()
       await expect(mainImage).toHaveAttribute('alt', 'next.png')
     }
+  })
+}
+
+for (const clearFrom of ['handler', 'listener'] as const) {
+  test('keeps the preview snapshot when a parent clears its ref from the ' + clearFrom, async ({ mount }) => {
+    const component = await mount(AttachmentsPreviewWritebackFixture, { props: { clearFrom } })
+    const cards = component.locator('[data-file-type]')
+    const first = cards.filter({ hasText: 'first.png' })
+    await first.hover()
+    await first.getByRole('button', { name: 'Preview file' }).click()
+
+    await expect(cards).toHaveCount(0)
+    const dialog = component.getByRole('dialog', { name: '图片预览' })
+    await expect(dialog).toBeVisible()
+    const mainImage = dialog.locator('.tr-image-preview__image')
+    await expect(mainImage).toHaveAccessibleName('first.png')
+    await dialog.getByRole('button', { name: '下一张' }).click()
+    await expect(mainImage).toHaveAccessibleName('second.png')
   })
 }
 

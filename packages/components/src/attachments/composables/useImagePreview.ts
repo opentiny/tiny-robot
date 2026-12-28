@@ -1,4 +1,4 @@
-import { computed, shallowRef, watch, Ref, h } from 'vue'
+import { computed, shallowRef, watch, nextTick, Ref, h } from 'vue'
 import type { ActionButton, Attachment, AttachmentListEmits } from '../index.type'
 import ImagePreview from '../components/ImagePreview.vue'
 
@@ -91,8 +91,12 @@ export function useImagePreview(
 
     // Synchronous writeback must not replace the list captured for this interaction.
     if (file.fileType === 'image' && file.status === 'success' && getImageSource(file)) {
-      snapshotFiles.value = list !== fileList.value ? files : []
+      snapshotFiles.value = files
       defaultShowImagePreviews(file, trigger)
+      // Parent prop updates from the callbacks are applied during Vue's next flush.
+      void nextTick(() => {
+        if (snapshotFiles.value === files && fileList.value === list) snapshotFiles.value = []
+      })
     }
   }
 
