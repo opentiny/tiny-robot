@@ -399,6 +399,25 @@ defineProps<BubbleBoxRendererProps>()
 - 在 Content 渲染器中可使用 `useMessageContent(props)` 获取当前 `content` 和 `contentText`，以正确处理 `contentIndex` 与数组内容
 - 多根节点或复合渲染器应使用 `inheritAttrs: false`，并显式决定 `$attrs` 绑定到哪个节点；不要把同一份 attributes 复制到多个兄弟节点上，避免重复 `id`、ARIA 或测试选择器
 
+**避免重复执行昂贵计算**
+
+消息列表更新时，渲染器可能收到内容相同的新 `message` 对象。如果 Markdown 解析、代码高亮等昂贵计算直接依赖 `props.message`，一条消息的流式更新会让所有历史消息重新计算。应让这类计算只依赖实际使用的文本：
+
+```ts
+const { contentText } = useMessageContent(props)
+const html = computed(() => renderMarkdown(contentText.value))
+```
+
+`contentText` 仅在内容项的 `type` 为 `text` 时有值。对于其他类型的内容项，先用 `computed` 取出实际使用的字符串字段，再执行计算：
+
+```ts
+const { content } = useMessageContent(props)
+const schemaText = computed(() => String(content.value.schema ?? ''))
+const schema = computed(() => parseSchema(schemaText.value))
+```
+
+以上写法在 Vue 3.4 及以上版本中生效：`computed` 的结果不变时，不会触发依赖它的计算。Vue 3.3 仍会重复计算，应使用 `watch` 监听实际使用的字符串，并设置 `{ immediate: true }`：文本内容监听 `contentText`，上述 schema 示例监听 `schemaText`。在回调中执行昂贵计算，并将结果保存到 `ref`。
+
 ### 交互与状态管理
 
 如果你希望在 Bubble 内部（例如自定义 Content 渲染器中）向外通知交互行为，可以使用 `useBubbleEventFn()` 触发 `bubble-event`。事件会从当前渲染器逐层透传到外层的 `Bubble` / `BubbleList`，应用可以统一监听并处理。
