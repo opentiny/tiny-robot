@@ -214,6 +214,18 @@ test('keeps a preview without an explicit ID across unrelated updates and refres
   await expect(preview.locator('.tr-image-preview__image')).toHaveAttribute('alt', 'hosted.png')
 })
 
+test('closes the removed image after the parent refreshes an inline matcher during preview', async ({ mount }) => {
+  const component = await mount(AttachmentsRawImagesFixture)
+  await component.getByRole('button', { name: '预览 hosted.png' }).click()
+  await expect(component.getByTestId('previewed')).toContainText('hosted.png')
+  const dialog = component.getByRole('dialog', { name: '图片预览' })
+  await expect(dialog.locator('.tr-image-preview__image')).toHaveAccessibleName('hosted.png')
+
+  await component.getByRole('button', { name: 'Remove hosted' }).evaluate((button: HTMLButtonElement) => button.click())
+  await expect(component.locator('[data-file-type]')).toHaveCount(1)
+  await expect(dialog).toHaveCount(0)
+})
+
 for (const target of ['local', 'hosted'] as const) {
   test('closes the preview when the selected ' + target + ' image is replaced', async ({ mount }) => {
     const component = await mount(AttachmentsRawImagesFixture)

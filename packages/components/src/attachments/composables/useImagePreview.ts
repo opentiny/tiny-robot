@@ -7,6 +7,7 @@ export function useImagePreview(
   emit: AttachmentListEmits,
   getImageSource: (file: Attachment) => string | undefined,
   getAttachmentKey: (file: Attachment) => symbol | undefined,
+  getItemsRevision: () => number,
 ) {
   // 状态管理
   const selected = shallowRef<{
@@ -81,8 +82,8 @@ export function useImagePreview(
 
   // 显示预览
   const show = (event: MouseEvent, file: Attachment, action?: ActionButton) => {
-    const list = fileList.value
-    const files = list.slice()
+    const itemsRevision = getItemsRevision()
+    const files = fileList.value.slice()
     const trigger = getPreviewTrigger(event)
     action?.handler?.(file)
     emit('preview', event, file)
@@ -95,7 +96,7 @@ export function useImagePreview(
       defaultShowImagePreviews(file, trigger)
       // Parent prop updates from the callbacks are applied during Vue's next flush.
       void nextTick(() => {
-        if (snapshotFiles.value === files && fileList.value === list) snapshotFiles.value = []
+        if (snapshotFiles.value === files && getItemsRevision() === itemsRevision) snapshotFiles.value = []
       })
     }
   }

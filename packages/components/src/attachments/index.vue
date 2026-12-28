@@ -22,6 +22,7 @@ const emit = defineEmits<AttachmentListEmits>()
 // 文件列表管理
 const fileList = ref<Attachment[]>(props.items || [])
 const removedKeys = new Set<symbol>()
+let itemsRevision = 0
 // 在预览资格过滤前保留内部身份，使状态更新和宿主补 ID 不会改变当前选择。
 const attachmentKeys = new WeakMap<Attachment, symbol>()
 let previousItems: { item: Attachment; id?: string; rawFile?: File; url?: string; name?: string; key: symbol }[] = []
@@ -34,8 +35,12 @@ const imageUrls = shallowReactive(new Map<File, string>())
 const getImageSource = (file: Attachment) => file.url || (file.rawFile && imageUrls.get(file.rawFile))
 
 // 图片预览逻辑
-const { handlePreview, renderPreview, snapshotFiles } = useImagePreview(fileList, emit, getImageSource, (file) =>
-  attachmentKeys.get(toRaw(file)),
+const { handlePreview, renderPreview, snapshotFiles } = useImagePreview(
+  fileList,
+  emit,
+  getImageSource,
+  (file) => attachmentKeys.get(toRaw(file)),
+  () => itemsRevision,
 )
 
 onMounted(() => {
@@ -113,7 +118,10 @@ onBeforeUnmount(() => {
 // 监听props.items变化
 watch(
   () => props.items,
-  () => removedKeys.clear(),
+  () => {
+    itemsRevision++
+    removedKeys.clear()
+  },
   { deep: true, flush: 'sync' },
 )
 

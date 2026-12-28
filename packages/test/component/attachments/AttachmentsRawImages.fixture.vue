@@ -49,7 +49,12 @@ function prependCopy() {
 
 <template>
   <main>
-    <TrAttachments v-model:items="items" :variant="variant" @preview="recordPreview" />
+    <TrAttachments
+      v-model:items="items"
+      :variant="variant"
+      :file-matchers="[{ type: 'custom', matcher: (file) => typeof file === 'string' && file.endsWith('.custom') }]"
+      @preview="recordPreview"
+    />
     <button type="button" @click="items = items.map((file) => ({ ...file }))">Refresh images</button>
     <button type="button" @click="replaceFile">Replace image</button>
     <button type="button" @click="updateOther">Update other</button>
