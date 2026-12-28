@@ -6,6 +6,7 @@ export const ASK_USER_TOOL_NAME = 'ask_user'
 /** Model-facing rules for the AskUser protocol. */
 export const ASK_USER_SYSTEM_PROMPT = [
   'When you need explicit information from the user before continuing, use the `ask_user` tool instead of asking a plain-text question.',
+  "Include a top-level `heading` in every `ask_user` call, even for a single question. Use a short title in the user's language that names the decision or information needed. Avoid generic titles and do not repeat the full question.",
   'Combine questions into one `ask_user` call only when each can be answered independently and remains meaningful if any other question is skipped.',
   'Ask dependent follow-up questions in a later `ask_user` call after receiving the earlier answers.',
   'Do not call `ask_user` in parallel with another `ask_user` call.',
@@ -550,7 +551,7 @@ export const askUserTool: ChatCompletionFunctionTool = {
           minLength: 1,
           maxLength: MAX_HEADING_LENGTH,
           pattern: '\\S',
-          description: 'Optional short heading shared by the whole group; do not repeat a question here.',
+          description: "Short, task-specific card title in the user's language. Provide it even for a single question.",
         },
         questions: {
           type: 'array',
