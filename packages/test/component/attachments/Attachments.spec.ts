@@ -3,8 +3,126 @@ import { readFile } from 'node:fs/promises'
 import AttachmentsFixture from './Attachments.fixture.vue'
 import AttachmentsBehaviorFixture from './AttachmentsBehavior.fixture.vue'
 import AttachmentsFilesFixture from './AttachmentsFiles.fixture.vue'
+import AttachmentsLifecycleFixture from './AttachmentsLifecycle.fixture.vue'
+import AttachmentsPreviewSnapshotFixture from './AttachmentsPreviewSnapshot.fixture.vue'
 
 const failed = ['retry', 'report', 'error', 'Upload interrupted']
+
+for (const url of [undefined, '/host-file.txt']) {
+  test(`skips download after synchronous unmount and preserves the link contract (url: ${url})`, async ({
+    mount,
+    page,
+  }) => {
+    const component = await mount(AttachmentsLifecycleFixture, { props: { url } })
+    const downloads: string[] = []
+    page.on('download', (download) => downloads.push(download.suggestedFilename()))
+    const initialUrl = page.url()
+    await component.locator('[data-file-type]').filter({ hasText: 'custom.txt' }).hover()
+    const result = await component
+      .getByRole('link', { name: '下载' })
+      .first()
+      .evaluate((link) => {
+        const created: (Blob | MediaSource)[] = []
+        const frames: FrameRequestCallback[] = []
+        const create = URL.createObjectURL
+        const frame = window.requestAnimationFrame
+        URL.createObjectURL = (blob) => {
+          created.push(blob)
+          return 'blob:unexpected'
+        }
+        window.requestAnimationFrame = (callback) => {
+          frames.push(callback)
+          return 1
+        }
+        try {
+          const event = new MouseEvent('click', { bubbles: true, cancelable: true })
+          link.dispatchEvent(event)
+          return { prevented: event.defaultPrevented, created: created.length, frames: frames.length }
+        } finally {
+          URL.createObjectURL = create
+          window.requestAnimationFrame = frame
+        }
+      })
+    expect(result).toEqual({ prevented: !url, created: 0, frames: 0 })
+    await expect(component.getByRole('link', { name: '下载' })).toHaveCount(0)
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
+    expect(page.url()).toBe(initialUrl)
+    expect(downloads).toEqual([])
+    await expect(page.locator('a[download]')).toHaveCount(0)
+  })
+}
+
+test('preserves cross-realm File references and declared fields in Vue callbacks', async ({ mount }) => {
+  const component = await mount(AttachmentsLifecycleFixture, {
+    props: { url: '/host-file.txt', crossRealm: true },
+  })
+  const local = component.locator('[data-file-type]').filter({ hasText: 'custom.txt' })
+  await local.hover()
+  await local.getByRole('link', { name: '下载' }).click()
+  const file = {
+    id: 'local',
+    name: 'custom.txt',
+    status: 'success',
+    message: 'host message',
+    fileType: 'pdf',
+    size: 42,
+    url: '/host-file.txt',
+  }
+  await expect(component.getByTestId('calls')).toHaveText(JSON.stringify([['download', true, false, file]]))
+  await component.locator('[data-file-type]').filter({ hasText: 'remote.txt' }).hover()
+  await component
+    .locator('[data-file-type]')
+    .filter({ hasText: 'remote.txt' })
+    .getByRole('button', { name: '移除文件' })
+    .click()
+  await local.hover()
+  await local.getByRole('button', { name: '移除文件' }).click()
+  await expect(component.getByTestId('calls')).toContainText(JSON.stringify(['remaining', true, false, file]))
+  await expect(component.getByTestId('calls')).toContainText(JSON.stringify(['remove', true, false, file]))
+})
+
+for (const { writeback, cancelPreview } of [
+  { writeback: 'none', cancelPreview: false },
+  { writeback: 'same-id', cancelPreview: false },
+  { writeback: 'different-id', cancelPreview: false },
+  { writeback: 'clear', cancelPreview: false },
+  { writeback: 'clear', cancelPreview: true },
+] as const) {
+  test(`keeps the Vue preview event after a synchronous ${writeback} replacement (cancel: ${cancelPreview})`, async ({
+    mount,
+  }) => {
+    const component = await mount(AttachmentsPreviewSnapshotFixture, { props: { writeback, cancelPreview } })
+    const cards = component.getByTestId('attachment-host').locator('[data-file-type]')
+    const card = cards.filter({ hasText: 'original.png' })
+
+    await card.hover()
+    await card.getByRole('button', { name: 'Preview file' }).click()
+
+    await expect(component.getByTestId('calls')).toHaveText(
+      JSON.stringify([
+        ['handler', 'Preview file', 'image', 'original.png'],
+        ['preview', 'image', 'original.png', cancelPreview],
+      ]),
+    )
+    if (writeback === 'clear') await expect(cards).toHaveCount(0)
+    else if (writeback === 'none') await expect(cards).toContainText(['original.png', 'next.png'])
+    else await expect(cards).toHaveText(/replacement.png/)
+
+    const dialog = component.getByRole('dialog', { name: '图片预览' })
+    if (cancelPreview) {
+      await expect(dialog).toHaveCount(0)
+    } else {
+      await expect(dialog).toBeVisible()
+      const mainImage = dialog.locator('.tr-image-preview__image')
+      await expect(mainImage).toHaveAttribute('alt', 'original.png')
+      await expect(dialog.getByRole('img', { name: 'replacement.png', exact: true })).toHaveCount(0)
+      await dialog.getByRole('button', { name: '下一张' }).click()
+      await expect(mainImage).toHaveAttribute('alt', 'next.png')
+    }
+  })
+}
 
 test('AT-01 retries the failed file, waits for host writeback, and downloads notes', async ({ mount }) => {
   const component = await mount(AttachmentsFixture)
@@ -27,6 +145,7 @@ test('AT-01 retries the failed file, waits for host writeback, and downloads not
   await notes.hover()
   await notes.getByRole('link', { name: '下载' }).click()
   await expect(calls).toHaveText(JSON.stringify([failed, ['download', true, 'click', 'notes', 'success']]))
+  await expect(component.getByTestId('callback-files')).not.toContainText('hostMetadata')
 })
 
 test('AT-02 emits remove before update, syncs external clear, and disables removal', async ({ mount }) => {
@@ -44,6 +163,7 @@ test('AT-02 emits remove before update, syncs external clear, and disables remov
   await report.hover()
   await report.getByRole('button', { name: '移除文件' }).click()
   await expect(calls).toHaveText(expected)
+  await expect(component.getByTestId('callback-files')).not.toContainText('hostMetadata')
   await expect(cards).toHaveCount(1)
   await expect(notes).toBeVisible()
 
