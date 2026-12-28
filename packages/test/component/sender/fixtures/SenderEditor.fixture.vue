@@ -31,6 +31,7 @@ const extensions = [
 ]
 const currentPlaceholder = ref(props.placeholder)
 const inputCount = ref(0)
+const submitCount = ref(0)
 const senderRef = ref<InstanceType<typeof Sender>>()
 const selectedText = computed(() => {
   const state = senderRef.value?.editor?.state
@@ -43,6 +44,7 @@ const handleInput = (value: string) => {
 }
 
 const handleSubmit = (text: string, data?: unknown) => {
+  submitCount.value += 1
   submitted.value = JSON.stringify({ text, data })
 }
 
@@ -61,6 +63,7 @@ const selectFieldMiddle = () => {
 <template>
   <main>
     <output data-testid="input-count">{{ inputCount }}</output>
+    <output data-testid="submit-count">{{ submitCount }}</output>
     <output data-testid="model-value">{{ modelValue }}</output>
     <output data-testid="selected-text">{{ selectedText }}</output>
     <output data-testid="input-value">{{ inputValue }}</output>
