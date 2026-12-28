@@ -647,9 +647,6 @@ export function LayoutProxyScrollbar({ scrollTarget }: { scrollTarget?: HTMLElem
   }, [scrollTarget])
   useEffect(() => {
     if (!scrollTarget) return
-    document.querySelectorAll<HTMLElement>('.tr-layout-proxy-scrollbar-target').forEach((target) => {
-      if (target !== scrollTarget) target.classList.remove('tr-layout-proxy-scrollbar-target')
-    })
     scrollTarget.classList.add('tr-layout-proxy-scrollbar-target')
     const ResizeObserverCtor = scrollTarget.ownerDocument.defaultView?.ResizeObserver
     const observer = ResizeObserverCtor ? new ResizeObserverCtor(sync) : null
@@ -673,9 +670,7 @@ export function LayoutProxyScrollbar({ scrollTarget }: { scrollTarget?: HTMLElem
       cancelDrag.current?.()
       cancelDrag.current = null
       drag.current = null
-      document
-        .querySelectorAll<HTMLElement>('.tr-layout-proxy-scrollbar-target')
-        .forEach((target) => target.classList.remove('tr-layout-proxy-scrollbar-target'))
+      scrollTarget.classList.remove('tr-layout-proxy-scrollbar-target')
     }
   }, [scrollTarget, sync])
   return (

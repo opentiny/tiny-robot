@@ -59,9 +59,6 @@ export class TrLayoutProxyScrollbarComponent {
         this.cancelDrag?.()
         return
       }
-      document.querySelectorAll<HTMLElement>('.tr-layout-proxy-scrollbar-target').forEach((current) => {
-        if (current !== target) current.classList.remove('tr-layout-proxy-scrollbar-target')
-      })
       const sync = () => this.sync(target)
       const enter = () => this.hover.set(true)
       const leave = () => this.hover.set(false)
@@ -84,9 +81,7 @@ export class TrLayoutProxyScrollbarComponent {
         mutation.disconnect()
         this.drag = null
         this.dragging.set(false)
-        document
-          .querySelectorAll<HTMLElement>('.tr-layout-proxy-scrollbar-target')
-          .forEach((current) => current.classList.remove('tr-layout-proxy-scrollbar-target'))
+        target.classList.remove('tr-layout-proxy-scrollbar-target')
       })
     })
   }

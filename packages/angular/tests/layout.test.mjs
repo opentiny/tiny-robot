@@ -102,6 +102,39 @@ test('Layout proxy scrollbar removes the target marker on unmount', async () => 
   }
 })
 
+test('Layout proxy scrollbar keeps markers isolated between instances', async () => {
+  const dom = setupDom()
+  class Host {
+    mounted = signal(true)
+  }
+  Component({
+    selector: 'app-host',
+    imports: [TrLayoutProxyScrollbarComponent],
+    template: `
+      <div #a data-testid="a"></div>
+      <div #b data-testid="b"></div>
+      @if (mounted()) { <tr-layout-proxy-scrollbar [scrollTarget]="a" /> }
+      <tr-layout-proxy-scrollbar [scrollTarget]="b" />
+    `,
+  })(Host)
+  let app
+  try {
+    getPlatform()?.destroy()
+    app = await bootstrapApplication(Host, { providers: [provideZonelessChangeDetection()] })
+    await app.whenStable()
+    const a = dom.window.document.querySelector('[data-testid="a"]')
+    const b = dom.window.document.querySelector('[data-testid="b"]')
+    assert.equal(a.classList.contains('tr-layout-proxy-scrollbar-target'), true)
+    assert.equal(b.classList.contains('tr-layout-proxy-scrollbar-target'), true)
+    app.components[0].instance.mounted.set(false)
+    await app.whenStable()
+    assert.equal(b.classList.contains('tr-layout-proxy-scrollbar-target'), true)
+  } finally {
+    app?.destroy()
+    dom.window.close()
+  }
+})
+
 test('Layout renders only projected regions and preserves uncontrolled defaults across inline config updates', async () => {
   const dom = setupDom()
   class Host {

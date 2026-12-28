@@ -107,4 +107,28 @@ describe('Layout React adapter', () => {
     fireEvent.click(screen.getByRole('button', { name: 'switch' }))
     expect(a.classList.contains('tr-layout-proxy-scrollbar-target')).toBe(false)
   })
+
+  it('keeps target markers isolated between multiple proxy scrollbar instances', () => {
+    function Host() {
+      const [showA, setShowA] = useState(true)
+      const [a, setA] = useState<HTMLDivElement | null>(null)
+      const [b, setB] = useState<HTMLDivElement | null>(null)
+      return (
+        <>
+          <button onClick={() => setShowA(false)}>remove A</button>
+          <div data-testid="a" ref={setA} />
+          <div data-testid="b" ref={setB} />
+          {showA && <LayoutProxyScrollbar scrollTarget={a} />}
+          <LayoutProxyScrollbar scrollTarget={b} />
+        </>
+      )
+    }
+    render(<Host />)
+    const a = screen.getByTestId('a')
+    const b = screen.getByTestId('b')
+    expect(a.classList.contains('tr-layout-proxy-scrollbar-target')).toBe(true)
+    expect(b.classList.contains('tr-layout-proxy-scrollbar-target')).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'remove A' }))
+    expect(b.classList.contains('tr-layout-proxy-scrollbar-target')).toBe(true)
+  })
 })
