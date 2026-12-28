@@ -6,6 +6,8 @@ import type { Editor } from '@tiptap/core'
 import type { MentionItem, MentionStructuredItem } from './types'
 import { EXTENSION_NAMES, NODE_TYPE_NAMES, USER_API_TYPES } from '../constants'
 
+const edgeWhitespace = /[^\S\r\n]/
+
 /**
  * 获取所有 mention 节点（辅助函数）
  *
@@ -63,7 +65,13 @@ export function getTextWithMentions(editor: Editor): string {
     }
   })
 
-  return text.replace(/^[^\S\r\n]+|[^\S\r\n]+$/g, '')
+  let start = 0
+  while (start < text.length && edgeWhitespace.test(text[start])) start++
+
+  let end = text.length
+  while (end > start && edgeWhitespace.test(text[end - 1])) end--
+
+  return text.slice(start, end)
 }
 
 /**

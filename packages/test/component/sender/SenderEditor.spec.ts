@@ -195,6 +195,20 @@ test.describe('Sender editor behavior', () => {
     await expect(component.locator('.tr-sender-word-counter')).toHaveText('5/6')
   })
 
+  test('SERIALIZE preserves long internal whitespace with Mention output', async ({ mount }) => {
+    const component = await mount(SenderEditorFixture, { props: { mode: 'multiple', extension: 'mention' } })
+    const editor = component.locator('.ProseMirror')
+    const text = 'a' + ' '.repeat(10000) + 'b'
+
+    await editor.click()
+    await dispatchPaste(editor, text)
+    await component.getByTestId('submit').click()
+
+    await expect(component.getByTestId('submitted')).toHaveText(
+      JSON.stringify({ text, data: [{ type: 'text', content: text }] }),
+    )
+  })
+
   test('SERIALIZE undoes a cross-paragraph paste and keeps the caret after redo', async ({ mount }) => {
     const component = await mount(SenderEditorFixture, {
       props: { mode: 'multiple', defaultValue: '<p>before</p><p>after</p>' },
