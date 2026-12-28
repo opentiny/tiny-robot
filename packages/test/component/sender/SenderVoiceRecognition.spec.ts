@@ -169,6 +169,23 @@ test('calls the supplied subclass stop contract on unmount', async ({ mount, pag
 })
 
 for (const action of ['stop', 'unmount'] as const) {
+  test('stops an asynchronous subclass before native onstart on ' + action, async ({ mount, page }) => {
+    await installRecognition(page, { deferStart: true })
+    const component = await mount(ExportedSpeechHookFixture, { props: { recognition: 'async' } })
+    await component.getByTestId('start-voice').click()
+    await expect.poll(() => page.evaluate(() => window.senderSpeechMock!.instances.length)).toBe(1)
+    if (action === 'stop') await component.getByTestId('stop-voice').click()
+    else await component.unmount()
+    expect(await page.evaluate(() => window.senderSpeechMock!.instances[0].stops)).toBe(1)
+    await page.evaluate(() => {
+      const recognition = window.senderSpeechMock!.instances[0]
+      recognition.begin()
+      recognition.onend?.()
+    })
+    if (action === 'stop') await expect(component.getByTestId('voice-events')).toHaveText('["end"]')
+    expect(await page.evaluate(() => window.senderSpeechMock!.instances[0].stops)).toBe(1)
+  })
+
   test('stops an asynchronous subclass after startup on ' + action, async ({ mount, page }) => {
     await installRecognition(page)
     const component = await mount(ExportedSpeechHookFixture, { props: { recognition: 'async' } })
