@@ -44,6 +44,10 @@ Attachments 组件用于展示文件列表，并支持图片预览、文件下�
 
 ### 预览和下载
 
+成功图片可直接预览。仅传入本地 `rawFile` 时，组件自动提供缩略图和预览地址。传入 `url` 时优先使用该地址。
+
+按 Tab 可访问卡片上可用的操作并看到焦点提示。按 Enter 激活链接，按 Enter 或空格激活按钮。
+
 > 本地文件 和 网络文件 的下载方式不同
 
 - **本地文件**（有 `rawFile`）：组件内部自动处理下载，创建 Blob URL 并使用 `a` 标签下载
@@ -74,25 +78,25 @@ Attachments 组件用于展示文件列表，并支持图片预览、文件下�
 
 ## Props
 
-| 属性         | 类型                            | 默认值                    | 说明                                                                        |
-| ------------ | ------------------------------- | ------------------------- | --------------------------------------------------------------------------- |
-| items        | `Attachment[]`                  | `[]`                      | 附件列表，支持 `v-model:items` 双向绑定                                     |
-| disabled     | `boolean`                       | `false`                   | 是否禁用整个组件，禁用后所有交互操作（如删除、下载）将不可用                |
-| wrap         | `boolean`                       | `false`                   | 文件列表是否换行，详见 [列表换行](#列表换行)                                |
-| variant      | `'picture' \| 'card' \| 'auto'` | `'auto'`                  | 附件列表的展示形式，详见 [展示形式](#展示形式-variant)                      |
-| actions      | `ActionButton[]`                | `['preview', 'download']` | 自定义操作按钮，详见 [自定义操作按钮](#自定义操作按钮-actions)              |
-| fileIcons    | `Record<string, Component>`     | -                         | 自定义文件类型图标，详见 [自定义图标](#自定义图标-fileicons)                |
-| fileMatchers | `FileTypeMatcher[]`             | `[]`                      | 自定义文件类型匹配器，详见 [自定义文件类型](#自定义文件类型-filematchers)   |
+| 属性         | 类型                            | 默认值                    | 说明                                                                      |
+| ------------ | ------------------------------- | ------------------------- | ------------------------------------------------------------------------- |
+| items        | `Attachment[]`                  | `[]`                      | 附件列表，支持 `v-model:items` 双向绑定                                   |
+| disabled     | `boolean`                       | `false`                   | 是否禁用移除附件，其他操作仍可用                                          |
+| wrap         | `boolean`                       | `false`                   | 文件列表是否换行，详见 [列表换行](#列表换行)                              |
+| variant      | `'picture' \| 'card' \| 'auto'` | `'auto'`                  | 附件列表的展示形式，详见 [展示形式](#展示形式-variant)                    |
+| actions      | `ActionButton[]`                | `['preview', 'download']` | 自定义操作按钮，详见 [自定义操作按钮](#自定义操作按钮-actions)            |
+| fileIcons    | `Record<string, Component>`     | -                         | 自定义文件类型图标，详见 [自定义图标](#自定义图标-fileicons)              |
+| fileMatchers | `FileTypeMatcher[]`             | `[]`                      | 自定义文件类型匹配器，详见 [自定义文件类型](#自定义文件类型-filematchers) |
 
 ## Events
 
-| 事件名       | 说明                     | 回调参数                                |
-| ------------ | ------------------------ | --------------------------------------- |
-| update:items | 附件列表更新时触发       | `(items: Attachment[])`                 |
-| remove       | 文件被移除时触发         | `(file: Attachment)`                    |
-| download     | 点击内置下载按钮时触发   | `(event: MouseEvent, file: Attachment)` |
-| preview      | 点击内置预览按钮时触发   | `(event: MouseEvent, file: Attachment)` |
-| retry        | 点击重试按钮时触发       | `(file: Attachment)`                    |
+| 事件名       | 说明                     | 回调参数                                     |
+| ------------ | ------------------------ | -------------------------------------------- |
+| update:items | 附件列表更新时触发       | `(items: Attachment[])`                      |
+| remove       | 文件被移除时触发         | `(file: Attachment)`                         |
+| download     | 点击内置下载按钮时触发   | `(event: MouseEvent, file: Attachment)`      |
+| preview      | 点击内置预览按钮时触发   | `(event: MouseEvent, file: Attachment)`      |
+| retry        | 点击重试按钮时触发       | `(file: Attachment)`                         |
 | action       | 点击自定义操作按钮时触发 | `{ action: ActionButton, file: Attachment }` |
 
 ## Types
@@ -151,8 +155,6 @@ interface FileTypeMatcher {
   icon?: Component // 该类型对应的图标
 }
 ```
-
-
 
 ## 内置附件类型
 

@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { IconArrowLeft, IconArrowRight, IconClose } from '@opentiny/tiny-robot-svgs'
-import { openButtonDialog } from '@opentiny/tiny-robot-core/dom'
+import { getDeepActiveElement, openButtonDialog } from '@opentiny/tiny-robot-core/dom'
 import type { Attachment } from '../index.type'
 
-type Image = Pick<Attachment, 'id' | 'name' | 'url'>
+type Image = Pick<Attachment, 'id' | 'name' | 'url'> & { key?: symbol }
 
 interface ImagePreviewProps {
   images: Image[]
+  trigger?: HTMLElement | null
 }
 
 const props = defineProps<ImagePreviewProps>()
@@ -19,11 +20,22 @@ const currentIndex = defineModel<number>('currentIndex', { required: true })
 const currentImage = computed(() => props.images[currentIndex.value])
 const previewDialog = ref<HTMLDialogElement | null>(null)
 let disposeDialog: (() => void) | undefined
+let triggerElement: HTMLElement | null = null
 
 onMounted(() => {
-  if (previewDialog.value) disposeDialog = openButtonDialog(previewDialog.value)
+  if (previewDialog.value) {
+    const active = getDeepActiveElement(previewDialog.value.ownerDocument)
+    triggerElement = props.trigger?.isConnected ? props.trigger : active instanceof HTMLElement ? active : null
+    if (props.trigger?.isConnected) props.trigger.focus()
+    disposeDialog = openButtonDialog(previewDialog.value)
+  }
 })
-onBeforeUnmount(() => disposeDialog?.())
+onBeforeUnmount(() => {
+  disposeDialog?.()
+  void nextTick(() => {
+    if (triggerElement?.isConnected) triggerElement.focus()
+  })
+})
 
 // 切换图片
 const prevImage = () => {
@@ -88,7 +100,7 @@ function close() {
       <div class="tr-image-preview__thumbnails">
         <div
           v-for="(image, index) in images"
-          :key="image.id"
+          :key="image.key ?? image.id"
           class="tr-image-preview__thumbnail"
           :class="{ 'tr-image-preview__thumbnail--active': index === currentIndex }"
           @click="selectImage(index)"
