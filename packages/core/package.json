@@ -18,6 +18,16 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./bubble": {
+      "import": {
+        "types": "./dist/bubble/index.d.ts",
+        "default": "./dist/bubble/index.js"
+      },
+      "require": {
+        "types": "./dist/bubble/index.d.cts",
+        "default": "./dist/bubble/index.cjs"
+      }
+    },
     "./drag-overlay": {
       "import": {
         "types": "./dist/drag-overlay/index.d.ts",
