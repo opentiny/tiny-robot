@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { orderBubbleRendererMatches } from '@opentiny/tiny-robot-core/bubble'
 import { computed } from 'vue'
 import {
   setupBubbleBoxRenderer,
@@ -7,48 +8,30 @@ import {
   setupBubbleStore,
 } from './composables'
 import type { BubbleProviderProps } from './index.type'
-import {
-  defaultBoxRendererMatches,
-  defaultContentRendererMatches,
-  defaultFallbackBoxRenderer,
-  defaultFallbackContentRenderer,
-} from './renderers/defaultRenderers'
+import { defaultBoxRendererMatches, defaultContentRendererMatches } from './renderers/defaultRenderers'
 
 const props = defineProps<BubbleProviderProps>()
 
 setupBubbleStore(props.store)
 
-const boxRendererMatches = computed(() => {
-  return (props.boxRendererMatches || [])
-    .concat(defaultBoxRendererMatches)
-    .sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0))
-})
-
-const contentRendererMatches = computed(() => {
-  return (props.contentRendererMatches || [])
-    .concat(defaultContentRendererMatches)
-    .sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0))
-})
-
-const fallbackBoxRenderer = computed(() => {
-  return props.fallbackBoxRenderer || defaultFallbackBoxRenderer
-})
-
-const fallbackContentRenderer = computed(() => {
-  return props.fallbackContentRenderer || defaultFallbackContentRenderer
-})
+const boxRendererMatches = computed(() =>
+  orderBubbleRendererMatches(props.boxRendererMatches, defaultBoxRendererMatches),
+)
+const contentRendererMatches = computed(() =>
+  orderBubbleRendererMatches(props.contentRendererMatches, defaultContentRendererMatches),
+)
 
 const errorRenderer = computed(() => props.errorRenderer)
 
 setupBubbleBoxRenderer({
   boxRendererMatches,
   boxAttributes: () => props.boxAttributes,
-  fallbackBoxRenderer,
+  fallbackBoxRenderer: () => props.fallbackBoxRenderer,
 })
 setupBubbleContentRenderer({
   contentRendererMatches,
   contentAttributes: () => props.contentAttributes,
-  fallbackContentRenderer,
+  fallbackContentRenderer: () => props.fallbackContentRenderer,
 })
 setupBubbleErrorRenderer(errorRenderer)
 </script>

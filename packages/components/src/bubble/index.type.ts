@@ -1,57 +1,30 @@
-import type { BubbleMessageGroup as CoreBubbleMessageGroup } from '@opentiny/tiny-robot-core/bubble'
-import { Component, VNode } from 'vue'
+import type {
+  BubbleMessageGroup as CoreBubbleMessageGroup,
+  BubbleRenderMessage,
+  BubbleContent as ChatMessageContent,
+  BubbleAttributes,
+  BubbleBoxAttributesResolver as CoreBoxAttributesResolver,
+  BubbleContentAttributesResolver as CoreContentAttributesResolver,
+  BubbleBoxRendererMatch as CoreBoxMatch,
+  BubbleContentRendererMatch as CoreContentMatch,
+} from '@opentiny/tiny-robot-core/bubble'
+import type { Component, VNode } from 'vue'
 
-/**
- * 工具调用接口（支持 OpenAI 格式）
- */
-export interface ToolCall {
-  id: string
-  type: 'function' | string
-  function: {
-    name: string
-    arguments: string
-  }
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  [x: string]: any
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type ChatMessageContentItem = { type: string; [key: string]: any }
-
-export type ChatMessageContent = string | ChatMessageContentItem[]
-
-export interface AskUserQuestionOption {
-  label: string
-  description?: string
-}
-
-export interface AskUserQuestionBase {
-  id: string
-  summary?: string
-  question: string
-}
-
-export interface AskUserTextQuestion extends AskUserQuestionBase {
-  options?: never
-  multiSelect?: never
-  allowCustom?: never
-}
-
-export interface AskUserChoiceQuestion extends AskUserQuestionBase {
-  options: AskUserQuestionOption[]
-  multiSelect: boolean
-  allowCustom: boolean
-}
-
-export type AskUserQuestion = AskUserTextQuestion | AskUserChoiceQuestion
-
-/** Content emitted by the `ask_user` tool protocol. */
-export interface AskUserContent {
-  type: 'ask_user'
-  id?: string
-  heading?: string
-  questions: AskUserQuestion[]
-}
+export type {
+  BubbleToolCall as ToolCall,
+  BubbleContentItem as ChatMessageContentItem,
+  BubbleContent as ChatMessageContent,
+  BubbleAskUserQuestionOption as AskUserQuestionOption,
+  BubbleAskUserQuestionBase as AskUserQuestionBase,
+  BubbleAskUserTextQuestion as AskUserTextQuestion,
+  BubbleAskUserChoiceQuestion as AskUserChoiceQuestion,
+  BubbleAskUserQuestion as AskUserQuestion,
+  BubbleAskUserContent as AskUserContent,
+  BubbleAttributes,
+  BubbleBoxRendererContext,
+  BubbleContentRendererContext,
+  BubbleEvent,
+} from '@opentiny/tiny-robot-core/bubble'
 
 export type AskUserStatus = 'active' | 'submitting' | 'submitted' | 'cancelled' | 'error'
 
@@ -70,30 +43,10 @@ export type AskUserStateMap = Record<string, AskUserState>
 
 export type AskUserStateValue = AskUserState | AskUserStateMap
 
-/**
- * 聊天消息接口（支持 OpenAI 格式）
- */
-interface ChatMessage<T extends ChatMessageContent = ChatMessageContent> {
-  role: string
-  content?: T
-  reasoning_content?: string
-  tool_calls?: ToolCall[]
-  tool_call_id?: string
-  name?: string
-}
-
-type ChatMessageWithOptionalRole<T extends ChatMessageContent = ChatMessageContent> = Omit<ChatMessage<T>, 'role'> & {
-  role?: string
-}
-
 export type BubbleMessage<
   T extends ChatMessageContent = ChatMessageContent,
   S extends Record<string, unknown> = Record<string, unknown>,
-> = ChatMessageWithOptionalRole<T> & {
-  id?: string
-  loading?: boolean
-  state?: S
-}
+> = BubbleRenderMessage<T, S>
 
 export interface BubbleErrorInfo {
   message: string
@@ -119,78 +72,15 @@ export type BubbleProps = BubbleMessage & {
 
 export type BubbleMessageGroup = CoreBubbleMessageGroup<BubbleMessage>
 
-export type BubbleAttributes = Record<string, unknown>
-
-export type BubbleBoxRendererContext = {
-  contentRenderMode: 'single' | 'split'
-  resolvedMessageContent: ChatMessageContent | undefined
-}
-
-export type BubbleBoxRendererAttributeMap = BubbleAttributes
-
-export type BubbleBoxRendererAttributesResolver = (
-  messages: BubbleMessage[],
-  content: ChatMessageContentItem | undefined,
-  contentIndex: number | undefined,
-) => BubbleBoxRendererAttributeMap | undefined
-
-export type BubbleBoxAttributesResolver = (
-  messages: BubbleMessage[],
-  content: ChatMessageContentItem | undefined,
-  contentIndex: number | undefined,
-) => BubbleAttributes | undefined
-
-export type BubbleContentAttributesResolver = (
-  message: BubbleMessage,
-  content: ChatMessageContentItem,
-  contentIndex: number,
-) => BubbleAttributes | undefined
-
+export type BubbleBoxAttributesResolver = CoreBoxAttributesResolver
+export type BubbleContentAttributesResolver = CoreContentAttributesResolver
+// 显式保留联合类型，供 Vue SFC 编译器推导 Object 和 Function 两种运行时 prop 类型。
 export type BubbleBoxAttributesConfig = BubbleAttributes | BubbleBoxAttributesResolver
 export type BubbleContentAttributesConfig = BubbleAttributes | BubbleContentAttributesResolver
-
-export type BubbleContentRendererContext = {
-  resolvedMessageContent: ChatMessageContent | undefined
-}
-
-export type BubbleBoxRendererMatch = {
-  /**
-   * 匹配函数，用于判断是否应该使用此渲染器
-   * @param messages - 消息数组
-   * @param content - Box 仅包含一条消息时传入的内容项。single 模式为解析后内容的第一项，split 模式为 contentIndex 对应的内容项；Box 包含多条消息时为 undefined
-   * @param contentIndex - Box 仅包含一条消息时传入的内容索引。single 模式为 0，split 模式为当前索引；Box 包含多条消息时为 undefined
-   * @param context - Box 的渲染模式，以及单条消息经过 contentResolver 解析后的完整内容
-   * @returns 如果匹配则返回 true，否则返回 false
-   */
-  find: (
-    messages: BubbleMessage[],
-    content: ChatMessageContentItem | undefined,
-    contentIndex: number | undefined,
-    context: BubbleBoxRendererContext,
-  ) => boolean
-  renderer: Component<BubbleBoxRendererProps>
-  priority?: number
-  attributes?: BubbleBoxRendererAttributeMap | BubbleBoxRendererAttributesResolver
-}
-
-export type BubbleContentRendererMatch = {
-  /**
-   * 匹配函数，用于判断是否应该使用此渲染器
-   * @param message - 消息对象
-   * @param content - 要渲染的内容项。为当前消息经过 contentResolver 解析并统一化后的内容项：若解析结果为数组，则取对应索引的内容项（由 contentIndex 指定）；若为字符串，则转为 { type: 'text', text: string }。统一化为 ChatMessageContentItem 对象格式
-   * @param contentIndex - 内容索引。由 contentResolver 的解析结果为数组时使用。若 contentResolver 解析结果为字符串，content 会转换为对象，此时 contentIndex 为 0
-   * @returns 如果匹配则返回 true，否则返回 false
-   */
-  find: (
-    message: BubbleMessage,
-    content: ChatMessageContentItem,
-    contentIndex: number,
-    context?: BubbleContentRendererContext,
-  ) => boolean
-  renderer: Component<BubbleContentRendererProps>
-  priority?: number
-  attributes?: BubbleAttributes
-}
+export type BubbleBoxRendererAttributeMap = BubbleAttributes
+export type BubbleBoxRendererAttributesResolver = BubbleBoxAttributesResolver
+export type BubbleBoxRendererMatch = CoreBoxMatch<Component<BubbleBoxRendererProps>>
+export type BubbleContentRendererMatch = CoreContentMatch<Component<BubbleContentRendererProps>>
 
 export type BubbleBoxRendererProps = Pick<BubbleProps, 'placement' | 'shape'>
 
@@ -263,19 +153,6 @@ export interface BubbleListProps {
    */
   autoScroll?: boolean
 }
-
-export type BubbleEvent =
-  | {
-      name: 'state:update'
-      payload: {
-        key: string
-        value: unknown
-      }
-    }
-  | {
-      name: string
-      payload?: unknown
-    }
 
 export interface BubbleProviderProps {
   boxRendererMatches?: BubbleBoxRendererMatch[]

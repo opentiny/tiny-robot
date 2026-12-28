@@ -1,15 +1,15 @@
 <script setup lang="ts">
+import {
+  getBubbleAskUserInteractionId,
+  getBubbleAskUserIds,
+  isBubbleAskUserContent,
+  getBubbleStateChange,
+  createBubbleStateUpdate,
+} from '@opentiny/tiny-robot-core/bubble'
 import { IconArrowDown, IconCheckedSur } from '@opentiny/tiny-robot-svgs'
 import { TinyButton } from '@opentiny/vue'
 import { computed, nextTick, reactive, ref } from 'vue'
-import {
-  getAskUserInteractionId,
-  isAskUserContent,
-  useAskUser,
-  useBubbleEventFn,
-  useContentResolver,
-  useMessageContent,
-} from '../composables'
+import { useAskUser, useBubbleEventFn, useContentResolver, useMessageContent } from '../composables'
 import { useStableId } from '../../shared/composables'
 import type { AskUserState, AskUserStateMap, AskUserStateValue, BubbleContentRendererProps } from '../index.type'
 
@@ -24,12 +24,12 @@ const resolveContent = useContentResolver()
 const emitEvent = useBubbleEventFn()
 
 const askUserContent = computed(() => {
-  if (!isAskUserContent(content.value)) {
+  if (!isBubbleAskUserContent(content.value)) {
     return undefined
   }
 
   const protocolContent = content.value
-  const interactionId = getAskUserInteractionId(protocolContent, props.contentIndex, props.message.id)
+  const interactionId = getBubbleAskUserInteractionId(protocolContent, props.contentIndex, props.message.id)
   return {
     ...protocolContent,
     id: interactionId,
@@ -51,16 +51,7 @@ const isAskUserState = (value: unknown): value is AskUserState => {
   )
 }
 
-const askUserIds = computed(() => {
-  const messageContent = resolveContent(props.message)
-  if (!Array.isArray(messageContent)) {
-    return askUserContent.value ? [askUserContent.value.id] : []
-  }
-
-  return messageContent.flatMap((item, index) =>
-    isAskUserContent(item) ? [getAskUserInteractionId(item, index, props.message.id)] : [],
-  )
-})
+const askUserIds = computed(() => getBubbleAskUserIds(resolveContent(props.message), props.message.id))
 
 const hasMultipleAskUsers = computed(() => askUserIds.value.length > 1)
 const stateOwnerId = computed(() => askUserIds.value[0])
@@ -106,41 +97,27 @@ const askUserState = computed<AskUserState | undefined>(() => {
 })
 
 const emitAskUserEvent = (event: Parameters<typeof emitEvent>[0]) => {
-  const payload = event.payload
+  const change = getBubbleStateChange(event, props.contentIndex)
   const storedState = props.message.state?.askUser as AskUserStateValue | undefined
   const hasStoredStateMap = Boolean(storedState && typeof storedState === 'object' && !isAskUserState(storedState))
 
-  if (
-    event.name !== 'state:update' ||
-    !payload ||
-    typeof payload !== 'object' ||
-    !('key' in payload) ||
-    !('value' in payload) ||
-    payload.key !== 'askUser' ||
-    (!hasMultipleAskUsers.value && !hasStoredStateMap) ||
-    !askUserContent.value
-  ) {
+  if (change?.key !== 'askUser' || (!hasMultipleAskUsers.value && !hasStoredStateMap) || !askUserContent.value) {
     emitEvent(event)
     return
   }
 
-  const stateUpdatePayload = payload as { key: string; value: unknown }
   const stateMap: AskUserStateMap = isAskUserState(storedState)
     ? stateOwnerId.value
       ? { [stateOwnerId.value]: storedState }
       : {}
     : ((storedState ?? {}) as AskUserStateMap)
 
-  emitEvent({
-    ...event,
-    payload: {
-      ...stateUpdatePayload,
-      value: {
-        ...stateMap,
-        [askUserContent.value.id]: stateUpdatePayload.value as AskUserState,
-      },
-    },
-  })
+  emitEvent(
+    createBubbleStateUpdate('askUser', {
+      ...stateMap,
+      [askUserContent.value.id]: change.value as AskUserState,
+    }),
+  )
 }
 
 const askUser = reactive(useAskUser(askUserContent, askUserState, emitAskUserEvent))

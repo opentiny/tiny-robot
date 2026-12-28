@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
+import ConditionalProvider from './ConditionalProvider.fixture.vue'
 import DynamicProvider from './DynamicProvider.fixture.vue'
 import BubbleProviderFixture from './BubbleProvider.fixture.vue'
 
@@ -140,4 +141,23 @@ test('resolves local, provider and built-in fallbacks as overrides are removed',
   await expect(target.getByTestId('fallback-box-renderer').getByTestId('secondary-content-renderer')).toBeVisible()
   await host.getByRole('button', { name: 'Clear provider fallback' }).click()
   await expect(target.locator('[data-box-type="box"] [data-type="text"]')).toHaveText('Details')
+})
+
+test('continues to provider and built-in fallbacks when JavaScript bindings return false', async ({ mount }) => {
+  const host = await mount(ConditionalProvider)
+  const bubble = host.getByTestId('conditional')
+  await expect(bubble.getByTestId('fallback-box-renderer').getByTestId('fallback-content-renderer')).toBeVisible()
+  await host.getByRole('button', { name: 'Toggle local' }).click()
+  await expect(bubble.getByTestId('test-box-renderer').getByTestId('test-content-renderer')).toContainText('Details')
+  await host.getByRole('button', { name: 'Toggle local' }).click()
+  await host.getByRole('button', { name: 'Disable provider fallback' }).click()
+  await expect(bubble.locator('[data-box-type="box"] [data-type="text"]')).toHaveText('Details')
+})
+
+test('reads current plain state when enabling error rendering in single and split modes', async ({ mount }) => {
+  const host = await mount(ConditionalProvider)
+  await host.getByRole('button', { name: 'Show error' }).click()
+  for (const mode of ['single', 'split']) {
+    await expect(host.getByTestId(mode).getByRole('alert')).toHaveText(['Timeout'])
+  }
 })

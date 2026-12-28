@@ -1,3 +1,4 @@
+import { assertBubbleBoxMessageCount, resolveBubbleBoxRenderer } from '@opentiny/tiny-robot-core/bubble'
 import type { Component, ComputedRef, MaybeRefOrGetter } from 'vue'
 import { computed, inject, provide, toValue } from 'vue'
 import {
@@ -6,21 +7,14 @@ import {
   BUBBLE_BOX_PROP_FALLBACK_RENDERER_KEY,
   BUBBLE_BOX_RENDERER_MATCHES_KEY,
 } from '../constants'
-import type {
-  BubbleAttributes,
-  BubbleBoxAttributesConfig,
-  BubbleBoxRendererAttributeMap,
-  BubbleBoxRendererContext,
-  BubbleBoxRendererMatch,
-  BubbleMessage,
-} from '../index.type'
+import type { BubbleAttributes, BubbleBoxAttributesConfig, BubbleBoxRendererMatch, BubbleMessage } from '../index.type'
 import { defaultBoxRendererMatches, defaultFallbackBoxRenderer } from '../renderers/defaultRenderers'
 import { useContentResolver } from './useContentResolver'
 
 export function setupBubbleBoxRenderer(renderers: {
   boxRendererMatches?: MaybeRefOrGetter<Array<BubbleBoxRendererMatch>>
   boxAttributes?: MaybeRefOrGetter<BubbleBoxAttributesConfig | undefined>
-  fallbackBoxRenderer?: MaybeRefOrGetter<Component>
+  fallbackBoxRenderer?: MaybeRefOrGetter<Component | undefined>
 }): void {
   const { boxRendererMatches, boxAttributes, fallbackBoxRenderer } = renderers
   if (boxRendererMatches) {
@@ -60,73 +54,21 @@ export function useBubbleBoxRenderer(
   const propFallbackBoxRenderer = inject(BUBBLE_BOX_PROP_FALLBACK_RENDERER_KEY, undefined)
   const contentResolver = useContentResolver()
 
-  // 如果 contentIndex 为数字，说明是 split 模式，当前 messages 数组长度为 1
-  if (typeof contentIndex === 'number') {
-    if (toValue(messages).length !== 1) {
-      throw new Error('[BubbleBoxRenderer] When contentIndex is a number, messages array length must be 1')
-    }
-  }
+  // 保留公开组合式函数在 setup 阶段同步报错的行为。
+  if (typeof contentIndex === 'number') assertBubbleBoxMessageCount(toValue(messages).length, contentIndex)
 
-  const getContentAndIndex = (msgs: BubbleMessage[]) => {
-    if (msgs.length !== 1) {
-      return { content: undefined, index: undefined, resolvedMessageContent: undefined }
-    }
-
-    const resolvedMessageContent = contentResolver(msgs.at(0)!)
-    return {
-      content: Array.isArray(resolvedMessageContent)
-        ? resolvedMessageContent.at(contentIndex ?? 0)!
-        : { type: 'text', text: resolvedMessageContent || '' },
-      index: contentIndex ?? 0,
-      resolvedMessageContent,
-    }
-  }
-
-  const resolveMatchAttributes = (
-    match: BubbleBoxRendererMatch,
-    msgs: BubbleMessage[],
-    content: ReturnType<typeof getContentAndIndex>['content'],
-    index: ReturnType<typeof getContentAndIndex>['index'],
-  ): BubbleBoxRendererAttributeMap | undefined => {
-    if (typeof match.attributes === 'function') {
-      return match.attributes(msgs, content, index)
-    }
-
-    return match.attributes
-  }
-
-  return computed(() => {
-    const msgs = toValue(messages)
-    const { content, index, resolvedMessageContent } = getContentAndIndex(msgs)
-    const context: BubbleBoxRendererContext = {
-      contentRenderMode: typeof contentIndex === 'number' ? 'split' : 'single',
-      resolvedMessageContent,
-    }
-
-    const resolvedBoxAttributes = (() => {
-      const attrs = toValue(boxAttributes)
-      if (!attrs) {
-        return undefined
-      }
-      return typeof attrs === 'function' ? attrs(msgs, content, index) : attrs
-    })()
-
-    const match = toValue(boxRendererMatches).find((match) => match.find(msgs, content, index, context))
-
-    if (match) {
-      return {
-        renderer: match.renderer,
-        attributes: {
-          ...resolvedBoxAttributes,
-          ...resolveMatchAttributes(match, msgs, content, index),
-        },
-      }
-    }
-
-    // Priority: prop-level > provider-level > default
-    return {
-      renderer: toValue(propFallbackBoxRenderer) || toValue(fallbackBoxRenderer) || defaultFallbackBoxRenderer,
-      attributes: resolvedBoxAttributes,
-    }
-  })
+  return computed(() =>
+    resolveBubbleBoxRenderer(toValue(messages), contentIndex, {
+      resolveContent: contentResolver,
+      matches: toValue(boxRendererMatches),
+      attributes: toValue(boxAttributes),
+      get propFallback() {
+        return toValue(propFallbackBoxRenderer) || undefined
+      },
+      get providerFallback() {
+        return toValue(fallbackBoxRenderer) || undefined
+      },
+      defaultFallback: defaultFallbackBoxRenderer,
+    }),
+  )
 }

@@ -11,14 +11,14 @@ decisions: [DEC-0001, DEC-0004]
 
 ## 1. 范围
 
-本文规定 Core 的消息分组与身份规则，以及 Vue 的气泡、消息列表和内置渲染器如何展示消息、传递交互和保持阅读位置。应用负责消息持久化、流式请求和工具执行。Vue 公开类型见 [index.type.ts](../../../components/src/bubble/index.type.ts)。
+本文规定 Core 的消息分组、身份、内容解析、渲染匹配与事件规则，以及 Vue 的气泡、消息列表和内置渲染器如何展示消息、传递交互和保持阅读位置。应用负责消息持久化、流式请求和工具执行。Vue 公开类型见 [index.type.ts](../../../components/src/bubble/index.type.ts)。
 
 ## 2. 数据与公开契约
 
 - 从 `@opentiny/tiny-robot` 导入 `Bubble`、`BubbleList` 和 `BubbleProvider`，各组件都支持 `Tr` 前缀别名和 `install`。根入口还提供 `BubbleRenderers`、`BubbleRendererMatchPriority`、`getBubbleMessageGroups`、`useAutoScroll` 和[渲染器组合式函数](../../../components/src/bubble/index.ts)。
-- 消息由应用传入。`contentResolver` 将内容解析成字符串或内容项数组。空正文仍可显示加载、思考、工具或错误。加载期间，同一条消息中命中内置 Loading 的多项内容共用一个加载图标。同组的不同消息分别显示加载状态。加载结束后按当前消息重新匹配。
-- `single` 共用一个内容框。`split` 仅对单条消息的非空数组逐项分框。配置 `errorRenderer` 时，只要 `state.error` 既非 `undefined` 也非 `null`，就会在对应消息的全部内容之后显示一次错误，正文为空时也生效。未配置时不显示错误。
-- 渲染器事件以 `bubble-event` 传出。有效的 `state:update` 还发出 `state-change`，携带 `key`、`value`。两类事件均保留 `contentIndex`，单气泡的 `messageIndex` 为 0，列表映射到原消息数组。缺失对应索引时不派发到其他消息。应用决定是否把变更写回 `message.state`。
+- 消息由应用传入。空正文仍可显示加载、思考、工具或错误。同组的不同消息分别显示加载状态。加载结束后按当前消息重新匹配。
+- `single` 共用一个内容框。`split` 仅对单条消息的非空数组逐项分框。启用 `errorRenderer` 时读取当前消息的错误状态。只要 `state.error` 既非 `undefined` 也非 `null`，就会在对应消息的全部内容之后显示一次错误，正文为空时也生效。未配置时不显示错误。
+- 渲染器事件先以 `bubble-event` 原样透传并附加索引。`state:update` 的 payload 为对象、含字符串 `key` 和 `value` 字段时，再发出 `state-change`，即使值为 `undefined`。两类事件均保留 `contentIndex`，单气泡的 `messageIndex` 为 0，列表映射到原消息数组。缺失对应索引时不派发到其他消息。应用决定是否把变更写回 `message.state`。
 
 ### 2.1 消息分组与身份
 
@@ -31,6 +31,13 @@ decisions: [DEC-0001, DEC-0004]
 - 每个列表实例只复用上一次实际渲染的分组历史。计算产生新历史，不改写旧历史。Vue 在 `Suspense` 等待期间已创建的分组也参与复用。此时重排可唯一识别的分组，插槽已恢复的本地草稿仍跟随原组。列表卸载后释放历史。
 - 内容项按 `contentIndex` 定位，索引改变时不保证保留未回写的本地输入。
 
+### 2.2 内容解析与展示
+
+- Bubble 和 BubbleList 按当前 `contentResolver` 返回的字符串、内容项数组或 `undefined` 展示消息。自定义解析器完全决定内容。字符串转成一项文本，缺失内容和空数组保留一个渲染位置。分框和页脚索引按解析结果计算。
+- 默认解析器保留原正文。若正文中没有合法问题卡，则按调用顺序追加参数合法、状态为 `awaiting-approval` 的 `ask_user` 卡。若 `state.askUserRuntime.toolCallId` 是字符串，只补对应调用。非空字符串正文排在卡片之前。补卡的交互 ID 取调用 ID。
+- 问题和选项使用 [Kit 参数协议](../../../kit/src/message/tools/askUser.ts)。问题 ID 必须直接符合协议格式且唯一，选项标签去除首尾空白后必须唯一。显式卡片可以省略交互 ID，默认按消息 ID 和内容索引生成。同一解析结果中交互 ID 冲突时，内置 AskUser 匹配失败。
+- Tools 在解析结果含合法卡片时略过参数合法的 `ask_user` 调用。其余工具保留原始调用索引，格式错误的调用仍可查看。若首项是补出的卡片，Tools 在递归正文之外呈现该卡片，卡片的属性不重复传给工具列表。
+
 ## 3. DOM 与可访问性
 
 气泡根的 `data-role`、`data-placement` 表示角色和对齐方向，内容框另外标注 `data-shape`。`data-box-type` 区分普通框和图片框，`data-type` 标识内置内容。图片使用内容项的 `text` 作为 `alt`。内置错误使用 `alert`。Markdown 代码块为可聚焦的 `Code block` 区域。列表根节点承担滚动和内边距，内容增高不能扩大限定高度的滚动视口。
@@ -38,11 +45,9 @@ decisions: [DEC-0001, DEC-0004]
 ## 4. 交互与键盘
 
 - 思考详情默认展开，工具详情默认收起。用户切换时本地更新并发出状态，外部更新 `state.open` 或 `state.toolCall[id].open` 后同步。思考结束保留详情和最终回答。
-- 多段正文中，内置 Reasoning 只在首项匹配时展示一次思考详情，再用省略 `reasoning_content` 的消息重新匹配首项正文。自定义渲染器接管首项时，后续项不会再次显示思考详情。后续项的 `find` 和 `contentAttributes` 均能读取原消息的 `reasoning_content`。
 - 仅等待审批的工具提供允许、拒绝按钮，键盘可激活。事件 `tool-call:resume` 和 `tool-call:reject` 携带 `toolCallId`。同一工具调用的状态文案和参数详情随外部状态与流式参数更新。
 - 同一列表或共享存储范围内，`tool` 消息的结果按 `tool_call_id` 关联，消息到达顺序不决定归属。工具结果不单独显示为正文。
-- 合法的 `ask_user` 内容展示为问题卡。默认解析器可从等待审批且符合协议的 `ask_user` 调用补出问题卡。已有问题卡时不重复生成，格式错误的调用仍显示在工具列表中。
-- AskUser 的草稿保存在卡片内。同一消息中的问题卡使用不同的交互 ID，不同消息可复用交互 ID。提交事件携带当前消息索引。
+- AskUser 的草稿保存在问题卡内。同一消息中的问题卡使用不同的交互 ID，不同消息可复用交互 ID。提交事件携带当前消息索引。
 - 以下两种情况保留草稿，前提是 AskUser 持续挂载，问题内容、外部答案和分组结构保持不变。
   - 消息 ID 稳定且唯一，消息在组内重排或随整个分组移动。
   - Chat 在同一会话中替换消息对象，仅将临时消息 ID 改为服务端 ID。消息的 `renderKey` 稳定且唯一，问题卡的显式交互 ID 保持不变。
@@ -53,9 +58,14 @@ decisions: [DEC-0001, DEC-0004]
 ## 5. 插槽与上下文渲染器
 
 - `prefix`、`suffix`、`after` 和 `content-footer` 接收 `messages`、`role`。逐项分框时 footer 还接收 `contentIndex`，列表插槽另有 `messageIndexes`。
-- Box 和 Content 按 `priority` 数值从小到大选择首个匹配项。同名属性由匹配项覆盖 Provider。未匹配时优先使用气泡级 fallback，其次为当前 Provider 的 fallback，最后为内置默认渲染器。
-- Box 匹配单条消息时取得解析后的完整内容，`single` 传第一项和索引 0，`split` 传当前项及其索引。多消息共用框时单项、索引和完整单条内容均为 `undefined`。Content 按解析后的内容项匹配。自定义渲染器负责自身交互语义，通过公开组合式函数读取内容和发出事件。
+- Box 和 Content 按 `priority` 升序选择首个匹配项，缺省为 0。同优先级时自定义规则先于内置规则，各自保留声明顺序。匹配项属性覆盖 Provider 同名属性，内容组件的 `message` 和 `contentIndex` 由实际渲染位置决定。未匹配时优先使用气泡级 fallback，其次为当前 Provider 的 fallback，最后为内置默认渲染器。Vue 条件绑定返回 `false` 时继续向下回退。
+- Box 匹配单条消息时取得解析后的完整内容，`single` 传第一项和索引 0，`split` 传当前项及其索引。多消息共用框时单项、索引和完整单条内容均为 `undefined`。空数组的 Box 单项为 `undefined`，Content 收到空文本项。两者的 `find` 第四个参数都包含完整解析结果，只有 Box 上下文包含实际分框模式。属性回调只接收前三个参数。自定义渲染器负责自身交互语义，通过公开组合式函数读取内容和发出事件。
+- 单框仅在非空数组全为图片时使用图片框，分框按当前项判断。内置内容依次匹配 Loading（-1）、Reasoning 和 Tools（0）、AskUser 和 Image（10）、ToolRole（20），最后回退到 Text。
+- Reasoning 和 Tools 仅匹配首项。每层从当前消息副本中分别省略 `reasoning_content` 或 `tool_calls` 再解析和匹配，索引保持不变。自定义渲染器接管首项时，后续项也不会显示思考或工具详情。后续项的 `find` 和 `contentAttributes` 始终接收原消息，保留应用字段和对象身份。
+- 每个 Content 在实际挂载的 Provider 作用域内匹配，包括自定义 Box 在插槽外包裹的 Provider。多项加载时仅显示该消息实际命中内置 Loading 的最小索引项，其他自定义内容、各分框页脚和消息错误正常显示。
 - 内层 Provider 的匹配规则、回退和错误配置只作用于本层子树，嵌套时沿用外层 store。独立的 Provider 树互不共享。移除内层后，在外层重新挂载的气泡使用外层配置。
+
+Core 的渲染器类型参数由适配层指定。`resolveBubbleBoxRenderer` 和 `resolveBubbleContentRenderer` 对乱序规则也按优先级选择。适配层在配置变化时用 `orderBubbleRendererMatches` 合并并排序自定义与内置规则，所有内容项复用同一份规则。向 Box 传数字索引时必须恰有一条消息，否则抛出错误。Vue 提供组件引用、响应式配置、插槽、事件派发与注入，并在内容卸载或匹配变化时移除旧的 Loading 索引。Core 仅从当前输入计算结果。
 
 ## 6. 边界与生命周期
 
@@ -70,6 +80,7 @@ decisions: [DEC-0001, DEC-0004]
 | 前提与操作                                           | 可观察结果                                                             | 验收入口                                                                                                                            |
 | ---------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | 切换分组策略、重排消息、替换组首或拆组               | 索引指向原消息，同一旧分组标识最多复用一次                             | [Core 分组](../../tests/bubble-groups.test.ts)、[Core 身份](../../tests/bubble-identity.test.ts)                                    |
+| 自定义解析和匹配、递归渲染、补卡及事件派发           | 上下文、回退、交互目标与事件内容符合契约                               | [Core 渲染](../../tests/bubble-rendering.test.ts)、[问题卡解析](../../tests/bubble-content.test.ts)                                 |
 | 从包根消费组件、类型、插槽与辅助函数                 | 兼容签名通过，非法输入被拒绝                                           | [Vue 类型](../../../components/src/bubble/index.type.test.ts)                                                                       |
 | 重排消息、切换分框模式和嵌套渲染器                   | 内容、属性、插槽索引和事件归属跟随当前配置                             | [Vue CT](../../../test/component/bubble/)                                                                                           |
 | 图片失败后换源，多工具乱序返回，交互后切换主题或卸载 | 图片恢复，结果与操作归属正确，主题生效且无残留交互                     | [渲染器 CT](../../../test/component/bubble/BubbleRenderers.spec.ts)、[独立消费端](../../../test/multi-framework/bubble.e2e.spec.ts) |

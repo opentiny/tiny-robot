@@ -1,0 +1,216 @@
+import { describe, expect, it } from 'vitest'
+import {
+  createBubbleRendererMatches,
+  createBubbleStateUpdate,
+  getBubbleStateChange,
+  firstBubbleLoadingIndex,
+  hasBubbleMessageError,
+  omitBubbleMessageFields,
+  orderBubbleRendererMatches,
+  resolveBubbleBoxRenderer,
+  resolveBubbleContentRenderer,
+  resolveBubbleMessageParts,
+  type BubbleRenderMessage,
+  type BubbleContentRendererMatch,
+} from '../src/bubble'
+
+const image = { type: 'image_url', text: 'Map' }
+const text = { type: 'text', text: 'Route' }
+const defaults = () =>
+  createBubbleRendererMatches({
+    Box: 'box',
+    Loading: 'loading',
+    Reasoning: 'reasoning',
+    Tools: 'tools',
+    AskUser: 'ask',
+    Image: 'image',
+    ToolRole: 'result',
+  })
+const contentOptions = () => ({ matches: defaults().content, defaultFallback: 'text' })
+
+describe('Bubble rendering', () => {
+  it('checks the current error when the renderer is enabled, including falsy errors', () => {
+    const message = { state: { error: null as boolean | null } }
+    expect(hasBubbleMessageError(message)).toBe(false)
+    message.state.error = false
+    expect(hasBubbleMessageError(message)).toBe(true)
+    expect(hasBubbleMessageError({})).toBe(false)
+  })
+
+  it('splits only a single nonempty array and preserves a position for empty messages', () => {
+    const message = { loading: true, content: 'raw' }
+    expect(resolveBubbleMessageParts([message], 'split', () => [image, text])).toEqual([
+      { message, count: 2, split: true, groupLoading: true },
+    ])
+    expect(resolveBubbleMessageParts([message, { content: [] }], 'split')).toMatchObject([
+      { count: 1, split: false, groupLoading: false },
+      { count: 1, split: false },
+    ])
+    expect(resolveBubbleMessageParts([message], 'split', () => undefined)[0]).toMatchObject({ count: 1, split: false })
+    expect(firstBubbleLoadingIndex(new Set([3, 1]))).toBe(1)
+  })
+
+  it('distinguishes absent box items from empty content and passes the resolved context to find', () => {
+    const message = { content: 'raw' }
+    const options = { defaultFallback: 'fallback', resolveContent: () => [] }
+    expect(
+      resolveBubbleBoxRenderer([message], undefined, {
+        ...options,
+        attributes: { color: 'red', key: 'box' },
+        matches: [
+          {
+            find: (messages, item, index, context) =>
+              messages[0] === message &&
+              !item &&
+              index === 0 &&
+              context.contentRenderMode === 'single' &&
+              Array.isArray(context.resolvedMessageContent),
+            renderer: 'empty',
+            attributes: (_, item, index) => ({ color: 'blue', item, index }),
+          },
+        ],
+      }),
+    ).toEqual({ renderer: 'empty', attributes: { color: 'blue', key: 'box', item: undefined, index: 0 } })
+    expect(
+      resolveBubbleContentRenderer(message, 0, {
+        ...options,
+        matches: [],
+        attributes: (_, item, index) => ({ item, index }),
+      }).attributes,
+    ).toEqual({ item: { type: 'text', text: '' }, index: 0 })
+  })
+
+  it('uses the complete array for image boxes in single mode and the indexed item in split mode', () => {
+    const options = { matches: defaults().box, defaultFallback: 'ordinary' }
+    const messages = [{ content: [text, image] }]
+    expect(resolveBubbleBoxRenderer(messages, undefined, options).renderer).toBe('ordinary')
+    expect(resolveBubbleBoxRenderer(messages, 1, options).attributes).toEqual({ 'data-box-type': 'image' })
+    expect(resolveBubbleBoxRenderer([{ content: [image] }], undefined, options).renderer).toBe('box')
+    expect(
+      resolveBubbleBoxRenderer([...messages, ...messages], undefined, {
+        ...options,
+        matches: [
+          {
+            renderer: 'group',
+            find: (_, item, index, ctx) =>
+              item === undefined && index === undefined && ctx.resolvedMessageContent === undefined,
+          },
+        ],
+      }).renderer,
+    ).toBe('group')
+  })
+
+  it('rejects a split box over a group before exposing an inconsistent context', () => {
+    expect(() =>
+      resolveBubbleBoxRenderer([{ content: [text] }, { content: [image] }], 0, {
+        matches: defaults().box,
+        defaultFallback: 'ordinary',
+      }),
+    ).toThrow(/messages array length must be 1/)
+  })
+
+  it('selects the highest priority matching box and content even with unsorted rules', () => {
+    const matches = [
+      { renderer: 'late', priority: 20, find: () => true },
+      { renderer: 'miss', priority: -2, find: () => false },
+      { renderer: 'first', priority: -1, find: () => true },
+      { renderer: 'second', priority: -1, find: () => true },
+    ]
+    const options = { matches, defaultFallback: 'fallback' }
+    const message = { content: [text, image] }
+    expect.soft(resolveBubbleBoxRenderer([message], undefined, options).renderer).toBe('first')
+    expect(resolveBubbleContentRenderer(message, 1, options).renderer).toBe('first')
+  })
+
+  it('allows a same-priority custom box to override image styling and keeps provider attributes on fallback', () => {
+    const messages = [{ content: 'raw' }]
+    const matches = orderBubbleRendererMatches(
+      [
+        {
+          renderer: 'gallery',
+          find: (_, item, index) => item === image && index === 0,
+        },
+      ],
+      defaults().box,
+    )
+    const options = { matches, defaultFallback: 'box', providerFallback: 'provider', attributes: { title: 'Trip' } }
+    expect(resolveBubbleBoxRenderer(messages, undefined, { ...options, resolveContent: () => [image] }).renderer).toBe(
+      'gallery',
+    )
+    expect(resolveBubbleBoxRenderer(messages, undefined, options)).toEqual({
+      renderer: 'provider',
+      attributes: { title: 'Trip' },
+    })
+  })
+
+  it('prefers custom matches on ties, honors earlier priorities, and merges attributes without losing keys', () => {
+    const custom: BubbleContentRendererMatch<string>[] = [
+      { renderer: 'late', priority: 11, find: () => true },
+      {
+        renderer: 'custom',
+        priority: 10,
+        find: (_, item, i, ctx) =>
+          item === image &&
+          i === 1 &&
+          Array.isArray(ctx?.resolvedMessageContent) &&
+          ctx.resolvedMessageContent[0] === text,
+        attributes: { color: 'blue' },
+      },
+    ]
+    const matches = orderBubbleRendererMatches(custom, defaults().content)
+    const message = { content: [text, image] }
+    const options = { matches, defaultFallback: 'text', attributes: { key: 'chat', color: 'red' } }
+    expect(resolveBubbleContentRenderer(message, 1, options)).toEqual({
+      renderer: 'custom',
+      attributes: { key: 'chat', color: 'blue' },
+    })
+    expect(resolveBubbleContentRenderer({ ...message, loading: true }, 1, options).renderer).toBe('loading')
+  })
+
+  it('re-resolves each omitted first-item message while retaining the original message for later items', () => {
+    const message = {
+      renderKey: 'client',
+      reasoning_content: 'Plan',
+      content: [text, image],
+      tool_calls: [{ type: 'function', id: 'a', function: { name: 'search', arguments: '{}' } }],
+    }
+    const options = contentOptions()
+    const render = (msg: BubbleRenderMessage, index = 0) => resolveBubbleContentRenderer(msg, index, options).renderer
+    expect(render(message)).toBe('reasoning')
+    const tools = omitBubbleMessageFields(message, ['reasoning_content'])
+    expect(render(tools)).toBe('tools')
+    const answer = omitBubbleMessageFields(tools, ['tool_calls'])
+    expect(answer).toEqual({ content: [text, image], renderKey: 'client' })
+    expect(render(answer)).toBe('text')
+    expect(
+      resolveBubbleContentRenderer(message, 1, {
+        ...options,
+        attributes: (msg) => ({ original: msg === message && msg.tool_calls && msg.reasoning_content }),
+      }),
+    ).toEqual({ renderer: 'image', attributes: { original: 'Plan' } })
+    expect(render({ role: 'tool' })).toBe('result')
+  })
+
+  it('falls back in scope order for colliding implicit and explicit question ids', () => {
+    const card = { type: 'ask_user', questions: [{ id: 'city', question: 'City?' }] }
+    const message = { id: 'm', content: [card, { ...card, id: 'ask-user-m-0' }] }
+    const options = contentOptions()
+    const provider = { ...options, providerFallback: 'provider' }
+    expect(resolveBubbleContentRenderer({ content: [card] }, 0, options).renderer).toBe('ask')
+    expect(resolveBubbleContentRenderer(message, 0, options).renderer).toBe('text')
+    expect(resolveBubbleContentRenderer(message, 0, provider).renderer).toBe('provider')
+    expect(resolveBubbleContentRenderer(message, 1, { ...provider, propFallback: 'local' }).renderer).toBe('local')
+  })
+
+  it('recognizes only state updates with a string key and a present value, including undefined', () => {
+    expect(getBubbleStateChange(createBubbleStateUpdate('answer', undefined), 3)).toStrictEqual({
+      key: 'answer',
+      value: undefined,
+      contentIndex: 3,
+    })
+    expect(getBubbleStateChange({ name: 'custom', payload: { key: 'open', value: true } }, 1)).toBeUndefined()
+    for (const payload of [null, 'open', { key: 'open' }, { key: 1, value: true }]) {
+      expect(getBubbleStateChange({ name: 'state:update', payload }, 0)).toBeUndefined()
+    }
+  })
+})
