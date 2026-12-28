@@ -4,6 +4,7 @@ import type { SpeechCallbacks, SpeechHandler, SpeechConfig } from './speech.type
 const nativeCallbacks = new WeakMap<WebSpeechHandler, SpeechCallbacks>()
 const startingCallbacks = new WeakMap<WebSpeechHandler, SpeechCallbacks>()
 const callbackOwners = new WeakMap<() => void, SpeechCallbacks>()
+const notifyingStart = new WeakSet<WebSpeechHandler>()
 const sessionOwner = Symbol('speech session owner')
 type SessionCallbacks = SpeechCallbacks & { [sessionOwner]?: SpeechCallbacks }
 
@@ -26,6 +27,11 @@ export function startWithNativeOwner(handler: WebSpeechHandler, callbacks: Speec
 
 export function ownsNativeSession(handler: WebSpeechHandler, callbacks: SpeechCallbacks): boolean {
   return nativeCallbacks.get(toRaw(handler)) === callbacks
+}
+
+export function claimNativeSessionOnStart(handler: WebSpeechHandler, callbacks: SpeechCallbacks): void {
+  const rawHandler = toRaw(handler)
+  if (notifyingStart.has(rawHandler)) nativeCallbacks.set(rawHandler, callbacks)
 }
 
 /**
@@ -80,7 +86,13 @@ export class WebSpeechHandler implements SpeechHandler {
     const finals: string[] = []
     let hadInterim = false
     recognition.onstart = () => {
-      if (this.recognition === recognition && !this.stopping) callbacks.onStart()
+      if (this.recognition !== recognition || this.stopping) return
+      notifyingStart.add(this)
+      try {
+        callbacks.onStart()
+      } finally {
+        notifyingStart.delete(this)
+      }
     }
     recognition.onend = () => {
       if (this.recognition !== recognition) return
