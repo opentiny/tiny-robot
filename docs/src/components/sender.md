@@ -218,7 +218,7 @@ TrSender.Suggestion.configure({ items: suggestions, filterFn: customFilter })
 
 #### 上传内容
 
-附件、图片等内容通常由上传按钮或独立列表维护，不会写入 Sender 的编辑器文本。把 `TrAttachments` 放在 `TrSender` 内时会自动注册提交数据；提交时可从 `extra.externalPayloads` 中读取 `source="attachments"` 的 payload，其值为原样透传的 `Attachment[]`，具体过滤或上传失败提示由应用处理。自定义外部内容组件也可以通过 `useSenderContentRegistration` 注册数据。
+附件、图片等内容通常由上传按钮或独立列表维护，不会写入 Sender 的编辑器文本。把 `TrAttachments` 放在 `TrSender` 内时会自动注册提交数据；提交时可从 `extra.externalPayloads` 中读取 `source="attachments"` 的 payload，其值为 Attachments 注册的归一化 `Attachment[]`，仅包含声明字段。具体过滤或上传失败提示由应用处理。自定义外部内容组件也可以通过 `useSenderContentRegistration` 注册数据。
 
 :::warning 兼容说明
 `hasExternalContent` 仍可用于控制外部内容场景的可提交状态，但不会生成 `externalPayloads`。
