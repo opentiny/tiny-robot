@@ -429,7 +429,7 @@ const schemaText = computed(() => String(content.value.schema ?? ''))
 const schema = computed(() => parseSchema(schemaText.value))
 ```
 
-以上写法在 Vue 3.4 及以上版本中生效：`computed` 的结果不变时，不会触发依赖它的计算。Vue 3.3 仍会重复计算，应使用 `watch(contentText, callback, { immediate: true })` 执行昂贵计算，并将结果保存到 `ref`。
+以上写法在 Vue 3.4 及以上版本中生效：`computed` 的结果不变时，不会触发依赖它的计算。Vue 3.3 仍会重复计算，应使用 `watch` 监听实际使用的字符串，并设置 `{ immediate: true }`：文本内容监听 `contentText`，上述 schema 示例监听 `schemaText`。在回调中执行昂贵计算，并将结果保存到 `ref`。
 
 ### 交互与状态管理
 
