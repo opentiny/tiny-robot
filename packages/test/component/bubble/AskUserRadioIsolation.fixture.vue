@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import Bubble from '../../../components/src/bubble/Bubble.vue'
-import type { AskUserContent } from '../../../components/src/bubble/index.type'
+import { Bubble, type AskUserContent } from '@opentiny/tiny-robot'
 
 const content: AskUserContent = {
   type: 'ask_user',

@@ -1,25 +1,12 @@
 import { computed, shallowRef, watch, Ref, h } from 'vue'
-import type { Attachment, AttachmentListEmits } from '../index.type'
+import type { ActionButton, Attachment, AttachmentListEmits } from '../index.type'
 import ImagePreview from '../components/ImagePreview.vue'
-
-export interface ImagePreviewOptions {
-  /**
-   * 是否启用下载功能
-   */
-  enableDownload?: boolean
-
-  /**
-   * 自定义下载处理函数
-   */
-  onDownload?: (event: MouseEvent, file: Attachment) => void
-}
 
 export function useImagePreview(
   fileList: Ref<Attachment[]>,
   emit: AttachmentListEmits,
   getImageSource: (file: Attachment) => string | undefined,
   getAttachmentKey: (file: Attachment) => symbol | undefined,
-  options: ImagePreviewOptions = {},
 ) {
   // 状态管理
   const selected = shallowRef<{
@@ -28,9 +15,10 @@ export function useImagePreview(
     url: string | undefined
     trigger: HTMLElement | null
   }>()
+  const snapshotFiles = shallowRef<readonly Attachment[]>([])
   // 过滤出所有图片类型且非错误状态的文件
   const previewImages = computed(() =>
-    fileList.value
+    (snapshotFiles.value.length ? snapshotFiles.value : fileList.value)
       .filter((item) => item.fileType === 'image' && item.status === 'success')
       // 更新文件列表中的文件信息（主要针对新创建的 blob url）
       .map((item) => ({
@@ -65,11 +53,7 @@ export function useImagePreview(
 
   const defaultShowImagePreviews = (file: Attachment, trigger: HTMLElement | null) => {
     // 如果是图片，则打开图片预览器
-    if (
-      file.fileType === 'image' &&
-      file.status === 'success' &&
-      previewImages.value.some(({ id }) => id === file.id)
-    ) {
+    if (file.fileType === 'image' && file.status === 'success' && getImageSource(file)) {
       selected.value = {
         key: getAttachmentKey(file),
         rawFile: file.rawFile,
@@ -96,31 +80,31 @@ export function useImagePreview(
   }
 
   // 显示预览
-  const show = (event: MouseEvent, file: Attachment) => {
+  const show = (event: MouseEvent, file: Attachment, action?: ActionButton) => {
+    const list = fileList.value
+    const files = list.slice()
+    const trigger = getPreviewTrigger(event)
+    action?.handler?.(file)
     emit('preview', event, file)
 
     if (event.defaultPrevented) return
 
-    defaultShowImagePreviews(file, getPreviewTrigger(event))
+    // Synchronous writeback must not replace the list captured for this interaction.
+    if (file.fileType === 'image' && file.status === 'success' && getImageSource(file)) {
+      snapshotFiles.value = list !== fileList.value ? files : []
+      defaultShowImagePreviews(file, trigger)
+    }
   }
 
   // 关闭预览
   const close = () => {
     selected.value = undefined
+    snapshotFiles.value = []
   }
 
   watch(previewCurrentIndex, (index) => {
     if (index === -1) close()
   })
-
-  // 处理下载
-  const handleDownload = (event: MouseEvent, file: Attachment) => {
-    if (options.onDownload) {
-      options.onDownload(event, file)
-    } else {
-      emit('download', event, file)
-    }
-  }
 
   // 渲染预览组件
   const renderPreview = () => {
@@ -131,7 +115,6 @@ export function useImagePreview(
           trigger: selected.value.trigger,
           'onUpdate:currentIndex': updateCurrentIndex,
           onClose: close,
-          onDownload: handleDownload,
         })
       : null
   }
@@ -142,5 +125,6 @@ export function useImagePreview(
 
     // 渲染预览组件
     renderPreview,
+    snapshotFiles,
   }
 }

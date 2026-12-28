@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { markRaw, ref } from 'vue'
-import Bubble from '../../../components/src/bubble/Bubble.vue'
-import BubbleProvider from '../../../components/src/bubble/BubbleProvider.vue'
-import { BubbleRenderers } from '../../../components/src/bubble/renderers/allRenderers'
-import type {
-  BubbleBoxRendererMatch,
-  BubbleContentRendererMatch,
-  BubbleEvent,
-  BubbleMessage,
-} from '../../../components/src/bubble/index.type'
+import {
+  Bubble,
+  BubbleProvider,
+  BubbleRenderers,
+  type BubbleBoxRendererMatch,
+  type BubbleContentRendererMatch,
+  type BubbleEvent,
+  type BubbleMessage,
+} from '@opentiny/tiny-robot'
 import FallbackBoxRenderer from './FallbackBoxRenderer.vue'
 import FallbackContentRenderer from './FallbackContentRenderer.vue'
 import SecondaryContentRenderer from './SecondaryContentRenderer.vue'
@@ -16,6 +16,7 @@ import TestBoxRenderer from './TestBoxRenderer.vue'
 import TestContentRenderer from './TestContentRenderer.vue'
 import TestErrorRenderer from './TestErrorRenderer.vue'
 
+const calls = [{ id: 'query', type: 'function', function: { name: 'query', arguments: '{}' } }]
 const customContent: BubbleMessage['content'] = [{ type: 'custom', text: 'Provider content' }]
 const unknownContent: BubbleMessage['content'] = [{ type: 'unknown', label: 'Unknown content' }]
 const sourceContent: BubbleMessage['content'] = [{ type: 'source', text: 'Source content' }]
@@ -39,6 +40,11 @@ const contentMatches: BubbleContentRendererMatch[] = [
 ]
 
 const boxMatches: BubbleBoxRendererMatch[] = [
+  {
+    find: (_messages, content) => content?.type === 'custom',
+    renderer: markRaw(FallbackBoxRenderer),
+    priority: 20,
+  },
   {
     find: (_messages, content) => content?.type === 'custom',
     renderer: markRaw(TestBoxRenderer),
@@ -69,9 +75,13 @@ const recordBubbleEvent = (payload: BubbleEvent & { messageIndex: number; conten
       <BubbleProvider
         :box-renderer-matches="boxMatches"
         :content-renderer-matches="contentMatches"
-        :box-attributes="(_messages, _content, index) => ({ 'data-provider-box-index': String(index) })"
+        :box-attributes="
+          (_messages, _content, index) => ({
+            'data-provider-box-index': String(index),
+            'data-match-attribute': 'provider',
+          })
+        "
         :content-attributes="(_message, _content, index) => ({ 'data-provider-content-index': String(index) })"
-        :store="{ label: 'provider-store' }"
       >
         <Bubble
           role="assistant"
@@ -115,9 +125,10 @@ const recordBubbleEvent = (payload: BubbleEvent & { messageIndex: number; conten
     </section>
 
     <section data-testid="nested-provider">
-      <BubbleProvider :content-renderer-matches="contentMatches" :store="{ label: 'outer-store' }">
-        <BubbleProvider :content-renderer-matches="contentMatches" :store="{ label: 'inner-store' }">
-          <Bubble role="assistant" :content="customContent" />
+      <BubbleProvider :store="{ toolCallDefaultStatus: 'success' }">
+        <Bubble role="assistant" :tool_calls="calls" />
+        <BubbleProvider :store="{ toolCallDefaultStatus: 'failed' }">
+          <Bubble role="assistant" :tool_calls="calls" />
         </BubbleProvider>
       </BubbleProvider>
     </section>

@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, provide, ref, watch } from 'vue'
+import {
+  reconcileBubbleMessageGroups,
+  resolveBubbleMessageIndex,
+  type BubbleGroupHistory,
+} from '@opentiny/tiny-robot-core/bubble'
+import { computed, nextTick, provide, ref, watch, type ComponentPublicInstance } from 'vue'
 import { useAutoScroll } from '../shared/composables'
 import BubbleItem from './BubbleItem.vue'
 import { resolveBubbleMessageContent, setupBubbleStore, useCopyCleanup } from './composables'
@@ -62,12 +67,22 @@ watch(
 // 设置复制事件处理器，清理复制文本中的多余换行
 useCopyCleanup(scrollContainerRef)
 
-const messageGroups = computed<BubbleMessageGroup[]>(() => {
-  return getBubbleMessageGroups(props.messages, props.groupStrategy, props.dividerRole, props.roleConfigs)
+let renderedHistory: BubbleGroupHistory | undefined
+const messageGroups = computed(() => {
+  const groups = getBubbleMessageGroups(props.messages, props.groupStrategy, props.dividerRole, props.roleConfigs)
+  const result = reconcileBubbleMessageGroups(groups, renderedHistory)
+  return {
+    groups: result.groups,
+    // 函数 ref 在内容节点更新后同步执行，Suspense 等待期间也能复用已渲染的分组。
+    setContentRef(el: Element | ComponentPublicInstance | null) {
+      contentRef.value = el as HTMLDivElement | null
+      renderedHistory = el ? result.history : undefined
+    },
+  }
 })
 
 const resolveMessageIndex = (group: BubbleMessageGroup, messageIndex: number): number | undefined => {
-  const resolvedMessageIndex = group.messageIndexes[messageIndex]
+  const resolvedMessageIndex = resolveBubbleMessageIndex(group, messageIndex)
 
   if (resolvedMessageIndex === undefined) {
     console.warn(
@@ -110,10 +125,10 @@ defineExpose({
 
 <template>
   <div class="tr-bubble-list" ref="scrollContainerRef">
-    <div class="tr-bubble-list__content" ref="contentRef">
+    <div class="tr-bubble-list__content" :ref="messageGroups.setContentRef">
       <BubbleItem
-        v-for="(group, index) in messageGroups"
-        :key="index"
+        v-for="{ group, key } in messageGroups.groups"
+        :key="key"
         :role="group.role || props.fallbackRole"
         :role-config="props.roleConfigs?.[group.role || props.fallbackRole]"
         :message-group="group"

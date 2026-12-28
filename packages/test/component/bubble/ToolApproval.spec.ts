@@ -44,6 +44,49 @@ test.describe('Tool approval renderer', () => {
     )
   })
 
+  for (const [status, label] of [
+    ['success', '已调用'],
+    ['failed', '调用失败'],
+    ['cancelled', '已取消'],
+    ['denied', '已拒绝'],
+  ] as const) {
+    test(`updates the same tool from approval through running to ${status}`, async ({ mount }) => {
+      const component = await mount(ToolApprovalFixture, { props: { status: 'awaiting-approval', open: false } })
+      const tool = component.getByTestId('approval-bubble').locator('[data-type="tool-call"]')
+      const actions = tool.getByRole('button', { name: /允许|拒绝/ })
+      await expect(tool).toContainText('等待确认')
+      await expect(actions).toHaveCount(2)
+      await tool.getByRole('button', { name: '允许' }).click()
+      expect(JSON.parse(await component.getByTestId('last-event').innerText())).toEqual({
+        name: 'tool-call:resume',
+        payload: { toolCallId: 'call-tool-approval-test' },
+        messageIndex: 0,
+        contentIndex: 0,
+      })
+
+      await component.update({ props: { status: 'running', open: true } })
+      await expect(tool).toContainText('正在调用')
+      await expect(actions).toHaveCount(0)
+      const details = tool.getByText(/team@example.com/)
+      await expect(details).toBeVisible()
+      await component.update({ props: { status, open: false } })
+      await expect(tool).toContainText(label)
+      await expect(tool.getByText('send_email')).toBeVisible()
+      await expect(actions).toHaveCount(0)
+      await expect(details).toBeHidden()
+    })
+  }
+
+  test('refreshes open tool details as streamed JSON arguments become complete', async ({ mount }) => {
+    const props = { status: 'running', open: true }
+    const component = await mount(ToolApprovalFixture, { props: { ...props, args: '{"to":"team@' } })
+    const tool = component.getByTestId('approval-bubble').locator('[data-type="tool-call"]')
+    await expect(tool.getByText(/"to": "team@"/)).toBeVisible()
+    await component.update({ props: { ...props, args: '{"to":"team@example.com","subject":"Meeting"}' } })
+    await expect(tool.getByText(/"to": "team@example.com"/)).toBeVisible()
+    await expect(tool.getByText(/"subject": "Meeting"/)).toBeVisible()
+  })
+
   for (const scope of ['page', 'bubble'] as const) {
     test(`approval buttons render contrasting colors when the ${scope} theme changes`, async ({ mount, page }) => {
       const component = await mount(ToolApprovalFixture)

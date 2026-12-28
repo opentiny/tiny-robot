@@ -1,8 +1,4 @@
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { defineConfig } from '@playwright/test'
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 const requestedProjects = (process.env.VISUAL_PROJECTS ?? 'vue,react,angular')
   .split(',')
@@ -61,19 +57,9 @@ export default defineConfig({
     locale: 'zh-CN',
     timezoneId: 'Asia/Shanghai',
     colorScheme: 'light',
-    reducedMotion: 'reduce',
+    contextOptions: { reducedMotion: 'reduce' },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
-  },
-  expect: {
-    toHaveScreenshot: {
-      animations: 'disabled',
-      caret: 'hide',
-      scale: 'css',
-      threshold: 0.1,
-      maxDiffPixels: 0,
-      stylePath: path.resolve(__dirname, 'visual/screenshot.css'),
-    },
   },
   projects: [
     ...(includeVue

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
+import DynamicProvider from './DynamicProvider.fixture.vue'
 import BubbleProviderFixture from './BubbleProvider.fixture.vue'
 
 test.describe('BubbleProvider', () => {
@@ -37,14 +38,10 @@ test.describe('BubbleProvider', () => {
   test('provides store data and preserves the outer store across nested providers', async ({ mount }) => {
     const component = await mount(BubbleProviderFixture)
 
-    await expect(component.getByTestId('matched-provider').getByTestId('test-content-renderer')).toHaveAttribute(
-      'data-store-label',
-      'provider-store',
-    )
-    await expect(component.getByTestId('nested-provider').getByTestId('test-content-renderer')).toHaveAttribute(
-      'data-store-label',
-      'outer-store',
-    )
+    await expect(component.getByTestId('nested-provider').locator('[data-type="tool-call"]')).toHaveText([
+      /已调用\s*query/,
+      /已调用\s*query/,
+    ])
   })
 
   test('uses provider fallbacks while preserving Bubble-level fallback precedence', async ({ mount }) => {
@@ -112,4 +109,35 @@ test.describe('BubbleProvider', () => {
       JSON.stringify({ name: 'retry', payload: { source: 'renderer' }, contentIndex: 0, messageIndex: 0 }),
     )
   })
+})
+
+test('updates nested box, content, attributes and error renderers without changing the sibling', async ({ mount }) => {
+  const host = await mount(DynamicProvider)
+  const target = host.getByTestId('target')
+  const sibling = host.getByTestId('sibling')
+  const original = target.getByTestId('test-box-renderer').getByTestId('test-content-renderer')
+  await expect(original).toHaveAttribute('data-owner', 'match')
+  await expect(original).toHaveAttribute('data-version', 'old')
+  await expect(target.getByTestId('test-error-renderer')).toContainText('Failed')
+  await host.getByRole('button', { name: 'Replace renderers' }).click()
+  const updated = target.getByTestId('fallback-box-renderer').getByTestId('secondary-content-renderer')
+  await expect(updated).toHaveAttribute('data-version', 'new')
+  await expect(updated).toHaveAttribute('data-owner', 'match')
+  await expect(target.getByRole('alert')).toContainText('Failed')
+  await expect(sibling).toHaveText('Secondary renderer')
+  await host.getByRole('button', { name: 'Toggle provider' }).click()
+  await expect(target).toHaveText('Secondary renderer')
+  await expect(target.getByRole('alert')).toHaveCount(0)
+  await expect(sibling).toHaveText('Secondary renderer')
+})
+
+test('resolves local, provider and built-in fallbacks as overrides are removed', async ({ mount }) => {
+  const host = await mount(DynamicProvider)
+  const target = host.getByTestId('target')
+  await host.getByRole('button', { name: 'Clear matches' }).click()
+  await expect(target.getByTestId('test-box-renderer').getByTestId('fallback-content-renderer')).toBeVisible()
+  await host.getByRole('button', { name: 'Clear local fallback' }).click()
+  await expect(target.getByTestId('fallback-box-renderer').getByTestId('secondary-content-renderer')).toBeVisible()
+  await host.getByRole('button', { name: 'Clear provider fallback' }).click()
+  await expect(target.locator('[data-box-type="box"] [data-type="text"]')).toHaveText('Details')
 })

@@ -15,15 +15,43 @@ outline: [1, 3]
 
 ### 基本用法
 
+切换框架后，将本地文件拖入区域。拖入时会显示遮罩，放下后会列出接收的 `.txt` 文件名或拒绝原因。
+
+<MultiFrameworkSwitcher />
+
+<MultiFrameworkExamplePreview example="drag-overlay-basic" title="DragOverlay 文件拖放" :height="260">
+
+<template #vue>
+
+<<< ../../demos/multi-framework/drag-overlay/basic/Demo.vue
+
+</template>
+
+<template #react>
+
+<<< ../../demos/multi-framework/drag-overlay/basic/Demo.tsx
+
+</template>
+
+<template #angular>
+
+<<< ../../demos/multi-framework/drag-overlay/basic/demo.component.ts
+
+</template>
+
+</MultiFrameworkExamplePreview>
+
+### 动态配置（Vue）
+
 将 `v-dropzone` 指令附加到任何你希望响应拖拽的元素上。同时，在页面中放置一个 `<tr-drag-overlay>` 组件，并通过一个状态变量将其 `is-dragging` prop 与指令的状态同步。
 
 <DocsDemo entry="drag-overlay/basic.vue" />
 
-### 自定义拖拽层
+### 自定义拖拽层（Vue）
 
 <DocsDemo entry="drag-overlay/custom-overlay.vue" />
 
-### 状态禁用
+### 状态禁用（Vue）
 
 <DocsDemo entry="drag-overlay/disabled.vue" />
 

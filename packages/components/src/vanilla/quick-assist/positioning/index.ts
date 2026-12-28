@@ -37,6 +37,42 @@ function unionRect(root: Document, rects: DOMRectReadOnly[]): DOMRectReadOnly {
   }
 }
 
+const inheritsUserSelect = new WeakMap<Document, boolean>()
+
+function userSelectOf(element: Element): string | undefined {
+  const style = element.ownerDocument.defaultView?.getComputedStyle(element)
+  return style?.userSelect || style?.getPropertyValue('-webkit-user-select')
+}
+
+// Some engines compute an unset child's user-select as none under none.
+// Others report auto, so only those engines need to walk the ancestors.
+function inheritsNone(doc: Document): boolean {
+  const cached = inheritsUserSelect.get(doc)
+  if (cached !== undefined) return cached
+
+  const host = doc.createElement('div')
+  host.hidden = true
+  host.style.setProperty('-webkit-user-select', 'none', 'important')
+  host.style.setProperty('user-select', 'none', 'important')
+  const child = host.attachShadow({ mode: 'closed' }).appendChild(doc.createElement('span'))
+  doc.documentElement.appendChild(host)
+  try {
+    const inherits = userSelectOf(child) === 'none'
+    inheritsUserSelect.set(doc, inherits)
+    return inherits
+  } finally {
+    host.remove()
+  }
+}
+
+function isUnselectable(node: Node): boolean {
+  for (let element = node.parentElement; element; element = element.parentElement) {
+    const value = userSelectOf(element)
+    if (value !== 'auto' || inheritsNone(element.ownerDocument)) return value === 'none'
+  }
+  return false
+}
+
 /** Merge text fragments on each visual line, excluding enclosing element boxes. */
 export function getSelectionLineAnchors(snapshot: SelectionSnapshot): SelectionLineAnchors | undefined {
   const { range, root } = snapshot
@@ -44,7 +80,7 @@ export function getSelectionLineAnchors(snapshot: SelectionSnapshot): SelectionL
   const walker = root.createTreeWalker(common, 4 /* SHOW_TEXT */)
   const rects: DOMRectReadOnly[] = []
   for (let node: Node | null = common.nodeType === 3 ? common : walker.nextNode(); node; node = walker.nextNode()) {
-    if (!range.intersectsNode(node)) continue
+    if (!range.intersectsNode(node) || isUnselectable(node)) continue
     const fragment = root.createRange()
     fragment.setStart(node, node === range.startContainer ? range.startOffset : 0)
     fragment.setEnd(node, node === range.endContainer ? range.endOffset : node.textContent!.length)

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useAutoScroll } from '../../../components/src/shared/composables/useAutoScroll'
+import { useAutoScroll } from '@opentiny/tiny-robot'
 
 const scrollRef = ref<HTMLElement | null>(null)
 const contentRef = ref<HTMLElement | null>(null)
