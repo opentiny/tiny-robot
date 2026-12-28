@@ -181,13 +181,6 @@
       height: 100%;
     }
 
-    button&__icon {
-      color: inherit;
-      background: transparent;
-      border: none;
-      padding: 0;
-    }
-
     &__icon {
       flex-shrink: 0;
       width: 40px;
@@ -196,6 +189,13 @@
       display: flex;
       align-items: center;
       justify-content: center;
+
+      &:is(button) {
+        color: inherit;
+        background: transparent;
+        border: none;
+        padding: 0;
+      }
 
       &-wrapper {
         width: 100%;

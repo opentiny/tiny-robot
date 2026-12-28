@@ -85,9 +85,12 @@ test('AT-03 the last file and retry are reachable inside a narrow horizontal lis
 
 test('AT-04 previews successful images, switches thumbnails, and honors cancellation', async ({ page }) => {
   const host = page.getByTestId('attachment-host')
+  const cards = host.locator('[data-file-type]')
+  const first = cards.filter({ has: page.getByText('first.png', { exact: true }) })
+  const second = cards.filter({ has: page.getByText('second.png', { exact: true }) })
   await page.getByRole('button', { name: 'Show preview files' }).click()
-  await host.getByText('second.png', { exact: true }).hover()
-  await host.getByRole('button', { name: '预览' }).click()
+  await second.hover()
+  await second.getByRole('button', { name: '预览', exact: true }).click()
   const images = host.getByRole('img', { name: /\.png$/ })
   await expect(images).toHaveCount(3)
   await expect(images.first()).toHaveAttribute('alt', 'second.png')
@@ -98,8 +101,8 @@ test('AT-04 previews successful images, switches thumbnails, and honors cancella
   await expect(images).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Cancel previews' }).click()
-  await host.getByText('first.png', { exact: true }).hover()
-  await host.getByRole('button', { name: '预览' }).click()
+  await first.hover()
+  await first.getByRole('button', { name: '预览', exact: true }).click()
   await expect(page.getByTestId('attachment-calls')).toHaveText(
     JSON.stringify([
       ['preview', 'second'],
@@ -145,9 +148,10 @@ test('AT-05 downloads original local bytes and releases the temporary URL', asyn
 test('AT-06 keeps keyboard focus in the preview and restores the trigger on close', async ({ page }) => {
   const host = page.getByTestId('attachment-host')
   const calls = page.getByTestId('attachment-calls')
+  const first = host.locator('[data-file-type]').filter({ has: page.getByText('first.png', { exact: true }) })
   await page.getByRole('button', { name: 'Show preview files' }).click()
-  await host.getByText('first.png', { exact: true }).hover()
-  const trigger = host.getByRole('button', { name: '预览' })
+  await first.hover()
+  const trigger = first.getByRole('button', { name: '预览', exact: true })
   await trigger.click()
 
   const dialog = host.getByRole('dialog', { name: '图片预览' })
