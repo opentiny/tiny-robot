@@ -3,7 +3,7 @@ import './styles/components/index.css'
 
 import type { App } from 'vue'
 import Attachments from './attachments'
-import { Bubble, BubbleList, BubbleProvider } from './bubble'
+import { AskUserOptions, Bubble, BubbleList, BubbleProvider } from './bubble'
 import Container from './container'
 import Anchor from './anchor'
 import Conversations from './conversations'
@@ -100,6 +100,7 @@ export { useAutoScroll, useTouchDevice } from './shared/composables'
 export { createMcpExtensionStorage, createMemoryMcpExtensionStorage } from './mcp-extension-storage'
 export type { LegacyUseAutoScrollOptions, UseAutoScrollOptions, UseAutoScrollReturn } from './shared/composables'
 const components = [
+  AskUserOptions,
   Attachments,
   Bubble,
   BubbleList,
@@ -155,6 +156,8 @@ export default {
 export {
   Attachments,
   Attachments as TrAttachments,
+  AskUserOptions,
+  AskUserOptions as TrAskUserOptions,
   Bubble,
   Bubble as TrBubble,
   BubbleList,

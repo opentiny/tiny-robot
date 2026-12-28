@@ -569,6 +569,15 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
   description="真实模拟工具调用暂停、提前结束 AskUser、恢复工具和模型后续回复。"
 />
 
+#### 独立使用选项列表
+
+在已有工具卡片中，可以直接使用 `TrAskUserOptions`。例如，脚本审批需要用户点选后立即作出决定。将 `mode` 设为 `action`，在 `select` 事件中读取所选操作的 `value`，由应用处理审批。本例仅展示收到的值。
+
+<demo
+  vue="../../demos/bubble/ask-user-options.vue"
+  title="单击选择操作"
+/>
+
 ## API
 
 ### 公开导出
@@ -578,10 +587,23 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 | `TrBubble` / `Bubble`                 | 展示单个消息或消息组                                                                         |
 | `TrBubbleList` / `BubbleList`         | 分组并展示消息列表，提供自动滚动方法                                                         |
 | `TrBubbleProvider` / `BubbleProvider` | 为后代 Bubble 统一配置渲染器、attributes、错误渲染器与共享存储                               |
+| `TrAskUserOptions` / `AskUserOptions` | 独立展示单选、多选或操作列表 |
 | `BubbleRenderers`                     | 内置 AskUser、Box、Text、Image、Markdown、Loading、Reasoning、Tool、Tools、ToolRole、Error 渲染器集合 |
 | `BubbleRendererMatchPriority`         | 内置匹配优先级常量：`LOADING`、`NORMAL`、`CONTENT`、`ROLE`                                   |
 
 ### Props
+
+#### AskUserOptions
+
+可用 `heading` 设置问题标题，并在 `#context` 插槽中展示需要用户核对的内容，例如脚本名和参数。标题和选项沿用 AskUser 的样式。
+
+`options` 为必填数组，每项包含唯一字符串 `value` 和展示文本 `label`，还可设置说明 `description` 和禁用状态 `disabled`。组件的 `disabled` 属性可禁用整组，默认值为 `false`。
+
+| `mode` | 交互 | 取值方式 |
+| --- | --- | --- |
+| `single`（默认） | 单选 | `v-model` 绑定所选 `value` 字符串 |
+| `multiple` | 多选 | `v-model` 绑定所选 `value` 的字符串数组 |
+| `action` | 点击按钮或按 Enter、空格键立即触发 | `@select="handleSelect"` 接收一个 `value` 字符串 |
 
 #### Bubble
 
