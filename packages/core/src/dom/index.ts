@@ -1,6 +1,7 @@
 export * from './overlayHost'
 export * from './floating'
 export * from './interaction'
+export { createAttachmentDownloader } from './attachmentDownload'
 export * from './dropzone'
 export * from './dragOverlay'
 export { connectAnchor } from './anchor/controller'
