@@ -22,6 +22,7 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
   const optionsRef = ref(options)
   let disposed = false
   let activeCallbacks: SpeechCallbacks | undefined
+  let pendingStart: SpeechCallbacks | undefined
   let stopping = false
   let nativeStopPending = false
   let restartRequested = false
@@ -60,6 +61,11 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
       const finish = completeStop
       const waitsForNativeEnd = usesNativeStop && ownsNativeSession(handler, callbacks)
       nativeStopPending = waitsForNativeEnd
+      if (usesNativeStop && !waitsForNativeEnd) {
+        // 等本轮委托启动完成，避免误停共享处理器上其他 Hook 的会话。
+        if (pendingStart !== callbacks) finish?.()
+        return
+      }
       const completion = handler.stop()
       // 原生识别器通过 onEnd 收尾，自定义处理器也可以通过返回 Promise 等待尾段。
       if (waitsForNativeEnd) return
@@ -144,9 +150,6 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
         optionsRef.value.onError?.(error)
       },
     }
-    const onStartError = (error: unknown) => {
-      callbacks.onError(error instanceof Error ? error : new Error('启动失败'))
-    }
     activeCallbacks = callbacks
     stopCompleted = false
     completeStop = () => {
@@ -186,10 +189,37 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
       }
       notifyEnd()
     }
+    const finishStart = () => {
+      if (pendingStart === callbacks) pendingStart = undefined
+      if (!isCurrent()) {
+        // 卸载或启动失败后，仍须停止本轮异步创建的原生会话。
+        if (usesNativeStop && ownsNativeSession(handler, callbacks)) {
+          try {
+            handler.stop()
+          } catch {
+            // 已结束的回调不能再报告停止错误。
+          }
+        }
+      } else if (stopping && !nativeStopPending) {
+        stopping = false
+        stopSession()
+      }
+    }
+    const onStartError = (error: unknown) => {
+      try {
+        callbacks.onError(error instanceof Error ? error : new Error('启动失败'))
+      } finally {
+        if (usesNativeStop) finishStart()
+      }
+    }
+    if (usesNativeStop) pendingStart = callbacks
     onSessionStart?.()
     try {
-      const completion = usesNativeStop ? startWithNativeOwner(handler, callbacks) : handler.start(callbacks)
-      void completion?.catch(onStartError)
+      if (usesNativeStop) {
+        const completion = startWithNativeOwner(handler, callbacks)
+        if (completion) void completion.then(finishStart, onStartError)
+        else finishStart()
+      } else void handler.start(callbacks)?.catch(onStartError)
     } catch (error) {
       onStartError(error)
     }
@@ -205,7 +235,7 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
       stopping = false
       return
     }
-    if (stopping && !nativeStopPending) {
+    if (stopping && !usesNativeStop) {
       cancelSession?.()
       return
     }
@@ -220,8 +250,8 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
     if (nativeHandler) {
       nativeHandler.dispose()
     } else {
-      if (stopping) cancelSession?.()
-      else stopSession()
+      if (!stopping) stopSession()
+      else if (!usesNativeStop) cancelSession?.()
       // 卸载时不触发 onEnd 回调，避免不必要的副作用
     }
     activeCallbacks = undefined

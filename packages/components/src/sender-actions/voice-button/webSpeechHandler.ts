@@ -2,6 +2,7 @@ import { toRaw } from 'vue'
 import type { SpeechCallbacks, SpeechHandler, SpeechConfig } from './speech.types'
 
 const nativeCallbacks = new WeakMap<WebSpeechHandler, SpeechCallbacks>()
+const startingCallbacks = new WeakMap<WebSpeechHandler, SpeechCallbacks>()
 const sessionOwner = Symbol('speech session owner')
 type SessionCallbacks = SpeechCallbacks & { [sessionOwner]?: SpeechCallbacks }
 
@@ -10,7 +11,15 @@ export function startWithNativeOwner(handler: WebSpeechHandler, callbacks: Speec
   // 可枚举标识随回调对象展开复制，在异步初始化后仍关联原始会话。
   const sessionCallbacks: SessionCallbacks = callbacks
   sessionCallbacks[sessionOwner] = callbacks
-  return handler.start(callbacks)
+  const rawHandler = toRaw(handler)
+  const previousCallbacks = startingCallbacks.get(rawHandler)
+  startingCallbacks.set(rawHandler, callbacks)
+  try {
+    return handler.start(callbacks)
+  } finally {
+    if (previousCallbacks) startingCallbacks.set(rawHandler, previousCallbacks)
+    else startingCallbacks.delete(rawHandler)
+  }
 }
 
 export function ownsNativeSession(handler: WebSpeechHandler, callbacks: SpeechCallbacks): boolean {
@@ -132,7 +141,10 @@ export class WebSpeechHandler implements SpeechHandler {
     try {
       const recognition = this.initialize()
       handler.recognition = recognition
-      nativeCallbacks.set(handler, (callbacks as SessionCallbacks)[sessionOwner] ?? callbacks)
+      nativeCallbacks.set(
+        handler,
+        toRaw((callbacks as SessionCallbacks)[sessionOwner] ?? startingCallbacks.get(handler) ?? callbacks),
+      )
       handler.setupEventHandlers(recognition, callbacks)
       recognition.start()
     } catch (error) {

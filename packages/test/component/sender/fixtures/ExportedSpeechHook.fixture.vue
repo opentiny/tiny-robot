@@ -9,7 +9,16 @@ const BuiltWebSpeechHandler: typeof SourceWebSpeechHandler = WebSpeechHandler
 
 const props = defineProps<{
   recognition?:
-    'default' | 'custom' | 'subclass' | 'delegating' | 'wrapped' | 'async-wrapped' | 'custom-start' | 'custom-stop'
+    | 'default'
+    | 'custom'
+    | 'subclass'
+    | 'delegating'
+    | 'wrapped'
+    | 'rebuilt'
+    | 'stored'
+    | 'async-wrapped'
+    | 'custom-start'
+    | 'custom-stop'
   handler?: SpeechHandler
 }>()
 const emit = defineEmits<{ cleanup: [] }>()
@@ -37,6 +46,7 @@ const subclassHandler = reactive(new CustomSpeechHandler())
 const subclassActive = computed(() => subclassHandler.active)
 class DelegatingSpeechHandler extends BuiltWebSpeechHandler {
   active = false
+  callbacks!: SpeechCallbacks
 
   constructor() {
     super({})
@@ -47,6 +57,12 @@ class DelegatingSpeechHandler extends BuiltWebSpeechHandler {
     if (props.recognition === 'custom-start') callbacks.onStart()
     else if (props.recognition === 'wrapped') {
       super.start({ ...callbacks, onFinal: (transcript) => callbacks.onFinal(transcript.trim()) })
+    } else if (props.recognition === 'rebuilt') {
+      const { onStart, onInterim, onFinal, onEnd, onError } = callbacks
+      super.start({ onStart, onInterim, onFinal, onEnd, onError })
+    } else if (props.recognition === 'stored') {
+      this.callbacks = callbacks
+      super.start(this.callbacks)
     } else super.start(callbacks)
   }
 }
@@ -57,9 +73,12 @@ class CustomStopSpeechHandler extends DelegatingSpeechHandler {
   }
 }
 class AsyncSpeechHandler extends BuiltWebSpeechHandler {
+  callbacks!: SpeechCallbacks
+
   async start(callbacks: SpeechCallbacks) {
+    this.callbacks = callbacks
     await Promise.resolve()
-    super.start({ ...callbacks, onFinal: (transcript) => callbacks.onFinal(transcript.trim()) })
+    super.start({ ...this.callbacks, onFinal: (transcript) => callbacks.onFinal(transcript.trim()) })
   }
 }
 const delegatingHandler = reactive(
@@ -72,6 +91,8 @@ const handlers = {
   subclass: subclassHandler,
   delegating: delegatingHandler,
   wrapped: delegatingHandler,
+  rebuilt: delegatingHandler,
+  stored: delegatingHandler,
   'async-wrapped': reactive(new AsyncSpeechHandler({})),
   'custom-start': delegatingHandler,
   'custom-stop': delegatingHandler,

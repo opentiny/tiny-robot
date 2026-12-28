@@ -187,7 +187,53 @@ test('preserves synchronous stop and restart for a WebSpeechHandler subclass', a
   )
 })
 
-for (const recognition of ['delegating', 'wrapped', 'async-wrapped'] as const) {
+for (const restart of [true, false]) {
+  test('honors a stop during deferred native start with restart=' + restart, async ({ mount, page }) => {
+    await installRecognition(page)
+    await page.clock.install()
+    const component = await mount(SharedSpeechHookFixture, { props: { concurrent: true } })
+    await page.clock.pauseAt(Date.now() + 60_000)
+    const owner = component.getByTestId('owner-0')
+    const events = owner.getByTestId('voice-events')
+    await owner.getByTestId('start-voice').click()
+    await owner.getByTestId('stop-voice').click()
+    await owner.getByTestId('start-voice').click()
+    if (!restart) await owner.getByTestId('stop-voice').click()
+    await page.clock.fastForward(300)
+    await expect(events).toHaveText('[]', { timeout: 1_000 })
+    await component.getByTestId('release-first').click()
+    expect(await page.evaluate(() => window.senderSpeechMock!.instances.map(({ stops }) => stops))).toEqual([1])
+    await expect(events).toHaveText('[]')
+    await page.evaluate(() => {
+      const recognition = window.senderSpeechMock!.instances[0]
+      recognition.result(0, [' 尾段 ', true])
+      recognition.onend?.()
+    })
+    await expect(events).toHaveText('["final:尾段","end"]')
+    await component.getByTestId('release-second').click()
+    await expect(events).toHaveText(restart ? '["final:尾段","end","start"]' : '["final:尾段","end"]')
+    expect(await page.evaluate(() => window.senderSpeechMock!.instances.length)).toBe(restart ? 2 : 1)
+  })
+}
+
+test('stops only the deferred session owned by an unmounted hook', async ({ mount, page }) => {
+  await installRecognition(page)
+  const component = await mount(SharedSpeechHookFixture, { props: { concurrent: true } })
+  const first = component.getByTestId('owner-0')
+  const second = component.getByTestId('owner-1')
+  await first.getByTestId('start-voice').click()
+  await second.getByTestId('start-voice').click()
+  await component.getByTestId('release-second').click()
+  await expect(second.getByTestId('voice-events')).toHaveText('["start"]')
+  await first.getByTestId('stop-voice').click()
+  await first.getByTestId('unmount').click()
+  expect(await page.evaluate(() => window.senderSpeechMock!.instances.map(({ stops }) => stops))).toEqual([0])
+  await page.evaluate(() => window.senderSpeechMock!.instances[0].onend?.())
+  await component.getByTestId('release-first').click()
+  expect(await page.evaluate(() => window.senderSpeechMock!.instances.map(({ stops }) => stops))).toEqual([0, 1])
+})
+
+for (const recognition of ['delegating', 'wrapped', 'rebuilt', 'stored', 'async-wrapped'] as const) {
   test('waits for a ' + recognition + ' subclass native session to end before restarting', async ({ mount, page }) => {
     await installRecognition(page)
     await page.clock.install()
@@ -210,7 +256,12 @@ for (const recognition of ['delegating', 'wrapped', 'async-wrapped'] as const) {
       recognition.onend?.()
     })
     await expect(events).toHaveText(
-      JSON.stringify(['start', recognition === 'delegating' ? 'final: 尾段 ' : 'final:尾段', 'end', 'start']),
+      JSON.stringify([
+        'start',
+        recognition === 'wrapped' || recognition === 'async-wrapped' ? 'final:尾段' : 'final: 尾段 ',
+        'end',
+        'start',
+      ]),
     )
     expect(await page.evaluate(() => window.senderSpeechMock!.instances.length)).toBe(2)
   })
