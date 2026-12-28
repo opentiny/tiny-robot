@@ -46,9 +46,21 @@ export function getCombinedStructuredData(editor: Editor): StructuredDataItem[] 
 
 function collectStructuredData(editor: Editor, includeMentions: boolean): StructuredDataItem[] {
   const items: StructuredDataItem[] = []
+  let hasParagraph = false
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   editor.state.doc.descendants((node: any, _pos: number, parent: any) => {
+    if (node.type.name === NODE_TYPE_NAMES.PARAGRAPH) {
+      if (hasParagraph) {
+        const lastItem = items[items.length - 1]
+        if (lastItem?.type === USER_API_TYPES.TEXT) {
+          lastItem.content += '\n'
+        } else {
+          items.push({ type: USER_API_TYPES.TEXT, content: '\n' })
+        }
+      }
+      hasParagraph = true
+    }
     // 只处理段落的直接子节点，避免重复收集模板块内部的文本
     if (parent && parent.type.name === NODE_TYPE_NAMES.PARAGRAPH) {
       if (node.type.name === NODE_TYPE_NAMES.TEMPLATE_BLOCK) {
