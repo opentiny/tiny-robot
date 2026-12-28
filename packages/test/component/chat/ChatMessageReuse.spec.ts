@@ -18,3 +18,13 @@ test('changing a historical message still updates its renderer', async ({ mount 
   await component.getByTestId('edit-history').click()
   await expect(component.locator('[data-message="assistant-1"]')).toHaveText('Edited answer')
 })
+
+test('resubmitting messages shows data that was updated through its original reference', async ({ mount }) => {
+  const component = await mount(ChatMessageReuseFixture)
+  await expect(component.getByRole('alert')).toHaveText('Request failed')
+
+  await component.getByTestId('resubmit').click()
+
+  await expect(component.getByRole('alert')).toHaveText('Request timed out')
+  await expect(component.locator('[data-message="assistant-1"]')).toHaveAttribute('data-count', '1')
+})
