@@ -3,12 +3,18 @@ import { computed, reactive, ref, shallowRef } from 'vue'
 // @ts-expect-error The built JavaScript subpath has no declaration file.
 import { useSpeechHandler, WebSpeechHandler } from '@opentiny/tiny-robot/dist/sender-actions/index.js'
 import type { SpeechCallbacks, SpeechHandler, SpeechHookOptions } from '@opentiny/tiny-robot'
+import type { WebSpeechHandler as SourceWebSpeechHandler } from '../../../../components/src/sender-actions/voice-button/webSpeechHandler'
 
-const props = defineProps<{ recognition?: 'default' | 'custom' | 'subclass'; handler?: SpeechHandler }>()
+const BuiltWebSpeechHandler: typeof SourceWebSpeechHandler = WebSpeechHandler
+
+const props = defineProps<{
+  recognition?: 'default' | 'custom' | 'subclass' | 'delegating' | 'custom-start' | 'custom-stop'
+  handler?: SpeechHandler
+}>()
 const emit = defineEmits<{ cleanup: [] }>()
 const starts = shallowRef(0)
 const events = ref<string[]>([])
-class CustomSpeechHandler extends WebSpeechHandler {
+class CustomSpeechHandler extends BuiltWebSpeechHandler {
   active = false
 
   constructor() {
@@ -28,15 +34,40 @@ class CustomSpeechHandler extends WebSpeechHandler {
 }
 const subclassHandler = reactive(new CustomSpeechHandler())
 const subclassActive = computed(() => subclassHandler.active)
+class DelegatingSpeechHandler extends BuiltWebSpeechHandler {
+  active = false
+
+  constructor() {
+    super({})
+  }
+
+  start(callbacks: SpeechCallbacks) {
+    this.active = true
+    if (props.recognition === 'custom-start') callbacks.onStart()
+    else super.start(callbacks)
+  }
+}
+class CustomStopSpeechHandler extends DelegatingSpeechHandler {
+  stop() {
+    this.active = false
+    super.stop()
+  }
+}
+const delegatingHandler = reactive(
+  props.recognition === 'custom-stop' ? new CustomStopSpeechHandler() : new DelegatingSpeechHandler(),
+)
+const delegatingActive = computed(() => delegatingHandler.active)
+const handlers = {
+  default: undefined,
+  custom: ref(new BuiltWebSpeechHandler({ lang: 'zh-CN' })).value,
+  subclass: subclassHandler,
+  delegating: delegatingHandler,
+  'custom-start': delegatingHandler,
+  'custom-stop': delegatingHandler,
+}
 const options: SpeechHookOptions = props.recognition
   ? {
-      customHandler:
-        props.handler ??
-        (props.recognition === 'subclass'
-          ? subclassHandler
-          : props.recognition === 'custom'
-            ? ref(new WebSpeechHandler({ lang: 'zh-CN' })).value
-            : undefined),
+      customHandler: props.handler ?? handlers[props.recognition],
       onStart: () => events.value.push('start'),
       onFinal: (transcript) => events.value.push('final:' + transcript),
       onEnd: () => events.value.push('end'),
@@ -62,6 +93,7 @@ const { start, stop, speechState } = useSpeechHandler(options)
     <output data-testid="voice-events">{{ JSON.stringify(events) }}</output>
     <output data-testid="recording">{{ speechState.isRecording }}</output>
     <output data-testid="subclass-active">{{ subclassActive }}</output>
+    <output data-testid="delegating-active">{{ delegatingActive }}</output>
   </div>
   <button v-else type="button" @click="start">启动次数 {{ starts }}</button>
 </template>

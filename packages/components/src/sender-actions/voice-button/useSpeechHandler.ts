@@ -1,4 +1,4 @@
-import { reactive, onUnmounted, ref, toRaw } from 'vue'
+import { reactive, onUnmounted, ref } from 'vue'
 import type {
   SpeechHookOptions,
   SpeechHandlerResult,
@@ -6,7 +6,7 @@ import type {
   SpeechCallbacks,
   SpeechHandler,
 } from './speech.types'
-import { WebSpeechHandler } from './webSpeechHandler'
+import { ownsNativeSession, WebSpeechHandler } from './webSpeechHandler'
 
 /**
  * 语音识别处理 Hook
@@ -23,6 +23,7 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
   let disposed = false
   let activeCallbacks: SpeechCallbacks | undefined
   let stopping = false
+  let nativeStopPending = false
   let restartRequested = false
   let restartTimer: ReturnType<typeof setTimeout> | undefined
   let completeStop: (() => void) | undefined
@@ -43,13 +44,10 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
   // 选择语音处理器：如果提供了 customHandler，直接使用；否则在支持的情况下创建 WebSpeechHandler
   const customHandler = options.customHandler
   const nativeHandler = !customHandler && isBuiltinSupported ? new WebSpeechHandler(options) : null
-  const candidate: SpeechHandler | null = customHandler ?? nativeHandler
+  const handler: SpeechHandler | null = customHandler ?? nativeHandler
   // 子类覆写启停方法后仍遵循自定义处理器的停止契约。
-  const waitsForNativeEnd =
-    candidate instanceof WebSpeechHandler &&
-    candidate.start === WebSpeechHandler.prototype.start &&
-    candidate.stop === WebSpeechHandler.prototype.stop
-  const handler = waitsForNativeEnd ? toRaw(candidate) : candidate
+  // 委托原生启动且继承 stop 的子类由当前原生会话决定是否等待。
+  const usesNativeStop = handler instanceof WebSpeechHandler && handler.stop === WebSpeechHandler.prototype.stop
 
   const stopSession = () => {
     const callbacks = activeCallbacks
@@ -60,6 +58,8 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
     }
     try {
       const finish = completeStop
+      const waitsForNativeEnd = usesNativeStop && ownsNativeSession(handler, callbacks)
+      nativeStopPending = waitsForNativeEnd
       const completion = handler.stop()
       // 原生识别器通过 onEnd 收尾，自定义处理器也可以通过返回 Promise 等待尾段。
       if (waitsForNativeEnd) return
@@ -120,14 +120,16 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
       },
       onEnd: (transcript) => {
         if (!isCurrent()) return
+        const restartImmediately = nativeStopPending
         clearTimeout(restartTimer)
         activeCallbacks = undefined
         stopping = false
+        nativeStopPending = false
         notifyEnd(transcript)
         // speech-end 的监听方仍可取消重启或主动开始下一轮。
         if (!restartRequested || disposed || activeCallbacks) return
         restartRequested = false
-        if (waitsForNativeEnd) start()
+        if (restartImmediately) start()
         // 短暂延迟后重新开始
         else restartTimer = setTimeout(start, 200)
       },
@@ -135,6 +137,7 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
         if (!isCurrent()) return
         activeCallbacks = undefined
         stopping = false
+        nativeStopPending = false
         restartRequested = false
         speechState.error = error
         speechState.isRecording = false
@@ -201,7 +204,7 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
       stopping = false
       return
     }
-    if (stopping && !waitsForNativeEnd) {
+    if (stopping && !nativeStopPending) {
       cancelSession?.()
       return
     }

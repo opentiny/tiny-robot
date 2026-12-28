@@ -159,6 +159,51 @@ test('preserves synchronous stop and restart for a WebSpeechHandler subclass', a
   )
 })
 
+test('waits for a delegating subclass native session to end before restarting', async ({ mount, page }) => {
+  await installRecognition(page)
+  await page.clock.install()
+  const component = await mount(ExportedSpeechHookFixture, { props: { recognition: 'delegating' } })
+  await page.clock.pauseAt(Date.now() + 60_000)
+  const events = component.getByTestId('voice-events')
+  await component.getByTestId('start-voice').click()
+  await expect(component.getByTestId('delegating-active')).toHaveText('true')
+  await expect(events).toHaveText('["start"]')
+  await component.getByTestId('stop-voice').click()
+  await component.getByTestId('start-voice').click()
+  await page.clock.fastForward(300)
+  await expect(events).toHaveText('["start"]')
+  expect(await page.evaluate(() => window.senderSpeechMock!.instances.map((recognition) => recognition.stops))).toEqual(
+    [1],
+  )
+  await page.evaluate(() => {
+    const recognition = window.senderSpeechMock!.instances[0]
+    recognition.result(0, ['尾段', true])
+    recognition.onend?.()
+  })
+  await expect(events).toHaveText('["start","final:尾段","end","start"]')
+  expect(await page.evaluate(() => window.senderSpeechMock!.instances.length)).toBe(2)
+})
+
+test('completes inherited stop synchronously when the subclass starts no native session', async ({ mount, page }) => {
+  await installRecognition(page)
+  const component = await mount(ExportedSpeechHookFixture, { props: { recognition: 'custom-start' } })
+  await component.getByTestId('start-voice').click()
+  await component.getByTestId('stop-voice').click()
+  await expect(component.getByTestId('voice-events')).toHaveText('["start","end"]')
+  expect(await page.evaluate(() => window.senderSpeechMock!.instances.length)).toBe(0)
+})
+
+test('preserves the overridden stop contract when the subclass starts native recognition', async ({ mount, page }) => {
+  await installRecognition(page)
+  const component = await mount(ExportedSpeechHookFixture, { props: { recognition: 'custom-stop' } })
+  await component.getByTestId('start-voice').click()
+  await expect(component.getByTestId('delegating-active')).toHaveText('true')
+  await component.getByTestId('stop-voice').click()
+  await expect(component.getByTestId('delegating-active')).toHaveText('false')
+  await expect(component.getByTestId('voice-events')).toHaveText('["start","end"]')
+  expect(await page.evaluate(() => window.senderSpeechMock!.instances[0].stops)).toBe(1)
+})
+
 test('calls the supplied subclass stop contract on unmount', async ({ mount, page }) => {
   await installRecognition(page)
   let cleanups = 0

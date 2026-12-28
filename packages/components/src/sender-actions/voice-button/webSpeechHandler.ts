@@ -1,4 +1,11 @@
+import { toRaw } from 'vue'
 import type { SpeechCallbacks, SpeechHandler, SpeechConfig } from './speech.types'
+
+const nativeCallbacks = new WeakMap<WebSpeechHandler, SpeechCallbacks>()
+
+export function ownsNativeSession(handler: WebSpeechHandler, callbacks: SpeechCallbacks): boolean {
+  return nativeCallbacks.get(toRaw(handler)) === callbacks
+}
 
 /**
  * 内置 Web Speech API 处理器
@@ -93,6 +100,7 @@ export class WebSpeechHandler implements SpeechHandler {
     this.recognition.onerror = null
     this.recognition = undefined
     this.stopping = false
+    nativeCallbacks.delete(this)
   }
 
   /**
@@ -100,7 +108,9 @@ export class WebSpeechHandler implements SpeechHandler {
    * @param callbacks 语音识别回调函数集合
    */
   start(callbacks: SpeechCallbacks): void {
-    if (this.recognition) {
+    // Vue 代理应保留给子类，原生识别器和事件回调使用同一个原始实例。
+    const handler = toRaw(this)
+    if (handler.recognition) {
       callbacks.onError(new Error('语音识别已在运行'))
       return
     }
@@ -111,11 +121,12 @@ export class WebSpeechHandler implements SpeechHandler {
     // 绑定事件处理器
     try {
       const recognition = this.initialize()
-      this.recognition = recognition
-      this.setupEventHandlers(recognition, callbacks)
+      handler.recognition = recognition
+      nativeCallbacks.set(handler, callbacks)
+      handler.setupEventHandlers(recognition, callbacks)
       recognition.start()
     } catch (error) {
-      this.cleanup()
+      handler.cleanup()
       callbacks.onError(error instanceof Error ? error : new Error('语音识别启动失败'))
     }
   }
@@ -124,20 +135,22 @@ export class WebSpeechHandler implements SpeechHandler {
    * 停止语音识别并清理资源
    */
   stop(): void {
-    if (!this.recognition || this.stopping) return
-    this.stopping = true
+    const handler = toRaw(this)
+    if (!handler.recognition || handler.stopping) return
+    handler.stopping = true
     try {
-      this.recognition.stop()
+      handler.recognition.stop()
     } catch (error) {
-      this.cleanup()
+      handler.cleanup()
       throw error
     }
   }
 
   dispose(): void {
-    const recognition = this.recognition
-    const shouldStop = !this.stopping
-    this.cleanup()
+    const handler = toRaw(this)
+    const recognition = handler.recognition
+    const shouldStop = !handler.stopping
+    handler.cleanup()
     try {
       if (shouldStop) recognition?.stop()
     } catch (error) {
