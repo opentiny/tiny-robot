@@ -61,9 +61,7 @@ test.describe('Sender editor behavior', () => {
     await dispatchPaste(editor, 'first\r\n\r\nsecond\rthird\n')
     await editor.pressSequentially('!')
     await expect(editor.locator(':scope > p')).toHaveText(['first', '', 'second', 'third', '!'])
-    await expect
-      .poll(() => component.getByTestId('model-value').textContent())
-      .toBe('first\n\n\n\nsecond\n\nthird\n\n!')
+    await expect.poll(() => component.getByTestId('model-value').textContent()).toBe('first\n\nsecond\nthird\n!')
   })
 
   test('EDITOR-05 replaces a selection with multiple paragraphs and undoes the paste', async ({ mount }) => {
@@ -105,6 +103,114 @@ test.describe('Sender editor behavior', () => {
       }
     })
   }
+
+  for (const extension of [undefined, 'template', 'mention', 'combined'] as const) {
+    for (const text of ['a\nb', 'a\n\nb', '\na\n']) {
+      test(`SERIALIZE preserves ${JSON.stringify(text)} with ${extension ?? 'plain'} output`, async ({ mount }) => {
+        const component = await mount(SenderEditorFixture, { props: { mode: 'multiple', extension } })
+        const editor = component.locator('.ProseMirror')
+        await editor.click()
+        await dispatchPaste(editor, text)
+        await expect.poll(() => component.getByTestId('model-value').textContent()).toBe(text)
+        await expect.poll(() => component.getByTestId('input-value').textContent()).toBe(text)
+        await component.getByTestId('read-content').click()
+        await expect.poll(() => component.getByTestId('content').textContent()).toBe(text)
+        await component.getByTestId('submit').click()
+        await expect(component.getByTestId('submitted')).toHaveText(
+          JSON.stringify({ text, ...(extension ? { data: [{ type: 'text', content: text }] } : {}) }),
+        )
+        await expect(editor.locator(':scope > p')).toHaveText(text.split('\n'))
+      })
+    }
+
+    for (const maxLength of [2, 3]) {
+      test(`SERIALIZE counts breaks at limit ${maxLength} with ${extension ?? 'plain'}`, async ({ mount }) => {
+        const component = await mount(SenderEditorFixture, { props: { mode: 'multiple', extension, maxLength } })
+        const editor = component.locator('.ProseMirror')
+        await editor.click()
+        await dispatchPaste(editor, 'a\nb')
+        await expect(component.locator('.tr-sender-word-counter')).toHaveText(`3/${maxLength}`)
+        const expected =
+          maxLength === 2
+            ? ''
+            : JSON.stringify({ text: 'a\nb', ...(extension ? { data: [{ type: 'text', content: 'a\nb' }] } : {}) })
+        await component.locator('.tr-sender-submit-button').click()
+        await expect(component.getByTestId('submitted')).toHaveText(expected)
+        await editor.press('Enter')
+        await expect(component.getByTestId('submitted')).toHaveText(expected)
+        await component.getByTestId('submit').click()
+        await expect(component.getByTestId('submitted')).toHaveText(expected)
+      })
+    }
+  }
+
+  test('SERIALIZE keeps template field identity and multiline text after typing', async ({ mount }) => {
+    const component = await mount(SenderEditorFixture, {
+      props: {
+        mode: 'multiple',
+        extension: 'template',
+        defaultValue: '<p><span data-template data-id="field-1" data-content="ab">ab</span></p>',
+      },
+    })
+    const editor = component.locator('.ProseMirror')
+    const field = editor.locator('[data-node-view-content]')
+    await component.getByTestId('select-field-middle').click()
+    await dispatchPaste(editor, 'first\n\nsecond')
+    await expect(field).toHaveCount(1)
+    await expect.poll(() => field.textContent()).toBe('afirst\n\nsecondb')
+    await expect(editor.locator('.template-block')).toHaveAttribute('data-id', 'field-1')
+    await editor.press('ControlOrMeta+Z')
+    await expect.poll(() => field.textContent()).toBe('ab')
+    await component.getByTestId('select-field-middle').click()
+    await dispatchPaste(editor, 'first\n\nsecond')
+    await editor.pressSequentially('!')
+    await expect.poll(() => field.textContent()).toBe('afirst\n\nsecond!b')
+    await component.getByTestId('submit').click()
+    await expect(component.getByTestId('submitted')).toHaveText(
+      JSON.stringify({ text: 'afirst\n\nsecond!b', data: [{ type: 'block', content: 'afirst\n\nsecond!b' }] }),
+    )
+  })
+
+  test('SERIALIZE retains template, select and mention items between paragraphs', async ({ mount }) => {
+    const component = await mount(SenderEditorFixture, {
+      props: {
+        mode: 'multiple',
+        extension: 'combined',
+        maxLength: 6,
+        defaultValue: `<p><span data-mention data-id="user-1" data-label="张三" data-value="user-123">#张三</span>👨‍👩‍👧‍👦</p><p></p><p><span data-template data-id="field-1" data-content="é">é</span><span data-template-select data-id="select-1" data-value="x" data-options='[{"label":"X","value":"x"}]'></span></p>`,
+      },
+    })
+    await component.getByTestId('submit').click()
+    await expect(component.getByTestId('submitted')).toHaveText(
+      JSON.stringify({
+        text: '#张三👨‍👩‍👧‍👦\n\néx',
+        data: [
+          { type: 'mention', content: '张三', value: 'user-123' },
+          { type: 'text', content: '👨‍👩‍👧‍👦\n\n' },
+          { type: 'block', content: 'é' },
+          { type: 'select', content: 'x' },
+        ],
+      }),
+    )
+    await expect(component.locator('.tr-sender-word-counter')).toHaveText('5/6')
+  })
+
+  test('SERIALIZE undoes a cross-paragraph paste and keeps the caret after redo', async ({ mount }) => {
+    const component = await mount(SenderEditorFixture, {
+      props: { mode: 'multiple', defaultValue: '<p>before</p><p>after</p>' },
+    })
+    const editor = component.locator('.ProseMirror')
+    await editor.click()
+    await editor.press('ControlOrMeta+A')
+    await expect.poll(() => component.getByTestId('selected-text').textContent()).toBe('before\nafter')
+    await dispatchPaste(editor, 'x\n\ny')
+    await expect.poll(() => component.getByTestId('model-value').textContent()).toBe('x\n\ny')
+    await editor.press('ControlOrMeta+Z')
+    await expect(editor.locator(':scope > p')).toHaveText(['before', 'after'])
+    await editor.press('ControlOrMeta+Shift+Z')
+    await editor.pressSequentially('!')
+    await expect.poll(() => component.getByTestId('model-value').textContent()).toBe('x\n\ny!')
+  })
 
   test('EDITOR-06 prefers clipboard text/plain when HTML is also present', async ({ mount }) => {
     const component = await mount(SenderEditorFixture)

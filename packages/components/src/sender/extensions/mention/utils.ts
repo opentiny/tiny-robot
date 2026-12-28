@@ -45,9 +45,14 @@ export function getTextWithMentions(editor: Editor): string {
   const char = mentionExt?.options?.char || '@'
 
   let text = ''
+  let hasParagraph = false
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   editor.state.doc.descendants((node: any) => {
+    if (node.type.name === NODE_TYPE_NAMES.PARAGRAPH) {
+      if (hasParagraph) text += '\n'
+      hasParagraph = true
+    }
     if (node.type.name === NODE_TYPE_NAMES.MENTION) {
       // Mention 节点 (atom: true)：手动添加 char + label
       // 因为 atom 节点在 getText() 中会被跳过
@@ -58,7 +63,7 @@ export function getTextWithMentions(editor: Editor): string {
     }
   })
 
-  return text.trim()
+  return text.replace(/^[^\S\r\n]+|[^\S\r\n]+$/g, '')
 }
 
 /**
@@ -76,9 +81,21 @@ export function getTextWithMentions(editor: Editor): string {
  */
 export function getMentionStructuredData(editor: Editor): MentionStructuredItem[] {
   const items: MentionStructuredItem[] = []
+  let hasParagraph = false
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   editor.state.doc.descendants((node: any, _pos: number, parent: any) => {
+    if (node.type.name === NODE_TYPE_NAMES.PARAGRAPH) {
+      if (hasParagraph) {
+        const lastItem = items[items.length - 1]
+        if (lastItem?.type === USER_API_TYPES.TEXT) {
+          lastItem.content += '\n'
+        } else {
+          items.push({ type: USER_API_TYPES.TEXT, content: '\n' })
+        }
+      }
+      hasParagraph = true
+    }
     // 只处理段落的直接子节点，避免重复收集
     if (parent && parent.type.name === NODE_TYPE_NAMES.PARAGRAPH) {
       if (node.type.name === NODE_TYPE_NAMES.MENTION) {
