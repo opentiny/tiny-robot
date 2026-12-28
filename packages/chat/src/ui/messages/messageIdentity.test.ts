@@ -205,6 +205,33 @@ describe('Chat message reuse', () => {
     expect(reuseUnchangedMessage(previous, next)).toBe(next)
   })
 
+  it('detects a nested property that becomes non-enumerable', () => {
+    const details = { text: 'done' }
+    const message = { role: 'assistant', content: 'done', state: { details } }
+    const previous = deriveFirst(message)
+    Object.defineProperty(details, 'text', { enumerable: false })
+    const next = derive(message)
+    expect(reuseUnchangedMessage(previous, next)).toBe(next)
+  })
+
+  it('reuses messages with up to 100 properties, counting those that follow nested objects', () => {
+    // The derived message has 5 fields, and each of the 5 nested objects has 19 properties.
+    const createState = () => {
+      let state: Record<string, unknown> = Object.fromEntries(Array.from({ length: 19 }, (_, id) => [`p${id}`, id]))
+      for (let depth = 0; depth < 4; depth++) {
+        state = { child: state, ...Object.fromEntries(Array.from({ length: 18 }, (_, id) => [`p${id}`, id])) }
+      }
+      return state
+    }
+    const atLimit = { role: 'assistant', content: 'done', state: createState() }
+    const reused = deriveFirst(atLimit)
+    expect(reuseUnchangedMessage(reused, derive(atLimit))).toBe(reused)
+
+    const overLimit = { role: 'assistant', content: 'done', state: { ...createState(), extra: true } }
+    const next = derive(overLimit)
+    expect(reuseUnchangedMessage(deriveFirst(overLimit), next)).toBe(next)
+  })
+
   it('does not run nested accessors', () => {
     let reads = 0
     const metadata = {

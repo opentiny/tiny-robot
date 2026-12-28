@@ -24,8 +24,8 @@ export function createMessageIdentity(scope: string) {
   }
 }
 
-/** Limits the entries recorded per message, which bounds the cost of checking messages that carry large data. */
-const MAX_SNAPSHOT_ENTRIES = 200
+/** Limits the properties inspected per message, which bounds the cost of checking messages that carry large data. */
+const MAX_INSPECTED_PROPERTIES = 100
 const messageSnapshots = new WeakMap<ChatMessageItem, readonly unknown[]>()
 /**
  * Raw field values that cannot be recorded, and nested objects that exceed the limit on their own. They are never
@@ -36,9 +36,9 @@ const unsupportedValues = new WeakSet<object>()
 const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null
 
 /**
- * Flatten a message and its nested data into a list of values, object identities, key counts and keys. Two equal lists
- * describe the same data. Nested data is read from the raw objects, which avoids proxy overhead and detects mutations
- * that do not notify renderers.
+ * Flatten a message and its nested data into a list of values, object identities, key counts, keys and whether each key
+ * is enumerable. Two equal lists describe the same data. Nested data is read from the raw objects, which avoids proxy
+ * overhead and detects mutations that do not notify renderers.
  *
  * Only plain data is supported. Accessors, functions and class instances can return different results without any
  * recorded value changing, and accessors must not run outside their proxy, so messages holding them return undefined.
@@ -49,6 +49,7 @@ function takeMessageSnapshot(message: ChatMessageItem): readonly unknown[] | und
 
   const snapshot: unknown[] = []
   const visited = new Set<object>()
+  let remaining = MAX_INSPECTED_PROPERTIES - fields.length
   const record = (value: unknown): boolean => {
     snapshot.push(value)
     if (!isObject(value)) return typeof value !== 'function'
@@ -59,12 +60,13 @@ function takeMessageSnapshot(message: ChatMessageItem): readonly unknown[] | und
     const prototype = Object.getPrototypeOf(target)
     if (prototype !== Object.prototype && prototype !== Array.prototype && prototype !== null) return false
     const keys = Reflect.ownKeys(target)
-    if (keys.length > MAX_SNAPSHOT_ENTRIES) unsupportedValues.add(target)
+    if (keys.length > MAX_INSPECTED_PROPERTIES) unsupportedValues.add(target)
+    remaining -= keys.length
+    if (remaining < 0) return false
     snapshot.push(keys.length)
-    if (snapshot.length + keys.length * 2 > MAX_SNAPSHOT_ENTRIES) return false
     return keys.every((key) => {
       const descriptor = Reflect.getOwnPropertyDescriptor(target, key)
-      snapshot.push(key)
+      snapshot.push(key, descriptor?.enumerable)
       return descriptor !== undefined && 'value' in descriptor && record(descriptor.value)
     })
   }
