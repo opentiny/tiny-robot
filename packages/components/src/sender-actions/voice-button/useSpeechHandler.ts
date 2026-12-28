@@ -6,7 +6,7 @@ import type {
   SpeechCallbacks,
   SpeechHandler,
 } from './speech.types'
-import { ownsNativeSession, WebSpeechHandler } from './webSpeechHandler'
+import { ownsNativeSession, startWithNativeOwner, WebSpeechHandler } from './webSpeechHandler'
 
 /**
  * 语音识别处理 Hook
@@ -188,7 +188,8 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
     }
     onSessionStart?.()
     try {
-      void handler.start(callbacks)?.catch(onStartError)
+      const completion = usesNativeStop ? startWithNativeOwner(handler, callbacks) : handler.start(callbacks)
+      void completion?.catch(onStartError)
     } catch (error) {
       onStartError(error)
     }

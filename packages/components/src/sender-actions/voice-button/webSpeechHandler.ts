@@ -2,6 +2,20 @@ import { toRaw } from 'vue'
 import type { SpeechCallbacks, SpeechHandler, SpeechConfig } from './speech.types'
 
 const nativeCallbacks = new WeakMap<WebSpeechHandler, SpeechCallbacks>()
+const startingCallbacks = new WeakMap<WebSpeechHandler, SpeechCallbacks>()
+
+export function startWithNativeOwner(handler: WebSpeechHandler, callbacks: SpeechCallbacks): Promise<void> | void {
+  const rawHandler = toRaw(handler)
+  const previous = startingCallbacks.get(rawHandler)
+  // 绑定当前同步启动调用，避免共享处理器的嵌套启动混淆会话归属。
+  startingCallbacks.set(rawHandler, callbacks)
+  try {
+    return handler.start(callbacks)
+  } finally {
+    if (previous) startingCallbacks.set(rawHandler, previous)
+    else startingCallbacks.delete(rawHandler)
+  }
+}
 
 export function ownsNativeSession(handler: WebSpeechHandler, callbacks: SpeechCallbacks): boolean {
   return nativeCallbacks.get(toRaw(handler)) === callbacks
@@ -122,7 +136,7 @@ export class WebSpeechHandler implements SpeechHandler {
     try {
       const recognition = this.initialize()
       handler.recognition = recognition
-      nativeCallbacks.set(handler, callbacks)
+      nativeCallbacks.set(handler, startingCallbacks.get(handler) ?? callbacks)
       handler.setupEventHandlers(recognition, callbacks)
       recognition.start()
     } catch (error) {
