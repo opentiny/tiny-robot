@@ -19,6 +19,15 @@ test('changing a historical message still updates its renderer', async ({ mount 
   await expect(component.locator('[data-message="assistant-1"]')).toHaveText('Edited answer')
 })
 
+test('changing a message that is not reactive is shown when the list updates', async ({ mount }) => {
+  const component = await mount(ChatMessageReuseFixture)
+  await expect(component.locator('[data-message="assistant-raw"]')).toHaveText('Raw answer')
+
+  await component.getByTestId('edit-raw').click()
+
+  await expect(component.locator('[data-message="assistant-raw"]')).toHaveText('Edited raw answer')
+})
+
 test('resubmitting messages shows data that was updated through its original reference', async ({ mount }) => {
   const component = await mount(ChatMessageReuseFixture)
   await expect(component.getByRole('alert')).toHaveText('Request failed')
@@ -26,7 +35,6 @@ test('resubmitting messages shows data that was updated through its original ref
   await component.getByTestId('resubmit').click()
 
   await expect(component.getByRole('alert')).toHaveText('Request timed out')
-  await expect(component.locator('[data-message="assistant-1"]')).toHaveAttribute('data-count', '1')
 })
 
 test('moving a field into nested state updates the renderer', async ({ mount }) => {

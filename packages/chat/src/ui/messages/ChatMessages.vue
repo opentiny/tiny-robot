@@ -1,5 +1,18 @@
 <script setup lang="ts">
-import { computed, getCurrentInstance, h, mergeProps, nextTick, provide, ref, shallowRef, watch } from 'vue'
+import {
+  computed,
+  getCurrentInstance,
+  h,
+  isReactive,
+  isShallow,
+  mergeProps,
+  nextTick,
+  provide,
+  ref,
+  shallowRef,
+  watch,
+  type ComputedRef,
+} from 'vue'
 import {
   BubbleRenderers,
   TrBubbleList,
@@ -22,7 +35,6 @@ import {
   getAdditionalAnchorIndexes,
   getMessageAnchorText,
   resolveStreamState,
-  reuseUnchangedMessage,
 } from './messageIdentity'
 import { useChatStreamState } from './useChatStreamState'
 import { useChatAutoScroll } from './useChatAutoScroll'
@@ -109,17 +121,25 @@ const getMessageStreamState = useChatStreamState(
   () => props.conversationId,
   messageIdentity,
 )
-let previousBubbleMessages: ChatMessageItem[] = []
-const bubbleMessages = computed<ChatMessageItem[]>(() => {
-  previousBubbleMessages = props.messages.map((message, index) =>
-    reuseUnchangedMessage(previousBubbleMessages[index], {
-      ...message,
-      renderKey: messageIdentity(message, props.conversationId),
-      streamState: resolveStreamState(message, props.request, getMessageStreamState(message)),
-    }),
-  )
-  return previousBubbleMessages
-})
+/** Shallow copies of deeply reactive messages. Each one is recreated only when a field of its message changes. */
+const messageFields = new WeakMap<ChatMessageItem, ComputedRef<ChatMessageItem>>()
+const derivedMessages = new WeakMap<ChatMessageItem, ChatMessageItem>()
+const bubbleMessages = computed<ChatMessageItem[]>(() =>
+  props.messages.map((message) => {
+    const renderKey = messageIdentity(message, props.conversationId)
+    const streamState = resolveStreamState(message, props.request, getMessageStreamState(message))
+    // Fields of other messages can change without a notification, so they are copied on every update.
+    if (!isReactive(message) || isShallow(message)) return { ...message, renderKey, streamState }
+
+    let fields = messageFields.get(message)
+    if (!fields) messageFields.set(message, (fields = computed(() => ({ ...message }))))
+    const previous = derivedMessages.get(fields.value)
+    if (previous?.renderKey === renderKey && previous.streamState === streamState) return previous
+    const derived = { ...fields.value, renderKey, streamState }
+    derivedMessages.set(fields.value, derived)
+    return derived
+  }),
+)
 const lastVisibleIndex = computed(() => {
   const indexes = bubbleMessages.value
     .map((message, index) => (bubbleListProps.value.roleConfigs?.[message.role ?? '']?.hidden ? -1 : index))

@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import { computed, defineComponent, h, reactive, ref, type PropType } from 'vue'
+import { computed, defineComponent, h, markRaw, reactive, ref, type PropType } from 'vue'
 import type { BubbleContentRendererProps } from '@opentiny/tiny-robot'
-import ChatMessages from '../../../chat/src/ui/messages/ChatMessages.vue'
-import { resolveChatUIOptions } from '../../../chat/src/ui/resolveOptions'
-import type { ChatMessageItem } from '../../../chat/src/types'
+import { TrChatUI, type ChatMessageItem, type ChatUIOptions } from '@opentiny/tiny-robot-chat'
 
 const error = { message: 'Request failed' }
 /** The accessor only works through the reactive proxy, which unwraps `title`. */
@@ -13,7 +11,9 @@ const accessorMetadata = reactive({
   },
   title: ref('ready'),
 })
+const rawMessage: ChatMessageItem = markRaw({ id: 'assistant-raw', role: 'assistant', content: 'Raw answer' })
 const messages = ref<ChatMessageItem[]>([
+  rawMessage,
   { id: 'assistant-accessor', role: 'assistant', content: 'Accessor answer', metadata: accessorMetadata },
   { id: 'assistant-loading', role: 'assistant', content: 'Loaded answer', state: {}, loading: true },
   { id: 'assistant-error', role: 'assistant', content: '', state: { error } },
@@ -38,7 +38,7 @@ const DerivedRenderer = defineComponent({
     return () => h('span', { 'data-message': props.message.id, 'data-count': derived.value.count }, derived.value.text)
   },
 })
-const options = resolveChatUIOptions({
+const options: ChatUIOptions = {
   bubble: {
     bubbleProvider: {
       contentRendererMatches: [
@@ -46,13 +46,18 @@ const options = resolveChatUIOptions({
       ],
     },
   },
-})
+}
 const getMessage = (id: string) => messages.value.find((message) => message.id === id)!
 const append = () => {
   getMessage('assistant-2').content += '.'
 }
 const editHistory = () => {
   getMessage('assistant-1').content = 'Edited answer'
+}
+/** Changing a raw message notifies nothing, so it is shown by the next update of the list. */
+const editRawAndAppend = () => {
+  rawMessage.content = 'Edited raw answer'
+  append()
 }
 const moveLoadingIntoState = () => {
   const message = getMessage('assistant-loading')
@@ -70,18 +75,9 @@ const resubmitWithUpdatedError = () => {
   <div>
     <button type="button" data-testid="append" @click="append">Append</button>
     <button type="button" data-testid="edit-history" @click="editHistory">Edit history</button>
+    <button type="button" data-testid="edit-raw" @click="editRawAndAppend">Edit raw</button>
     <button type="button" data-testid="move-loading" @click="moveLoadingIntoState">Move loading</button>
     <button type="button" data-testid="resubmit" @click="resubmitWithUpdatedError">Resubmit</button>
-    <ChatMessages
-      :messages="messages"
-      :scroll-target="null"
-      :options="options.bubble"
-      :welcome="false"
-      :prompts="false"
-      :labels="options.labels"
-      :is-empty="false"
-      :center-empty-state="false"
-      :center-welcome-composer="false"
-    />
+    <TrChatUI :data="{ bubble: { messages } }" :ui="options" />
   </div>
 </template>

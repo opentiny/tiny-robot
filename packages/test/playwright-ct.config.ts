@@ -23,6 +23,10 @@ export default defineConfig({
       resolve: {
         alias: [
           {
+            find: /^@opentiny\/tiny-robot-chat$/,
+            replacement: fileURLToPath(new URL('../chat/src/index.ts', import.meta.url)),
+          },
+          {
             find: /^@opentiny\/tiny-robot$/,
             replacement: fileURLToPath(new URL('../components/src/index.ts', import.meta.url)),
           },
