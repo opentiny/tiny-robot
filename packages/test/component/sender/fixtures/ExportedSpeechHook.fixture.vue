@@ -8,7 +8,8 @@ import type { WebSpeechHandler as SourceWebSpeechHandler } from '../../../../com
 const BuiltWebSpeechHandler: typeof SourceWebSpeechHandler = WebSpeechHandler
 
 const props = defineProps<{
-  recognition?: 'default' | 'custom' | 'subclass' | 'delegating' | 'wrapped' | 'custom-start' | 'custom-stop'
+  recognition?:
+    'default' | 'custom' | 'subclass' | 'delegating' | 'wrapped' | 'async-wrapped' | 'custom-start' | 'custom-stop'
   handler?: SpeechHandler
 }>()
 const emit = defineEmits<{ cleanup: [] }>()
@@ -55,6 +56,12 @@ class CustomStopSpeechHandler extends DelegatingSpeechHandler {
     super.stop()
   }
 }
+class AsyncSpeechHandler extends BuiltWebSpeechHandler {
+  async start(callbacks: SpeechCallbacks) {
+    await Promise.resolve()
+    super.start({ ...callbacks, onFinal: (transcript) => callbacks.onFinal(transcript.trim()) })
+  }
+}
 const delegatingHandler = reactive(
   props.recognition === 'custom-stop' ? new CustomStopSpeechHandler() : new DelegatingSpeechHandler(),
 )
@@ -65,6 +72,7 @@ const handlers = {
   subclass: subclassHandler,
   delegating: delegatingHandler,
   wrapped: delegatingHandler,
+  'async-wrapped': reactive(new AsyncSpeechHandler({})),
   'custom-start': delegatingHandler,
   'custom-stop': delegatingHandler,
 }
