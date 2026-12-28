@@ -235,6 +235,13 @@ try {
     `
     import { createModelSelectorStore } from '@opentiny/tiny-robot-core'
     import { createAnchorStore } from '@opentiny/tiny-robot-core/anchor'
+    import { createBubbleMessageKeyResolver, getBubbleMessageGroups, reconcileBubbleMessageGroups } from '@opentiny/tiny-robot-core/bubble'
+    const groups = getBubbleMessageGroups([{ role: 'user', text: 'hello' }])
+    const text: string = reconcileBubbleMessageGroups(groups).groups[0].group.messages[0].text
+    const resolveKey = createBubbleMessageKeyResolver(groups[0].messages)
+    resolveKey(groups[0].messages[0])
+    const anonymous = getBubbleMessageGroups([{ content: 'hello' }])
+    const content: string = reconcileBubbleMessageGroups(anonymous).groups[0].group.messages[0].content
     void [createModelSelectorStore, createAnchorStore]
   `,
   )
@@ -258,11 +265,18 @@ try {
   // Load the root entry in Node before making the DOM dependencies available.
   const assertNoDom =
     "if (typeof globalThis.window !== 'undefined' || typeof globalThis.document !== 'undefined') throw new Error('Expected no-DOM Node environment');"
+  const assertBubble = `
+    const groups = core.getBubbleMessageGroups([{ id: 'a' }, { id: 'b' }])
+    const { groups: keyed } = bubble.reconcileBubbleMessageGroups(groups)
+    if (keyed.length !== 1 || bubble.resolveBubbleMessageIndex(keyed[0].group, 1) !== 1)
+      throw new Error('Bubble message grouping mismatch')
+  `
   run(
     process.execPath,
     [
       '-e',
-      `${assertNoDom} const core = require('@opentiny/tiny-robot-core'); if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root CJS missing createModelSelectorStore'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root CJS store snapshot mismatch');`,
+      `${assertNoDom} const core = require('@opentiny/tiny-robot-core'); if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root CJS missing createModelSelectorStore'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root CJS store snapshot mismatch');
+       const bubble = require('@opentiny/tiny-robot-core/bubble'); ${assertBubble}`,
     ],
     reactAppDir,
   )
@@ -271,7 +285,8 @@ try {
     [
       '--input-type=module',
       '-e',
-      `${assertNoDom} const core = await import('@opentiny/tiny-robot-core'); if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root ESM missing createModelSelectorStore'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root ESM store snapshot mismatch');`,
+      `${assertNoDom} const core = await import('@opentiny/tiny-robot-core'); if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root ESM missing createModelSelectorStore'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root ESM store snapshot mismatch');
+       const bubble = await import('@opentiny/tiny-robot-core/bubble'); ${assertBubble}`,
     ],
     reactAppDir,
   )
@@ -369,7 +384,8 @@ export function App() {
   ]
   const node16Imports = allDualSpecifiers.map((spec, idx) => `import * as m${idx} from '${spec}'`).join('\n')
   const node16Probe = `${node16Imports}
-import { createModelSelectorStore as createRootModelSelectorStore } from '@opentiny/tiny-robot-core'
+import { createModelSelectorStore as createRootModelSelectorStore, getBubbleMessageGroups } from '@opentiny/tiny-robot-core'
+import { createBubbleMessageKeyResolver } from '@opentiny/tiny-robot-core/bubble'
 import { createFloatingController, resolveOverlayTarget } from '@opentiny/tiny-robot-core/dom'
 import { createModelSelectorStore } from '@opentiny/tiny-robot-core/model-selector'
 import { Anchor, TrModelSelector, useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
@@ -382,6 +398,8 @@ import { IconDeepseek as RawIcon } from '@opentiny/tiny-robot-svgs/raw'
 export const check = [
   ${allDualSpecifiers.map((_, idx) => `m${idx}`).join(', ')},
   createRootModelSelectorStore,
+  getBubbleMessageGroups,
+  createBubbleMessageKeyResolver,
   resolveOverlayTarget,
   createFloatingController,
   createModelSelectorStore,
