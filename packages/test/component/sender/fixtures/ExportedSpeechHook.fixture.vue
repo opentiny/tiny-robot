@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, shallowRef } from 'vue'
+import { computed, reactive, ref, shallowRef } from 'vue'
 // @ts-expect-error The built JavaScript subpath has no declaration file.
 import { useSpeechHandler, WebSpeechHandler } from '@opentiny/tiny-robot/dist/sender-actions/index.js'
 import type { SpeechCallbacks, SpeechHandler, SpeechHookOptions } from '@opentiny/tiny-robot'
@@ -9,25 +9,31 @@ const emit = defineEmits<{ cleanup: [] }>()
 const starts = shallowRef(0)
 const events = ref<string[]>([])
 class CustomSpeechHandler extends WebSpeechHandler {
+  active = false
+
   constructor() {
     super({})
   }
 
   start(callbacks: SpeechCallbacks) {
+    this.active = true
     callbacks.onStart()
   }
 
   stop() {
+    this.active = false
     events.value.push('cleanup')
     emit('cleanup')
   }
 }
+const subclassHandler = reactive(new CustomSpeechHandler())
+const subclassActive = computed(() => subclassHandler.active)
 const options: SpeechHookOptions = props.recognition
   ? {
       customHandler:
         props.handler ??
         (props.recognition === 'subclass'
-          ? new CustomSpeechHandler()
+          ? subclassHandler
           : props.recognition === 'custom'
             ? ref(new WebSpeechHandler({ lang: 'zh-CN' })).value
             : undefined),
@@ -55,6 +61,7 @@ const { start, stop, speechState } = useSpeechHandler(options)
     <button type="button" data-testid="stop-voice" @click="stop">stop</button>
     <output data-testid="voice-events">{{ JSON.stringify(events) }}</output>
     <output data-testid="recording">{{ speechState.isRecording }}</output>
+    <output data-testid="subclass-active">{{ subclassActive }}</output>
   </div>
   <button v-else type="button" @click="start">启动次数 {{ starts }}</button>
 </template>

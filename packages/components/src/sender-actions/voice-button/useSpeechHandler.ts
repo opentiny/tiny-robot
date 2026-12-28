@@ -41,15 +41,15 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
   speechState.isSupported = options.customHandler ? options.customHandler.isSupported() : isBuiltinSupported
 
   // 选择语音处理器：如果提供了 customHandler，直接使用；否则在支持的情况下创建 WebSpeechHandler
-  const customHandler =
-    options.customHandler instanceof WebSpeechHandler ? toRaw(options.customHandler) : options.customHandler
+  const customHandler = options.customHandler
   const nativeHandler = !customHandler && isBuiltinSupported ? new WebSpeechHandler(options) : null
-  const handler: SpeechHandler | null = customHandler ?? nativeHandler
+  const candidate: SpeechHandler | null = customHandler ?? nativeHandler
   // 子类覆写启停方法后仍遵循自定义处理器的停止契约。
   const waitsForNativeEnd =
-    handler instanceof WebSpeechHandler &&
-    handler.start === WebSpeechHandler.prototype.start &&
-    handler.stop === WebSpeechHandler.prototype.stop
+    candidate instanceof WebSpeechHandler &&
+    candidate.start === WebSpeechHandler.prototype.start &&
+    candidate.stop === WebSpeechHandler.prototype.stop
+  const handler = waitsForNativeEnd ? toRaw(candidate) : candidate
 
   const stopSession = () => {
     const callbacks = activeCallbacks

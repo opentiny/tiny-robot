@@ -145,8 +145,11 @@ test('allows a rejected shared owner to start after the active session ends', as
 test('preserves synchronous stop and restart for a WebSpeechHandler subclass', async ({ mount, page }) => {
   await installRecognition(page)
   const component = await mount(ExportedSpeechHookFixture, { props: { recognition: 'subclass' } })
+  await expect(component.getByTestId('subclass-active')).toHaveText('false')
   await component.getByTestId('start-voice').click()
+  await expect(component.getByTestId('subclass-active')).toHaveText('true')
   await component.getByTestId('stop-voice').click()
+  await expect(component.getByTestId('subclass-active')).toHaveText('false')
   await expect(component.getByTestId('recording')).toHaveText('false')
   await expect(component.getByTestId('voice-events')).toHaveText('["start","cleanup","end"]')
   await component.getByTestId('start-voice').click()
@@ -536,6 +539,33 @@ test('review-2: synchronous input edits survive subsequent replacement finals', 
   await expect(component.getByTestId('model-value')).toHaveText('新草稿')
   await expect(component.getByTestId('voice-events')).toHaveText('["start","final:第一句","final:第二句"]')
 })
+
+for (const autoReplace of [false, true]) {
+  for (const templateContent of [false, true]) {
+    test(`preserves an appended replacement draft with autoReplace=${autoReplace}, template=${templateContent}`, async ({
+      mount,
+      page,
+    }) => {
+      await installRecognition(page)
+      const component = await mount(SenderActionsFixture, {
+        props: {
+          nativeSpeechConfig: config,
+          autoReplace,
+          templateContent,
+          initialValue: templateContent ? '<p><span data-template>模板</span></p><p>旧草稿</p>' : '旧草稿',
+          replaceDraftInAppendTransaction: true,
+        },
+      })
+      await voiceButton(component).click()
+      await page.evaluate(() => window.senderSpeechMock!.instances[0].result(0, ['第一句', true]))
+      await expect(component.locator('[contenteditable=true]')).toHaveText('新的独立草稿')
+      await page.evaluate(() => window.senderSpeechMock!.instances[0].result(1, ['第一句', true], ['第二句', true]))
+      await expect(component.locator('[contenteditable=true]')).toHaveText('新的独立草稿')
+      await expect(component.getByTestId('model-value')).toHaveText('新的独立草稿')
+      await expect(component.getByTestId('voice-events')).toHaveText('["start","final:第一句","final:第二句"]')
+    })
+  }
+}
 
 for (const mode of ['plain', 'template', 'new draft'] as const) {
   test(
