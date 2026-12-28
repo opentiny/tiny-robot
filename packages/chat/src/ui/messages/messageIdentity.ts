@@ -44,7 +44,9 @@ const isObject = (value: unknown): value is object => typeof value === 'object' 
  * recorded value changing, and accessors must not run outside their proxy, so messages holding them return undefined.
  */
 function takeMessageSnapshot(message: ChatMessageItem): readonly unknown[] | undefined {
-  const fields = Reflect.ownKeys(message).map((key) => [key, Reflect.get(message, key) as unknown] as const)
+  const messageKeys = Reflect.ownKeys(message)
+  if (messageKeys.length > MAX_INSPECTED_PROPERTIES) return undefined
+  const fields = messageKeys.map((key) => [key, Reflect.get(message, key) as unknown] as const)
   if (fields.some(([, value]) => isObject(value) && unsupportedValues.has(toRaw(value)))) return undefined
 
   const snapshot: unknown[] = []

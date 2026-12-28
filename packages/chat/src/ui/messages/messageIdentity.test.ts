@@ -232,6 +232,23 @@ describe('Chat message reuse', () => {
     expect(reuseUnchangedMessage(deriveFirst(overLimit), next)).toBe(next)
   })
 
+  it('reuses messages with up to 100 fields when none of them hold nested data', () => {
+    // Deriving adds renderKey and streamState to role, content and the extension fields.
+    const createMessage = (extensionCount: number) => ({
+      role: 'assistant',
+      content: 'done',
+      ...Object.fromEntries(Array.from({ length: extensionCount }, (_, id) => [`field${id}`, id])),
+    })
+    const atLimit = createMessage(96)
+    const reused = deriveFirst(atLimit)
+    expect(Object.keys(reused)).toHaveLength(100)
+    expect(reuseUnchangedMessage(reused, derive(atLimit))).toBe(reused)
+
+    const overLimit = createMessage(97)
+    const next = derive(overLimit)
+    expect(reuseUnchangedMessage(deriveFirst(overLimit), next)).toBe(next)
+  })
+
   it('does not run nested accessors', () => {
     let reads = 0
     const metadata = {
