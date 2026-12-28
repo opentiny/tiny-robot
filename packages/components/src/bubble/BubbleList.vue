@@ -67,15 +67,20 @@ watch(
 // 设置复制事件处理器，清理复制文本中的多余换行
 useCopyCleanup(scrollContainerRef)
 
-let committedHistory: BubbleGroupHistory | undefined
+let committedKeys: BubbleGroupHistory['groupKeys'] = new Map()
+let nextKey = 0
 const messageGroups = computed(() => {
   const groups = getBubbleMessageGroups(props.messages, props.groupStrategy, props.dividerRole, props.roleConfigs)
-  const result = reconcileBubbleMessageGroups(groups, committedHistory)
-  // 子组件挂载时可能再次重排消息。提交当前 VNode 用过的历史，避免重新读取已失效的计算值。
+  const result = reconcileBubbleMessageGroups(groups, { groupKeys: committedKeys, nextKey })
   return {
     groups: result.groups,
+    // Suspense 会推迟挂载和更新回调。同步预留本轮编号，避免等待期间重排时把旧编号分给其他组。
+    reserve() {
+      nextKey = result.history.nextKey
+    },
+    // 子组件挂载时可能再次重排消息，只提交当前 VNode 实际使用的映射。
     commit() {
-      committedHistory = result.history
+      committedKeys = result.history.groupKeys
     },
   }
 })
@@ -127,6 +132,8 @@ defineExpose({
     <div
       class="tr-bubble-list__content"
       ref="contentRef"
+      :onVnodeBeforeMount="messageGroups.reserve"
+      :onVnodeBeforeUpdate="messageGroups.reserve"
       :onVnodeMounted="messageGroups.commit"
       :onVnodeUpdated="messageGroups.commit"
     >

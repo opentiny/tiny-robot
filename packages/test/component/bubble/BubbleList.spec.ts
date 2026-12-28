@@ -38,6 +38,22 @@ test.describe('BubbleList', () => {
     await expect(fields.first()).toHaveValue('Oslo')
     await expect(fields.last()).toHaveAccessibleName('North')
     await expect(fields.last()).toHaveValue('London')
+
+    await fields.last().fill('Edinburgh')
+    await list.getByRole('button', { name: 'Reverse' }).click()
+    await expect(fields.first()).toHaveAccessibleName('North')
+    await expect(fields.first()).toHaveValue('Edinburgh')
+    await expect(fields.last()).toHaveAccessibleName('South')
+    await expect(fields.last()).toHaveValue('Oslo')
+  })
+
+  test('keeps drafts with their messages when the list reorders before Suspense resolves', async ({ mount }) => {
+    const list = await mount(BubbleListDrafts, { props: { pending: true } })
+    const fields = list.getByRole('textbox')
+    await expect(fields.first()).toHaveAccessibleName('South')
+    await expect(fields.first()).toHaveValue('Oslo')
+    await expect(fields.last()).toHaveAccessibleName('North')
+    await expect(fields.last()).toHaveValue('London')
   })
 
   test('renders each message once after reordering around duplicate IDs', async ({ mount }) => {
