@@ -1,50 +1,5 @@
 import { toRaw } from 'vue'
-import type { SpeechCallbacks, SpeechHandler, SpeechConfig, SpeechStartContext } from './speech.types'
-
-const nativeCallbacks = new WeakMap<WebSpeechHandler, SpeechCallbacks>()
-const startingCallbacks = new WeakMap<WebSpeechHandler, SpeechCallbacks>()
-const callbackOwners = new WeakMap<SpeechCallbacks[keyof SpeechCallbacks], SpeechCallbacks>()
-const contextOwners = new WeakMap<SpeechStartContext, SpeechCallbacks>()
-const nativeDisposeListeners = new WeakMap<SpeechCallbacks, () => void>()
-const notifyingStart = new WeakSet<WebSpeechHandler>()
-const sessionOwner = Symbol('speech session owner')
-type SessionCallbacks = SpeechCallbacks & { [sessionOwner]?: SpeechCallbacks }
-
-export function startWithNativeOwner(handler: WebSpeechHandler, callbacks: SpeechCallbacks): Promise<void> | void {
-  // 绑定当前同步启动调用，避免共享处理器的嵌套启动混淆会话归属。
-  // 可枚举标识随回调对象展开复制，在异步初始化后仍关联原始会话。
-  const sessionCallbacks: SessionCallbacks = callbacks
-  sessionCallbacks[sessionOwner] = callbacks
-  callbackOwners.set(callbacks.onStart, callbacks)
-  callbackOwners.set(callbacks.onInterim, callbacks)
-  callbackOwners.set(callbacks.onFinal, callbacks)
-  callbackOwners.set(callbacks.onEnd, callbacks)
-  callbackOwners.set(callbacks.onError, callbacks)
-  const rawHandler = toRaw(handler)
-  const context: SpeechStartContext = { sessionId: Symbol('speech session') }
-  contextOwners.set(context, callbacks)
-  const previousCallbacks = startingCallbacks.get(rawHandler)
-  startingCallbacks.set(rawHandler, callbacks)
-  try {
-    return handler.start(callbacks, context)
-  } finally {
-    if (previousCallbacks) startingCallbacks.set(rawHandler, previousCallbacks)
-    else startingCallbacks.delete(rawHandler)
-  }
-}
-
-export function registerNativeDispose(callbacks: SpeechCallbacks, listener: () => void): void {
-  nativeDisposeListeners.set(callbacks, listener)
-}
-
-export function ownsNativeSession(handler: WebSpeechHandler, callbacks: SpeechCallbacks): boolean {
-  return nativeCallbacks.get(toRaw(handler)) === callbacks
-}
-
-export function claimNativeSessionOnStart(handler: WebSpeechHandler, callbacks: SpeechCallbacks): void {
-  const rawHandler = toRaw(handler)
-  if (notifyingStart.has(rawHandler)) nativeCallbacks.set(rawHandler, callbacks)
-}
+import type { SpeechCallbacks, SpeechHandler, SpeechConfig } from './speech.types'
 
 /**
  * 内置 Web Speech API 处理器
@@ -98,13 +53,7 @@ export class WebSpeechHandler implements SpeechHandler {
     const finals: string[] = []
     let hadInterim = false
     recognition.onstart = () => {
-      if (this.recognition !== recognition || this.stopping) return
-      notifyingStart.add(this)
-      try {
-        callbacks.onStart()
-      } finally {
-        notifyingStart.delete(this)
-      }
+      if (this.recognition === recognition && !this.stopping) callbacks.onStart()
     }
     recognition.onend = () => {
       if (this.recognition !== recognition) return
@@ -139,23 +88,19 @@ export class WebSpeechHandler implements SpeechHandler {
    */
   private cleanup(): void {
     if (!this.recognition) return
-    const owner = nativeCallbacks.get(this)
     this.recognition.onstart = null
     this.recognition.onend = null
     this.recognition.onresult = null
     this.recognition.onerror = null
     this.recognition = undefined
     this.stopping = false
-    nativeCallbacks.delete(this)
-    if (owner) nativeDisposeListeners.delete(owner)
   }
 
   /**
    * 开始语音识别
    * @param callbacks 语音识别回调函数集合
    */
-  start(callbacks: SpeechCallbacks, context?: SpeechStartContext): void {
-    // Vue 代理应保留给子类，原生识别器和事件回调使用同一个原始实例。
+  start(callbacks: SpeechCallbacks): void {
     const handler = toRaw(this)
     if (handler.recognition) {
       callbacks.onError(new Error('语音识别已在运行'))
@@ -169,20 +114,6 @@ export class WebSpeechHandler implements SpeechHandler {
     try {
       const recognition = this.initialize()
       handler.recognition = recognition
-      nativeCallbacks.set(
-        handler,
-        toRaw(
-          (context && contextOwners.get(context)) ??
-            (callbacks as SessionCallbacks)[sessionOwner] ??
-            callbackOwners.get(callbacks.onStart) ??
-            callbackOwners.get(callbacks.onInterim) ??
-            callbackOwners.get(callbacks.onFinal) ??
-            callbackOwners.get(callbacks.onEnd) ??
-            callbackOwners.get(callbacks.onError) ??
-            startingCallbacks.get(handler) ??
-            callbacks,
-        ),
-      )
       handler.setupEventHandlers(recognition, callbacks)
       recognition.start()
     } catch (error) {
@@ -209,11 +140,8 @@ export class WebSpeechHandler implements SpeechHandler {
   dispose(): void {
     const handler = toRaw(this)
     const recognition = handler.recognition
-    const owner = nativeCallbacks.get(handler)
-    const onDispose = owner && nativeDisposeListeners.get(owner)
     const shouldStop = !handler.stopping
     handler.cleanup()
-    onDispose?.()
     try {
       if (shouldStop) recognition?.stop()
     } catch (error) {

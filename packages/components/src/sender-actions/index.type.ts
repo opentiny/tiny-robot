@@ -13,7 +13,6 @@ export type {
   SpeechHandler,
   SpeechState,
   SpeechCallbacks,
-  SpeechStartContext,
   SpeechHookOptions,
   SpeechHandlerResult,
 } from './voice-button/speech.types'
