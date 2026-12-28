@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { toolPlugin } from '../../../kit/src/vue/message/plugins/toolPlugin'
-import { useAskUserRuntime } from '../../../kit/src/vue/message/useAskUserRuntime'
-import { useMessage } from '../../../kit/src/vue/message/useMessage'
-import type { ChatCompletion, ResponseProvider } from '../../../kit/src/vue/message/types'
-import BubbleList from '../../../components/src/bubble/BubbleList.vue'
+import {
+  toolPlugin,
+  useAskUserRuntime,
+  useMessage,
+  type ChatCompletion,
+  type ResponseProvider,
+} from '@opentiny/tiny-robot-kit'
+import { BubbleList } from '@opentiny/tiny-robot'
 
 const props = defineProps<{ maxToolRounds?: number; delayToolPreparation?: boolean }>()
 const toolResult = ref('')

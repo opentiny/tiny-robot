@@ -1,10 +1,13 @@
 import type { Type } from '@angular/core'
+import { IconButtonScenarioComponent } from './icon-button-scenario.component'
 import { InfrastructureScenarioComponent } from './infrastructure-scenario.component'
 import { AnchorScenarioComponent } from './anchor-scenario.component'
 import { ModelSelectorScenarioComponent } from './model-selector-scenario.component'
 import { LayoutScenarioComponent } from './layout-scenario.component'
 import { LayoutAsideToggleScenarioComponent } from './layout-aside-toggle-scenario.component'
 import { LayoutProxyScrollbarScenarioComponent } from './layout-proxy-scrollbar-scenario.component'
+import { DragOverlayScenarioComponent } from './drag-overlay-scenario.component'
+import { ThemeProviderScenarioComponent } from './theme-provider-scenario.component'
 
 /**
  * Component harness scenario registry (`/?component=<name>`).
@@ -18,4 +21,7 @@ export const ANGULAR_SCENARIOS: Record<string, Type<unknown>> = Object.assign(Ob
   layout: LayoutScenarioComponent,
   'layout-aside-toggle': LayoutAsideToggleScenarioComponent,
   'layout-proxy-scrollbar': LayoutProxyScrollbarScenarioComponent,
+  'drag-overlay': DragOverlayScenarioComponent,
+  'icon-button': IconButtonScenarioComponent,
+  'theme-provider': ThemeProviderScenarioComponent,
 })
