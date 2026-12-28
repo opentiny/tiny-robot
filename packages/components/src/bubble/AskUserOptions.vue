@@ -1,21 +1,24 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { IconCheckedSur } from '@opentiny/tiny-robot-svgs'
-import { useStableId } from '../shared/composables'
+import AskUserOptionText from './AskUserOptionText.vue'
 import AskUserPrompt from './AskUserPrompt.vue'
 import type { AskUserOptionsProps } from './index.type'
 
 defineOptions({ name: 'TrAskUserOptions' })
-const props = withDefaults(defineProps<AskUserOptionsProps>(), { mode: 'single' })
+withDefaults(defineProps<AskUserOptionsProps>(), { mode: 'single' })
 const model = defineModel<string | string[]>()
 const emit = defineEmits<{ select: [value: string] }>()
-const groupName = `ask-user-${useStableId()}`
-const selection = computed({
-  get() {
-    if (props.mode === 'multiple') return Array.isArray(model.value) ? model.value : []
-    return typeof model.value === 'string' ? model.value : undefined
-  },
-  set(value: string | string[]) {
+// Vue 的 useId 只在应用内唯一，原生 radio 却在同一文档内分组。
+// 挂载后再设置 name，避免独立应用之间串组和 SSR 水合时的随机值差异。
+const groupName = ref<string>()
+onMounted(() => {
+  groupName.value = `ask-user-${crypto.getRandomValues(new Uint32Array(3)).join('-')}`
+})
+
+const multipleSelection = computed({
+  get: () => (Array.isArray(model.value) ? model.value : []),
+  set(value: string[]) {
     model.value = value
   },
 })
@@ -26,39 +29,50 @@ const selection = computed({
     class="tr-bubble__ask-user-options"
     :class="`is-${mode}`"
     :role="heading ? 'group' : undefined"
-    :aria-labelledby="heading ? groupName : undefined"
+    :aria-label="heading"
   >
-    <AskUserPrompt v-if="heading" :id="groupName">{{ heading }}</AskUserPrompt>
+    <AskUserPrompt v-if="heading">{{ heading }}</AskUserPrompt>
     <slot name="context" />
-    <component
-      :is="mode === 'action' ? 'button' : 'label'"
-      v-for="option in options"
-      :key="option.value"
-      class="tr-bubble__ask-user-option"
-      v-bind="
-        mode === 'action' ? { type: 'button', disabled: disabled || option.disabled, 'data-action': option.value } : {}
-      "
-      @click="mode === 'action' && emit('select', option.value)"
-    >
-      <span class="tr-bubble__ask-user-option-trigger">
-        <input
-          v-if="mode !== 'action'"
-          :key="mode"
-          v-model="selection"
-          :type="mode === 'multiple' ? 'checkbox' : 'radio'"
-          :name="groupName"
-          :value="option.value"
-          :disabled="disabled || option.disabled"
-        />
-        <span class="tr-bubble__ask-user-option-mark" aria-hidden="true">
-          <IconCheckedSur v-if="mode === 'multiple' && Array.isArray(selection) && selection.includes(option.value)" />
+    <template v-for="option in options" :key="option.value">
+      <button
+        v-if="mode === 'action'"
+        type="button"
+        class="tr-bubble__ask-user-option"
+        :data-action="option.value"
+        :disabled="disabled || option.disabled"
+        @click="emit('select', option.value)"
+      >
+        <span class="tr-bubble__ask-user-option-trigger">
+          <span class="tr-bubble__ask-user-option-mark" aria-hidden="true" />
         </span>
-      </span>
-      <span class="tr-bubble__ask-user-option-copy">
-        <span class="tr-bubble__ask-user-option-label">{{ option.label }}</span>
-        <span v-if="option.description" class="tr-bubble__ask-user-option-description">{{ option.description }}</span>
-      </span>
-    </component>
+        <AskUserOptionText :option="option" />
+      </button>
+      <label v-else class="tr-bubble__ask-user-option">
+        <span class="tr-bubble__ask-user-option-trigger">
+          <input
+            v-if="mode === 'multiple'"
+            v-model="multipleSelection"
+            type="checkbox"
+            :name="groupName"
+            :value="option.value"
+            :disabled="disabled || option.disabled"
+          />
+          <input
+            v-else
+            type="radio"
+            :name="groupName"
+            :value="option.value"
+            :checked="model === option.value"
+            :disabled="disabled || option.disabled"
+            @change="model = option.value"
+          />
+          <span class="tr-bubble__ask-user-option-mark" aria-hidden="true">
+            <IconCheckedSur v-if="mode === 'multiple' && multipleSelection.includes(option.value)" />
+          </span>
+        </span>
+        <AskUserOptionText :option="option" />
+      </label>
+    </template>
     <slot :group-name="groupName" />
   </div>
 </template>
