@@ -41,15 +41,15 @@ test.describe('Bubble', () => {
     const bubble = component.getByTestId('reasoning-bubble')
 
     await expect(bubble.locator('[data-type="reasoning"]')).toContainText('正在思考')
-    await expect(bubble.locator('[data-type=reasoning]').getByText(/第一段思考/)).toHaveText('第一段思考')
+    await expect(bubble.locator('.detail-content')).toHaveText('第一段思考')
 
     await component.getByTestId('append-reasoning').click()
-    await expect(bubble.locator('[data-type=reasoning]').getByText(/第一段思考/)).toHaveText('第一段思考\n第二段思考')
+    await expect(bubble.locator('.detail-content')).toHaveText('第一段思考\n第二段思考')
 
     await component.getByTestId('finish-reasoning').click()
     await expect(bubble.locator('[data-type="reasoning"]')).toContainText('已思考')
     await expect(bubble.locator('[data-type="text"]')).toHaveText('最终回答')
-    await expect(bubble.locator('[data-type=reasoning]').getByText(/第一段思考/)).toHaveText('第一段思考\n第二段思考')
+    await expect(bubble.locator('.detail-content')).toHaveText('第一段思考\n第二段思考')
   })
 
   test('leaves completed reasoning lines untouched while new content is appended', async ({ mount, page }) => {
