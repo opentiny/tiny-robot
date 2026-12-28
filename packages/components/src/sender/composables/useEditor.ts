@@ -69,6 +69,9 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
     content: props.modelValue ?? props.defaultValue ?? '',
     extensions: buildExtensions(),
     autofocus: props.autofocus ? 'end' : false,
+    coreExtensionOptions: {
+      clipboardTextSerializer: { blockSeparator: '\n' },
+    },
     editorProps: {
       attributes: {
         class: 'tr-sender-editor',

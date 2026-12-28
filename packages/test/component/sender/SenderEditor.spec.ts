@@ -73,12 +73,38 @@ test.describe('Sender editor behavior', () => {
     await editor.pressSequentially('a-b')
     await editor.press('ArrowLeft')
     await editor.press('Shift+ArrowLeft')
+    await expect(component.getByTestId('selected-text')).toHaveText('-')
     await dispatchPaste(editor, 'first\nsecond')
     await expect(editor.locator(':scope > p')).toHaveText(['afirst', 'secondb'])
 
     await editor.press('ControlOrMeta+Z')
     await expect(editor.locator(':scope > p')).toHaveText(['a-b'])
   })
+
+  for (const text of ['a\nb', 'a\n\nb']) {
+    test('EDITOR-05 round-trips clipboard text ' + JSON.stringify(text), async ({ mount }) => {
+      const component = await mount(SenderEditorFixture, { props: { mode: 'multiple' } })
+      const editor = component.getByTestId('sender-root').locator('.ProseMirror')
+
+      await editor.click()
+      await dispatchPaste(editor, text)
+
+      for (let round = 0; round < 2; round++) {
+        await editor.press('ControlOrMeta+A')
+        await expect.poll(() => component.getByTestId('selected-text').textContent()).toBe(text)
+        const copiedText = await editor.evaluate((element) => {
+          const clipboardData = new DataTransfer()
+          element.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData }))
+          const copiedText = clipboardData.getData('text/plain')
+          element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }))
+          return copiedText
+        })
+
+        expect(copiedText).toBe(text)
+        await expect(editor.locator(':scope > p')).toHaveText(text.split('\n'))
+      }
+    })
+  }
 
   test('EDITOR-06 prefers clipboard text/plain when HTML is also present', async ({ mount }) => {
     const component = await mount(SenderEditorFixture)
