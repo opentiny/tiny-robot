@@ -294,7 +294,7 @@ export function useAutoScroll(
     const revision = scrollRevision
     let remainingFrames = 6
     const resumeIfNotScrolled = () => {
-      if (revision !== scrollRevision || isFollowing.value) return
+      if (revision !== scrollRevision || isFollowing.value || root !== toValue(targetElement)) return
       if (root.scrollTop < topBeforeInput) {
         lastTop = root.scrollTop
         return

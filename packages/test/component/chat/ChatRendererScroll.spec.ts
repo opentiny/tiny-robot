@@ -107,6 +107,30 @@ test('End clears anchor pause so the next renderer expansion can pause following
   await expect(root).toHaveJSProperty('scrollTop', before)
 })
 
+test('End after clicking a message clears anchor pause so the next renderer expansion can pause following', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 800 })
+  const component = await mount(ChatRenderContext)
+  const root = component.locator('.chat-main-scroll-host')
+  await atBottom(root)
+  await component.locator('.tr-anchor__item').first().click()
+  await expect.poll(() => root.evaluate((el) => el.scrollTop)).toBeLessThan(30)
+  await component.locator('.context-probe').first().click()
+  await expect(page.locator('body')).toBeFocused()
+  await page.keyboard.press('End')
+  await atBottom(root)
+  await component.getByTestId('grow').dispatchEvent('click')
+  await atBottom(root)
+  const before = await root.evaluate((el) => el.scrollTop)
+  await resize(component.locator('.context-probe').last())
+  await settle(root)
+  await component.getByTestId('grow').dispatchEvent('click')
+  await settle(root)
+  await expect(root).toHaveJSProperty('scrollTop', before)
+})
+
 test('End in an independently scrollable message region does not move the chat container', async ({ mount }) => {
   const component = await mount(ChatRendererScroll)
   const root = component.getByTestId('first-root')
@@ -467,6 +491,38 @@ test('changing the scroll root invalidates pending recovery and rebinds it to th
   await settle(second)
   await component.getByTestId('grow').click()
   await atBottom(second)
+})
+
+test('upward input on the previous scroll root does not move the current one', async ({ mount }) => {
+  const component = await mount(ChatRendererScroll)
+  const first = component.getByTestId('first-root')
+  const second = component.getByTestId('second-root')
+  await atBottom(first)
+  await settleRendererRecovery(first)
+  const before = await first.evaluate((el) => el.scrollTop)
+  // The input leaves the first root in place, and the root changes before that is detected.
+  await component.evaluate(async (el) => {
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+    const wheelUp = () => new WheelEvent('wheel', { deltaY: -20, bubbles: true })
+    const firstRoot = el.querySelector('[data-testid="first-root"]')!
+    const secondRoot = el.querySelector('[data-testid="second-root"]')!
+    firstRoot.dispatchEvent(wheelUp())
+    // Moving the messages out would otherwise shrink the first root and lower its scrollTop.
+    const filler = document.createElement('div')
+    filler.style.height = '2000px'
+    firstRoot.append(filler)
+    el.querySelector<HTMLElement>('[data-testid="switch-root"]')!.click()
+    await nextFrame()
+    secondRoot.scrollTop = 500
+    secondRoot.dispatchEvent(wheelUp())
+    secondRoot.scrollTop -= 20
+    for (let i = 0; i < 10; i++) await nextFrame()
+  })
+  await expect(first).toHaveJSProperty('scrollTop', before)
+  await expect(second).toHaveJSProperty('scrollTop', 480)
+  await component.getByTestId('grow').dispatchEvent('click')
+  await settle(second)
+  await expect(second).toHaveJSProperty('scrollTop', 480)
 })
 
 test('changing the scroll root keeps following content growth during its first scroll', async ({ mount }) => {
