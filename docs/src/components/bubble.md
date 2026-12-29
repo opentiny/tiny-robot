@@ -206,7 +206,7 @@ const { scrollToBottom, arrivedState } = useAutoScroll({
 | `contentRef`      | `MaybeComputedElementRef`   | —      | 滚动容器内承载全部内容的元素；其尺寸变化用于触发自动跟随。 |
 | `enabled`         | `MaybeRefOrGetter<boolean>` | `true` | 是否启用自动跟随，支持响应式切换。                         |
 | `scrollOnMount`   | `boolean`                   | `true` | 挂载时是否滚动到底部。                                     |
-| `scrollThrottle`  | `number`                    | `0`    | 滚动事件节流时间，单位为毫秒。                             |
+| `scrollThrottle`  | `number`                    | `0`    | `arrivedState` 更新的节流时间，单位为毫秒；不影响跟随判断。 |
 | `bottomThreshold` | `number`                    | `20`   | 跟随期间允许的底部偏差，单位为像素；小于 10 时，恢复跟随的距离取该值。 |
 
 | 返回值           | 类型                                           | 说明                                    |

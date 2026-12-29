@@ -39,7 +39,7 @@ function useOnceFallingEdge(source: Ref<boolean>, cb: () => void) {
 interface AutoScrollBehaviorOptions {
   /** 是否在组件挂载时滚动到底部，默认为 true */
   scrollOnMount?: boolean
-  /** 滚动事件的节流时间（毫秒），默认为 0 */
+  /** `arrivedState` 更新的节流时间（毫秒），默认为 0；不影响跟随判断 */
   scrollThrottle?: number
   /** 跟随期间允许的底部偏差（像素），默认为 20；停止跟随后，恢复跟随的距离不超过 10 */
   bottomThreshold?: number
@@ -122,7 +122,7 @@ export function useAutoScroll(
   let scheduledFrame: number | null = null
   const stopWatches = new Set<WatchHandle>()
   let scrollRevision = 0
-  /** 判断滚动方向的基准。停止跟随时需要同步，否则此前自动滚动晚到的 scroll 事件会被当作用户向下滚动 */
+  /** 判断滚动方向的基准位置。自动滚动写入后立即更新，因为对应的 scroll 事件晚于用户输入 */
   let lastTop = 0
 
   const cancelPendingScroll = () => {
@@ -143,7 +143,7 @@ export function useAutoScroll(
   const contentElement = () => (contentRef ? unrefElement(contentRef) : null)
   const automaticScrollingEnabled = () => toValue(enabled)
 
-  const { y, isScrolling, arrivedState } = useScroll(targetElement, { throttle: scrollThrottle })
+  const { isScrolling, arrivedState } = useScroll(targetElement, { throttle: scrollThrottle })
 
   /** 判断是否接近底部 */
   const isNearBottom = (el: HTMLElement, threshold = bottomThreshold) => {
@@ -165,6 +165,7 @@ export function useAutoScroll(
     await nextTick()
     if (revision !== scrollRevision || el !== toValue(targetElement)) return
     el.scrollTo({ top: el.scrollHeight, behavior })
+    lastTop = el.scrollTop
 
     if (behavior === 'smooth' && !isNearBottom(el as HTMLElement, 1)) {
       const stopWatch = useOnceFallingEdge(isScrolling, () => {
@@ -199,23 +200,28 @@ export function useAutoScroll(
   }
 
   /** 用户向上离开底部时停止跟随；内容增长本身不会清除跟随意图 */
-  watch(
-    y,
+  useEventListener(
+    targetElement,
+    'scroll',
     () => {
       const el = toValue(targetElement) as HTMLElement | null | undefined
       if (!el) return
 
       const previousTop = lastTop
-      lastTop = el.scrollTop
-      if (explicitlyPaused) return
-      if (isFollowing.value) {
+      const top = el.scrollTop
+      if (isFollowing.value && top < previousTop) {
         // 内容或视口高度变化也会让 scrollTop 变小，因此跟随期间保留 bottomThreshold 的偏差
-        if (lastTop < previousTop && !isNearBottom(el)) isFollowing.value = false
-      } else if (lastTop > previousTop && isNearBottom(el, Math.min(bottomThreshold, RESUME_THRESHOLD_PX))) {
+        if (!isNearBottom(el)) isFollowing.value = false
+        // WebKit 先派发 scroll 再派发 wheel，保留基准供随后的输入判断位移
+        else if (!isNearBottom(el, 1)) return
+      }
+      lastTop = top
+      if (explicitlyPaused || isFollowing.value) return
+      if (top > previousTop && isNearBottom(el, Math.min(bottomThreshold, RESUME_THRESHOLD_PX))) {
         isFollowing.value = true
       }
     },
-    { flush: 'post' },
+    { passive: true },
   )
 
   useResizeObserver(contentElement, handleResize)
@@ -275,9 +281,32 @@ export function useAutoScroll(
 
     cancelPendingScroll()
     isFollowing.value = false
-    lastTop = root.scrollTop
-    // 滚轮和触摸输入不会中断浏览器正在执行的平滑滚动。上移 1px 是因为 Firefox 忽略目标为当前位置的滚动
-    if (hasSettlingScroll) root.scrollTo({ top: root.scrollTop - 1, left: root.scrollLeft, behavior: 'instant' })
+    // 滚轮事件派发时 scrollTop 可能已包含本次位移，因此优先取此前记录的位置
+    const topBeforeInput = Math.max(lastTop, root.scrollTop)
+    lastTop = topBeforeInput
+    if (hasSettlingScroll) {
+      // 滚轮和触摸输入不会中断浏览器正在执行的平滑滚动。上移 1px 是因为 Firefox 忽略目标为当前位置的滚动
+      root.scrollTo({ top: root.scrollTop - 1, left: root.scrollLeft, behavior: 'instant' })
+      return
+    }
+
+    // 输入不一定使容器上滚，例如滚动被嵌套区域隔离，或 Shift+滚轮用于横向滚动。数帧内位置未变则恢复跟随
+    const revision = scrollRevision
+    let remainingFrames = 6
+    const resumeIfNotScrolled = () => {
+      if (revision !== scrollRevision || isFollowing.value) return
+      if (root.scrollTop < topBeforeInput) {
+        lastTop = root.scrollTop
+        return
+      }
+      if (--remainingFrames > 0) {
+        requestAnimationFrame(resumeIfNotScrolled)
+        return
+      }
+      isFollowing.value = true
+      scheduleScroll()
+    }
+    requestAnimationFrame(resumeIfNotScrolled)
   }
 
   useEventListener(
@@ -323,8 +352,7 @@ export function useAutoScroll(
   useEventListener('keydown', (e) => {
     const target = getKeyboardTarget(e)
     if (e.defaultPrevented || !(target instanceof Element) || isEditableTarget(target)) return
-    const isUpwardSpace = e.key === ' ' && e.shiftKey && !target.closest('button, summary, [role="button"]')
-    if (!isUpwardSpace && !['ArrowUp', 'PageUp', 'Home'].includes(e.key)) return
+    if (!['ArrowUp', 'PageUp', 'Home'].includes(e.key) && !(e.key === ' ' && e.shiftKey)) return
     if (toValue(targetElement)?.contains(target)) stopFollowingOnUpwardInput(target)
   })
 

@@ -2,7 +2,11 @@
 import { onBeforeUnmount, ref } from 'vue'
 import { useAutoScroll } from '@opentiny/tiny-robot'
 
-const { historyHeight = 800 } = defineProps<{ historyHeight?: number }>()
+const {
+  historyHeight = 800,
+  nestedHeight = 400,
+  scrollThrottle = 0,
+} = defineProps<{ historyHeight?: number; nestedHeight?: number; scrollThrottle?: number }>()
 
 const scrollRef = ref<HTMLElement | null>(null)
 const contentRef = ref<HTMLElement | null>(null)
@@ -12,7 +16,7 @@ const grown = ref(0)
 let frame = 0
 
 // 与 Chat 使用相同的阈值
-const { scrollToBottom } = useAutoScroll({ scrollRef, contentRef, bottomThreshold: 50 })
+const { scrollToBottom } = useAutoScroll({ scrollRef, contentRef, bottomThreshold: 50, scrollThrottle })
 useAutoScroll({ scrollRef: otherScrollRef, contentRef: otherContentRef, bottomThreshold: 50 })
 
 const stream = () => {
@@ -31,7 +35,7 @@ onBeforeUnmount(() => cancelAnimationFrame(frame))
     <div ref="scrollRef" data-testid="scroller" class="scroller">
       <div ref="contentRef">
         <div :style="{ height: `${historyHeight}px` }" />
-        <div data-testid="nested" class="nested"><div style="height: 400px">Nested</div></div>
+        <div data-testid="nested" class="nested"><div :style="{ height: `${nestedHeight}px` }">Nested</div></div>
         <p data-testid="message" class="message">Message</p>
         <div :style="{ height: `${grown}px` }" />
       </div>

@@ -47,6 +47,8 @@ const waitForStable = (scroller: Locator) =>
 
 /** Move to an exact distance from the bottom; resuming depends on position, not on the input device. */
 const scrollToDistance = async (scroller: Locator, distance: number) => {
+  // Scrolling started on mount could otherwise overwrite the position.
+  await waitForStable(scroller)
   await scroller.evaluate((element, value) => {
     element.scrollTop = element.scrollHeight - element.clientHeight - value
   }, distance)
@@ -95,6 +97,56 @@ test('slow upward wheel scrolling is never pulled back while content streams', a
   const start = Number(await scroller.getAttribute('data-start'))
   expect(start - (await scrollTop(scroller))).toBeGreaterThan(20)
   await expect(scroller).not.toHaveAttribute('data-pulled-back')
+})
+
+test('a single small upward wheel stops following while content streams', async ({ mount, page }) => {
+  const component = await mount(AutoScrollInput)
+  const scroller = component.getByTestId('scroller')
+  await expectDistance(scroller, 0)
+  await component.getByTestId('message').hover()
+  await component.getByRole('button', { name: 'Start streaming' }).dispatchEvent('click')
+  await page.mouse.wheel(0, -3)
+  await expect.poll(() => distanceToBottom(scroller)).toBeGreaterThan(150)
+})
+
+test('upward input stops following when it arrives before the scroll event of an automatic scroll', async ({
+  mount,
+}) => {
+  const component = await mount(AutoScrollInput)
+  const scroller = component.getByTestId('scroller')
+  await expectDistance(scroller, 0)
+  await waitForStable(scroller)
+  await scroller.evaluate((element) => {
+    const scrollTo = element.scrollTo.bind(element) as (options: ScrollToOptions) => void
+    // The scroll event of this automatic scroll is dispatched in the next frame, after the input below.
+    element.scrollTo = ((options: ScrollToOptions) => {
+      scrollTo(options)
+      element.scrollTo = scrollTo as typeof element.scrollTo
+      queueMicrotask(() => {
+        element.scrollTop -= 3
+        element.dispatchEvent(new WheelEvent('wheel', { deltaY: -3, bubbles: true }))
+      })
+    }) as typeof element.scrollTo
+  })
+  await component.getByRole('button', { name: 'Grow content' }).dispatchEvent('click')
+  await expectDistance(scroller, 3)
+  await expectStopped(component)
+})
+
+test('returning to the bottom resumes following when the scroll event precedes the wheel event', async ({ mount }) => {
+  const component = await mount(AutoScrollInput)
+  const scroller = component.getByTestId('scroller')
+  await expectDistance(scroller, 0)
+  await waitForStable(scroller)
+  // WebKit dispatches events in this order.
+  await scroller.evaluate(async (element) => {
+    element.scrollTop -= 5
+    await new Promise((resolve) => element.addEventListener('scroll', resolve, { once: true }))
+    element.dispatchEvent(new WheelEvent('wheel', { deltaY: -5, bubbles: true }))
+  })
+  await waitForStable(scroller)
+  await scrollToDistance(scroller, 0)
+  await expectFollowing(component)
 })
 
 for (const delta of [3, 40]) {
@@ -216,6 +268,48 @@ test('upward scrolling past the top of a nested region stops following', async (
   await waitForStable(scroller)
   await expectDistance(scroller, 20)
   await expectStopped(component)
+})
+
+for (const overscroll of ['contain', 'none']) {
+  for (const nestedHeight of [400, 40]) {
+    test(`upward input follows the actual scroll of the outer container with overscroll ${overscroll} and ${nestedHeight}px nested content`, async ({
+      mount,
+      page,
+    }) => {
+      const component = await mount(AutoScrollInput, { props: { nestedHeight } })
+      const scroller = component.getByTestId('scroller')
+      const nested = component.getByTestId('nested')
+      await expectDistance(scroller, 0)
+      await waitForStable(scroller)
+      await nested.evaluate((element, value) => (element.style.overscrollBehaviorY = value), overscroll)
+      await scroller.evaluate((element) => {
+        element.addEventListener('scroll', () => element.setAttribute('data-scrolled', 'true'))
+      })
+      await nested.hover()
+      await page.mouse.wheel(0, -20)
+      await waitForStable(scroller)
+      // Whether the nested region isolates the scroll depends on the browser and platform.
+      if ((await scroller.getAttribute('data-scrolled')) !== null) await expectStopped(component)
+      else await expectFollowing(component)
+    })
+  }
+}
+
+test('returning to the bottom within one throttle window resumes following', async ({ mount }) => {
+  const component = await mount(AutoScrollInput, { props: { scrollThrottle: 500 } })
+  const scroller = component.getByTestId('scroller')
+  await expectDistance(scroller, 0)
+  await waitForStable(scroller)
+  await scroller.evaluate(async (element) => {
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+    element.dispatchEvent(new WheelEvent('wheel', { deltaY: -20, bubbles: true }))
+    element.scrollTop -= 20
+    await nextFrame()
+    await nextFrame()
+    element.scrollTop = element.scrollHeight
+    await new Promise((resolve) => setTimeout(resolve, 600))
+  })
+  await expectFollowing(component)
 })
 
 test('swiping down stops following', async ({ mount, page }) => {
