@@ -10,6 +10,7 @@ import {
   resolveBubbleBoxRenderer,
   resolveBubbleContentRenderer,
   resolveBubbleMessageParts,
+  type BubbleBoxRendererMatch,
   type BubbleRenderMessage,
   type BubbleContentRendererMatch,
 } from '../src/bubble'
@@ -120,6 +121,35 @@ describe('Bubble rendering', () => {
     const message = { content: [text, image] }
     expect.soft(resolveBubbleBoxRenderer([message], undefined, options).renderer).toBe('first')
     expect(resolveBubbleContentRenderer(message, 1, options).renderer).toBe('first')
+  })
+
+  it('treats NaN as normal priority for custom boxes and content before built-in image rules', () => {
+    const custom = { priority: NaN, renderer: 'custom', find: () => true }
+    const message = { content: [image] }
+    const { box, content } = defaults()
+    const frame = resolveBubbleBoxRenderer([message], undefined, {
+      matches: orderBubbleRendererMatches<BubbleBoxRendererMatch<string>>([custom], box),
+      defaultFallback: 'ordinary',
+    })
+    const item = resolveBubbleContentRenderer(message, 0, {
+      matches: orderBubbleRendererMatches<BubbleContentRendererMatch<string>>([custom], content),
+      defaultFallback: 'text',
+    })
+    expect(frame.renderer).toBe('custom')
+    expect(item.renderer).toBe('custom')
+  })
+
+  it('keeps the editor ahead of loading and NaN rules in both ordered and unsorted input', () => {
+    const matches = [
+      { priority: Infinity, renderer: 'last', find: () => true },
+      { priority: -Infinity, renderer: 'editor', find: () => true },
+      { priority: NaN, renderer: 'custom', find: () => true },
+      { priority: -1, renderer: 'loading', find: () => true },
+    ]
+    const ordered = orderBubbleRendererMatches(matches, [])
+    expect(ordered.map((rule) => rule.renderer)).toEqual(['editor', 'loading', 'custom', 'last'])
+    const item = resolveBubbleContentRenderer({ content: 'Edit' }, 0, { matches, defaultFallback: 'text' })
+    expect(item.renderer).toBe('editor')
   })
 
   it('allows a same-priority custom box to override image styling and keeps provider attributes on fallback', () => {

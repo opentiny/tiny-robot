@@ -294,7 +294,7 @@ Bubble 组件采用渲染器架构，支持灵活的内容渲染和自定义扩�
 
 - `BubbleRendererMatchPriority.NORMAL`: 0
 
-  普通渲染器的默认优先级。未设置优先级时，默认使用该优先级
+  普通渲染器的默认优先级。未设置 `priority` 或其值为 `NaN` 时，按 0 匹配。
 
 - `BubbleRendererMatchPriority.CONTENT`: 10
 

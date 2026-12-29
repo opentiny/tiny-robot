@@ -112,12 +112,17 @@ export function createBubbleRendererMatches<B, C>(renderers: {
   }
 }
 
+function matchPriority({ priority }: { priority?: number }) {
+  // Chat 编辑器用 -Infinity 抢先匹配，只有 NaN 和缺省值回退到普通优先级。
+  return typeof priority === 'number' && !Number.isNaN(priority) ? priority : BubbleRendererMatchPriority.NORMAL
+}
+
 /** 稳定排序使同优先级的自定义规则先于内置规则。 */
 export function orderBubbleRendererMatches<T extends { priority?: number }>(
   custom: readonly T[] | undefined,
   defaults: readonly T[],
 ) {
-  return [...(custom ?? []), ...defaults].sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0))
+  return [...(custom ?? []), ...defaults].sort((a, b) => matchPriority(a) - matchPriority(b))
 }
 
 // 直接传入的规则也可以无序。已有命中时，只有更高优先级的规则能替代它。
@@ -125,7 +130,7 @@ export function orderBubbleRendererMatches<T extends { priority?: number }>(
 function findRendererMatch<T extends { priority?: number }>(matches: readonly T[], accepts: (rule: T) => boolean) {
   let best: T | undefined
   for (const rule of matches) {
-    if (best && (rule.priority ?? 0) >= (best.priority ?? 0)) continue
+    if (best && matchPriority(rule) >= matchPriority(best)) continue
     if (accepts(rule)) best = rule
   }
   return best

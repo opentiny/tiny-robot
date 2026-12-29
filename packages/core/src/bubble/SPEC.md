@@ -58,7 +58,7 @@ decisions: [DEC-0001, DEC-0004]
 ## 5. 插槽与上下文渲染器
 
 - `prefix`、`suffix`、`after` 和 `content-footer` 接收 `messages`、`role`。逐项分框时 footer 还接收 `contentIndex`，列表插槽另有 `messageIndexes`。
-- Box 和 Content 按 `priority` 升序选择首个匹配项，缺省为 0。同优先级时自定义规则先于内置规则，各自保留声明顺序。匹配项属性覆盖 Provider 同名属性，内容组件的 `message` 和 `contentIndex` 由实际渲染位置决定。未匹配时优先使用气泡级 fallback，其次为当前 Provider 的 fallback，最后为内置默认渲染器。Vue 条件绑定返回 `false` 时继续向下回退。
+- Box 和 Content 按 `priority` 升序选择首个匹配项。未设置或为 `NaN` 时按 0 处理，`-Infinity` 和 `Infinity` 分别排在最前和最后。同优先级时自定义规则先于内置规则，各自保留声明顺序。匹配项属性覆盖 Provider 同名属性，内容组件的 `message` 和 `contentIndex` 由实际渲染位置决定。未匹配时优先使用气泡级 fallback，其次为当前 Provider 的 fallback，最后为内置默认渲染器。Vue 条件绑定返回 `false` 时继续向下回退。
 - Box 匹配单条消息时取得解析后的完整内容，`single` 传第一项和索引 0，`split` 传当前项及其索引。多消息共用框时单项、索引和完整单条内容均为 `undefined`。空数组的 Box 单项为 `undefined`，Content 收到空文本项。两者的 `find` 第四个参数都包含完整解析结果，只有 Box 上下文包含实际分框模式。属性回调只接收前三个参数。自定义渲染器负责自身交互语义，通过公开组合式函数读取内容和发出事件。
 - 单框仅在非空数组全为图片时使用图片框，分框按当前项判断。内置内容依次匹配 Loading（-1）、Reasoning 和 Tools（0）、AskUser 和 Image（10）、ToolRole（20），最后回退到 Text。
 - Reasoning 和 Tools 仅匹配首项。每层从当前消息副本中分别省略 `reasoning_content` 或 `tool_calls` 再解析和匹配，索引保持不变。自定义渲染器接管首项时，后续项也不会显示思考或工具详情。后续项的 `find` 和 `contentAttributes` 始终接收原消息，保留应用字段和对象身份。
