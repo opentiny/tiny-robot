@@ -16,6 +16,9 @@ export interface UseRenameEditorReturn<T extends { title: string }> {
   handleEdit: (item: T) => void
   handleEditCancel: () => void
   handleEditConfirm: () => void
+  handleEditorKeydown: (event: KeyboardEvent) => void
+  handleCompositionStart: () => void
+  handleCompositionEnd: () => void
 }
 
 export const useRenameEditor = <T extends { title: string }>({
@@ -37,8 +40,10 @@ export const useRenameEditor = <T extends { title: string }>({
   const editorCancelRefList = ref<HTMLButtonElement[] | null>(null)
   const editorCancelRef = computed(() => editorCancelRefList.value?.at(0))
   const editorValue = ref<string>('')
+  let isComposing = false
 
   const handleEdit = (item: T) => {
+    isComposing = false
     editingTarget.value = item
     editorValue.value = item.title
     nextTick(() => {
@@ -51,6 +56,7 @@ export const useRenameEditor = <T extends { title: string }>({
   }
 
   const handleEditCancel = () => {
+    isComposing = false
     editingTarget.value = undefined
     editorValue.value = ''
   }
@@ -61,6 +67,21 @@ export const useRenameEditor = <T extends { title: string }>({
       onItemTitleChange(editorValue.value, item)
     }
     handleEditCancel()
+  }
+
+  const handleCompositionStart = () => {
+    isComposing = true
+  }
+
+  const handleCompositionEnd = () => {
+    isComposing = false
+  }
+
+  const handleEditorKeydown = (event: KeyboardEvent) => {
+    // WebKit and synthetic events may expose only one of these composition signals.
+    if (isComposing || event.isComposing || event.keyCode === 229) return
+    if (event.key === 'Enter') handleEditConfirm()
+    if (event.key === 'Escape') handleEditCancel()
   }
 
   watch(
@@ -96,5 +117,8 @@ export const useRenameEditor = <T extends { title: string }>({
     handleEdit,
     handleEditCancel,
     handleEditConfirm,
+    handleEditorKeydown,
+    handleCompositionStart,
+    handleCompositionEnd,
   }
 }

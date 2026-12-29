@@ -4,10 +4,36 @@ import type { PromptProps } from './index.type'
 const props = withDefaults(defineProps<PromptProps>(), {
   size: 'medium',
 })
+
+const emit = defineEmits<{ click: [event: MouseEvent] }>()
+
+const handleClick = (event: MouseEvent) => {
+  if (props.disabled) {
+    event.stopPropagation()
+    return
+  }
+  emit('click', event)
+}
+
+const handleKeydown = (event: KeyboardEvent) => {
+  if (event.target !== event.currentTarget || event.defaultPrevented) return
+  if (event.key !== 'Enter' && event.key !== ' ') return
+  event.preventDefault()
+  if (props.disabled || event.repeat) return
+  // Use the native click path so consumers receive the same MouseEvent contract.
+  ;(event.currentTarget as HTMLElement).click()
+}
 </script>
 
 <template>
-  <div :class="['tr-prompt', { disabled: props.disabled }, props.size]">
+  <div
+    :class="['tr-prompt', { disabled: props.disabled }, props.size]"
+    role="button"
+    :tabindex="props.disabled ? -1 : 0"
+    :aria-disabled="props.disabled || undefined"
+    @click="handleClick"
+    @keydown="handleKeydown"
+  >
     <component :is="props.icon"></component>
     <div class="tr-prompt__content">
       <h6 class="tr-prompt__content-title">{{ props.label }}</h6>
