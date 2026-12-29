@@ -7,6 +7,7 @@ import {
   TrSender as Sender,
   UploadButton,
   VoiceButton,
+  WordCounter,
   type DefaultActions,
   type SenderSubmitExtra,
   type SpeechCallbacks,
@@ -23,6 +24,7 @@ interface Props {
   disabled?: boolean
   maxLength?: number
   showWordLimit?: boolean
+  standaloneWordCounter?: boolean
   defaultActions?: DefaultActions
   stopText?: string
   nativeSpeechConfig?: SpeechConfig
@@ -321,6 +323,7 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick,
       @cancel="cancelCount++"
     >
       <template #actions-inline>
+        <WordCounter v-if="props.standaloneWordCounter" data-testid="standalone-word-counter" />
         <div data-testid="child-actions">
           <ActionButton
             data-testid="action-button-with-slot"

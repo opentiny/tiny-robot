@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useSenderContext } from '../../sender/context'
+import { shouldShowSenderWordCounter } from '@opentiny/tiny-robot-core'
 
 const { characterCount, maxLength, isOverLimit, showWordLimit } = useSenderContext()
 
-const show = computed(() => showWordLimit.value && maxLength.value !== undefined)
+const show = computed(() =>
+  shouldShowSenderWordCounter({ showWordLimit: showWordLimit.value, maxLength: maxLength.value }),
+)
 </script>
 
 <template>

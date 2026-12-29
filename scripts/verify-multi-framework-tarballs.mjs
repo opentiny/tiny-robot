@@ -106,6 +106,8 @@ try {
   const coreRootExport = corePkg.exports['.']
   assert(coreRootExport, 'core root export missing')
   assert(corePkg.exports['./attachments'], 'core attachments export missing')
+  assert(corePkg.exports['./sender'], 'core sender export missing')
+  assert(corePkg.dependencies?.['unicode-segmenter'], 'core must declare unicode-segmenter as a runtime dependency')
   for (const { default: rel } of [coreRootExport.import, coreRootExport.require]) {
     const bundleText = fs.readFileSync(path.join(unpacked.core, rel), 'utf8')
     assert(!/['"]@floating-ui\/dom(?:\/[^'"]+)?['"]/.test(bundleText), `core: ${rel} must not import @floating-ui/dom`)
@@ -232,12 +234,22 @@ try {
   const reactNm = path.join(reactAppDir, 'node_modules')
   fs.mkdirSync(reactNm, { recursive: true })
   copyPackage(reactNm, '@opentiny/tiny-robot-core', unpacked.core)
+  linkPackage(reactNm, 'unicode-segmenter', path.join(rootDir, 'packages/core/node_modules/unicode-segmenter'))
   // Headless consumers must be able to check the published declarations without lib.dom.
   fs.writeFileSync(
     path.join(reactAppDir, 'headless.ts'),
     `
     import { createModelSelectorStore, normalizeAttachments } from '@opentiny/tiny-robot-core'
     import { createAnchorStore } from '@opentiny/tiny-robot-core/anchor'
+    import { countGraphemes, type SenderSubmissionInput } from '@opentiny/tiny-robot-core'
+    import { canSubmitSender, type SenderSubmissionInput as SubpathSubmissionInput } from '@opentiny/tiny-robot-core/sender'
+    const draft: SenderSubmissionInput = {
+      hasEditorContent: true, hasRegisteredContent: false, hasExternalContent: false,
+      characterCount: countGraphemes('a👋🏽'), maxLength: 2,
+      disabled: false, loading: false, submitDisabled: false,
+    }
+    const subpathDraft: SubpathSubmissionInput = draft
+    canSubmitSender(subpathDraft)
     import type { Attachment } from '@opentiny/tiny-robot-core/attachments'
     import { createBubbleMessageKeyResolver, getBubbleMessageGroups, reconcileBubbleMessageGroups } from '@opentiny/tiny-robot-core/bubble'
     const attachments: Attachment[] = [{ url: '/report.pdf' }]
@@ -270,6 +282,8 @@ try {
   // Load the root entry in Node before making the DOM dependencies available.
   const assertNoDom =
     "if (typeof globalThis.window !== 'undefined' || typeof globalThis.document !== 'undefined') throw new Error('Expected no-DOM Node environment');"
+  const assertSenderRules =
+    "for (const entry of [core, sender]) { if (entry.countGraphemes('a👋🏽') !== 2 || entry.getSenderSubmitButtonState({ submitDisabled: false, canSubmit: false, loading: true }).action !== 'cancel') throw new Error('Core Sender rules mismatch'); }"
   const assertBubble = `
     const groups = core.getBubbleMessageGroups([{ id: 'a' }, { id: 'b' }])
     const { groups: keyed } = bubble.reconcileBubbleMessageGroups(groups)
@@ -281,7 +295,8 @@ try {
     [
       '-e',
       `${assertNoDom} const core = require('@opentiny/tiny-robot-core'); if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root CJS missing createModelSelectorStore'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root CJS store snapshot mismatch');
-       const bubble = require('@opentiny/tiny-robot-core/bubble'); ${assertBubble}`,
+       const bubble = require('@opentiny/tiny-robot-core/bubble'); ${assertBubble}
+       const sender = require('@opentiny/tiny-robot-core/sender'); ${assertSenderRules}`,
     ],
     reactAppDir,
   )
@@ -291,7 +306,8 @@ try {
       '--input-type=module',
       '-e',
       `${assertNoDom} const core = await import('@opentiny/tiny-robot-core'); if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root ESM missing createModelSelectorStore'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root ESM store snapshot mismatch');
-       const bubble = await import('@opentiny/tiny-robot-core/bubble'); ${assertBubble}`,
+       const bubble = await import('@opentiny/tiny-robot-core/bubble'); ${assertBubble}
+       const sender = await import('@opentiny/tiny-robot-core/sender'); ${assertSenderRules}`,
     ],
     reactAppDir,
   )
@@ -395,6 +411,8 @@ export function App() {
   const node16Probe = `${node16Imports}
 import { createModelSelectorStore as createRootModelSelectorStore, getBubbleMessageGroups } from '@opentiny/tiny-robot-core'
 import { createBubbleMessageKeyResolver } from '@opentiny/tiny-robot-core/bubble'
+import { canSubmitSender, type SenderSubmissionInput } from '@opentiny/tiny-robot-core'
+import * as sender from '@opentiny/tiny-robot-core/sender'
 import { createFloatingController, resolveOverlayTarget } from '@opentiny/tiny-robot-core/dom'
 import { createModelSelectorStore } from '@opentiny/tiny-robot-core/model-selector'
 import { Anchor, TrModelSelector, useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
@@ -404,7 +422,14 @@ import { Anchor as AnchorSubpath } from '@opentiny/tiny-robot-react/anchor'
 import { IconDeepseek as ReactIcon } from '@opentiny/tiny-robot-svgs/react'
 import { IconDeepseek as RawIcon } from '@opentiny/tiny-robot-svgs/raw'
 
+export type SenderInputs = [
+  SenderSubmissionInput, sender.SenderSubmissionInput, sender.SenderContentInput, sender.SenderClearButtonInput,
+  sender.SenderDefaultActionsInput, sender.SenderSubmitButtonInput, sender.SenderWordCounterInput,
+]
 export const check = [
+  canSubmitSender, sender.canSubmitSender, sender.countGraphemes, sender.getSenderClearButtonState,
+  sender.getSenderDefaultActionsState, sender.getSenderSubmitButtonState, sender.hasSenderContent,
+  sender.hasSenderEditorContent, sender.isSenderOverLimit, sender.shouldShowSenderWordCounter,
   ${allDualSpecifiers.map((_, idx) => `m${idx}`).join(', ')},
   createRootModelSelectorStore,
   getBubbleMessageGroups,
@@ -526,6 +551,7 @@ export const check = [
   copyPackage(ngNm, '@opentiny/tiny-robot-svgs', unpacked.svgs)
   copyPackage(ngNm, '@opentiny/tiny-robot-angular', unpacked.angular)
   linkPackage(ngNm, '@floating-ui/dom', path.join(rootDir, 'packages/core/node_modules/@floating-ui/dom'))
+  linkPackage(ngNm, 'unicode-segmenter', path.join(rootDir, 'packages/core/node_modules/unicode-segmenter'))
   linkPackage(ngNm, '@angular/core', path.join(rootDir, 'packages/angular/node_modules/@angular/core'))
   linkPackage(ngNm, '@angular/common', path.join(rootDir, 'packages/angular/node_modules/@angular/common'))
   linkPackage(ngNm, '@angular/compiler', path.join(rootDir, 'packages/angular/node_modules/@angular/compiler'))

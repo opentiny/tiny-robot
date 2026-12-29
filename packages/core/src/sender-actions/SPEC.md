@@ -2,6 +2,7 @@
 component: Sender Actions
 status: Active
 packages:
+  - '@opentiny/tiny-robot-core'
   - '@opentiny/tiny-robot'
 decisions: [DEC-0004]
 ---
@@ -38,6 +39,10 @@ ActionButton 支持 icon，DefaultActionButtons 支持 prepend。VoiceButton 的
 
 ## 6. Invariants & Edge Cases
 
+- Core 根入口和 `@opentiny/tiny-robot-core/sender` 子入口公开动作纯规则。`getSenderSubmitButtonState` 根据 `submitDisabled`、`canSubmit` 和 `loading` 派生禁用及点击动作。显式禁用优先，加载态允许停止，即使 Sender 自身禁用。
+- `getSenderClearButtonState` 根据 `clearable`、编辑器有效内容、`loading` 和 `clearDisabled` 派生禁用及显隐。只有附件时隐藏按钮。SA-03 的清空事件和模型同步采用已有 Vue 行为。
+- `getSenderDefaultActionsState` 根据有效内容、加载、`alwaysShowSubmit`、prepend 是否存在和清空按钮是否可见，派生发送入口、内层动作组和外层容器显隐。Vue 提供插槽存在状态。
+- `shouldShowSenderWordCounter` 根据 `showWordLimit` 和 `maxLength !== undefined` 派生独立 WordCounter 显隐，包含上限为 `0` 的情况。计数和超限状态来自 Sender Context。内置布局按上限的真值决定是否挂载 WordCounter。
 - 迁移前 Vue 的拒绝回写行为由 SenderActions CT 记录。宿主值保留「保留稿」，编辑区清空并获焦，宿主依次收到一次空字符串更新和一次 clear。三框架在拒绝回写时的编辑区行为留待迁移契约确定。
 - autoInsert 默认 true。默认插入保留草稿，自定义处理器的非空片段带尾随空格。autoReplace=true 在会话开始时取值，首个非空 final 覆盖全文，后续 final 按本轮累计文本写回。空 final 和 interim 不写回。autoInsert=false 只发事件。
 - 录音会话中编辑区文档被其他操作修改后，本轮后续 final 在插入和替换模式下均不再自动写入，仍发出 speech-final。新会话重新记录编辑区文档。见 SenderVoiceRecognition CT。
@@ -47,3 +52,7 @@ ActionButton 支持 icon，DefaultActionButtons 支持 prepend。VoiceButton 的
 ## 7. Verification & References
 
 SA-01 至 SA-07 由同名共享 E2E 和上表 Vue CT 验收。语言优先级、增量、停止后 final、错误恢复、卸载、替换和 autoInsert=false 复用 #595 的 SenderVoiceRecognition。VIS-04 对应 sender/action-states 桌面亮暗场景。
+
+Core `sender` 单测覆盖 SA-02 至 SA-05 的派生规则。`SenderActions` CT 验证 Sender 禁用时仍能停止、显式禁用提交动作时无法停止。共享 Vue E2E 验证显隐、禁用与事件交付，应用 `basic-submit`、`ime-submit`、`attachments-submit` 覆盖提交路径。
+
+`SenderActions` CT 验证 `maxLength=0` 时内置字数统计隐藏、独立 WordCounter 显示 `n/0`，`Infinity` 时两者均显示，且两种配置都允许提交正文。

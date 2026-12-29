@@ -4,16 +4,18 @@ import { TinyTooltip } from '@opentiny/vue'
 import { useSenderContext } from '../../sender/context'
 import { IconSend, IconStop } from '@opentiny/tiny-robot-svgs'
 import { normalizeTooltipContent } from '../utils/tooltip'
+import { getSenderSubmitButtonState } from '@opentiny/tiny-robot-core'
 
 const { canSubmit, loading, defaultActions, submit, cancel, stopText } = useSenderContext()
 
-const isDisabled = computed(() => {
-  if (defaultActions.value?.submit?.disabled) {
-    return true
-  }
+const getState = (submissionAllowed: boolean) =>
+  getSenderSubmitButtonState({
+    submitDisabled: Boolean(defaultActions.value?.submit?.disabled),
+    canSubmit: submissionAllowed,
+    loading: loading.value,
+  })
 
-  return !canSubmit.value && !loading.value
-})
+const isDisabled = computed(() => getState(canSubmit.value).isDisabled)
 
 const tooltipRenderFn = computed(() => normalizeTooltipContent(defaultActions.value?.submit?.tooltip))
 
@@ -27,15 +29,10 @@ const tooltipPlacement = computed(() => defaultActions.value?.submit?.tooltipPla
  */
 const handleClick = () => {
   // 禁用状态下不响应点击
-  if (isDisabled.value) {
-    return
-  }
-
-  if (loading.value) {
-    cancel()
-  } else {
-    submit()
-  }
+  // 正文资格由 submit 实时校验，避免沿用渲染时的 computed 缓存。
+  const action = getState(true).action
+  if (action === 'cancel') cancel()
+  if (action === 'submit') submit()
 }
 </script>
 
