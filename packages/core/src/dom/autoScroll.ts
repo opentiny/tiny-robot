@@ -56,6 +56,7 @@ export function createAutoScrollController({
   let throttleTimer: number | undefined
   let idleTimer: number | undefined
   let revision = 0
+  let cancelRenderWait: (() => void) | undefined
   let destroyed = false
   let following: 'initial' | 'active' | 'reading' | 'paused' = 'initial'
   let pendingEnd: 'automatic' | 'manual' | 'keyboard' | undefined
@@ -70,6 +71,8 @@ export function createAutoScrollController({
 
   function cancelPending() {
     revision++
+    cancelRenderWait?.()
+    cancelRenderWait = undefined
     cancelFrame()
     view?.clearTimeout(idleTimer)
     idleTimer = undefined
@@ -103,7 +106,19 @@ export function createAutoScrollController({
     following = 'active'
     if (!root) return
     const command = revision
-    await afterRender?.()
+    if (afterRender) {
+      // An adapter's render hook may never complete once its viewport is gone.
+      const cancelled = new Promise<void>((resolve) => {
+        cancelRenderWait = resolve
+      })
+      try {
+        await Promise.race([afterRender(), cancelled])
+      } finally {
+        if (command === revision) cancelRenderWait = undefined
+      }
+    } else {
+      await Promise.resolve()
+    }
     if (!root || command !== revision || (source === 'automatic' && !enabled)) return
     moveToBottom(root, behavior, source)
   }
@@ -194,7 +209,8 @@ export function createAutoScrollController({
 
   function setElements(target: Element | null, body: Element | null = null) {
     if (destroyed || (target === root && body === content)) return
-    if (target !== root) {
+    const rootChanged = target !== root
+    if (rootChanged) {
       detach()
       if (!target) return
       root = target
@@ -204,27 +220,31 @@ export function createAutoScrollController({
       target.addEventListener('scroll', onScroll, { passive: true })
       target.addEventListener('scrollend', finishScroll)
       view.addEventListener('keydown', onKeydown)
-      onArrivedChange?.(scrollEdges(target, view))
+    }
+
+    if (!root || !view) return
+    // Publish only after binding both nodes. An edge callback can synchronously rebind them.
+    content = body
+    observer?.disconnect()
+    if (view.ResizeObserver) {
+      const resize = new view.ResizeObserver(() => {
+        if (observer === resize) handleResize()
+      })
+      observer = resize
+      resize.observe(root)
+      if (content && content !== root) resize.observe(content)
+    }
+
+    if (rootChanged) {
+      onArrivedChange?.(scrollEdges(root, view))
+      if (root !== target) return
       // Only the initial mount starts a smooth scroll. A replacement root follows on resize.
       if (following === 'initial' && scrollOnMount) {
         following = 'active'
         if (enabled) void issueScroll('smooth', 'automatic')
       }
     }
-
-    content = body
-    observer?.disconnect()
-    if (!root || !view) return
-    if (!view.ResizeObserver) {
-      handleResize()
-      return
-    }
-    const resize = new view.ResizeObserver(() => {
-      if (observer === resize) handleResize()
-    })
-    observer = resize
-    resize.observe(root)
-    if (content && content !== root) resize.observe(content)
+    if (root === target && !observer) handleResize()
   }
 
   function destroy() {

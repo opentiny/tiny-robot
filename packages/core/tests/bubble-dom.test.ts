@@ -57,6 +57,55 @@ function viewport({ animate = false, deferEvent = false } = {}) {
 }
 
 describe('auto scroll', () => {
+  it.each(['pause', 'rebind', 'destroy', 'supersede'])(
+    'settles a command on %s even if the render hook is still pending',
+    async (action) => {
+      const first = viewport()
+      const next = viewport()
+      let render!: () => void
+      const pendingRender = new Promise<void>((resolve) => {
+        render = resolve
+      })
+      const controller = createAutoScrollController({ enabled: false, afterRender: () => pendingRender })
+      controller.setElements(first.root, first.content)
+      let settled = false
+      const pending = controller.scrollToBottom().then(() => {
+        settled = true
+      })
+      if (action === 'pause') controller.pause()
+      if (action === 'rebind') controller.setElements(next.root, next.content)
+      if (action === 'destroy') controller.destroy()
+      if (action === 'supersede') void controller.scrollToBottom()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(settled).toBe(true)
+      expect(first.root.scrollTop).toBe(0)
+
+      render()
+      await pending
+      await vi.advanceTimersByTimeAsync(0)
+      expect(first.root.scrollTop).toBe(action === 'supersede' ? 400 : 0)
+      expect(next.root.scrollTop).toBe(0)
+      controller.destroy()
+    },
+  )
+
+  it('follows the new content when an edge callback synchronously replaces the viewport', async () => {
+    const first = viewport()
+    const next = viewport()
+    const controller = createAutoScrollController({
+      onArrivedChange: ({ top }) => {
+        if (top) controller.setElements(next.root, next.content)
+      },
+    })
+    controller.setElements(first.root, first.content)
+    await controller.scrollToBottom()
+    next.grow()
+    await vi.advanceTimersByTimeAsync(20)
+    expect(next.root.scrollTop).toBe(500)
+    expect(first.root.scrollTop).toBe(0)
+    controller.destroy()
+  })
+
   it('recognizes upward reading before the new root delivers its first scroll event', async () => {
     const first = viewport()
     const next = viewport({ deferEvent: true })
