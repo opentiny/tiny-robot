@@ -26,6 +26,7 @@ interface Props {
   nativeSpeechConfig?: SpeechConfig
   autoReplace?: boolean
   initialValue?: string
+  valueFormat?: 'html' | 'text'
   templateContent?: boolean
   mentionContent?: boolean
   stopOnSpeechEnd?: boolean
@@ -35,6 +36,7 @@ interface Props {
   aliyunSpeech?: boolean
   deferSpeechStart?: boolean
   rejectFirstVoiceTransaction?: boolean
+  replaceDraftInAppendTransaction?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -49,10 +51,12 @@ const autoReplace = ref(props.autoReplace ?? props.nativeSpeechConfig?.autoRepla
 const baseExtensions = props.templateContent
   ? [
       Sender.Template.configure({
-        items: ref<TemplateItem[]>([
-          { type: 'text', content: '已有文字' },
-          { type: 'block', content: '模板内容' },
-        ]),
+        items: props.initialValue
+          ? undefined
+          : ref<TemplateItem[]>([
+              { type: 'text', content: '已有文字' },
+              { type: 'block', content: '模板内容' },
+            ]),
       }),
     ]
   : props.mentionContent
@@ -80,6 +84,26 @@ const extensions = props.rejectFirstVoiceTransaction
       }),
     ]
   : baseExtensions
+if (props.replaceDraftInAppendTransaction) {
+  extensions.push(
+    Extension.create({
+      name: 'replace-draft-after-voice',
+      addProseMirrorPlugins() {
+        let replaced = false
+        return [
+          new Plugin({
+            appendTransaction(_transactions, _oldState, newState) {
+              if (replaced || !newState.doc.textContent.includes('第一句')) return null
+              replaced = true
+              const paragraph = newState.schema.nodes.paragraph.create(null, newState.schema.text('新的独立草稿'))
+              return newState.tr.replaceWith(0, newState.doc.content.size, paragraph)
+            },
+          }),
+        ]
+      },
+    }),
+  )
+}
 const loading = ref(props.loading)
 const disabled = ref(props.disabled)
 const defaultActions = ref<DefaultActions | undefined>(props.defaultActions)
@@ -251,6 +275,7 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick,
       ref="sender"
       data-testid="sender-root"
       v-model="value"
+      :value-format="props.valueFormat"
       mode="single"
       :clearable="props.clearable"
       :loading="loading"
