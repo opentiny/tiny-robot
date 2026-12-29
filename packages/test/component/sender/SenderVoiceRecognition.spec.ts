@@ -142,6 +142,30 @@ test('allows a rejected shared owner to start after the active session ends', as
   await expect(second.getByTestId('voice-events')).toHaveText('["error:语音识别已在运行","start","end"]')
 })
 
+test('does not stop a new shared session when the old owner unmounts after external dispose', async ({
+  mount,
+  page,
+}) => {
+  await installRecognition(page)
+  const component = await mount(SharedSpeechHookFixture, { props: { concurrent: true } })
+  const first = component.getByTestId('owner-0')
+  const second = component.getByTestId('owner-1')
+  await first.getByTestId('start-voice').click()
+  await first.getByTestId('stop-voice').click()
+  await component.getByTestId('dispose-handler').click()
+  await second.getByTestId('start-voice').click()
+  await page.evaluate(() => window.senderSpeechMock!.instances[1].begin())
+  await expect(second.getByTestId('recording')).toHaveText('true')
+  await first.getByTestId('unmount').click()
+  expect(await page.evaluate(() => window.senderSpeechMock!.instances[1].stops)).toBe(0)
+  await page.evaluate(() => {
+    const recognition = window.senderSpeechMock!.instances[1]
+    recognition.result(0, ['新会话', true])
+    recognition.onend?.()
+  })
+  await expect(second.getByTestId('voice-events')).toHaveText('["start","final:新会话","end"]')
+})
+
 test('preserves synchronous stop and restart for a WebSpeechHandler subclass', async ({ mount, page }) => {
   await installRecognition(page)
   const component = await mount(ExportedSpeechHookFixture, { props: { recognition: 'subclass' } })

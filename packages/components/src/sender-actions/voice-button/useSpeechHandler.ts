@@ -221,7 +221,7 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
     if (nativeHandler) {
       nativeHandler.dispose()
     } else {
-      if (stopping) cancelSession?.()
+      if (stopping && !waitsForNativeEnd) cancelSession?.()
       else stopSession()
       // 卸载时不触发 onEnd 回调，避免不必要的副作用
     }
