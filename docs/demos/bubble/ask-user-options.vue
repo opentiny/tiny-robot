@@ -10,9 +10,9 @@ const decision = ref('')
 </script>
 
 <template>
-  <TrAskUserOptions heading="是否允许执行此脚本？" mode="action" :options="actions" @select="decision = $event">
+  <tr-ask-user-options heading="是否允许执行此脚本？" mode="action" :options="actions" @select="decision = $event">
     <template #context><code>generate_report</code></template>
-  </TrAskUserOptions>
+  </tr-ask-user-options>
   <p v-if="decision" role="status">
     收到的操作值为 <code>{{ decision }}</code>
   </p>

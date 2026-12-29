@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
 import AskUserOptionsFixture from './AskUserOptions.fixture.vue'
 import AskUserOptionsHost from './AskUserOptionsHost.fixture.vue'
+import AskUserOptionsControlled from './AskUserOptionsControlled.fixture.vue'
 
 test('action emits one stable value per activation without submitting the enclosing form', async ({ mount }) => {
   const group = await mount(AskUserOptionsFixture)
@@ -27,6 +28,24 @@ test('choice modes bind option values as a string or an array', async ({ mount }
   await expect(group.locator('output')).toHaveText('["once","reject"]')
   await group.getByText('允许本次').click()
   await expect(group.locator('output')).toHaveText('["reject"]')
+})
+
+for (const mode of ['single', 'multiple'] as const) {
+  test(`${mode} keeps the accepted selection when the parent declines an update`, async ({ mount }) => {
+    const group = await mount(AskUserOptionsControlled, { props: { mode } })
+    const role = mode === 'single' ? 'radio' : 'checkbox'
+    await group.getByText('React').click()
+    await expect(group.locator('output')).toHaveText(mode === 'single' ? '"react"' : '["vue","react"]')
+    await expect(group.getByRole(role, { name: 'Vue' })).toBeChecked()
+    await expect(group.getByRole(role, { name: 'React' })).not.toBeChecked()
+  })
+}
+
+test('a parent can clear the selection in response to a radio change', async ({ mount }) => {
+  const group = await mount(AskUserOptionsControlled, { props: { mode: 'single', clearOnUpdate: true } })
+  await group.getByText('React').click()
+  await expect(group.locator('output')).toHaveText('"react"')
+  await expect(group.getByRole('radio', { checked: true })).toHaveCount(0)
 })
 
 for (const hasCrypto of [true, false]) {

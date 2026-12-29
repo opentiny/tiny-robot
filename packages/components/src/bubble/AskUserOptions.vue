@@ -5,7 +5,7 @@ let nextGroupId = 0
 </script>
 
 <script setup lang="ts" generic="Mode extends NonNullable<AskUserOptionsProps['mode']> = 'single'">
-import { computed, onMounted, ref, useModel, type AriaAttributes, type VNode } from 'vue'
+import { computed, nextTick, onMounted, ref, useModel, type AriaAttributes, type VNode } from 'vue'
 import { IconCheckedSur } from '@opentiny/tiny-robot-svgs'
 import AskUserOptionText from './AskUserOptionText.vue'
 import AskUserPrompt from './AskUserPrompt.vue'
@@ -26,22 +26,41 @@ defineSlots<{
   default?: (props: { groupName: string | undefined; disabled: boolean }) => VNode[]
 }>()
 const model = useModel(props, 'modelValue')
+const group = ref<HTMLDivElement>()
 // 挂载后再设置 name，避免 SSR 水合时服务端和客户端的组名不一致。
 const groupName = ref<string>()
 onMounted(() => {
   groupName.value = `${groupPrefix}-${++nextGroupId}`
 })
 
+const updateSelection = async (value: string | string[]) => {
+  model.value = value
+  await nextTick()
+
+  // 浏览器先切换原生控件。父组件拒绝或改写选择时，按最终值同步整组，包括被取消的单选项。
+  const accepted = model.value
+  if (!group.value || accepted === value) return
+  const selected = new Set(Array.isArray(accepted) ? accepted : [accepted])
+  if (Array.isArray(value) && value.length === selected.size && value.every((item) => selected.has(item))) return
+  group.value.querySelectorAll<HTMLInputElement>('input[type="radio"], input[type="checkbox"]').forEach((input) => {
+    if (input.name === groupName.value) input.checked = selected.has(input.value)
+  })
+}
+
 const multipleSelection = computed({
   get: () => (Array.isArray(model.value) ? model.value : []),
-  set(value: string[]) {
-    model.value = value
-  },
+  set: updateSelection,
 })
 </script>
 
 <template>
-  <div class="tr-bubble__ask-user-options" :class="`is-${mode ?? 'single'}`" role="group" :aria-label="heading">
+  <div
+    ref="group"
+    class="tr-bubble__ask-user-options"
+    :class="`is-${mode ?? 'single'}`"
+    role="group"
+    :aria-label="heading"
+  >
     <AskUserPrompt v-if="heading">{{ heading }}</AskUserPrompt>
     <slot name="context" />
     <template v-for="option in props.options" :key="option.value">
@@ -75,7 +94,7 @@ const multipleSelection = computed({
             :value="option.value"
             :checked="model === option.value"
             :disabled="disabled || option.disabled"
-            @change="model = option.value"
+            @change="updateSelection(option.value)"
           />
           <span class="tr-bubble__ask-user-option-mark" aria-hidden="true">
             <IconCheckedSur v-if="mode === 'multiple' && multipleSelection.includes(option.value)" />

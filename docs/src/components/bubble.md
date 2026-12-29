@@ -699,14 +699,14 @@ AskUser 的每次交互都会先通过 `state:update` 请求更新状态，再�
 
 ```vue
 <h3 id="language-question">选择语言</h3>
-<TrAskUserOptions v-model="answer" :options="options" :disabled="locked" aria-labelledby="language-question">
+<tr-ask-user-options v-model="answer" :options="options" :disabled="locked" aria-labelledby="language-question">
   <template #default="{ groupName, disabled }">
     <label>
       <input v-model="answer" type="radio" :name="groupName" :disabled="disabled" value="other" />
       其他
     </label>
   </template>
-</TrAskUserOptions>
+</tr-ask-user-options>
 ```
 
 #### Bubble Slots
