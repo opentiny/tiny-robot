@@ -2,6 +2,40 @@ import { expect, test } from '@playwright/experimental-ct-vue'
 import SenderActionsFixture from './fixtures/SenderActions.fixture.vue'
 
 test.describe('Sender action UI', () => {
+  test('SA-03 clears the editor even when the host rejects model writeback', async ({ mount, page }) => {
+    const component = await mount(SenderActionsFixture, {
+      props: { initialValue: '保留稿', rejectUpdate: true, defaultActions: { clear: { tooltip: '清空草稿' } } },
+    })
+    const editor = component.locator('[contenteditable="true"]')
+    await expect(editor).toHaveText('保留稿')
+    const clear = component
+      .getByTestId('sender-root')
+      .getByRole('button', { name: '', exact: true })
+      .and(component.locator('[aria-describedby]'))
+    await clear.hover()
+    await expect(page.getByRole('tooltip').filter({ hasText: '清空草稿' })).toBeVisible()
+    await clear.click()
+    await expect(editor).toBeEmpty()
+    await expect(editor).toBeFocused()
+    await expect(component.getByTestId('model-value')).toHaveText('保留稿')
+    await expect(component.getByTestId('last-update')).toHaveText('""')
+    await expect(component.getByTestId('clear-count')).toHaveText('1')
+    await expect(component.getByTestId('model-events')).toHaveText('[["update:modelValue",""],["clear"]]')
+  })
+
+  test('keeps ordinary edits in the editor when the host rejects model writeback', async ({ mount }) => {
+    const component = await mount(SenderActionsFixture, { props: { initialValue: '保留稿', rejectUpdate: true } })
+    const editor = component.locator('[contenteditable="true"]')
+    await editor.press('End')
+    await editor.pressSequentially('x')
+    await expect(component.getByTestId('model-value')).toHaveText('保留稿')
+    await expect(component.getByTestId('model-events')).toHaveText('[["update:modelValue","保留稿x"]]')
+    await expect(editor).toHaveText('保留稿x')
+    await editor.press('Enter')
+    await expect(component.getByTestId('submit-count')).toHaveText('1')
+    await expect(component.getByTestId('submitted-text')).toHaveText('保留稿x')
+    await expect(component.getByTestId('model-value')).toHaveText('保留稿')
+  })
   test('ACTION-02 hides Submit when editor is empty', async ({ mount }) => {
     const component = await mount(SenderActionsFixture)
 
