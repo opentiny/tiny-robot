@@ -54,6 +54,8 @@ export const PLUGIN_KEY_NAMES = {
   TEMPLATE_BLOCK_PASTE: 'templateBlockPaste',
 } as const
 
+export const TEMPLATE_ZERO_WIDTH_REPAIR = 'tinyRobotTemplateZeroWidthRepair'
+
 /**
  * 用户 API 类型常量
  *

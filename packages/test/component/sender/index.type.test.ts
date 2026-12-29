@@ -6,6 +6,9 @@ import {
   type Attachment,
   type SenderEmits,
   type SenderSlots,
+  type SpeechCallbacks,
+  type SpeechConfig,
+  type SpeechHandler,
   type StructuredData,
 } from '@opentiny/tiny-robot'
 import { h } from 'vue'
@@ -78,3 +81,17 @@ const wrongMode: typeof props.mode = 'auto'
 // @ts-expect-error Model updates must carry a string.
 emit('update:modelValue', 42)
 void [alias, props, slots, wrongMode]
+
+class LanguageSpeechHandler implements SpeechHandler {
+  start(callbacks: SpeechCallbacks, lang = 'zh-CN') {
+    void callbacks
+    void lang
+  }
+  stop() {}
+  isSupported() {
+    return true
+  }
+}
+
+const languageConfig: SpeechConfig = { customHandler: new LanguageSpeechHandler() }
+void languageConfig
