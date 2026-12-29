@@ -7,7 +7,7 @@
  */
 
 import { isKey } from '../extensions/utils'
-import { isImeKeyEvent } from '../extensions/ime'
+import { isImeKeyEvent } from '@opentiny/tiny-robot-core/sender/editor'
 import type { UseKeyboardShortcutsParams, UseKeyboardShortcutsReturn } from '../index.type'
 
 /**

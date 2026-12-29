@@ -16,7 +16,7 @@ function discoverEntries(): string[] {
 }
 
 export default defineConfig({
-  entry: discoverEntries(),
+  entry: [...discoverEntries(), 'src/sender/editor/index.ts'],
   format: ['esm', 'cjs'],
   dts: true,
   clean: true,

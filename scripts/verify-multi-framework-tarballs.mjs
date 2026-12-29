@@ -107,6 +107,7 @@ try {
   assert(coreRootExport, 'core root export missing')
   assert(corePkg.exports['./attachments'], 'core attachments export missing')
   assert(corePkg.exports['./sender'], 'core sender export missing')
+  assert(corePkg.exports['./sender/editor'], 'core sender editor export missing')
   assert(corePkg.dependencies?.['unicode-segmenter'], 'core must declare unicode-segmenter as a runtime dependency')
   for (const { default: rel } of [coreRootExport.import, coreRootExport.require]) {
     const bundleText = fs.readFileSync(path.join(unpacked.core, rel), 'utf8')
@@ -279,6 +280,15 @@ try {
     }),
   )
   run(process.execPath, [tsc, '-p', 'tsconfig.headless.json'], reactAppDir)
+  for (const extension of ['mts', 'cts']) {
+    const probe = 'headless.' + extension
+    fs.copyFileSync(path.join(reactAppDir, 'headless.ts'), path.join(reactAppDir, probe))
+    run(
+      process.execPath,
+      [tsc, '--noEmit', '--strict', '--module', 'Node16', '--target', 'ES2022', '--lib', 'ES2022', probe],
+      reactAppDir,
+    )
+  }
   // Load the root entry in Node before making the DOM dependencies available.
   const assertNoDom =
     "if (typeof globalThis.window !== 'undefined' || typeof globalThis.document !== 'undefined') throw new Error('Expected no-DOM Node environment');"
@@ -311,6 +321,22 @@ try {
     ],
     reactAppDir,
   )
+  console.log('[verify-tarballs] Core root and /sender compile and run without DOM or Tiptap (ESM/CJS) PASSED!')
+
+  for (const name of Object.keys(corePkg.dependencies).filter((name) => name.startsWith('@tiptap/'))) {
+    linkPackage(reactNm, name, path.join(rootDir, 'packages/core/node_modules', name))
+  }
+  const editorSpecifier = '@opentiny/tiny-robot-core/sender/editor'
+  const assertEditor =
+    "if (!editor.createSenderEditorExtensions().some(({ name }) => name === 'senderImeGuard') || typeof editor.handleSenderPlainTextPaste !== 'function' || editor.isImeKeyEvent({ isComposing: true }) !== true || editor.hasCompositionTransaction([])) throw new Error('Core Sender editor exports mismatch');"
+  run(process.execPath, ['-e', "const editor = require('" + editorSpecifier + "'); " + assertEditor], reactAppDir)
+  run(
+    process.execPath,
+    ['--input-type=module', '-e', "const editor = await import('" + editorSpecifier + "'); " + assertEditor],
+    reactAppDir,
+  )
+  console.log('[verify-tarballs] Core /sender/editor ESM/CJS runtime PASSED!')
+
   copyPackage(reactNm, '@opentiny/tiny-robot-styles', unpacked.styles)
   copyPackage(reactNm, '@opentiny/tiny-robot-svgs', unpacked.svgs)
   copyPackage(reactNm, '@opentiny/tiny-robot-react', unpacked.react)
@@ -413,6 +439,7 @@ import { createModelSelectorStore as createRootModelSelectorStore, getBubbleMess
 import { createBubbleMessageKeyResolver } from '@opentiny/tiny-robot-core/bubble'
 import { canSubmitSender, type SenderSubmissionInput } from '@opentiny/tiny-robot-core'
 import * as sender from '@opentiny/tiny-robot-core/sender'
+import { createSenderEditorExtensions, handleSenderPlainTextPaste, hasCompositionTransaction, isImeKeyEvent, type SenderEditorExtensionOptions } from '@opentiny/tiny-robot-core/sender/editor'
 import { createFloatingController, resolveOverlayTarget } from '@opentiny/tiny-robot-core/dom'
 import { createModelSelectorStore } from '@opentiny/tiny-robot-core/model-selector'
 import { Anchor, TrModelSelector, useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
@@ -426,7 +453,9 @@ export type SenderInputs = [
   SenderSubmissionInput, sender.SenderSubmissionInput, sender.SenderContentInput, sender.SenderClearButtonInput,
   sender.SenderDefaultActionsInput, sender.SenderSubmitButtonInput, sender.SenderWordCounterInput,
 ]
+const editorOptions: SenderEditorExtensionOptions = { placeholder: () => 'Write here' }
 export const check = [
+  createSenderEditorExtensions(editorOptions), handleSenderPlainTextPaste, hasCompositionTransaction, isImeKeyEvent,
   canSubmitSender, sender.canSubmitSender, sender.countGraphemes, sender.getSenderClearButtonState,
   sender.getSenderDefaultActionsState, sender.getSenderSubmitButtonState, sender.hasSenderContent,
   sender.hasSenderEditorContent, sender.isSenderOverLimit, sender.shouldShowSenderWordCounter,

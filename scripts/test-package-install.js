@@ -181,6 +181,19 @@ function assertInstalledSender(consumerDirectory) {
     assert.ok(fs.statSync(require.resolve(`${name}/dist/${entry}`)).size > 0)
   }
 
+  const editorEntry = '@opentiny/tiny-robot-core/sender/editor'
+  assert.equal(require(editorEntry).createSenderEditorExtensions()[0].name, 'doc')
+  run(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      "import { createSenderEditorExtensions } from '@opentiny/tiny-robot-core/sender/editor'; " +
+        "if (createSenderEditorExtensions()[0].name !== 'doc') throw new Error('Sender editor ESM entry mismatch');",
+    ],
+    { cwd: consumerDirectory },
+  )
+
   const sourceFile = path.join(consumerDirectory, 'sender-types.ts')
   fs.writeFileSync(
     sourceFile,
