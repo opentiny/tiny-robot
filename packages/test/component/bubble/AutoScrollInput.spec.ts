@@ -133,21 +133,27 @@ test('upward input stops following when it arrives before the scroll event of an
   await expectStopped(component)
 })
 
-test('returning to the bottom resumes following when the scroll event precedes the wheel event', async ({ mount }) => {
-  const component = await mount(AutoScrollInput)
-  const scroller = component.getByTestId('scroller')
-  await expectDistance(scroller, 0)
-  await waitForStable(scroller)
-  // WebKit dispatches events in this order.
-  await scroller.evaluate(async (element) => {
-    element.scrollTop -= 5
-    await new Promise((resolve) => element.addEventListener('scroll', resolve, { once: true }))
-    element.dispatchEvent(new WheelEvent('wheel', { deltaY: -5, bubbles: true }))
+for (const delta of [1, 5]) {
+  test(`a ${delta}px upward scroll stops following until returning to the bottom when its scroll event precedes the wheel event`, async ({
+    mount,
+  }) => {
+    const component = await mount(AutoScrollInput)
+    const scroller = component.getByTestId('scroller')
+    await expectDistance(scroller, 0)
+    await waitForStable(scroller)
+    // WebKit dispatches events in this order.
+    await scroller.evaluate(async (element, value) => {
+      element.scrollTop -= value
+      await new Promise((resolve) => element.addEventListener('scroll', resolve, { once: true }))
+      element.dispatchEvent(new WheelEvent('wheel', { deltaY: -value, bubbles: true }))
+    }, delta)
+    await waitForStable(scroller)
+    await expectDistance(scroller, delta)
+    await expectStopped(component)
+    await scrollToDistance(scroller, 0)
+    await expectFollowing(component)
   })
-  await waitForStable(scroller)
-  await scrollToDistance(scroller, 0)
-  await expectFollowing(component)
-})
+}
 
 for (const delta of [3, 40]) {
   test(`a single ${delta}px upward wheel stops following`, async ({ mount, page }) => {
@@ -216,6 +222,26 @@ for (const distance of [5000, 45]) {
     await expectStopped(component)
   })
 }
+
+test('Shift+Space on a button does not interrupt a smooth scroll to the bottom', async ({ mount, page }) => {
+  const component = await mount(AutoScrollInput, { props: { historyHeight: 6000 } })
+  const scroller = component.getByTestId('scroller')
+  await expectDistance(scroller, 0)
+  await scrollToDistance(scroller, 5000)
+  await component.getByTestId('message').evaluate((element) => {
+    const button = document.createElement('button')
+    button.addEventListener('click', () => button.setAttribute('data-activated', 'true'))
+    element.append(button)
+    button.focus({ preventScroll: true })
+  })
+  await component.getByRole('button', { name: 'Smooth scroll to bottom' }).dispatchEvent('click')
+  await expect.poll(() => distanceToBottom(scroller)).toBeLessThan(4900)
+  await page.keyboard.press('Shift+Space')
+  expect(await distanceToBottom(scroller)).toBeGreaterThan(1)
+  await expect(component.getByTestId('message').locator('button')).toHaveAttribute('data-activated', 'true')
+  await expectDistance(scroller, 0)
+  await expectFollowing(component)
+})
 
 test('End after clicking a message resumes following while content streams', async ({ mount, page }) => {
   const component = await mount(AutoScrollInput)

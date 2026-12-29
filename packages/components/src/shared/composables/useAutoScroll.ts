@@ -213,7 +213,7 @@ export function useAutoScroll(
         // 内容或视口高度变化也会让 scrollTop 变小，因此跟随期间保留 bottomThreshold 的偏差
         if (!isNearBottom(el)) isFollowing.value = false
         // WebKit 先派发 scroll 再派发 wheel，保留基准供随后的输入判断位移
-        else if (!isNearBottom(el, 1)) return
+        else if (!isNearBottom(el, 0.5)) return
       }
       lastTop = top
       if (explicitlyPaused || isFollowing.value) return
@@ -352,7 +352,8 @@ export function useAutoScroll(
   useEventListener('keydown', (e) => {
     const target = getKeyboardTarget(e)
     if (e.defaultPrevented || !(target instanceof Element) || isEditableTarget(target)) return
-    if (!['ArrowUp', 'PageUp', 'Home'].includes(e.key) && !(e.key === ' ' && e.shiftKey)) return
+    const isUpwardSpace = e.key === ' ' && e.shiftKey && !target.closest('button, summary, [role="button"]')
+    if (!isUpwardSpace && !['ArrowUp', 'PageUp', 'Home'].includes(e.key)) return
     if (toValue(targetElement)?.contains(target)) stopFollowingOnUpwardInput(target)
   })
 
