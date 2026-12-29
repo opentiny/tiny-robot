@@ -65,6 +65,8 @@ const swipe = async (page: Page, target: Locator, moves: [number, number][], fin
   for (const [dx, dy] of moves) {
     await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(dx, dy) })
   }
+  // Lifting a moving finger starts a fling, which scrolls by a varying distance.
+  await page.waitForTimeout(100)
   await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
 }
 
