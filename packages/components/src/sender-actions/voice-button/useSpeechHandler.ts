@@ -1,4 +1,4 @@
-import { reactive, onUnmounted, ref } from 'vue'
+import { reactive, onUnmounted, ref, toRaw } from 'vue'
 import type {
   SpeechHookOptions,
   SpeechHandlerResult,
@@ -41,8 +41,20 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
   speechState.isSupported = options.customHandler ? options.customHandler.isSupported() : isBuiltinSupported
 
   // 选择语音处理器：如果提供了 customHandler，直接使用；否则在支持的情况下创建 WebSpeechHandler
-  const nativeHandler = !options.customHandler && isBuiltinSupported ? new WebSpeechHandler(options) : null
-  const handler: SpeechHandler | null = options.customHandler ?? nativeHandler
+  const suppliedHandler = options.customHandler
+  const customHandler =
+    suppliedHandler instanceof WebSpeechHandler &&
+    suppliedHandler.start === WebSpeechHandler.prototype.start &&
+    suppliedHandler.stop === WebSpeechHandler.prototype.stop
+      ? toRaw(suppliedHandler)
+      : suppliedHandler
+  const nativeHandler = !customHandler && isBuiltinSupported ? new WebSpeechHandler(options) : null
+  const handler: SpeechHandler | null = customHandler ?? nativeHandler
+  // 子类覆写启停方法后仍遵循自定义处理器的停止契约。
+  const waitsForNativeEnd =
+    handler instanceof WebSpeechHandler &&
+    handler.start === WebSpeechHandler.prototype.start &&
+    handler.stop === WebSpeechHandler.prototype.stop
 
   const stopSession = () => {
     const callbacks = activeCallbacks
@@ -55,7 +67,7 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
       const finish = completeStop
       const completion = handler.stop()
       // 原生识别器通过 onEnd 收尾，自定义处理器也可以通过返回 Promise 等待尾段。
-      if (nativeHandler) return
+      if (waitsForNativeEnd) return
       if (completion) void completion.then(finish, onStopError)
       else finish?.()
     } catch (error) {
@@ -98,7 +110,7 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
       speechState.isRecording = false
       if (!disposed) optionsRef.value.onEnd?.(transcript)
     }
-    const callbacks: SpeechCallbacks = {
+    const callbacks: SpeechCallbacks & { onDispose?: () => void } = {
       onStart: () => {
         if (!isCurrent() || stopping || ended || speechState.isRecording) return
         speechState.isRecording = true
@@ -120,7 +132,7 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
         // speech-end 的监听方仍可取消重启或主动开始下一轮。
         if (!restartRequested || disposed || activeCallbacks) return
         restartRequested = false
-        if (nativeHandler) start()
+        if (waitsForNativeEnd) start()
         // 短暂延迟后重新开始
         else restartTimer = setTimeout(start, 200)
       },
@@ -133,6 +145,21 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
         speechState.isRecording = false
         optionsRef.value.onError?.(error)
       },
+    }
+    if (waitsForNativeEnd) {
+      // 强制释放后不会再收到原生 end，必须同时取消等待中的重启。
+      callbacks.onDispose = () => {
+        if (!isCurrent()) return
+        clearTimeout(restartTimer)
+        restartTimer = undefined
+        restartRequested = false
+        activeCallbacks = undefined
+        stopping = false
+        stopCompleted = false
+        completeStop = undefined
+        cancelSession = undefined
+        notifyEnd()
+      }
     }
     const onStartError = (error: unknown) => {
       callbacks.onError(error instanceof Error ? error : new Error('启动失败'))
@@ -194,7 +221,7 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
       stopping = false
       return
     }
-    if (stopping && !nativeHandler) {
+    if (stopping && !waitsForNativeEnd) {
       cancelSession?.()
       return
     }
@@ -209,7 +236,7 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
     if (nativeHandler) {
       nativeHandler.dispose()
     } else {
-      if (stopping) cancelSession?.()
+      if (stopping && !waitsForNativeEnd) cancelSession?.()
       else stopSession()
       // 卸载时不触发 onEnd 回调，避免不必要的副作用
     }
