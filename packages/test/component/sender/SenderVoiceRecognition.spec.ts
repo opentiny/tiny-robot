@@ -166,6 +166,41 @@ test('does not stop a new shared session when the old owner unmounts after exter
   await expect(second.getByTestId('voice-events')).toHaveText('["start","final:新会话","end"]')
 })
 
+for (const state of ['recording', 'stopping', 'restarting'] as const) {
+  test('allows the same owner to start after external dispose while ' + state, async ({ mount, page }) => {
+    await installRecognition(page)
+    const component = await mount(SharedSpeechHookFixture, { props: { concurrent: true } })
+    const owner = component.getByTestId('owner-0')
+    await owner.getByTestId('start-voice').click()
+    await expect(owner.getByTestId('recording')).toHaveText('true')
+    if (state === 'stopping') await owner.getByTestId('stop-voice').click()
+    if (state === 'restarting') await owner.getByTestId('start-voice').click()
+    const staleListeners = await page.evaluateHandle(() => {
+      const recognition = window.senderSpeechMock!.instances[0]
+      return { end: recognition.onend, result: recognition.onresult }
+    })
+    await component.getByTestId('dispose-handler').click()
+    await expect(owner.getByTestId('recording')).toHaveText('false')
+    await expect(owner.getByTestId('voice-events')).toHaveText('["start","end"]')
+    await page.waitForTimeout(300)
+    expect(await page.evaluate(() => window.senderSpeechMock!.instances.length)).toBe(1)
+    expect(await page.evaluate(() => window.senderSpeechMock!.instances[0].stops)).toBe(1)
+    await component.getByTestId('dispose-handler').click()
+    await owner.getByTestId('start-voice').click()
+    expect(await page.evaluate(() => window.senderSpeechMock!.instances.length)).toBe(2)
+    await expect(owner.getByTestId('recording')).toHaveText('true')
+    await page.evaluate(({ end, result }) => {
+      end?.()
+      result?.({ resultIndex: 0, results: [Object.assign([{ transcript: '过期' }], { isFinal: true })] })
+      const recognition = window.senderSpeechMock!.instances[1]
+      recognition.result(0, ['新会话', true])
+      recognition.onend?.()
+    }, staleListeners)
+    await expect(owner.getByTestId('voice-events')).toHaveText('["start","end","start","final:新会话","end"]')
+    await expect(owner.getByTestId('recording')).toHaveText('false')
+  })
+}
+
 test('preserves synchronous stop and restart for a WebSpeechHandler subclass', async ({ mount, page }) => {
   await installRecognition(page)
   const component = await mount(ExportedSpeechHookFixture, { props: { recognition: 'subclass' } })

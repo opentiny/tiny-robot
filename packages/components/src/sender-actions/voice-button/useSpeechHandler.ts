@@ -110,7 +110,7 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
       speechState.isRecording = false
       if (!disposed) optionsRef.value.onEnd?.(transcript)
     }
-    const callbacks: SpeechCallbacks = {
+    const callbacks: SpeechCallbacks & { onDispose?: () => void } = {
       onStart: () => {
         if (!isCurrent() || stopping || ended || speechState.isRecording) return
         speechState.isRecording = true
@@ -145,6 +145,21 @@ export function useSpeechHandler(options: SpeechHookOptions, onSessionStart?: ()
         speechState.isRecording = false
         optionsRef.value.onError?.(error)
       },
+    }
+    if (waitsForNativeEnd) {
+      // 强制释放后不会再收到原生 end，必须同时取消等待中的重启。
+      callbacks.onDispose = () => {
+        if (!isCurrent()) return
+        clearTimeout(restartTimer)
+        restartTimer = undefined
+        restartRequested = false
+        activeCallbacks = undefined
+        stopping = false
+        stopCompleted = false
+        completeStop = undefined
+        cancelSession = undefined
+        notifyEnd()
+      }
     }
     const onStartError = (error: unknown) => {
       callbacks.onError(error instanceof Error ? error : new Error('启动失败'))
