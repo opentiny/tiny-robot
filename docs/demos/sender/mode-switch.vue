@@ -14,6 +14,7 @@ const handleSubmit = (value: string) => {
 
 <template>
   <div class="demo-container">
+    <p>多行模式下按 Shift+Enter 换行。每个段落边界输出一个 LF 并计入字数，连续换行会保留空行。</p>
     <div class="mode-selector">
       <button :class="['mode-btn', { active: mode === 'single' }]" @click="mode = 'single'">单行模式</button>
       <button :class="['mode-btn', { active: mode === 'multiple' }]" @click="mode = 'multiple'">多行模式</button>
@@ -65,5 +66,6 @@ const handleSubmit = (value: string) => {
 .result {
   margin: 12px 0 0;
   color: #606266;
+  white-space: pre-wrap;
 }
 </style>
