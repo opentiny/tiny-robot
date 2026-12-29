@@ -266,16 +266,12 @@ export function useAutoScroll(
     return false
   }
 
-  /** 嵌套区域仍可上滚，或到顶后不把滚动传递给外层 */
-  const keepsUpwardScroll = (element: Element) =>
-    element.scrollTop > 0 || getComputedStyle(element).overscrollBehaviorY !== 'auto'
-
   /** 收到向上滚动的输入时立即停止跟随。scroll 事件晚于输入，等待期间内容增长会把视口拉回底部 */
   const stopFollowingOnUpwardInput = (target: EventTarget | null) => {
     const root = toValue(targetElement)
     const hasSettlingScroll = stopWatches.size > 0
     if (!(root instanceof HTMLElement) || (!isFollowing.value && !hasSettlingScroll)) return
-    if (root.scrollTop <= 0 || hasNestedScrollableTarget(target, root, keepsUpwardScroll)) return
+    if (root.scrollTop <= 0 || hasNestedScrollableTarget(target, root, (element) => element.scrollTop > 0)) return
 
     cancelPendingScroll()
     isFollowing.value = false

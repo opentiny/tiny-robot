@@ -207,27 +207,16 @@ test('upward scrolling inside a nested region keeps the outer container followin
   await expectFollowing(component)
 })
 
-for (const { overscroll, stops } of [
-  { overscroll: 'auto', stops: true },
-  { overscroll: 'contain', stops: false },
-]) {
-  test(`upward scrolling past the top of a nested region with overscroll ${overscroll} ${stops ? 'stops' : 'keeps'} following`, async ({
-    mount,
-    page,
-  }) => {
-    const component = await mount(AutoScrollInput)
-    const scroller = component.getByTestId('scroller')
-    const nested = component.getByTestId('nested')
-    await expectDistance(scroller, 0)
-    await nested.evaluate((element, value) => (element.style.overscrollBehaviorY = value), overscroll)
-    await nested.hover()
-    await page.mouse.wheel(0, -20)
-    await waitForStable(scroller)
-    await expectDistance(scroller, stops ? 20 : 0)
-    if (stops) await expectStopped(component)
-    else await expectFollowing(component)
-  })
-}
+test('upward scrolling past the top of a nested region stops following', async ({ mount, page }) => {
+  const component = await mount(AutoScrollInput)
+  const scroller = component.getByTestId('scroller')
+  await expectDistance(scroller, 0)
+  await component.getByTestId('nested').hover()
+  await page.mouse.wheel(0, -20)
+  await waitForStable(scroller)
+  await expectDistance(scroller, 20)
+  await expectStopped(component)
+})
 
 test('swiping down stops following', async ({ mount, page }) => {
   const component = await mount(AutoScrollInput)
