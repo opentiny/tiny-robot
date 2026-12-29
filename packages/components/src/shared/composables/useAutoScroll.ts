@@ -124,8 +124,11 @@ export function useAutoScroll(
   let scrollRevision = 0
   /** 判断滚动方向的基准位置。自动滚动写入后立即更新，因为对应的 scroll 事件晚于用户输入 */
   let lastTop = 0
+  /** 等待确认用户是否使容器上滚。期间只暂停自动滚动，isFollowing 保持不变；top 为等待开始时的位置 */
+  let hold: { top: number } | null = null
 
   const cancelPendingScroll = () => {
+    hold = null
     scrollRevision++
     if (scheduledFrame !== null) cancelAnimationFrame(scheduledFrame)
     scheduledFrame = null
@@ -157,6 +160,7 @@ export function useAutoScroll(
 
   const scrollToBottom = async (behavior: ScrollBehavior = 'auto') => {
     const revision = ++scrollRevision
+    hold = null
     explicitlyPaused = false
     isFollowing.value = true
     const el = toValue(targetElement)
@@ -178,11 +182,11 @@ export function useAutoScroll(
   }
 
   const scheduleScroll = () => {
-    if (scheduledFrame !== null || !automaticScrollingEnabled() || !isFollowing.value) return
+    if (scheduledFrame !== null || !automaticScrollingEnabled() || !isFollowing.value || hold) return
 
     scheduledFrame = requestAnimationFrame(async () => {
       scheduledFrame = null
-      if (!automaticScrollingEnabled() || !isFollowing.value) return
+      if (!automaticScrollingEnabled() || !isFollowing.value || hold) return
       await scrollToBottom('auto')
     })
   }
@@ -209,6 +213,10 @@ export function useAutoScroll(
 
       const previousTop = lastTop
       const top = el.scrollTop
+      if (hold && top < hold.top) {
+        hold = null
+        isFollowing.value = false
+      }
       if (isFollowing.value && top < previousTop) {
         // 内容或视口高度变化也会让 scrollTop 变小，因此跟随期间保留 bottomThreshold 的偏差
         if (!isNearBottom(el)) isFollowing.value = false
@@ -272,42 +280,102 @@ export function useAutoScroll(
     return false
   }
 
-  /** 收到向上滚动的输入时立即停止跟随。scroll 事件晚于输入，等待期间内容增长会把视口拉回底部 */
-  const stopFollowingOnUpwardInput = (target: EventTarget | null) => {
+  /** 嵌套区域设置 overscroll-behavior 后，滚动是否传到容器取决于浏览器和平台 */
+  const mayIsolateScroll = (target: EventTarget | null, root: HTMLElement) => {
+    let element = target instanceof Element ? target : null
+    while (element && element !== root) {
+      if (getComputedStyle(element).overscrollBehaviorY !== 'auto') return true
+      element = element.parentElement
+    }
+    return false
+  }
+
+  /** 暂停自动滚动，返回确认函数。scrollTop 的更新晚于输入，因此数帧内位置仍未减小才恢复自动滚动 */
+  const beginHold = (root: HTMLElement) => {
+    cancelPendingScroll()
+    lastTop = Math.max(lastTop, root.scrollTop)
+    const current = { top: lastTop }
+    hold = current
+    let remainingFrames = 6
+    const confirm = () => {
+      if (hold !== current) return
+      if (root.scrollTop < current.top) {
+        hold = null
+        isFollowing.value = false
+        lastTop = root.scrollTop
+      } else if (remainingFrames-- > 0) {
+        requestAnimationFrame(confirm)
+      } else {
+        hold = null
+        scheduleScroll()
+      }
+    }
+    return confirm
+  }
+
+  /**
+   * 收到向上滚动的输入时立即停止跟随。scroll 事件晚于输入，等待期间内容增长会把视口拉回底部
+   * @param uncertain 输入不一定使容器上滚，需要观察实际位置
+   */
+  const stopFollowingOnUpwardInput = (target: EventTarget | null, uncertain = false) => {
     const root = toValue(targetElement)
     const hasSettlingScroll = stopWatches.size > 0
     if (!(root instanceof HTMLElement) || (!isFollowing.value && !hasSettlingScroll)) return
     if (root.scrollTop <= 0 || hasNestedScrollableTarget(target, root, (element) => element.scrollTop > 0)) return
 
-    cancelPendingScroll()
-    isFollowing.value = false
-    // 滚轮事件派发时 scrollTop 可能已包含本次位移，因此优先取此前记录的位置
-    const topBeforeInput = Math.max(lastTop, root.scrollTop)
-    lastTop = topBeforeInput
-    if (hasSettlingScroll) {
-      // 滚轮和触摸输入不会中断浏览器正在执行的平滑滚动。上移 1px 是因为 Firefox 忽略目标为当前位置的滚动
-      root.scrollTo({ top: root.scrollTop - 1, left: root.scrollLeft, behavior: 'instant' })
+    // 平滑滚动期间，从位置无法区分输入是否使容器上滚，因此一律停止
+    if (!hasSettlingScroll && (uncertain || mayIsolateScroll(target, root))) {
+      beginHold(root)()
       return
     }
 
-    // 输入不一定使容器上滚，例如滚动被嵌套区域隔离，或 Shift+滚轮用于横向滚动。数帧内位置未变则恢复跟随
-    const revision = scrollRevision
-    let remainingFrames = 6
-    const resumeIfNotScrolled = () => {
-      if (revision !== scrollRevision || isFollowing.value || root !== toValue(targetElement)) return
-      if (root.scrollTop < topBeforeInput) {
-        lastTop = root.scrollTop
-        return
-      }
-      if (--remainingFrames > 0) {
-        requestAnimationFrame(resumeIfNotScrolled)
-        return
-      }
-      isFollowing.value = true
-      scheduleScroll()
+    // 不检查实际位移：WebKit 在自动滚动的同一帧可能丢弃滚轮和按键产生的位移
+    cancelPendingScroll()
+    isFollowing.value = false
+    // 输入事件派发时 scrollTop 可能已包含本次位移，因此优先取此前记录的位置
+    lastTop = Math.max(lastTop, root.scrollTop)
+    if (hasSettlingScroll) {
+      // 滚轮和触摸输入不会中断浏览器正在执行的平滑滚动。上移 1px 是因为 Firefox 忽略目标为当前位置的滚动
+      root.scrollTo({ top: root.scrollTop - 1, left: root.scrollLeft, behavior: 'instant' })
     }
-    requestAnimationFrame(resumeIfNotScrolled)
   }
+
+  // 等待状态和方向基准只对当前容器有效
+  watch(
+    targetElement,
+    (el) => {
+      hold = null
+      if (el) lastTop = el.scrollTop
+    },
+    { flush: 'sync' },
+  )
+
+  /** 拖动滚动条不产生滚轮、触摸或按键事件，因此按住期间暂停自动滚动 */
+  useEventListener(
+    targetElement,
+    'pointerdown',
+    (e: PointerEvent) => {
+      const root = toValue(targetElement)
+      if (!(root instanceof HTMLElement) || e.target !== root || !isFollowing.value || stopWatches.size > 0) return
+      const isOnScrollbar = e.offsetX < 0 || e.offsetX >= root.clientWidth
+      if (!isOnScrollbar) return
+      const confirm = beginHold(root)
+      const current = hold
+      const stopListening = useEventListener(window, ['pointerup', 'pointercancel'], (end: PointerEvent) => {
+        stopListening()
+        const draggedUp = end.type === 'pointerup' && end.clientY < e.clientY && root.scrollTop > 0
+        // Firefox 按住滑块时，scrollTop 随内容增长而增大，向上拖动后仍可能大于起始位置，因此以指针方向为准
+        if (draggedUp && hold === current) {
+          hold = null
+          isFollowing.value = false
+          lastTop = root.scrollTop
+          return
+        }
+        confirm()
+      })
+    },
+    { passive: true },
+  )
 
   useEventListener(
     targetElement,
@@ -315,7 +383,8 @@ export function useAutoScroll(
     (e: WheelEvent) => {
       // ctrlKey 表示缩放
       if (e.defaultPrevented || e.ctrlKey || e.deltaY >= 0 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return
-      stopFollowingOnUpwardInput(e.target)
+      // Shift+滚轮可能用于横向滚动
+      stopFollowingOnUpwardInput(e.target, e.shiftKey)
     },
     { passive: true },
   )
@@ -337,17 +406,20 @@ export function useAutoScroll(
       if (!touch || e.defaultPrevented) return
       const { clientX, clientY } = e.touches[0]
       const isVertical = Math.abs(clientY - touch.startY) > Math.abs(clientX - touch.startX)
-      // 手指下移时内容向上滚动
-      if (isVertical && clientY > touch.lastY) stopFollowingOnUpwardInput(e.target)
+      // 手指下移时内容向上滚动，但移动一段距离后浏览器才开始滚动
+      if (isVertical && clientY > touch.lastY) stopFollowingOnUpwardInput(e.target, true)
       touch.lastY = clientY
     },
     { passive: true },
   )
 
-  let lastPointerTarget: EventTarget | null = null
-  useEventListener('pointerdown', (e) => (lastPointerTarget = e.target), { capture: true, passive: true })
-  /** 点击消息正文后焦点在 body 上，此时按键滚动最近点击的区域 */
-  const getKeyboardTarget = (e: KeyboardEvent) => (e.target === document.body ? lastPointerTarget : e.target)
+  let lastPointerPath: EventTarget[] = []
+  useEventListener('pointerdown', (e) => (lastPointerPath = e.composedPath()), { capture: true, passive: true })
+  /** 点击消息正文后焦点在 body 上，此时按键滚动最近点击的区域。流式渲染可能已替换被点击的节点，因此取仍在文档中的祖先 */
+  const getKeyboardTarget = (e: KeyboardEvent) =>
+    e.target === document.body
+      ? (lastPointerPath.find((node) => node instanceof Element && node.isConnected) ?? null)
+      : e.target
 
   useEventListener('keydown', (e) => {
     const target = getKeyboardTarget(e)

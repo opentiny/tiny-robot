@@ -66,11 +66,14 @@ const swipe = async (page: Page, target: Locator, moves: [number, number][], fin
     await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(dx, dy) })
   }
   // Lifting a moving finger starts a fling, which scrolls by a varying distance.
-  await page.waitForTimeout(100)
+  await waitForStable(page.getByTestId('scroller'))
   await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
 }
 
-test.use({ hasTouch: true, launchOptions: { args: ['--enable-smooth-scrolling'] } })
+test.use({
+  hasTouch: true,
+  launchOptions: { args: ['--enable-smooth-scrolling'], ignoreDefaultArgs: ['--hide-scrollbars'] },
+})
 
 test('slow upward wheel scrolling is never pulled back while content streams', async ({ mount, page }) => {
   const component = await mount(AutoScrollInput)
@@ -323,6 +326,112 @@ for (const overscroll of ['contain', 'none']) {
   }
 }
 
+for (const { name, target, init } of [
+  { name: 'an isolated nested region', target: 'nested', init: {} },
+  { name: 'Shift+wheel', target: 'message', init: { shiftKey: true } },
+]) {
+  test(`upward input from ${name} keeps following when the container does not scroll`, async ({ mount }) => {
+    const component = await mount(AutoScrollInput)
+    const scroller = component.getByTestId('scroller')
+    await expectDistance(scroller, 0)
+    await waitForStable(scroller)
+    await component.getByTestId('nested').evaluate((element) => (element.style.overscrollBehaviorY = 'contain'))
+    // Synthetic wheel events never scroll, regardless of how the platform chains scrolling.
+    await component.getByTestId(target).evaluate((element, options) => {
+      element.dispatchEvent(new WheelEvent('wheel', { deltaY: -20, bubbles: true, ...options }))
+    }, init)
+    await expectFollowing(component)
+  })
+}
+
+test('an upward wheel stops following even when the browser drops its scroll', async ({ mount }) => {
+  const component = await mount(AutoScrollInput)
+  const scroller = component.getByTestId('scroller')
+  await expectDistance(scroller, 0)
+  await waitForStable(scroller)
+  // WebKit may discard the movement of a wheel step when automatic scrolling happens in the same frame.
+  await component.getByTestId('message').evaluate((element) => {
+    element.dispatchEvent(new WheelEvent('wheel', { deltaY: -20, bubbles: true }))
+  })
+  await waitForStable(scroller)
+  await expectStopped(component)
+})
+
+test('upward input that does not scroll the previous container keeps the next one following', async ({ mount }) => {
+  const component = await mount(AutoScrollInput)
+  const next = component.getByTestId('other-scroller')
+  await expectDistance(component.getByTestId('scroller'), 0)
+  await expectDistance(next, 0)
+  await waitForStable(next)
+  // Swap in the next frame, before the unchanged position can be confirmed.
+  await component.evaluate(async (element) => {
+    const nested = element.querySelector<HTMLElement>('[data-testid="nested"]')!
+    nested.style.overscrollBehaviorY = 'contain'
+    nested.dispatchEvent(new WheelEvent('wheel', { deltaY: -20, bubbles: true }))
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    Array.from(element.querySelectorAll('button'))
+      .find((button) => button.textContent === 'Swap containers')!
+      .click()
+    // Moving the content out of the previous container lowers its position.
+    element.querySelector('[data-testid="scroller"]')!.scrollTop = 0
+  })
+  await waitForStable(next)
+  await grow(component)
+  await expectDistance(next, 0)
+})
+
+const pressScrollbar = async (page: Page, scroller: Locator) => {
+  const box = (await scroller.boundingBox())!
+  // The thumb touches the lower end of the track while the container is at the bottom.
+  const point = { x: box.x + box.width - 8, y: box.y + box.height - 20 }
+  await page.mouse.move(point.x, point.y)
+  await page.mouse.down()
+  return point
+}
+
+test('dragging the scrollbar up slightly stops following while content streams', async ({ mount, page }) => {
+  const component = await mount(AutoScrollInput)
+  const scroller = component.getByTestId('scroller')
+  await expectDistance(scroller, 0)
+  await waitForStable(scroller)
+  await component.getByRole('button', { name: 'Start streaming' }).dispatchEvent('click')
+  const { x, y } = await pressScrollbar(page, scroller)
+  await page.mouse.move(x, y - 1)
+  await page.mouse.move(x, y - 2)
+  await page.mouse.up()
+  await expect.poll(() => distanceToBottom(scroller)).toBeGreaterThan(150)
+})
+
+test('dragging the scrollbar up stops following even when content growth raises the position', async ({
+  mount,
+  page,
+}) => {
+  const component = await mount(AutoScrollInput)
+  const scroller = component.getByTestId('scroller')
+  await expectDistance(scroller, 0)
+  await waitForStable(scroller)
+  const before = await scrollTop(scroller)
+  const { x, y } = await pressScrollbar(page, scroller)
+  await grow(component)
+  // Firefox raises scrollTop with the content height while the thumb is held.
+  await scroller.evaluate((element, top) => (element.scrollTop = top), before + 50)
+  await page.mouse.move(x, y - 1)
+  await scroller.evaluate((element, top) => (element.scrollTop = top), before + 50)
+  await page.mouse.up()
+  await waitForStable(scroller)
+  await expectStopped(component)
+})
+
+test('pressing the scrollbar without moving it resumes following on release', async ({ mount, page }) => {
+  const component = await mount(AutoScrollInput)
+  const scroller = component.getByTestId('scroller')
+  await expectDistance(scroller, 0)
+  await waitForStable(scroller)
+  await pressScrollbar(page, scroller)
+  await page.mouse.up()
+  await expectFollowing(component)
+})
+
 test('returning to the bottom within one throttle window resumes following', async ({ mount }) => {
   const component = await mount(AutoScrollInput, { props: { scrollThrottle: 500 } })
   const scroller = component.getByTestId('scroller')
@@ -393,3 +502,20 @@ for (const key of ['ArrowUp', 'PageUp', 'Home', 'Shift+Space']) {
     await expectDistance(component.getByTestId('other-scroller'), 0)
   })
 }
+
+test('ArrowUp stops following after the clicked node is replaced', async ({ mount, page }) => {
+  const component = await mount(AutoScrollInput)
+  const scroller = component.getByTestId('scroller')
+  const message = component.getByTestId('message')
+  await expectDistance(scroller, 0)
+  await waitForStable(scroller)
+  await message.evaluate((element) => (element.innerHTML = '<span>Streamed</span>'))
+  await message.locator('span').click()
+  await message.evaluate((element) => (element.innerHTML = '<span>Streamed again</span>'))
+  await page.keyboard.press('ArrowUp')
+  await waitForStable(scroller)
+  // A single step stays within bottomThreshold, so only the key press itself can stop following.
+  expect(await distanceToBottom(scroller)).toBeGreaterThan(0)
+  expect(await distanceToBottom(scroller)).toBeLessThan(50)
+  await expectStopped(component)
+})

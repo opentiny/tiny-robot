@@ -180,7 +180,7 @@ BubbleList 支持多种分组策略。分组时，连续的 `hidden` 消息会�
 
 #### useAutoScroll
 
-`useAutoScroll` 用于在内容增长时自动跟随到底部。用户用滚轮、触摸或键盘向上滚动时立即停止跟随，滚回距底部 10px 以内时恢复。分别传入滚动容器和承载全部内容的元素：
+`useAutoScroll` 用于在内容增长时自动跟随到底部。用户用滚轮、触摸、键盘或拖动滚动条向上滚动时立即停止跟随，滚回距底部 10px 以内时恢复。分别传入滚动容器和承载全部内容的元素：
 
 ```ts
 import { useAutoScroll } from '@opentiny/tiny-robot'
