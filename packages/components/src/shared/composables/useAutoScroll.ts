@@ -327,7 +327,9 @@ export function useAutoScroll(
     const root = toValue(targetElement)
     const hasSettlingScroll = stopWatches.size > 0
     if (!(root instanceof HTMLElement) || (!isFollowing.value && !hasSettlingScroll)) return
-    if (root.scrollTop <= 0 || hasNestedScrollableTarget(target, root, (element) => element.scrollTop > 0)) return
+    // 输入事件派发时 scrollTop 可能已包含本次位移，因此此前记录的位置也在顶部时才忽略
+    if (Math.max(lastTop, root.scrollTop) <= 0) return
+    if (hasNestedScrollableTarget(target, root, (element) => element.scrollTop > 0)) return
 
     // 平滑滚动期间，从位置无法区分输入是否使容器上滚，因此一律停止
     if (!hasSettlingScroll && (uncertain || mayIsolateScroll(target, root))) {
@@ -338,8 +340,7 @@ export function useAutoScroll(
     // 不检查实际位移：WebKit 在自动滚动的同一帧可能丢弃滚轮和按键产生的位移
     cancelPendingScroll()
     isFollowing.value = false
-    // 输入事件派发时 scrollTop 可能已包含本次位移，因此优先取此前记录的位置
-    lastTop = Math.max(lastTop, root.scrollTop)
+    lastTop = root.scrollTop
     if (hasSettlingScroll) interruptSmoothScroll(root)
   }
 
@@ -363,23 +364,20 @@ export function useAutoScroll(
     return e.offsetX < root.offsetWidth - root.clientWidth - parseFloat(borderLeftWidth) - parseFloat(borderRightWidth)
   }
 
-  let scrollbarPress:
-    | ({ root: HTMLElement; pointerId: number; startY: number; interrupted: boolean } & ReturnType<typeof beginHold>)
-    | null = null
+  let scrollbarPress: ({ root: HTMLElement; pointerId: number; startY: number } & ReturnType<typeof beginHold>) | null =
+    null
   /** 拖动滚动条不产生滚轮、触摸或按键事件，因此按住期间暂停自动滚动 */
   useEventListener(
     targetElement,
     'pointerdown',
     (e: PointerEvent) => {
       const root = toValue(targetElement)
-      const interrupted = stopWatches.size > 0
-      if (!(root instanceof HTMLElement) || e.target !== root || (!isFollowing.value && !interrupted)) return
-      if (!isOnScrollbar(e, root)) return
-      if (interrupted) interruptSmoothScroll(root)
-      const press = beginHold(root)
-      // 中断平滑滚动后，未拖动时位置也可能减小，因此不以位置判断是否上滚
-      if (interrupted) press.current.top = 0
-      scrollbarPress = { root, pointerId: e.pointerId, startY: e.clientY, interrupted, ...press }
+      if (!(root instanceof HTMLElement) || e.target !== root || !isOnScrollbar(e, root)) return
+      // 平滑滚动期间按下滚动条即由用户接管，与其他输入一致
+      if (stopWatches.size > 0) stopFollowingOnUpwardInput(root)
+      else if (isFollowing.value) {
+        scrollbarPress = { root, pointerId: e.pointerId, startY: e.clientY, ...beginHold(root) }
+      }
     },
     { passive: true },
   )
@@ -387,7 +385,7 @@ export function useAutoScroll(
     ['pointerup', 'pointercancel'],
     (e: PointerEvent) => {
       if (e.pointerId !== scrollbarPress?.pointerId) return
-      const { root, startY, interrupted, current, confirm } = scrollbarPress
+      const { root, startY, current, confirm } = scrollbarPress
       scrollbarPress = null
       if (hold !== current) return
       // Firefox 按住滑块时，scrollTop 随内容增长而增大，向上拖动后仍可能大于起始位置，因此以指针方向为准
@@ -395,8 +393,7 @@ export function useAutoScroll(
         hold = null
         isFollowing.value = false
         lastTop = root.scrollTop
-      } else if (interrupted) scrollToBottom('auto')
-      else confirm()
+      } else confirm()
     },
     { passive: true },
   )

@@ -160,6 +160,37 @@ for (const delta of [1, 5]) {
   })
 }
 
+test('returning to the bottom before the content grows resumes following when the scroll event precedes the wheel event', async ({
+  mount,
+}) => {
+  const component = await mount(AutoScrollInput)
+  const scroller = component.getByTestId('scroller')
+  await expectDistance(scroller, 0)
+  await waitForStable(scroller)
+  await scroller.evaluate(async (element) => {
+    element.scrollTop -= 20
+    await new Promise((resolve) => element.addEventListener('scroll', resolve, { once: true }))
+    element.dispatchEvent(new WheelEvent('wheel', { deltaY: -20, bubbles: true }))
+  })
+  await scrollToDistance(scroller, 0)
+  await expectFollowing(component)
+})
+
+test('an upward wheel that has already reached the top when it is dispatched stops following', async ({ mount }) => {
+  // The whole scroll range is within the threshold, so only the wheel event itself can stop following.
+  const component = await mount(AutoScrollInput, { props: { historyHeight: 60 } })
+  const scroller = component.getByTestId('scroller')
+  await expectDistance(scroller, 0)
+  await waitForStable(scroller)
+  // WebKit updates the position before dispatching the wheel event.
+  await scroller.evaluate((element) => {
+    element.scrollTop = 0
+    element.dispatchEvent(new WheelEvent('wheel', { deltaY: -40, bubbles: true }))
+  })
+  await waitForStable(scroller)
+  await expectStopped(component)
+})
+
 for (const delta of [3, 40]) {
   test(`a single ${delta}px upward wheel stops following`, async ({ mount, page }) => {
     const component = await mount(AutoScrollInput)
@@ -451,10 +482,11 @@ test('dragging a scrollbar on the left side up slightly stops following', async 
 })
 
 for (const { action, movement } of [
-  { action: 'dragging the scrollbar up', movement: 8 },
+  { action: 'dragging the scrollbar up slightly', movement: 8 },
+  { action: 'dragging the scrollbar to the top', movement: 205 },
   { action: 'pressing the scrollbar without moving it', movement: 0 },
 ]) {
-  test(`${action} during a smooth scroll ${movement ? 'stops' : 'keeps'} following`, async ({ mount, page }) => {
+  test(`${action} during a smooth scroll stops following`, async ({ mount, page }) => {
     const component = await mount(AutoScrollInput)
     const scroller = component.getByTestId('scroller')
     await expectDistance(scroller, 0)
@@ -487,15 +519,13 @@ for (const { action, movement } of [
     // Chromium may drop the first move after the animation is interrupted.
     if (movement) await page.mouse.move(x, y - movement, { steps: movement })
     await waitForStable(scroller)
+    const released = await scrollTop(scroller)
+    if (movement === 205) expect(released).toBe(0)
+    else if (movement) expect(await distanceToBottom(scroller)).toBeGreaterThan(pressed + movement)
     await page.mouse.up()
     await waitForStable(scroller)
-    if (movement) {
-      expect(await distanceToBottom(scroller)).toBeGreaterThan(pressed + movement)
-      await expectStopped(component)
-    } else {
-      await expectDistance(scroller, 0)
-      await expectFollowing(component)
-    }
+    expect(await scrollTop(scroller)).toBeCloseTo(released, 0)
+    await expectStopped(component)
   })
 }
 
