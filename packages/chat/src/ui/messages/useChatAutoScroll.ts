@@ -129,13 +129,15 @@ export function useChatAutoScroll({
     event.stopPropagation()
   }
 
-  let lastPointerTarget: EventTarget | null = null
-  useEventListener('pointerdown', (event) => (lastPointerTarget = event.target), { capture: true, passive: true })
+  let lastPointerPath: EventTarget[] = []
+  useEventListener('pointerdown', (event) => (lastPointerPath = event.composedPath()), { capture: true, passive: true })
   useEventListener(scrollRoot, 'scroll', () => checkRendererResume(true), { passive: true })
   useEventListener(scrollRoot, 'keydown', (event) => handleEnd(event, event.target))
   // 点击消息正文后焦点在 body 上，按键不经过滚动容器。useAutoScroll 在 window 上处理 End，因此在 document 上先行接管
   useEventListener(defaultDocument, 'keydown', (event: KeyboardEvent) => {
-    if (event.target === document.body) handleEnd(event, lastPointerTarget)
+    if (event.target !== document.body) return
+    // 流式渲染可能已替换被点击的节点，因此取仍在文档中的祖先
+    handleEnd(event, lastPointerPath.find((node) => node instanceof Element && node.isConnected) ?? null)
   })
   useResizeObserver([contentRef, scrollRoot], () => checkRendererResume())
 
