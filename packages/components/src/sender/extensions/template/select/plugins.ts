@@ -10,6 +10,7 @@ import { ZERO_WIDTH_CHAR } from '../utils'
 import { NODE_TYPE_NAMES, PLUGIN_KEY_NAMES } from '../../constants'
 import { isAnyKey, isKey } from '../../utils'
 import { hasCompositionTransaction, isImeKeyEvent } from '../../ime'
+import { getGraphemeLengthAt } from '../../../utils/countGraphemes'
 
 /**
  * Template Select 下拉菜单状态
@@ -177,7 +178,7 @@ export function selectKeyboardPlugin() {
           if (afterNode?.type.name === NODE_TYPE_NAMES.TEMPLATE_SELECT) {
             // 如果前面是普通文本（非零宽字符）
             if (beforeNode?.isText && beforeNode.text !== ZERO_WIDTH_CHAR) {
-              dispatch(state.tr.delete($from.pos - 1, $from.pos))
+              dispatch(state.tr.delete($from.pos - getGraphemeLengthAt(beforeNode.text, true), $from.pos))
               event.preventDefault()
               return true
             }
@@ -195,7 +196,7 @@ export function selectKeyboardPlugin() {
             beforeNode?.isText &&
             beforeNode.text !== ZERO_WIDTH_CHAR
           ) {
-            dispatch(state.tr.delete($from.pos - 1, $from.pos))
+            dispatch(state.tr.delete($from.pos - getGraphemeLengthAt(beforeNode.text, true), $from.pos))
             event.preventDefault()
             return true
           }
@@ -237,7 +238,7 @@ export function selectKeyboardPlugin() {
           if (beforeNode?.type.name === NODE_TYPE_NAMES.TEMPLATE_SELECT) {
             // 如果后面是普通文本（非零宽字符）
             if (afterNode?.isText && afterNode.text !== ZERO_WIDTH_CHAR) {
-              dispatch(state.tr.delete($from.pos, $from.pos + 1))
+              dispatch(state.tr.delete($from.pos, $from.pos + getGraphemeLengthAt(afterNode.text, false)))
               event.preventDefault()
               return true
             }
@@ -255,7 +256,7 @@ export function selectKeyboardPlugin() {
             afterNode?.isText &&
             afterNode.text !== ZERO_WIDTH_CHAR
           ) {
-            dispatch(state.tr.delete($from.pos, $from.pos + 1))
+            dispatch(state.tr.delete($from.pos, $from.pos + getGraphemeLengthAt(afterNode.text, false)))
             event.preventDefault()
             return true
           }
