@@ -6,6 +6,7 @@ import { ModelSelectorScenario } from './ModelSelectorScenario'
 import { LayoutScenario } from './LayoutScenario'
 import { LayoutAsideToggleScenario } from './LayoutAsideToggleScenario'
 import { LayoutProxyScrollbarScenario } from './LayoutProxyScrollbarScenario'
+import { AttachmentsScenario } from './AttachmentsScenario'
 import { DragOverlayScenario } from './DragOverlayScenario'
 import { ThemeProviderScenario } from './ThemeProviderScenario'
 
@@ -21,6 +22,7 @@ export const REACT_SCENARIOS: Record<string, ComponentType> = Object.assign(Obje
   layout: LayoutScenario,
   'layout-aside-toggle': LayoutAsideToggleScenario,
   'layout-proxy-scrollbar': LayoutProxyScrollbarScenario,
+  attachments: AttachmentsScenario,
   'drag-overlay': DragOverlayScenario,
   'icon-button': IconButtonScenario,
   'theme-provider': ThemeProviderScenario,

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { IconArrowDown, IconAtom } from '@opentiny/tiny-robot-svgs'
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useBubbleContentRenderer, useBubbleEventFn, useOmitMessageFields } from '../composables'
 import { BubbleContentRendererProps, ChatMessageContent } from '../index.type'
 
@@ -24,6 +24,14 @@ const renderer = useBubbleContentRenderer(restMessage, props.contentIndex)
 
 const open = ref(true)
 const displayedReasoningContent = ref(props.message.reasoning_content ?? '')
+// Completed lines are rendered as their own blocks so that appending text only lays out the last line again. The last line
+// stays a bare text node, because WebKit adds a line break to the copied text when the selection ends with a block.
+// The template must not add whitespace before the last line, because it would be displayed.
+const reasoningLines = computed(() => {
+  const completed = displayedReasoningContent.value.split('\n')
+  const last = completed.pop()
+  return { completed, last }
+})
 const detailRef = ref<HTMLParagraphElement | null>(null)
 
 let renderFrame: number | null = null
@@ -108,7 +116,10 @@ onBeforeUnmount(() => {
         </div>
         <div class="border-line"></div>
       </div>
-      <p class="detail-content" ref="detailRef">{{ displayedReasoningContent }}</p>
+      <p class="detail-content" ref="detailRef">
+        <span v-for="(line, index) in reasoningLines.completed" :key="index" class="detail-line">{{ line + '\n' }}</span
+        >{{ reasoningLines.last }}
+      </p>
     </div>
   </div>
   <component :is="renderer.renderer" v-bind="{ ...renderer.attributes, ...restProps }" />
@@ -174,6 +185,10 @@ onBeforeUnmount(() => {
 
     & + p.detail-content {
       margin-top: 1em;
+    }
+
+    .detail-line {
+      display: block;
     }
   }
 

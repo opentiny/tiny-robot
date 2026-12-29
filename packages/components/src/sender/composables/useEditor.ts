@@ -11,10 +11,13 @@ import History from '@tiptap/extension-history'
 import Placeholder from '@tiptap/extension-placeholder'
 import CharacterCount from '@tiptap/extension-character-count'
 import type { AnyExtension } from '@tiptap/core'
+import { closeHistory } from '@tiptap/pm/history'
+import { Fragment, Slice } from '@tiptap/pm/model'
 import type { SenderEmits, UseEditorReturn } from '../index.type'
 import type { SenderPropsWithDefaults } from '../index.vue'
 import { countGraphemes } from '../utils/countGraphemes'
 import { ImeGuard } from '../extensions/ime'
+import { NODE_TYPE_NAMES } from '../extensions/constants'
 
 /**
  * 编辑器 Hook
@@ -67,6 +70,9 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
     content: props.modelValue ?? props.defaultValue ?? '',
     extensions: buildExtensions(),
     autofocus: props.autofocus ? 'end' : false,
+    coreExtensionOptions: {
+      clipboardTextSerializer: { blockSeparator: '\n' },
+    },
     editorProps: {
       attributes: {
         class: 'tr-sender-editor',
@@ -92,7 +98,7 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
 
               hasPendingModelValue.value = false
               const externalValue = props.modelValue ?? ''
-              if (externalValue !== currentEditor.getText()) {
+              if (externalValue !== currentEditor.getText({ blockSeparator: '\n' })) {
                 currentEditor.commands.setContent(externalValue, { emitUpdate: false })
               }
             }, 0)
@@ -112,7 +118,20 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
         // 插入纯文本
         const { state } = view
         const { tr } = state
-        tr.insertText(processedText)
+        const selection = state.selection
+        const insideTemplate =
+          selection.$from.sameParent(selection.$to) &&
+          selection.$from.parent.type.name === NODE_TYPE_NAMES.TEMPLATE_BLOCK
+        if (processedText.includes('\n') && !insideTemplate) {
+          const { schema } = state
+          const paragraphs = processedText
+            .split('\n')
+            .map((line) => schema.nodes.paragraph.create(null, line ? schema.text(line) : null))
+          closeHistory(tr).replaceSelection(new Slice(Fragment.fromArray(paragraphs), 1, 1))
+        } else {
+          if (processedText.includes('\n')) closeHistory(tr)
+          tr.insertText(processedText)
+        }
         view.dispatch(tr)
 
         nextTick(() => {
@@ -123,7 +142,7 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
       },
     },
     onUpdate: (props) => {
-      const text = props.editor.getText()
+      const text = props.editor.getText({ blockSeparator: '\n' })
       emit('update:modelValue', text)
       emit('input', text)
     },
@@ -144,7 +163,7 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
         return
       }
 
-      if (editor.value && newValue !== editor.value.getText()) {
+      if (editor.value && newValue !== editor.value.getText({ blockSeparator: '\n' })) {
         editor.value.commands.setContent(newValue ?? '', { emitUpdate: false })
       }
     },

@@ -39,6 +39,55 @@ export function isFocusInsideElement(element: HTMLElement | null | undefined, do
   return false
 }
 
+/** Opens a modal whose enabled buttons form the entire tab order. */
+export function openButtonDialog(dialog: HTMLDialogElement): () => void {
+  if (!dialog.showModal) return () => undefined
+
+  const trigger = getDeepActiveElement(dialog.ownerDocument)
+  // Keep hover-only actions visible until the browser has restored focus.
+  trigger?.setAttribute('data-tr-dialog-trigger', '')
+  dialog.showModal()
+
+  let lastFocused = getDeepActiveElement(dialog.ownerDocument)
+  function rememberFocus(event: FocusEvent) {
+    lastFocused = event.target as Element
+  }
+
+  const Observer = dialog.ownerDocument.defaultView?.MutationObserver
+  // A navigation button can lose focus before its disabled state is observed.
+  const observer =
+    Observer &&
+    new Observer(() => {
+      if (!dialog.open || !lastFocused?.matches('button:disabled')) return
+      const active = getDeepActiveElement(dialog.ownerDocument)
+      if (active !== lastFocused && active !== dialog && dialog.contains(active)) return
+      dialog.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+    })
+  observer?.observe(dialog, { subtree: true, attributeFilter: ['disabled'] })
+  dialog.addEventListener('focusin', rememberFocus)
+
+  function wrapTab(event: KeyboardEvent) {
+    if (event.key !== 'Tab' || event.defaultPrevented) return
+
+    const buttons = dialog.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
+    const start = buttons[event.shiftKey ? buttons.length - 1 : 0]
+    const end = buttons[event.shiftKey ? 0 : buttons.length - 1]
+    if (start && (event.target === end || event.target === dialog)) {
+      event.preventDefault()
+      start.focus()
+    }
+  }
+
+  dialog.addEventListener('keydown', wrapTab)
+  return () => {
+    dialog.removeEventListener('keydown', wrapTab)
+    dialog.removeEventListener('focusin', rememberFocus)
+    observer?.disconnect()
+    if (dialog.open) dialog.close()
+    trigger?.removeAttribute('data-tr-dialog-trigger')
+  }
+}
+
 /**
  * Tracks the widest rendered width (ceiled to integer px) of a mounted panel or floating container
  * so dynamic content filtering never causes abrupt shrinking, while wider content can still expand it.

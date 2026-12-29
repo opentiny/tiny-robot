@@ -12,6 +12,7 @@ import {
 } from '@opentiny/tiny-robot-react'
 import { IconDeepseek, IconSparkles } from '@opentiny/tiny-robot-svgs/react'
 import { REACT_SCENARIOS } from './scenarios'
+import { AttachmentsVisual } from './scenarios/AttachmentsScenario'
 import { DragOverlayVisual } from './visual/DragOverlayVisual'
 
 const VISUAL_MOCK_MODELS: readonly ReactModelSelectorOption[] = [
@@ -217,6 +218,9 @@ export function App() {
           </section>
         ) : activeScenario === 'drag-overlay' && scenarioVariant === 'active' ? (
           <DragOverlayVisual />
+        ) : activeScenario === 'attachments' &&
+          (scenarioVariant === 'files-and-status' || scenarioVariant === 'no-wrap-end') ? (
+          <AttachmentsVisual scenario={scenarioVariant} />
         ) : (
           <section className="visual-stage-box" data-testid="unknown-visual-scenario">
             <p>

@@ -3,16 +3,18 @@ import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref } from 'v
 import { Extension } from '@tiptap/vue-3'
 import { Plugin } from '@tiptap/pm/state'
 import {
+  ActionButton,
   TrSender as Sender,
+  UploadButton,
   VoiceButton,
+  type DefaultActions,
+  type SenderSubmitExtra,
   type SpeechCallbacks,
   type SpeechConfig,
   type SpeechHandler,
+  type StructuredData,
   type TemplateItem,
 } from '@opentiny/tiny-robot'
-import ActionButton from '../../../../components/src/sender-actions/action-button/index.vue'
-import UploadButton from '../../../../components/src/sender-actions/upload-button/index.vue'
-import type { DefaultActions, SenderSubmitExtra, StructuredData } from '../../../../components/src/sender/index.type'
 import { AliyunSpeechHandler } from '../../../../../docs/demos/sender/speechHandlers'
 
 interface Props {
@@ -35,6 +37,8 @@ interface Props {
   aliyunSpeech?: boolean
   deferSpeechStart?: boolean
   rejectFirstVoiceTransaction?: boolean
+  replaceDraftInAppendTransaction?: boolean
+  rejectUpdate?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -49,10 +53,12 @@ const autoReplace = ref(props.autoReplace ?? props.nativeSpeechConfig?.autoRepla
 const baseExtensions = props.templateContent
   ? [
       Sender.Template.configure({
-        items: ref<TemplateItem[]>([
-          { type: 'text', content: '已有文字' },
-          { type: 'block', content: '模板内容' },
-        ]),
+        items: props.initialValue
+          ? undefined
+          : ref<TemplateItem[]>([
+              { type: 'text', content: '已有文字' },
+              { type: 'block', content: '模板内容' },
+            ]),
       }),
     ]
   : props.mentionContent
@@ -80,14 +86,38 @@ const extensions = props.rejectFirstVoiceTransaction
       }),
     ]
   : baseExtensions
+if (props.replaceDraftInAppendTransaction) {
+  extensions.push(
+    Extension.create({
+      name: 'replace-draft-after-voice',
+      addProseMirrorPlugins() {
+        let replaced = false
+        return [
+          new Plugin({
+            appendTransaction(_transactions, _oldState, newState) {
+              if (replaced || !newState.doc.textContent.includes('第一句')) return null
+              replaced = true
+              const paragraph = newState.schema.nodes.paragraph.create(null, newState.schema.text('新的独立草稿'))
+              return newState.tr.replaceWith(0, newState.doc.content.size, paragraph)
+            },
+          }),
+        ]
+      },
+    }),
+  )
+}
 const loading = ref(props.loading)
 const disabled = ref(props.disabled)
 const defaultActions = ref<DefaultActions | undefined>(props.defaultActions)
 const submitCount = ref(0)
+const submittedText = ref('')
 const clearCount = ref(0)
+const modelEvents = ref<(['update:modelValue', string] | ['clear'])[]>([])
 const cancelCount = ref(0)
 const selectedFiles = ref<string[]>([])
 const uploadError = ref('')
+const uploadErrorDetails = ref('')
+const lastUpdate = ref<string>()
 const fileInputClickCount = ref(0)
 const voiceEvents = ref<string[]>([])
 const voiceIntercepted = ref(false)
@@ -159,8 +189,28 @@ const onVoiceButtonClick = (_isRecording: boolean, preventDefault: () => void) =
   if (voiceIntercepted.value) preventDefault()
 }
 
-const handleSubmit = (..._args: [string, StructuredData?, SenderSubmitExtra?]) => {
+const handleSubmit = (text: string, ..._args: [StructuredData?, SenderSubmitExtra?]) => {
   submitCount.value += 1
+  submittedText.value = text
+}
+
+function updateModel(text: string) {
+  modelEvents.value.push(['update:modelValue', text])
+  lastUpdate.value = text
+  if (!props.rejectUpdate) value.value = text
+}
+
+function recordClear() {
+  modelEvents.value.push(['clear'])
+  clearCount.value++
+}
+
+function recordUploadError(error: Error, files?: File[]) {
+  uploadError.value = error.message
+  uploadErrorDetails.value = JSON.stringify({
+    isError: error instanceof Error,
+    files: files?.map((file) => ({ name: file.name, isFile: file instanceof File })) ?? null,
+  })
 }
 
 const recordVoice = (event: string) => {
@@ -239,18 +289,22 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick,
       </button>
     </div>
     <output data-testid="submit-count">{{ submitCount }}</output>
+    <output data-testid="submitted-text">{{ submittedText }}</output>
     <output data-testid="clear-count">{{ clearCount }}</output>
     <output data-testid="cancel-count">{{ cancelCount }}</output>
     <output data-testid="selected-files">{{ JSON.stringify(selectedFiles) }}</output>
     <output data-testid="upload-error">{{ uploadError }}</output>
+    <output data-testid="upload-error-details">{{ uploadErrorDetails }}</output>
     <output data-testid="file-input-click-count">{{ fileInputClickCount }}</output>
     <output data-testid="voice-events">{{ JSON.stringify(voiceEvents) }}</output>
     <output data-testid="model-value">{{ value }}</output>
+    <output data-testid="last-update">{{ JSON.stringify(lastUpdate) }}</output>
+    <output data-testid="model-events">{{ JSON.stringify(modelEvents) }}</output>
 
     <Sender
       ref="sender"
       data-testid="sender-root"
-      v-model="value"
+      :model-value="value"
       mode="single"
       :clearable="props.clearable"
       :loading="loading"
@@ -260,9 +314,10 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick,
       :default-actions="defaultActions"
       :stop-text="props.stopText"
       :extensions="extensions"
+      @update:model-value="updateModel"
       @submit="handleSubmit"
       @input="handleInput"
-      @clear="clearCount++"
+      @clear="recordClear"
       @cancel="cancelCount++"
     >
       <template #actions-inline>
@@ -288,7 +343,7 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick,
             :max-count="2"
             :max-size="1"
             @select="selectedFiles = $event.map((file) => file.name)"
-            @error="uploadError = $event.message"
+            @error="recordUploadError"
           />
           <VoiceButton
             v-if="voiceMounted"
