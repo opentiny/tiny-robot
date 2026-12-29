@@ -17,6 +17,7 @@ Public types remain defined in `packages/components/src/history/index.type.ts`.
 - After composition ends, ordinary Enter emits `item-title-change(newTitle, item)` once and closes the editor. Escape closes the editor without emitting a rename.
 - Composition state is reset when editing starts or is cancelled/confirmed, so an interrupted composition cannot affect the next editor session.
 - Mouse confirm emits the rename request and closes the editor; mouse cancel closes it without a request. An outside click follows `renameControlOnClickOutside`: omitted or `confirm` confirms, `cancel` closes without a request, and `none` leaves the editor and draft intact. The caller owns updates to item titles.
+- The outside-click policy is captured during component setup; changing this prop after mount does not replace the registered policy. Remount the component to apply a different policy.
 
 ## Verification
 
