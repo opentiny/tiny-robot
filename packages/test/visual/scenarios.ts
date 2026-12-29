@@ -481,11 +481,25 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
   },
   {
     group: 'chat-core',
+    component: 'sender',
+    scenario: 'action-states',
+    themes: ['light', 'dark'],
+    viewports: ['desktop'],
+    frameworks: ['vue'],
+    pendingBaseline: true,
+    assertVisibleText: ['附件和禁用操作', '录制中'],
+    async prepare(page) {
+      await expect(page.getByRole('button', { name: '禁用上传' })).toBeDisabled()
+      await page.getByRole('group', { name: '语音输入' }).getByRole('button').click()
+    },
+  },
+  {
+    group: 'chat-core',
     component: 'attachments',
     scenario: 'files-and-status',
     themes: ['light', 'dark'],
     viewports: ['desktop', 'mobile'],
-    frameworks: ['vue'],
+    frameworks: ['vue', 'react', 'angular'],
   },
   {
     group: 'chat-core',
@@ -493,7 +507,7 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     scenario: 'no-wrap-end',
     themes: ['light', 'dark'],
     viewports: ['mobile'],
-    frameworks: ['vue'],
+    frameworks: ['vue', 'react', 'angular'],
     pendingBaseline: true,
     assertInViewportText: ['quarterly-accounting-report-with-a-long-filename.pdf', '上传失败', '重试'],
     async prepare(page) {

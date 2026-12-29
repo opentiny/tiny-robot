@@ -18,6 +18,16 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./attachments": {
+      "import": {
+        "types": "./dist/attachments/index.d.ts",
+        "default": "./dist/attachments/index.js"
+      },
+      "require": {
+        "types": "./dist/attachments/index.d.cts",
+        "default": "./dist/attachments/index.cjs"
+      }
+    },
     "./bubble": {
       "import": {
         "types": "./dist/bubble/index.d.ts",
@@ -36,6 +46,16 @@
       "require": {
         "types": "./dist/drag-overlay/index.d.cts",
         "default": "./dist/drag-overlay/index.cjs"
+      }
+    },
+    "./sender": {
+      "import": {
+        "types": "./dist/sender/index.d.ts",
+        "default": "./dist/sender/index.js"
+      },
+      "require": {
+        "types": "./dist/sender/index.d.cts",
+        "default": "./dist/sender/index.cjs"
       }
     },
     "./dom": {
@@ -101,7 +121,8 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@floating-ui/dom": "^1.6.0"
+    "@floating-ui/dom": "^1.6.0",
+    "unicode-segmenter": "^0.14.5"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^4.1.12",

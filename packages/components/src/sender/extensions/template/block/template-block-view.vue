@@ -28,9 +28,15 @@ const isEmpty = computed(() => {
 </script>
 
 <template>
-  <NodeViewWrapper as="span" class="template-block" :class="{ 'is-empty': isEmpty }" :data-id="node.attrs.id">
+  <NodeViewWrapper
+    as="span"
+    class="template-block"
+    :class="{ 'is-empty': isEmpty }"
+    :data-id="node.attrs.id"
+    data-testid="sender-template-field"
+  >
     <span contenteditable="false" class="template-block__prefix">&nbsp;</span>
-    <NodeViewContent as="span" class="template-block__content" />
+    <NodeViewContent as="span" class="template-block__content" data-testid="sender-template-field-content" />
     <span contenteditable="false" class="template-block__suffix">&nbsp;</span>
   </NodeViewWrapper>
 </template>

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import Sender from '../../../../components/src/sender/index.vue'
-import type {
-  AutoSize,
-  DefaultActions,
-  InputMode,
-  SenderSubmitExtra,
-  StructuredData,
-} from '../../../../components/src/sender/index.type'
+import {
+  Sender,
+  type AutoSize,
+  type DefaultActions,
+  type InputMode,
+  type SenderSubmitExtra,
+  type StructuredData,
+} from '@opentiny/tiny-robot'
 
 interface Props {
   modelValue?: string
@@ -19,6 +19,7 @@ interface Props {
   clearable?: boolean
   maxLength?: number
   showWordLimit?: boolean
+  alwaysShowSubmit?: boolean
   autoSize?: AutoSize
   autofocus?: boolean
   enterkeyhint?: 'enter' | 'done' | 'go' | 'next' | 'previous' | 'search' | 'send'
@@ -76,6 +77,16 @@ const setExternalValue = () => {
 const setContentAndSubmit = () => {
   senderRef.value?.setContent(synchronousContent.value)
   senderRef.value?.submit()
+}
+
+const setContentAndDispatch = (event: MouseEvent, trigger: 'mouse' | 'keyboard') => {
+  const root = (event.currentTarget as HTMLElement).closest('main')
+  senderRef.value.setContent(synchronousContent.value)
+  if (trigger === 'mouse') {
+    root?.querySelector<HTMLElement>('[data-testid="sender-submit-button"]')?.click()
+  } else {
+    root?.querySelector('.ProseMirror')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  }
 }
 
 const setMidSelection = () => {
@@ -148,6 +159,12 @@ const callMethod = (name: 'focus' | 'blur' | 'clear' | 'submit' | 'cancel' | 'se
       <button data-testid="set-content-and-submit" type="button" @click="setContentAndSubmit">
         set content and submit
       </button>
+      <button data-testid="set-content-and-mouse" type="button" @click="setContentAndDispatch($event, 'mouse')">
+        set content and click send
+      </button>
+      <button data-testid="set-content-and-keyboard" type="button" @click="setContentAndDispatch($event, 'keyboard')">
+        set content and press Enter
+      </button>
       <button data-testid="set-mid-selection" type="button" @click="setMidSelection">set mid selection</button>
       <button data-testid="call-get-content" type="button" @click="callMethod('getContent')">getContent</button>
       <button data-testid="call-focus" type="button" @click="callMethod('focus')">focus</button>
@@ -181,6 +198,7 @@ const callMethod = (name: 'focus' | 'blur' | 'clear' | 'submit' | 'cancel' | 'se
       :clearable="props.clearable"
       :max-length="props.maxLength"
       :show-word-limit="props.showWordLimit"
+      :always-show-submit="props.alwaysShowSubmit"
       :auto-size="props.autoSize"
       :autofocus="props.autofocus"
       :enterkeyhint="props.enterkeyhint"

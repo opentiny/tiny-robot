@@ -7,7 +7,7 @@ import type { EditorState, Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { ZERO_WIDTH_CHAR } from '../utils'
-import { NODE_TYPE_NAMES, PLUGIN_KEY_NAMES } from '../../constants'
+import { NODE_TYPE_NAMES, PLUGIN_KEY_NAMES, TEMPLATE_ZERO_WIDTH_REPAIR } from '../../constants'
 import { isAnyKey, isKey } from '../../utils'
 import { hasCompositionTransaction, isImeKeyEvent } from '../../ime'
 
@@ -108,7 +108,7 @@ export function selectZeroWidthPlugin() {
         todoPositions.forEach(([, pos]) => {
           tr = tr.delete(pos, pos + 1)
         })
-        return tr
+        return tr.setMeta(TEMPLATE_ZERO_WIDTH_REPAIR, true)
       }
 
       return null

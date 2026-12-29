@@ -4,6 +4,7 @@ import { useSenderContext } from '../../sender/context'
 import { useClearButtonState } from '../clear-button/useClearButtonState'
 import ClearButton from '../clear-button/index.vue'
 import SubmitButton from '../submit-button/index.vue'
+import { getSenderDefaultActionsState } from '@opentiny/tiny-robot-core'
 
 const slots: Slots = useSlots()
 
@@ -11,21 +12,27 @@ const { hasContent, loading, alwaysShowSubmit } = useSenderContext()
 const { show: showClearButton } = useClearButtonState()
 
 const hasPrependActions = computed<boolean>(() => Boolean(slots.prepend))
-const showSubmitButton = computed<boolean>(() => hasContent.value || loading.value || alwaysShowSubmit.value)
-const showActionGroup = computed<boolean>(() => hasPrependActions.value || showClearButton.value)
-const showDefaultActions = computed<boolean>(() => hasPrependActions.value || showSubmitButton.value)
+const state = computed(() =>
+  getSenderDefaultActionsState({
+    hasContent: hasContent.value,
+    loading: loading.value,
+    alwaysShowSubmit: alwaysShowSubmit.value,
+    hasPrependActions: hasPrependActions.value,
+    showClearButton: showClearButton.value,
+  }),
+)
 </script>
 
 <template>
   <Transition name="tr-slide-right">
-    <div v-if="showDefaultActions" class="tr-default-action-buttons">
-      <div v-if="showActionGroup" class="tr-action-buttons-group">
+    <div v-if="state.showDefaultActions" class="tr-default-action-buttons">
+      <div v-if="state.showActionGroup" class="tr-action-buttons-group">
         <slot name="prepend" />
         <Transition name="tr-slide-right">
           <ClearButton />
         </Transition>
       </div>
-      <SubmitButton v-if="showSubmitButton" />
+      <SubmitButton v-if="state.showSubmitButton" />
     </div>
   </Transition>
 </template>

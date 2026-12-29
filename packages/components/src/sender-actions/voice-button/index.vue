@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { EditorEvents } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import type { Transaction } from '@tiptap/pm/state'
 import { useSenderContext } from '../../sender/context'
+import { TEMPLATE_ZERO_WIDTH_REPAIR } from '../../sender/extensions/constants'
 import { useSpeechHandler } from './useSpeechHandler'
 import ActionButton from '../action-button/index.vue'
 import { IconVoice, IconRecordingWave } from '@opentiny/tiny-robot-svgs'
@@ -73,13 +76,36 @@ const speechOptions = {
           return true
         })
       }
-      chain
-        .command(({ tr }) => {
-          // 更新监听器可能同步写入另一份草稿，必须在派发事务前记录本次写入。
-          sessionDoc = tr.doc
-          return true
-        })
-        .run()
+      let voiceTransaction: Transaction
+      chain.command(({ tr }) => {
+        // 更新监听器可能同步写入另一份草稿，必须在派发事务前记录本次写入。
+        voiceTransaction = tr
+        sessionDoc = tr.doc
+        return true
+      })
+      const followAppendedTransactions = ({ transaction, appendedTransactions }: EditorEvents['transaction']) => {
+        if (transaction !== voiceTransaction) return
+        // 模板修正属于同一次写入，也可能移动已插入文本的位置。
+        for (const appended of appendedTransactions) {
+          if (!appended.docChanged) continue
+          if (!appended.getMeta(TEMPLATE_ZERO_WIDTH_REPAIR)) {
+            sessionDoc = undefined
+            break
+          }
+          sessionDoc = appended.doc
+          if (insertionRange) {
+            const from = appended.mapping.map(insertionRange.from, 1)
+            const to = appended.mapping.map(insertionRange.to, -1)
+            insertionRange = { from, to: Math.max(from, to) }
+          }
+        }
+      }
+      currentEditor.on('transaction', followAppendedTransactions)
+      try {
+        chain.run()
+      } finally {
+        currentEditor.off('transaction', followAppendedTransactions)
+      }
       // 事务被拒绝时编辑器文档不变，恢复本轮会话文档，避免后续 final 被误判为外部编辑。
       if (currentEditor.state.doc === docBefore) {
         sessionDoc = docBefore
