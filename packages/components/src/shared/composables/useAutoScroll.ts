@@ -372,6 +372,8 @@ export function useAutoScroll(
     'pointerdown',
     (e: PointerEvent) => {
       const root = toValue(targetElement)
+      // 打开右键菜单后可能收不到 pointerup；macOS 上 Ctrl+单击等同右键
+      if (e.button === 2 || e.ctrlKey) return
       if (!(root instanceof HTMLElement) || e.target !== root || !isOnScrollbar(e, root)) return
       // 平滑滚动期间按下滚动条即由用户接管，与其他输入一致
       if (stopWatches.size > 0) stopFollowingOnUpwardInput(root)

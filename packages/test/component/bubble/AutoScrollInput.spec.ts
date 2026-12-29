@@ -413,12 +413,17 @@ test('upward input that does not scroll the previous container keeps the next on
   await expectDistance(next, 0)
 })
 
-const pressScrollbar = async (page: Page, scroller: Locator, side: 'left' | 'right' = 'right') => {
+const pressScrollbar = async (
+  page: Page,
+  scroller: Locator,
+  side: 'left' | 'right' = 'right',
+  button: 'left' | 'right' = 'left',
+) => {
   const box = (await scroller.boundingBox())!
   // The thumb touches the lower end of the track while the container is at the bottom.
   const point = { x: side === 'left' ? box.x + 8 : box.x + box.width - 8, y: box.y + box.height - 20 }
   await page.mouse.move(point.x, point.y)
-  await page.mouse.down()
+  await page.mouse.down({ button })
   return point
 }
 
@@ -464,6 +469,22 @@ test('pressing the scrollbar without moving it resumes following on release', as
   await page.mouse.up()
   await expectFollowing(component)
 })
+
+for (const { name, button, modifier } of [
+  { name: 'right-clicking', button: 'right', modifier: undefined },
+  { name: 'Ctrl+clicking', button: 'left', modifier: 'Control' },
+] as const) {
+  test(`${name} the scrollbar keeps following`, async ({ mount, page }) => {
+    const component = await mount(AutoScrollInput)
+    const scroller = component.getByTestId('scroller')
+    await expectDistance(scroller, 0)
+    await waitForStable(scroller)
+    if (modifier) await page.keyboard.down(modifier)
+    // Chrome sends no pointerup once the context menu is open, so the button is never released here.
+    await pressScrollbar(page, scroller, 'right', button)
+    await expectFollowing(component)
+  })
+}
 
 test('dragging a scrollbar on the left side up slightly stops following', async ({ mount, page }) => {
   const component = await mount(AutoScrollInput)
