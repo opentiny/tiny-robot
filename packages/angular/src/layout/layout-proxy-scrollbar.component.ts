@@ -10,6 +10,23 @@ interface Metrics {
   scrollable: boolean
 }
 
+const proxyScrollbarTargetOwners = new WeakMap<HTMLElement, number>()
+
+function acquireProxyScrollbarTarget(target: HTMLElement) {
+  proxyScrollbarTargetOwners.set(target, (proxyScrollbarTargetOwners.get(target) ?? 0) + 1)
+  target.classList.add('tr-layout-proxy-scrollbar-target')
+}
+
+function releaseProxyScrollbarTarget(target: HTMLElement) {
+  const owners = (proxyScrollbarTargetOwners.get(target) ?? 1) - 1
+  if (owners <= 0) {
+    proxyScrollbarTargetOwners.delete(target)
+    target.classList.remove('tr-layout-proxy-scrollbar-target')
+  } else {
+    proxyScrollbarTargetOwners.set(target, owners)
+  }
+}
+
 @Component({
   selector: 'tr-layout-proxy-scrollbar',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -51,25 +68,47 @@ export class TrLayoutProxyScrollbarComponent {
   private readonly track = viewChild<ElementRef<HTMLElement>>('track')
   private drag: { startY: number; startScrollTop: number } | null = null
   private cancelDrag: (() => void) | null = null
+  private previousBodyStyles: {
+    document: Document
+    cursor: string
+    cursorPriority: string
+    userSelect: string
+    userSelectPriority: string
+  } | null = null
   constructor() {
     effect((onCleanup) => {
       const target = this.scrollTarget()
       if (!target) {
-        this.metrics.update((v) => ({ ...v, scrollable: false }))
+        this.metrics.set({
+          clientHeight: 0,
+          scrollHeight: 0,
+          scrollTop: 0,
+          trackHeight: 0,
+          thumbHeight: 0,
+          thumbOffset: 0,
+          scrollable: false,
+        })
+        this.hover.set(false)
         this.cancelDrag?.()
+        this.cancelDrag = null
+        this.drag = null
+        this.dragging.set(false)
         return
       }
       const sync = () => this.sync(target)
       const enter = () => this.hover.set(true)
       const leave = () => this.hover.set(false)
-      target.classList.add('tr-layout-proxy-scrollbar-target')
+      acquireProxyScrollbarTarget(target)
       target.addEventListener('scroll', sync)
       target.addEventListener('mouseenter', enter)
       target.addEventListener('mouseleave', leave)
-      const observer = new ResizeObserver(sync)
-      observer.observe(target)
-      const mutation = new MutationObserver(sync)
-      mutation.observe(target, { childList: true, subtree: true })
+      const ownerWindow = target.ownerDocument.defaultView
+      const ResizeObserverCtor = ownerWindow?.ResizeObserver
+      const observer = ResizeObserverCtor ? new ResizeObserverCtor(sync) : null
+      observer?.observe(target)
+      const MutationObserverCtor = ownerWindow?.MutationObserver
+      const mutation = MutationObserverCtor ? new MutationObserverCtor(sync) : null
+      mutation?.observe(target, { childList: true, subtree: true })
       sync()
       onCleanup(() => {
         target.removeEventListener('scroll', sync)
@@ -77,11 +116,11 @@ export class TrLayoutProxyScrollbarComponent {
         target.removeEventListener('mouseleave', leave)
         this.cancelDrag?.()
         this.cancelDrag = null
-        observer.disconnect()
-        mutation.disconnect()
+        observer?.disconnect()
+        mutation?.disconnect()
         this.drag = null
         this.dragging.set(false)
-        target.classList.remove('tr-layout-proxy-scrollbar-target')
+        releaseProxyScrollbarTarget(target)
       })
     })
   }
@@ -100,7 +139,7 @@ export class TrLayoutProxyScrollbarComponent {
       })
       return
     }
-    const thumbHeight = Math.max(36, Math.min(trackHeight, (target.clientHeight / target.scrollHeight) * trackHeight))
+    const thumbHeight = Math.min(trackHeight, Math.max(36, (target.clientHeight / target.scrollHeight) * trackHeight))
     this.metrics.set({
       clientHeight: target.clientHeight,
       scrollHeight: target.scrollHeight,
@@ -116,10 +155,20 @@ export class TrLayoutProxyScrollbarComponent {
     if (!target) return
     event.preventDefault()
     ;(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId)
+    const ownerDocument = target.ownerDocument
+    const ownerWindow = ownerDocument.defaultView
+    const body = ownerDocument.body
+    this.previousBodyStyles = {
+      document: ownerDocument,
+      cursor: body.style.cursor,
+      cursorPriority: body.style.getPropertyPriority('cursor'),
+      userSelect: body.style.userSelect,
+      userSelectPriority: body.style.getPropertyPriority('user-select'),
+    }
     this.drag = { startY: event.clientY, startScrollTop: target.scrollTop }
     this.dragging.set(true)
-    document.body.style.cursor = 'grabbing'
-    document.body.style.userSelect = 'none'
+    body.style.setProperty('cursor', 'grabbing')
+    body.style.setProperty('user-select', 'none')
     const move = (moveEvent: PointerEvent) => {
       if (!this.drag) return
       const m = this.metrics()
@@ -133,15 +182,21 @@ export class TrLayoutProxyScrollbarComponent {
       this.drag = null
       this.cancelDrag = null
       this.dragging.set(false)
-      document.body.style.cursor = ''
-      document.body.style.userSelect = ''
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', end)
-      window.removeEventListener('pointercancel', end)
+      const previous = this.previousBodyStyles
+      if (previous?.document === ownerDocument) {
+        if (previous.cursor) body.style.setProperty('cursor', previous.cursor, previous.cursorPriority)
+        else body.style.removeProperty('cursor')
+        if (previous.userSelect) body.style.setProperty('user-select', previous.userSelect, previous.userSelectPriority)
+        else body.style.removeProperty('user-select')
+      }
+      this.previousBodyStyles = null
+      ownerWindow?.removeEventListener('pointermove', move)
+      ownerWindow?.removeEventListener('pointerup', end)
+      ownerWindow?.removeEventListener('pointercancel', end)
     }
     this.cancelDrag = end
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', end)
-    window.addEventListener('pointercancel', end)
+    ownerWindow?.addEventListener('pointermove', move)
+    ownerWindow?.addEventListener('pointerup', end)
+    ownerWindow?.addEventListener('pointercancel', end)
   }
 }

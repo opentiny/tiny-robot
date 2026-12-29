@@ -406,7 +406,11 @@ import { Layout, LayoutAsideToggle } from '@opentiny/tiny-robot-react/layout'
 Angular 使用 standalone 组件，并通过投影属性对应 Vue 的五个区域插槽：
 
 ```ts
-import { TrLayoutComponent, TrLayoutAsideToggleComponent } from '@opentiny/tiny-robot-angular'
+import {
+  TrLayoutComponent,
+  TrLayoutAsideToggleComponent,
+  TrLayoutAsideToggleTemplateDirective,
+} from '@opentiny/tiny-robot-angular'
 ```
 
 ```html
@@ -415,6 +419,14 @@ import { TrLayoutComponent, TrLayoutAsideToggleComponent } from '@opentiny/tiny-
   <header trLayoutHeader><tr-layout-aside-toggle side="left" /></header>
   <main trLayoutMain>Content</main>
 </tr-layout>
+```
+
+Angular 的切换按钮可以使用 `trLayoutAsideToggle` 模板指令读取当前生效状态：
+
+```html
+<tr-layout-aside-toggle side="left">
+  <ng-template trLayoutAsideToggle let-isOpen="isOpen"> {{ isOpen ? '收起导航' : '展开导航' }} </ng-template>
+</tr-layout-aside-toggle>
 ```
 
 三端的 Layout 行为契约由 `packages/test/multi-framework/layout.e2e.spec.ts` 共享验证；Core 的公开类型和几何计算位于 `@opentiny/tiny-robot-core/layout`。

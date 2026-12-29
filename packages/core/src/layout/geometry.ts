@@ -127,8 +127,11 @@ export function clampFloatingRectByHandle(
   return clampFloatingRect({ x, y, width, height }, bounds, constraints)
 }
 
-export function createFloatingRectFromState(bounds: FloatingBounds, source?: FloatingStateInput): LayoutFloatingRect {
-  const constraints = resolveFloatingConstraints(bounds, source)
+export function createFloatingRectFromState(
+  bounds: FloatingBounds,
+  source?: FloatingStateInput,
+  constraints = resolveFloatingConstraints(bounds, source),
+): LayoutFloatingRect {
   const width = clamp(source?.width ?? DEFAULT_FLOATING_WIDTH, constraints.minWidth, constraints.maxWidth)
   const height = clamp(source?.height ?? DEFAULT_FLOATING_HEIGHT, constraints.minHeight, constraints.maxHeight)
   const position = placementPosition(
@@ -147,8 +150,10 @@ export function resolveFloatingRect(
   bounds: FloatingBounds,
   constraints = resolveFloatingConstraints(bounds, input && !('x' in input) ? input : undefined),
 ): LayoutFloatingRect {
-  if (!input) return createFloatingRectFromState(bounds)
-  return 'x' in input ? clampFloatingRect(input, bounds, constraints) : createFloatingRectFromState(bounds, input)
+  if (!input) return createFloatingRectFromState(bounds, undefined, constraints)
+  return 'x' in input
+    ? clampFloatingRect(input, bounds, constraints)
+    : createFloatingRectFromState(bounds, input, constraints)
 }
 
 function nearestCorner(rect: LayoutFloatingRect, bounds: FloatingBounds): Exclude<LayoutFloatingPlacement, 'center'> {

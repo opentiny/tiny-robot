@@ -21,6 +21,17 @@ describe('layout floating geometry', () => {
     expect(rect).toEqual({ x: 320, y: 360, width: 320, height: 240 })
   })
 
+  it('applies explicit state constraints before calculating placement', () => {
+    const rect = resolveFloatingRect(
+      { placement: 'center', offsetX: 0, offsetY: 0, width: 900, height: 700, maxWidth: 360, maxHeight: 280 },
+      bounds,
+    )
+    expect(rect.width).toBe(360)
+    expect(rect.height).toBe(280)
+    expect(rect.x).toBe(140)
+    expect(rect.y).toBe(160)
+  })
+
   it('keeps a non-center placement while deriving the controlled state', () => {
     const start = resolveFloatingRect(
       { placement: 'top-left', offsetX: 80, offsetY: 120, width: 420, height: 340 },

@@ -14,7 +14,6 @@ import { TrLayoutAsideToggleComponent, TrLayoutComponent } from '@opentiny/tiny-
         [rightAside]="{ defaultOpen: true }"
         (aside-open-change)="record($event)"
         (left-aside-open-change)="slotState($event)"
-        (right-aside-open-change)="slotState($event)"
       >
         <div trLayoutHeader>
           <tr-layout-aside-toggle side="left" />

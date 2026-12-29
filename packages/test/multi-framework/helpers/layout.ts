@@ -329,15 +329,8 @@ export async function expectLayoutOverlayHost(page: Page, explicit = false) {
   const panel = page.getByRole('listbox')
   async function ensurePanelVisible() {
     if (await panel.isVisible().catch(() => false)) return
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      await trigger.click({ force: true })
-      try {
-        await expect(panel).toBeVisible({ timeout: 1000 })
-        return
-      } catch {
-        // The host may still be finishing a portal teardown; the next semantic click reconciles it.
-      }
-    }
+    await expect(page.getByTestId('layout-surface')).toBeVisible()
+    await trigger.click({ force: true })
     await expect(panel).toBeVisible()
   }
   const modes = ['floating', 'normal', 'floating'] as const

@@ -867,8 +867,10 @@ export class TrModelSelectorComponent implements OnInit {
         this.pendingFocusRestore = previousIntent
         this.pendingClose = false
       } else {
-        this.pendingClose = true
-        this.lastCloseAt = Date.now()
+        const effectiveOpen = this.snapshot().isOpen
+        this.pendingClose = !effectiveOpen
+        if (effectiveOpen) this.lastCloseAt = 0
+        else this.lastCloseAt = Date.now()
       }
     } finally {
       this.isRequestingClose = false

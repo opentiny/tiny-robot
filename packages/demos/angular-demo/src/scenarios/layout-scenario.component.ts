@@ -115,7 +115,9 @@ export class LayoutScenarioComponent {
     this.mode.update((value) => (value === 'normal' ? 'floating' : 'normal'))
   }
   toggleMounted() {
-    this.mounted.update((value) => !value)
+    const next = !this.mounted()
+    this.mounted.set(next)
+    if (next) this.rightOpen.set(true)
   }
   callsText() {
     return JSON.stringify(this.calls())

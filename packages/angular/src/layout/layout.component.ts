@@ -6,6 +6,7 @@ import {
   ElementRef,
   inject,
   input,
+  OnDestroy,
   output,
   signal,
   viewChild,
@@ -56,8 +57,8 @@ const DEFAULTS = {
       [class.tr-layout--left-drawer]="hasLeftAside() && left().options?.mode === 'drawer'"
       [class.tr-layout--left-expanded]="hasLeftAside() && left().open"
       [class.tr-layout--left-rail]="hasLeftAside() && !left().open && (left().options?.collapsedWidth ?? 0) > 0"
-      [class.tr-layout--right-dock]="hasRightAside() && right().options?.mode !== 'drawer'"
-      [class.tr-layout--right-drawer]="hasRightAside() && right().options?.mode === 'drawer'"
+      [class.tr-layout--right-dock]="hasRightAside() && !rightDrawerFallback() && right().options?.mode !== 'drawer'"
+      [class.tr-layout--right-drawer]="hasRightAside() && (rightDrawerFallback() || right().options?.mode === 'drawer')"
       [class.tr-layout--right-expanded]="hasRightAside() && right().open"
       [class.tr-layout--right-rail]="hasRightAside() && !right().open && (right().options?.collapsedWidth ?? 0) > 0"
       [attr.data-tr-layout-mode]="mode()"
@@ -82,7 +83,10 @@ const DEFAULTS = {
       }
       <div class="tr-layout__body" data-tr-floating-overlay-host>
         @if (hasLeftAside()) {
-          <aside [class]="'tr-layout__aside ' + asideClass('left')" [attr.inert]="left().open ? null : ''">
+          <aside
+            [class]="'tr-layout__aside ' + asideClass('left')"
+            [attr.inert]="!left().open && (left().options?.collapsedWidth ?? 0) <= 0 ? '' : null"
+          >
             @if (left().options?.resizable && left().open) {
               <div
                 class="tr-layout__resize-trigger tr-layout__resize-trigger--left"
@@ -103,7 +107,10 @@ const DEFAULTS = {
           <footer class="tr-layout__footer"><ng-content select="[trLayoutFooter]"></ng-content></footer>
         }
         @if (hasRightAside()) {
-          <aside [class]="'tr-layout__aside ' + asideClass('right')" [attr.inert]="right().open ? null : ''">
+          <aside
+            [class]="'tr-layout__aside ' + asideClass('right')"
+            [attr.inert]="!right().open && (right().options?.collapsedWidth ?? 0) <= 0 ? '' : null"
+          >
             @if (right().options?.resizable && right().open && !rightDrawerFallback()) {
               <div
                 class="tr-layout__resize-trigger tr-layout__resize-trigger--right"
@@ -139,7 +146,7 @@ const DEFAULTS = {
     </div>
   `,
 })
-export class TrLayoutComponent implements LayoutContextValue, AfterViewInit {
+export class TrLayoutComponent implements LayoutContextValue, AfterViewInit, OnDestroy {
   readonly mode = input.required<LayoutMode>()
   readonly leftAside = input<LayoutAsideOptions>()
   readonly rightAside = input<LayoutAsideOptions>()
@@ -198,12 +205,20 @@ export class TrLayoutComponent implements LayoutContextValue, AfterViewInit {
     rect: LayoutFloatingRect
     lastRect: LayoutFloatingRect
   } | null = null
-  private asideDrag: { side: LayoutSide; startX: number; startWidth: number } | null = null
+  private asideDrag: { side: LayoutSide; startX: number; startWidth: number; lastWidth: number } | null = null
   private defaultFloatingInitialized = false
+  private leftAsideInitialized = false
+  private rightAsideInitialized = false
+  private projectedObserver: MutationObserver | null = null
+  private surfaceObserver: ResizeObserver | null = null
+  private viewportListener: (() => void) | null = null
   private readonly host = inject(ElementRef<HTMLElement>)
+  private readonly viewport = signal({ width: 1024, height: 768 })
+  private readonly surfaceWidth = signal(0)
   protected readonly currentFloating = () => this.floatingState() ?? this.internalFloating()
   protected readonly rect = () => {
-    const bounds = resolveViewportBounds(window.innerWidth, window.innerHeight)
+    const viewport = this.viewport()
+    const bounds = resolveViewportBounds(viewport.width, viewport.height)
     return resolveFloatingRect(
       this.currentFloating(),
       bounds,
@@ -219,14 +234,64 @@ export class TrLayoutComponent implements LayoutContextValue, AfterViewInit {
     })
     effect(() => {
       const value = this.defaultFloatingState()
-      if (!this.defaultFloatingInitialized && this.floatingState() === undefined && value) {
-        this.defaultFloatingInitialized = true
-        this.internalFloating.set(value)
+      if (this.defaultFloatingInitialized || this.floatingState() !== undefined) return
+      this.defaultFloatingInitialized = true
+      if (value) this.internalFloating.set(value)
+    })
+    effect(() => {
+      if (
+        this.rightDrawerFallback() &&
+        this.right().open &&
+        this.left().open &&
+        this.left().options?.mode === 'drawer' &&
+        this.left().options?.open === undefined
+      ) {
+        this.left.update((value) => ({ ...value, open: false }))
       }
     })
   }
   ngAfterViewInit() {
-    const has = (selector: string) => this.host.nativeElement.querySelector(selector) !== null
+    this.syncProjectedRegions()
+    const ownerWindow = this.host.nativeElement.ownerDocument.defaultView
+    if (ownerWindow) {
+      this.viewport.set({ width: ownerWindow.innerWidth, height: ownerWindow.innerHeight })
+      this.viewportListener = () =>
+        this.viewport.set({ width: ownerWindow.innerWidth, height: ownerWindow.innerHeight })
+      ownerWindow.addEventListener('resize', this.viewportListener)
+      const MutationObserverCtor = ownerWindow.MutationObserver
+      if (MutationObserverCtor) {
+        const observer = new MutationObserverCtor(() => this.syncProjectedRegions())
+        this.projectedObserver = observer
+        observer.observe(this.host.nativeElement, { childList: true, subtree: true })
+      }
+      const surface = this.surface()?.nativeElement
+      const ResizeObserverCtor = ownerWindow.ResizeObserver
+      if (surface && ResizeObserverCtor) {
+        const syncSurface = () => this.surfaceWidth.set(surface.clientWidth)
+        this.surfaceObserver = new ResizeObserverCtor(syncSurface)
+        this.surfaceObserver?.observe(surface)
+        syncSurface()
+      }
+    }
+  }
+  ngOnDestroy() {
+    this.projectedObserver?.disconnect()
+    this.projectedObserver = null
+    this.surfaceObserver?.disconnect()
+    this.surfaceObserver = null
+    const ownerWindow = this.host.nativeElement.ownerDocument.defaultView
+    if (this.viewportListener) ownerWindow?.removeEventListener('resize', this.viewportListener)
+    this.viewportListener = null
+    this.clearFloatingGesture()
+  }
+  private syncProjectedRegions() {
+    const host = this.host.nativeElement
+    const has = (selector: string) =>
+      Array.from(host.querySelectorAll(selector) as NodeListOf<Element>).some((node) => {
+        let owner: Element | null = node
+        while (owner && owner !== host && owner.tagName.toLowerCase() !== 'tr-layout') owner = owner.parentElement
+        return owner === host
+      })
     this.hasLeftAside.set(has('[trLayoutLeftAside]'))
     this.hasRightAside.set(has('[trLayoutRightAside]'))
     this.hasHeader.set(has('[trLayoutHeader]'))
@@ -248,8 +313,7 @@ export class TrLayoutComponent implements LayoutContextValue, AfterViewInit {
       this.mode() === 'floating' &&
       this.rightAsideDrawerOnOverflow() &&
       this.right().options?.mode !== 'drawer' &&
-      typeof window !== 'undefined' &&
-      this.left().width + this.right().width + 320 > window.innerWidth
+      this.left().width + this.right().width + 320 > (this.surfaceWidth() || this.viewport().width)
     )
   }
   closeDrawers() {
@@ -277,10 +341,12 @@ export class TrLayoutComponent implements LayoutContextValue, AfterViewInit {
     const d = DEFAULTS[side]
     const min = Math.max(0, options?.minExpandedWidth ?? d.minWidth)
     const max = Math.max(min, options?.maxExpandedWidth ?? d.maxWidth)
-    const hadOptions = current.options !== undefined
-    const open = options?.open ?? (hadOptions ? current.open : (options?.defaultOpen ?? d.open))
+    const initialized = side === 'left' ? this.leftAsideInitialized : this.rightAsideInitialized
+    const open = options?.open ?? (initialized ? current.open : (options?.defaultOpen ?? d.open))
     const width =
-      options?.expandedWidth ?? (hadOptions ? current.width : (options?.defaultExpandedWidth ?? d.expandedWidth))
+      options?.expandedWidth ?? (initialized ? current.width : (options?.defaultExpandedWidth ?? d.expandedWidth))
+    if (side === 'left') this.leftAsideInitialized = true
+    else this.rightAsideInitialized = true
     return { options, open, width: Math.min(max, Math.max(min, width)) }
   }
   private emitWidth(side: LayoutSide, width: number, phase: 'start' | 'progress' | 'end') {
@@ -305,11 +371,10 @@ export class TrLayoutComponent implements LayoutContextValue, AfterViewInit {
     this.dragState = { startX: event.clientX, startY: event.clientY, rect, lastRect: rect }
     this.interacting.set(true)
     this.floatingDragStart.emit(
-      resolveFloatingStateFromRect(
-        rect,
-        resolveViewportBounds(window.innerWidth, window.innerHeight),
-        this.currentFloating(),
-      ),
+      resolveFloatingStateFromRect(rect, resolveViewportBounds(this.viewport().width, this.viewport().height), {
+        ...this.currentFloating(),
+        ...this.floatingOptions(),
+      }),
     )
   }
   resizeStart(event: PointerEvent, handle: LayoutFloatingResizeHandle) {
@@ -317,28 +382,41 @@ export class TrLayoutComponent implements LayoutContextValue, AfterViewInit {
     const rect = this.rect()
     this.resizeState = { handle, startX: event.clientX, startY: event.clientY, rect, lastRect: rect }
     this.interacting.set(true)
-    this.floatingResizeStart.emit({ ...this.currentFloating(), handle })
+    this.floatingResizeStart.emit({
+      ...resolveFloatingStateFromRect(rect, resolveViewportBounds(this.viewport().width, this.viewport().height), {
+        ...this.currentFloating(),
+        ...this.floatingOptions(),
+      }),
+      handle,
+    })
   }
   asideResizePointerDown(event: PointerEvent, side: LayoutSide) {
     ;(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId)
     const state = side === 'left' ? this.left() : this.right()
-    this.asideDrag = { side, startX: event.clientX, startWidth: state.width }
+    this.asideDrag = { side, startX: event.clientX, startWidth: state.width, lastWidth: state.width }
     this.interacting.set(true)
     this.emitWidth(side, state.width, 'start')
   }
   pointerMove(event: PointerEvent) {
-    const bounds = resolveViewportBounds(window.innerWidth, window.innerHeight)
+    if (event.buttons === 0 && (this.dragState || this.resizeState || this.asideDrag)) {
+      this.clearFloatingGesture()
+      return
+    }
+    const bounds = resolveViewportBounds(this.viewport().width, this.viewport().height)
     const constraints = resolveFloatingConstraints(bounds, this.floatingOptions())
     if (this.asideDrag) {
       const state = this.asideDrag.side === 'left' ? this.left() : this.right()
       const min = state.options?.minExpandedWidth ?? DEFAULTS[this.asideDrag.side].minWidth
-      const max = state.options?.maxExpandedWidth ?? DEFAULTS[this.asideDrag.side].maxWidth
+      const max = Math.max(min, state.options?.maxExpandedWidth ?? DEFAULTS[this.asideDrag.side].maxWidth)
       const delta = event.clientX - this.asideDrag.startX
       const width = Math.min(
         max,
         Math.max(min, this.asideDrag.startWidth + (this.asideDrag.side === 'left' ? delta : -delta)),
       )
-      ;(this.asideDrag.side === 'left' ? this.left : this.right).update((value) => ({ ...value, width }))
+      const controlled = state.options?.expandedWidth !== undefined
+      if (!controlled)
+        (this.asideDrag.side === 'left' ? this.left : this.right).update((value) => ({ ...value, width }))
+      this.asideDrag.lastWidth = width
       this.emitWidth(this.asideDrag.side, width, 'progress')
     } else if (this.dragState) {
       const next = clampFloatingRect(
@@ -352,7 +430,9 @@ export class TrLayoutComponent implements LayoutContextValue, AfterViewInit {
       )
       this.dragState.lastRect = next
       this.setFloating(next)
-      this.floatingDrag.emit(resolveFloatingStateFromRect(next, bounds, this.currentFloating()))
+      this.floatingDrag.emit(
+        resolveFloatingStateFromRect(next, bounds, { ...this.currentFloating(), ...this.floatingOptions() }),
+      )
     } else if (this.resizeState) {
       const raw = resizeFloatingRect(
         this.resizeState.rect,
@@ -364,23 +444,22 @@ export class TrLayoutComponent implements LayoutContextValue, AfterViewInit {
       this.resizeState.lastRect = next
       this.setFloating(next)
       this.floatingResize.emit({
-        ...resolveFloatingStateFromRect(next, bounds, this.currentFloating()),
+        ...resolveFloatingStateFromRect(next, bounds, { ...this.currentFloating(), ...this.floatingOptions() }),
         handle: this.resizeState.handle,
       })
     }
   }
   pointerEnd() {
     if (this.asideDrag) {
-      const state = this.asideDrag.side === 'left' ? this.left() : this.right()
-      this.emitWidth(this.asideDrag.side, state.width, 'end')
+      this.emitWidth(this.asideDrag.side, this.asideDrag.lastWidth, 'end')
       this.asideDrag = null
     }
     if (this.dragState) {
       this.floatingDragEnd.emit(
         resolveFloatingStateFromRect(
           this.dragState.lastRect,
-          resolveViewportBounds(window.innerWidth, window.innerHeight),
-          this.currentFloating(),
+          resolveViewportBounds(this.viewport().width, this.viewport().height),
+          { ...this.currentFloating(), ...this.floatingOptions() },
         ),
       )
       this.dragState = null
@@ -389,8 +468,8 @@ export class TrLayoutComponent implements LayoutContextValue, AfterViewInit {
       this.floatingResizeEnd.emit({
         ...resolveFloatingStateFromRect(
           this.resizeState.lastRect,
-          resolveViewportBounds(window.innerWidth, window.innerHeight),
-          this.currentFloating(),
+          resolveViewportBounds(this.viewport().width, this.viewport().height),
+          { ...this.currentFloating(), ...this.floatingOptions() },
         ),
         handle: this.resizeState.handle,
       })
@@ -398,11 +477,17 @@ export class TrLayoutComponent implements LayoutContextValue, AfterViewInit {
     }
     this.interacting.set(false)
   }
+  private clearFloatingGesture() {
+    this.dragState = null
+    this.resizeState = null
+    this.asideDrag = null
+    this.interacting.set(false)
+  }
   private setFloating(rect: LayoutFloatingRect) {
     const next = resolveFloatingStateFromRect(
       rect,
-      resolveViewportBounds(window.innerWidth, window.innerHeight),
-      this.currentFloating(),
+      resolveViewportBounds(this.viewport().width, this.viewport().height),
+      { ...this.currentFloating(), ...this.floatingOptions() },
     )
     if (this.floatingState() === undefined) this.internalFloating.set(next)
     this.floatingStateChange.emit(next)

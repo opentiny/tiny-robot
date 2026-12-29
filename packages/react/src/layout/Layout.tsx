@@ -34,6 +34,23 @@ import {
   type ReactNode,
 } from 'react'
 
+const proxyScrollbarTargetOwners = new WeakMap<HTMLElement, number>()
+
+function acquireProxyScrollbarTarget(target: HTMLElement) {
+  proxyScrollbarTargetOwners.set(target, (proxyScrollbarTargetOwners.get(target) ?? 0) + 1)
+  target.classList.add('tr-layout-proxy-scrollbar-target')
+}
+
+function releaseProxyScrollbarTarget(target: HTMLElement) {
+  const owners = (proxyScrollbarTargetOwners.get(target) ?? 1) - 1
+  if (owners <= 0) {
+    proxyScrollbarTargetOwners.delete(target)
+    target.classList.remove('tr-layout-proxy-scrollbar-target')
+  } else {
+    proxyScrollbarTargetOwners.set(target, owners)
+  }
+}
+
 export type {
   LayoutAsideCollapseEffect,
   LayoutAsideMode,
@@ -134,20 +151,20 @@ function asideClass(state: AsideState) {
   )
 }
 
-function layoutStateClasses(left: AsideState, right: AsideState) {
+function layoutStateClasses(left: AsideState, right: AsideState, hasLeftAside: boolean, hasRightAside: boolean) {
   const leftMode = left.options?.mode ?? 'dock'
   const rightMode = right.options?.mode ?? 'dock'
   const leftRail = leftMode === 'dock' && !left.open && (left.options?.collapsedWidth ?? 0) > 0
   const rightRail = rightMode === 'dock' && !right.open && (right.options?.collapsedWidth ?? 0) > 0
   return classNames(
-    leftMode === 'dock' && 'tr-layout--left-dock',
-    leftMode === 'drawer' && 'tr-layout--left-drawer',
-    left.open && 'tr-layout--left-expanded',
-    leftRail && 'tr-layout--left-rail',
-    rightMode === 'dock' && 'tr-layout--right-dock',
-    rightMode === 'drawer' && 'tr-layout--right-drawer',
-    right.open && 'tr-layout--right-expanded',
-    rightRail && 'tr-layout--right-rail',
+    hasLeftAside && leftMode === 'dock' && 'tr-layout--left-dock',
+    hasLeftAside && leftMode === 'drawer' && 'tr-layout--left-drawer',
+    hasLeftAside && left.open && 'tr-layout--left-expanded',
+    hasLeftAside && leftRail && 'tr-layout--left-rail',
+    hasRightAside && rightMode === 'dock' && 'tr-layout--right-dock',
+    hasRightAside && rightMode === 'drawer' && 'tr-layout--right-drawer',
+    hasRightAside && right.open && 'tr-layout--right-expanded',
+    hasRightAside && rightRail && 'tr-layout--right-rail',
   )
 }
 
@@ -191,16 +208,17 @@ function Aside({
   onWidthChange,
   onResizeStart,
   onResizeEnd,
+  oppositeWidth,
 }: {
   state: AsideState
   content?: ReactNode
-  oppositeWidth?: number
   onWidthChange: (width: number) => void
   onResizeStart?: (width: number) => void
   onResizeEnd?: (width: number) => void
+  oppositeWidth?: number
 }) {
   const ref = useRef<HTMLElement>(null)
-  const resizing = useRef<{ startX: number; startWidth: number } | null>(null)
+  const resizing = useRef<{ startX: number; startWidth: number; lastWidth: number } | null>(null)
   const [dragging, setDragging] = useState(false)
   const canResize = (state.options?.resizable ?? false) && (state.options?.mode ?? 'dock') === 'dock' && state.open
   const min = state.options?.minExpandedWidth ?? DEFAULTS[state.side as 'left' | 'right'].minWidth
@@ -211,10 +229,14 @@ function Aside({
       if (!resizing.current) return
       const delta = event.clientX - resizing.current.startX
       const next = state.side === 'left' ? resizing.current.startWidth + delta : resizing.current.startWidth - delta
-      onWidthChange(Math.min(max, Math.max(min, next)))
+      const layoutWidth = ref.current?.closest<HTMLElement>('.tr-layout')?.clientWidth || window.innerWidth
+      const availableMax = Math.max(min, layoutWidth - (oppositeWidth ?? 0) - 320)
+      const nextWidth = Math.min(Math.min(max, availableMax), Math.max(min, next))
+      resizing.current.lastWidth = nextWidth
+      onWidthChange(nextWidth)
     }
     const end = () => {
-      if (resizing.current) onResizeEnd?.(state.width)
+      if (resizing.current) onResizeEnd?.(resizing.current.lastWidth)
       resizing.current = null
       setDragging(false)
     }
@@ -226,10 +248,10 @@ function Aside({
       window.removeEventListener('pointerup', end)
       window.removeEventListener('pointercancel', end)
     }
-  }, [dragging, max, min, onWidthChange, state.side])
+  }, [dragging, max, min, onWidthChange, oppositeWidth, state.side])
   const start = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.preventDefault()
-    resizing.current = { startX: event.clientX, startWidth: state.width }
+    resizing.current = { startX: event.clientX, startWidth: state.width, lastWidth: state.width }
     setDragging(true)
     onResizeStart?.(state.width)
   }
@@ -237,7 +259,11 @@ function Aside({
     <aside
       ref={ref}
       className={asideClass(state)}
-      aria-hidden={!state.open && (state.options?.mode ?? 'dock') === 'dock' ? true : undefined}
+      aria-hidden={
+        !state.open && (state.options?.mode ?? 'dock') === 'dock' && (state.options?.collapsedWidth ?? 0) <= 0
+          ? true
+          : undefined
+      }
     >
       {canResize && (
         <div
@@ -302,19 +328,20 @@ function FloatingSurface({
   const bounds = useMemo(() => resolveViewportBounds(viewport.width, viewport.height), [viewport])
   const constraints = useMemo(() => resolveFloatingConstraints(bounds, options), [bounds, options])
   const rect = useMemo(() => resolveFloatingRect(state, bounds, constraints), [state, bounds, constraints])
+  const stateSource = useMemo(() => ({ ...state, ...options }), [state, options])
   const interact = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.preventDefault()
     event.currentTarget.setPointerCapture?.(event.pointerId)
     drag.current = { startX: event.clientX, startY: event.clientY, rect, lastRect: rect }
     setActive(true)
-    onDrag('start', resolveFloatingStateFromRect(rect, bounds, state))
+    onDrag('start', resolveFloatingStateFromRect(rect, bounds, stateSource))
   }
   const resizeStart = (handle: LayoutFloatingResizeHandle) => (event: ReactPointerEvent<HTMLDivElement>) => {
     event.preventDefault()
     event.currentTarget.setPointerCapture?.(event.pointerId)
     resize.current = { handle, startX: event.clientX, startY: event.clientY, rect, lastRect: rect }
     setActive(true)
-    onResize('start', { ...state, ...resolveFloatingStateFromRect(rect, bounds, state), handle })
+    onResize('start', { ...state, ...resolveFloatingStateFromRect(rect, bounds, stateSource), handle })
   }
   const move = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (drag.current) {
@@ -329,7 +356,7 @@ function FloatingSurface({
         constraints,
       )
       drag.current.lastRect = next
-      const nextState = resolveFloatingStateFromRect(next, bounds, state)
+      const nextState = resolveFloatingStateFromRect(next, bounds, stateSource)
       onState(nextState)
       onDrag('progress', nextState)
     } else if (resize.current) {
@@ -342,20 +369,24 @@ function FloatingSurface({
       )
       const next = clampFloatingRectByHandle(raw, current.handle, bounds, constraints)
       current.lastRect = next
-      const nextState = { ...resolveFloatingStateFromRect(next, bounds, state), width: next.width, height: next.height }
+      const nextState = {
+        ...resolveFloatingStateFromRect(next, bounds, stateSource),
+        width: next.width,
+        height: next.height,
+      }
       onState(nextState)
       onResize('progress', { ...nextState, handle: current.handle })
     }
   }
   const end = () => {
     if (drag.current) {
-      onDrag('end', resolveFloatingStateFromRect(drag.current.lastRect, bounds, state))
+      onDrag('end', resolveFloatingStateFromRect(drag.current.lastRect, bounds, stateSource))
       drag.current = null
     }
     if (resize.current) {
       onResize('end', {
         ...state,
-        ...resolveFloatingStateFromRect(resize.current.lastRect, bounds, state),
+        ...resolveFloatingStateFromRect(resize.current.lastRect, bounds, stateSource),
         handle: resize.current.handle,
       })
       resize.current = null
@@ -438,19 +469,47 @@ function LayoutView(props: LayoutProps) {
   const [internalFloating, setInternalFloating] = useState<LayoutFloatingState>(
     defaultFloatingState ?? { placement: 'center', offsetX: 24, offsetY: 24, width: 420, height: 560 },
   )
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const [surfaceWidth, setSurfaceWidth] = useState(0)
   const currentFloating = floatingState ?? internalFloating
   const rightDrawerFallback =
     mode === 'floating' &&
     rightAsideDrawerOnOverflow === true &&
     rightAside?.mode !== 'drawer' &&
-    typeof window !== 'undefined' &&
-    left.width + right.width + 320 > window.innerWidth
+    surfaceWidth > 0 &&
+    left.width + right.width + 320 > surfaceWidth
   const renderedRight = useMemo<AsideState>(
     () => (rightDrawerFallback ? { ...right, options: { ...right.options, mode: 'drawer' } } : right),
     [right, rightDrawerFallback],
   )
   useEffect(() => setLeft((current) => resolveAside('left', leftAside, current)), [leftAside])
   useEffect(() => setRight((current) => resolveAside('right', rightAside, current)), [rightAside])
+  useEffect(() => {
+    const body = bodyRef.current
+    if (!body) return
+    const sync = () => setSurfaceWidth(body.clientWidth)
+    sync()
+    const ownerWindow = body.ownerDocument.defaultView
+    const ResizeObserverCtor = ownerWindow?.ResizeObserver
+    const observer = ResizeObserverCtor ? new ResizeObserverCtor(sync) : null
+    observer?.observe(body)
+    ownerWindow?.addEventListener('resize', sync)
+    return () => {
+      observer?.disconnect()
+      ownerWindow?.removeEventListener('resize', sync)
+    }
+  }, [mode])
+  useEffect(() => {
+    if (
+      rightDrawerFallback &&
+      renderedRight.open &&
+      left.open &&
+      left.options?.mode === 'drawer' &&
+      left.options.open === undefined
+    ) {
+      setLeft((value) => ({ ...value, open: false }))
+    }
+  }, [left, renderedRight.open, rightDrawerFallback])
   const emitAsideOpen = useCallback(
     (side: LayoutSide, open: boolean) => {
       const detail = { side, open }
@@ -513,13 +572,27 @@ function LayoutView(props: LayoutProps) {
     }),
     [mode, left.open, right.open, toggle],
   )
-  attrs.className = classNames(attrs.className, layoutStateClasses(left, right))
+  const hasLeftAside = leftAsideContent !== undefined
+  const hasRightAside = rightAsideContent !== undefined
+  const layoutStyle = {
+    ...attrs.style,
+    '--left-dock-width': `${left.width}px`,
+    '--right-dock-width': `${renderedRight.width}px`,
+    '--left-collapsed-width': `${left.options?.collapsedWidth ?? 0}px`,
+    '--right-collapsed-width': `${renderedRight.options?.collapsedWidth ?? 0}px`,
+  } as CSSProperties
+  const layoutAttrs = {
+    ...attrs,
+    className: classNames(attrs.className, layoutStateClasses(left, renderedRight, hasLeftAside, hasRightAside)),
+    style: layoutStyle,
+  }
   const body = (
-    <div className="tr-layout__body" data-tr-floating-overlay-host>
+    <div ref={bodyRef} className="tr-layout__body" data-tr-floating-overlay-host>
       {leftAsideContent !== undefined && (
         <Aside
           state={left}
           content={leftAsideContent}
+          oppositeWidth={renderedRight.width}
           onWidthChange={(value) => widthChange('left', value)}
           onResizeStart={(value) => resizeEvent('left', 'start', value)}
           onResizeEnd={(value) => resizeEvent('left', 'end', value)}
@@ -532,6 +605,7 @@ function LayoutView(props: LayoutProps) {
         <Aside
           state={renderedRight}
           content={rightAsideContent}
+          oppositeWidth={left.width}
           onWidthChange={(value) => widthChange('right', value)}
           onResizeStart={(value) => resizeEvent('right', 'start', value)}
           onResizeEnd={(value) => resizeEvent('right', 'end', value)}
@@ -556,7 +630,7 @@ function LayoutView(props: LayoutProps) {
         <FloatingSurface
           state={currentFloating}
           options={floatingOptions}
-          attrs={attrs}
+          attrs={layoutAttrs}
           onState={(next) => {
             if (floatingState === undefined) setInternalFloating(next)
             onFloatingStateChange?.(next)
@@ -576,16 +650,12 @@ function LayoutView(props: LayoutProps) {
         </FloatingSurface>
       ) : (
         <div
-          {...attrs}
-          className={classNames('tr-layout', attrs.className)}
+          {...layoutAttrs}
+          className={classNames('tr-layout', layoutAttrs.className)}
           data-tr-layout-mode="normal"
           style={
             {
-              ...attrs.style,
-              '--left-dock-width': `${left.width}px`,
-              '--right-dock-width': `${right.width}px`,
-              '--left-collapsed-width': `${left.options?.collapsedWidth ?? 0}px`,
-              '--right-collapsed-width': `${right.options?.collapsedWidth ?? 0}px`,
+              ...layoutStyle,
             } as CSSProperties
           }
         >
@@ -610,11 +680,32 @@ export function LayoutProxyScrollbar({ scrollTarget }: { scrollTarget?: HTMLElem
     scrollable: false,
   })
   const [hover, setHover] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const metricsRef = useRef(metrics)
+  const bodyStyles = useRef<{
+    document: Document
+    cursor: string
+    cursorPriority: string
+    userSelect: string
+    userSelectPriority: string
+  } | null>(null)
+  useEffect(() => {
+    metricsRef.current = metrics
+  }, [metrics])
   const drag = useRef<{ startY: number; startScrollTop: number } | null>(null)
   const cancelDrag = useRef<(() => void) | null>(null)
   const sync = useCallback(() => {
     if (!scrollTarget || !rootRef.current) {
-      setMetrics((v) => ({ ...v, scrollable: false }))
+      setMetrics({
+        clientHeight: 0,
+        scrollHeight: 0,
+        scrollTop: 0,
+        trackHeight: 0,
+        thumbHeight: 0,
+        thumbOffset: 0,
+        scrollable: false,
+      })
+      setHover(false)
       return
     }
     const trackHeight = rootRef.current.clientHeight || scrollTarget.clientHeight
@@ -631,9 +722,9 @@ export function LayoutProxyScrollbar({ scrollTarget }: { scrollTarget?: HTMLElem
       })
       return
     }
-    const thumbHeight = Math.max(
-      36,
-      Math.min(trackHeight, (scrollTarget.clientHeight / scrollTarget.scrollHeight) * trackHeight),
+    const thumbHeight = Math.min(
+      trackHeight,
+      Math.max(36, (scrollTarget.clientHeight / scrollTarget.scrollHeight) * trackHeight),
     )
     setMetrics({
       clientHeight: scrollTarget.clientHeight,
@@ -646,9 +737,27 @@ export function LayoutProxyScrollbar({ scrollTarget }: { scrollTarget?: HTMLElem
     })
   }, [scrollTarget])
   useEffect(() => {
-    if (!scrollTarget) return
-    scrollTarget.classList.add('tr-layout-proxy-scrollbar-target')
-    const ResizeObserverCtor = scrollTarget.ownerDocument.defaultView?.ResizeObserver
+    if (!scrollTarget) {
+      cancelDrag.current?.()
+      cancelDrag.current = null
+      drag.current = null
+      setDragging(false)
+      setHover(false)
+      setMetrics({
+        clientHeight: 0,
+        scrollHeight: 0,
+        scrollTop: 0,
+        trackHeight: 0,
+        thumbHeight: 0,
+        thumbOffset: 0,
+        scrollable: false,
+      })
+      return
+    }
+    const ownerDocument = scrollTarget.ownerDocument
+    const ownerWindow = ownerDocument.defaultView
+    acquireProxyScrollbarTarget(scrollTarget)
+    const ResizeObserverCtor = ownerWindow?.ResizeObserver
     const observer = ResizeObserverCtor ? new ResizeObserverCtor(sync) : null
     observer?.observe(scrollTarget)
     if (rootRef.current) observer?.observe(rootRef.current)
@@ -670,7 +779,8 @@ export function LayoutProxyScrollbar({ scrollTarget }: { scrollTarget?: HTMLElem
       cancelDrag.current?.()
       cancelDrag.current = null
       drag.current = null
-      scrollTarget.classList.remove('tr-layout-proxy-scrollbar-target')
+      setDragging(false)
+      releaseProxyScrollbarTarget(scrollTarget)
     }
   }, [scrollTarget, sync])
   return (
@@ -678,8 +788,8 @@ export function LayoutProxyScrollbar({ scrollTarget }: { scrollTarget?: HTMLElem
       ref={rootRef}
       className={classNames(
         'tr-layout-proxy-scrollbar',
-        metrics.scrollable && (hover || drag.current) && 'tr-layout-proxy-scrollbar--visible',
-        drag.current && 'tr-layout-proxy-scrollbar--dragging-thumb',
+        metrics.scrollable && (hover || dragging) && 'tr-layout-proxy-scrollbar--visible',
+        dragging && 'tr-layout-proxy-scrollbar--dragging-thumb',
       )}
       data-tr-layout-scrollbar
       aria-hidden="true"
@@ -695,14 +805,26 @@ export function LayoutProxyScrollbar({ scrollTarget }: { scrollTarget?: HTMLElem
           onPointerDown={(event) => {
             event.preventDefault()
             if (!scrollTarget) return
+            const ownerDocument = scrollTarget.ownerDocument
+            const ownerWindow = ownerDocument.defaultView
+            const body = ownerDocument.body
+            bodyStyles.current = {
+              document: ownerDocument,
+              cursor: body.style.cursor,
+              cursorPriority: body.style.getPropertyPriority('cursor'),
+              userSelect: body.style.userSelect,
+              userSelectPriority: body.style.getPropertyPriority('user-select'),
+            }
             drag.current = { startY: event.clientY, startScrollTop: scrollTarget.scrollTop }
-            document.body.style.cursor = 'grabbing'
-            document.body.style.userSelect = 'none'
+            body.style.setProperty('cursor', 'grabbing')
+            body.style.setProperty('user-select', 'none')
+            setDragging(true)
             setHover(true)
             const move = (moveEvent: PointerEvent) => {
               if (!drag.current) return
-              const range = metrics.scrollHeight - metrics.clientHeight
-              const travel = metrics.trackHeight - metrics.thumbHeight
+              const currentMetrics = metricsRef.current
+              const range = currentMetrics.scrollHeight - currentMetrics.clientHeight
+              const travel = currentMetrics.trackHeight - currentMetrics.thumbHeight
               scrollTarget.scrollTop =
                 drag.current.startScrollTop +
                 (moveEvent.clientY - drag.current.startY) * (travel > 0 ? range / travel : 0)
@@ -711,16 +833,24 @@ export function LayoutProxyScrollbar({ scrollTarget }: { scrollTarget?: HTMLElem
             const end = () => {
               drag.current = null
               cancelDrag.current = null
-              document.body.style.cursor = ''
-              document.body.style.userSelect = ''
-              window.removeEventListener('pointermove', move)
-              window.removeEventListener('pointerup', end)
-              window.removeEventListener('pointercancel', end)
+              setDragging(false)
+              const previous = bodyStyles.current
+              if (previous?.document === ownerDocument) {
+                if (previous.cursor) body.style.setProperty('cursor', previous.cursor, previous.cursorPriority)
+                else body.style.removeProperty('cursor')
+                if (previous.userSelect)
+                  body.style.setProperty('user-select', previous.userSelect, previous.userSelectPriority)
+                else body.style.removeProperty('user-select')
+              }
+              bodyStyles.current = null
+              ownerWindow?.removeEventListener('pointermove', move)
+              ownerWindow?.removeEventListener('pointerup', end)
+              ownerWindow?.removeEventListener('pointercancel', end)
             }
             cancelDrag.current = end
-            window.addEventListener('pointermove', move)
-            window.addEventListener('pointerup', end)
-            window.addEventListener('pointercancel', end)
+            ownerWindow?.addEventListener('pointermove', move)
+            ownerWindow?.addEventListener('pointerup', end)
+            ownerWindow?.addEventListener('pointercancel', end)
           }}
         />
       )}

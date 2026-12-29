@@ -6,6 +6,7 @@ import { Component, getPlatform, provideZonelessChangeDetection, signal } from '
 import { bootstrapApplication } from '@angular/platform-browser'
 import {
   TrLayoutAsideToggleComponent,
+  TrLayoutAsideToggleTemplateDirective,
   TrLayoutComponent,
   TrLayoutProxyScrollbarComponent,
 } from '../dist/fesm2022/opentiny-tiny-robot-angular.mjs'
@@ -68,7 +69,10 @@ test('Layout keeps controlled sidebar rejection and contextual toggles under Zon
     assert.equal(trigger.textContent?.trim(), 'Expand navigation')
     app.components[0].instance.leftOpen.set(true)
     await app.whenStable()
-    assert.equal(dom.window.document.querySelector('[data-testid="left"]').getAttribute('aria-hidden'), null)
+    assert.equal(
+      dom.window.document.querySelector('[data-testid="left"]').closest('aside')?.getAttribute('aria-hidden'),
+      null,
+    )
   } finally {
     app?.destroy()
     dom.window.close()
@@ -135,6 +139,39 @@ test('Layout proxy scrollbar keeps markers isolated between instances', async ()
   }
 })
 
+test('Layout proxy scrollbar keeps a shared marker until the last instance unmounts', async () => {
+  const dom = setupDom()
+  class Host {
+    count = signal(2)
+  }
+  Component({
+    selector: 'app-host',
+    imports: [TrLayoutProxyScrollbarComponent],
+    template: `
+      <div #scroll data-testid="shared"></div>
+      @if (count() > 0) { <tr-layout-proxy-scrollbar [scrollTarget]="scroll" /> }
+      @if (count() > 1) { <tr-layout-proxy-scrollbar [scrollTarget]="scroll" /> }
+    `,
+  })(Host)
+  let app
+  try {
+    getPlatform()?.destroy()
+    app = await bootstrapApplication(Host, { providers: [provideZonelessChangeDetection()] })
+    await app.whenStable()
+    const target = dom.window.document.querySelector('[data-testid="shared"]')
+    assert.equal(target.classList.contains('tr-layout-proxy-scrollbar-target'), true)
+    app.components[0].instance.count.set(1)
+    await app.whenStable()
+    assert.equal(target.classList.contains('tr-layout-proxy-scrollbar-target'), true)
+    app.components[0].instance.count.set(0)
+    await app.whenStable()
+    assert.equal(target.classList.contains('tr-layout-proxy-scrollbar-target'), false)
+  } finally {
+    app?.destroy()
+    dom.window.close()
+  }
+})
+
 test('Layout renders only projected regions and preserves uncontrolled defaults across inline config updates', async () => {
   const dom = setupDom()
   class Host {
@@ -171,6 +208,40 @@ test('Layout renders only projected regions and preserves uncontrolled defaults 
     dom.window.document.querySelector('button')?.click()
     await app.whenStable()
     assert.equal(toggle.textContent?.trim(), 'Hide side panel')
+  } finally {
+    app?.destroy()
+    dom.window.close()
+  }
+})
+
+test('Layout AsideToggle template receives the effective open state', async () => {
+  const dom = setupDom()
+  class Host {}
+  Component({
+    selector: 'app-host',
+    imports: [TrLayoutComponent, TrLayoutAsideToggleComponent, TrLayoutAsideToggleTemplateDirective],
+    template: `
+      <tr-layout mode="normal" [leftAside]="{defaultOpen:false}">
+        <div trLayoutHeader>
+          <tr-layout-aside-toggle side="left">
+            <ng-template trLayoutAsideToggle let-isOpen="isOpen">{{ isOpen ? 'open' : 'closed' }}</ng-template>
+          </tr-layout-aside-toggle>
+        </div>
+        <div trLayoutLeftAside>Left</div>
+        <div trLayoutMain>Main</div>
+      </tr-layout>
+    `,
+  })(Host)
+  let app
+  try {
+    getPlatform()?.destroy()
+    app = await bootstrapApplication(Host, { providers: [provideZonelessChangeDetection()] })
+    await app.whenStable()
+    const button = dom.window.document.querySelector('tr-layout-aside-toggle button')
+    assert.equal(button.textContent?.trim(), 'closed')
+    button.click()
+    await app.whenStable()
+    assert.equal(button.textContent?.trim(), 'open')
   } finally {
     app?.destroy()
     dom.window.close()

@@ -6,6 +6,20 @@ import { Layout, LayoutAsideToggle, LayoutProxyScrollbar } from '../src/layout'
 afterEach(cleanup)
 
 describe('Layout React adapter', () => {
+  const pointerEvent = (
+    type: string,
+    init: { pointerId: number; clientX: number; clientY: number; button?: number },
+  ) => {
+    const event = new Event(type, { bubbles: true })
+    Object.defineProperties(event, {
+      pointerId: { value: init.pointerId },
+      clientX: { value: init.clientX },
+      clientY: { value: init.clientY },
+      button: { value: init.button ?? 0 },
+    })
+    return event
+  }
+
   it('keeps controlled sidebar state when the host rejects a request', () => {
     const onOpenChange = vi.fn()
     render(
@@ -76,13 +90,15 @@ describe('Layout React adapter', () => {
     )
     const drag = document.querySelector('[data-tr-layout-drag-handle]') as HTMLElement
     expect(drag).toBeTruthy()
-    fireEvent.pointerDown(drag, { pointerId: 1, clientX: 20, clientY: 20, button: 0 })
-    fireEvent.pointerMove(drag, { pointerId: 1, clientX: 1000, clientY: 1000 })
-    fireEvent.pointerUp(drag, { pointerId: 1, clientX: 1000, clientY: 1000 })
+    fireEvent(drag, pointerEvent('pointerdown', { pointerId: 1, clientX: 20, clientY: 20 }))
+    fireEvent(drag, pointerEvent('pointermove', { pointerId: 1, clientX: 1000, clientY: 1000 }))
+    fireEvent(drag, pointerEvent('pointerup', { pointerId: 1, clientX: 1000, clientY: 1000 }))
     expect(events.length).toBeGreaterThan(0)
-    const surface = document.querySelector('[data-tr-layout-mode="floating"]') as HTMLElement
-    expect(surface.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth + 1)
-    expect(surface.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight + 1)
+    const end = events.at(-1) as { offsetX?: number; offsetY?: number; width?: number; height?: number }
+    expect(Number.isFinite(end.offsetX)).toBe(true)
+    expect(Number.isFinite(end.offsetY)).toBe(true)
+    expect(end.width).toBeLessThanOrEqual(window.innerWidth)
+    expect(end.height).toBeLessThanOrEqual(window.innerHeight)
   })
 
   it('cleans proxy scrollbar target class when the target changes and unmounts', () => {
@@ -130,5 +146,27 @@ describe('Layout React adapter', () => {
     expect(b.classList.contains('tr-layout-proxy-scrollbar-target')).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'remove A' }))
     expect(b.classList.contains('tr-layout-proxy-scrollbar-target')).toBe(true)
+  })
+
+  it('keeps a shared target marker until the last proxy unmounts', () => {
+    function Host() {
+      const [count, setCount] = useState(2)
+      const [target, setTarget] = useState<HTMLDivElement | null>(null)
+      return (
+        <>
+          <button onClick={() => setCount((value) => value - 1)}>remove proxy</button>
+          <div data-testid="shared" ref={setTarget} />
+          {count > 0 && <LayoutProxyScrollbar scrollTarget={target} />}
+          {count > 1 && <LayoutProxyScrollbar scrollTarget={target} />}
+        </>
+      )
+    }
+    render(<Host />)
+    const target = screen.getByTestId('shared')
+    expect(target.classList.contains('tr-layout-proxy-scrollbar-target')).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'remove proxy' }))
+    expect(target.classList.contains('tr-layout-proxy-scrollbar-target')).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'remove proxy' }))
+    expect(target.classList.contains('tr-layout-proxy-scrollbar-target')).toBe(false)
   })
 })
