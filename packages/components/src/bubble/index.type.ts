@@ -36,7 +36,7 @@ export type AskUserOptionsProps = {
 } & (
   | { mode?: 'single'; modelValue?: string }
   | { mode: 'multiple'; modelValue?: string[] }
-  | { mode: 'action'; modelValue?: never }
+  | { mode: 'action'; modelValue?: never; 'onUpdate:modelValue'?: never }
 )
 
 export interface AskUserQuestionBase {

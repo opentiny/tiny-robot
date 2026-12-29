@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="Mode extends NonNullable<AskUserOptionsProps['mode']> = 'single'">
 import { computed, onMounted, ref, useModel, type VNode } from 'vue'
 import { IconCheckedSur } from '@opentiny/tiny-robot-svgs'
 import AskUserOptionText from './AskUserOptionText.vue'
@@ -6,8 +6,12 @@ import AskUserPrompt from './AskUserPrompt.vue'
 import type { AskUserOptionsProps } from './index.type'
 
 defineOptions({ name: 'TrAskUserOptions' })
-const props = defineProps<AskUserOptionsProps>()
-const emit = defineEmits<{ select: [value: string]; 'update:modelValue': [value: string | string[]] }>()
+// 模板事件由 Vue 单独推断，需用同一个 Mode 约束更新事件的参数。
+const props: AskUserOptionsProps = defineProps<AskUserOptionsProps & { mode?: Mode }>()
+const emit = defineEmits<{
+  select: [value: string]
+  'update:modelValue': [value: Mode extends 'multiple' ? string[] : Mode extends 'single' ? string : never]
+}>()
 defineSlots<{
   context?: () => VNode[]
   default?: (props: { groupName: string | undefined }) => VNode[]
@@ -37,7 +41,7 @@ const multipleSelection = computed({
   >
     <AskUserPrompt v-if="heading">{{ heading }}</AskUserPrompt>
     <slot name="context" />
-    <template v-for="option in options" :key="option.value">
+    <template v-for="option in props.options" :key="option.value">
       <button
         v-if="mode === 'action'"
         type="button"
