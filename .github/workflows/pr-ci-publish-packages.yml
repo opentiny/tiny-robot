@@ -32,12 +32,28 @@ jobs:
         run: |
           npx pkg-pr-new publish \
             ./packages/components \
+            ./packages/core \
+            ./packages/styles \
             ./packages/chat \
             ./packages/kit \
             ./packages/svgs \
             --pnpm \
             --json output.json \
             --comment=off
+
+      - name: Verify the Vue preview install outside the workspace
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          url=$(node -p "require('./output.json').packages.find(p => p.name === '@opentiny/tiny-robot').url.replace(/@[a-f0-9]{40}/, '@' + process.env.HEAD_SHA.slice(0, 7))")
+          cd "$(mktemp -d)"
+          pnpm add --ignore-scripts "$url"
+          node <<'NODE'
+          const { createRequire } = require('node:module')
+          const fromVue = createRequire(require.resolve('@opentiny/tiny-robot'))
+          fromVue.resolve('@opentiny/tiny-robot-core/bubble')
+          fromVue.resolve('@opentiny/tiny-robot-styles')
+          NODE
 
       - name: Save pkg.pr.new output
         run: |

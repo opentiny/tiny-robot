@@ -23,6 +23,8 @@ export const TemplateBlock = Node.create<TemplateOptions>({
   atom: false, // 不是 atom 节点，允许光标进入
   selectable: true,
   draggable: false,
+  // 字段内以文本保存换行，DOM 重解析时必须保留这些换行。
+  whitespace: 'pre',
 
   onCreate() {
     const { items } = this.options

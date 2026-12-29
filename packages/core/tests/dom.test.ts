@@ -8,6 +8,7 @@ import {
   isFocusInsideElement,
   observeLayoutMode,
   observeMaxElementWidth,
+  openButtonDialog,
   resolveOverlayTarget,
 } from '../src/dom'
 
@@ -31,6 +32,46 @@ vi.mock('@floating-ui/dom', async (importOriginal) => {
 })
 
 describe('core dom utilities', () => {
+  it('wraps modal Tab navigation and removes the handler on close', () => {
+    const first = { focus: vi.fn() }
+    const last = { focus: vi.fn() }
+    const trigger = { setAttribute: vi.fn(), removeAttribute: vi.fn() }
+    let keydown: (event: KeyboardEvent) => void = () => undefined
+    const dialog = {
+      open: false,
+      ownerDocument: { activeElement: trigger },
+      showModal() {
+        this.open = true
+      },
+      close: vi.fn(),
+      querySelectorAll: vi.fn(() => [first, last]),
+      addEventListener: vi.fn((_, listener) => (keydown = listener)),
+      removeEventListener: vi.fn(),
+    }
+    const cleanup = openButtonDialog(dialog as unknown as HTMLDialogElement)
+    expect(dialog.open).toBe(true)
+    expect(trigger.setAttribute).toHaveBeenCalledWith('data-tr-dialog-trigger', '')
+
+    const press = (target: typeof first, key = 'Tab', shiftKey = false, defaultPrevented = false) => {
+      const preventDefault = vi.fn()
+      keydown({ target, key, shiftKey, defaultPrevented, preventDefault } as unknown as KeyboardEvent)
+      return preventDefault
+    }
+    expect(press(first)).not.toHaveBeenCalled()
+    expect(press(last, 'Enter')).not.toHaveBeenCalled()
+    expect(press(last, 'Tab', false, true)).not.toHaveBeenCalled()
+    expect(press(last)).toHaveBeenCalledOnce()
+    expect(press(first, 'Tab', true)).toHaveBeenCalledOnce()
+    expect(first.focus).toHaveBeenCalledOnce()
+    expect(last.focus).toHaveBeenCalledOnce()
+    expect(dialog.querySelectorAll).toHaveBeenCalledWith('button:not(:disabled)')
+
+    cleanup()
+    expect(dialog.removeEventListener).toHaveBeenCalledWith('keydown', keydown)
+    expect(dialog.close).toHaveBeenCalledOnce()
+    expect(trigger.removeAttribute).toHaveBeenCalledWith('data-tr-dialog-trigger')
+  })
+
   it('eventTargetsElement detects targets via composedPath', () => {
     const element = {
       ownerDocument: { defaultView: undefined },

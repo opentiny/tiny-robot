@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { reactive } from 'vue'
-import { getBubbleMessageGroups } from '../../../../components/src/bubble/messageGroups'
 import type { ChatMessageItem } from '../../types'
 import {
   createMessageIdentity,
@@ -95,15 +94,17 @@ describe('Chat user message anchor text', () => {
 })
 
 describe('Chat user message anchor targets', () => {
-  it('includes consecutive user messages when assistant is the divider role', () => {
+  it('adds a target for the second user message in a shared group', () => {
     const messages = [
       { role: 'user', content: 'first' },
       { role: 'user', content: 'second' },
       { role: 'assistant', content: 'reply' },
     ] as ChatMessageItem[]
-    const groups = getBubbleMessageGroups(messages, 'divider', 'assistant')
+    const groups = [
+      { role: 'user', messages: messages.slice(0, 2), messageIndexes: [0, 1] },
+      { role: 'assistant', messages: messages.slice(2), messageIndexes: [2] },
+    ]
 
-    expect(groups.map((group) => group.messageIndexes)).toEqual([[0, 1], [2]])
     expect([...getAdditionalAnchorIndexes(groups, messages)]).toEqual([1])
   })
 })

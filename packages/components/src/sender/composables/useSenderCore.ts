@@ -151,7 +151,7 @@ export function useSenderCore(props: SenderPropsWithDefaults, emit: SenderEmits)
 
     // 如果没有扩展，使用默认的纯文本
     if (!textContent) {
-      textContent = editor.value.getText()
+      textContent = editor.value.getText({ blockSeparator: '\n' })
     }
 
     const submitExternalPayloads = externalPayloads.value.slice()
@@ -286,7 +286,7 @@ export function useSenderCore(props: SenderPropsWithDefaults, emit: SenderEmits)
   }
 
   const getContent = () => {
-    return editor.value?.getText() || ''
+    return editor.value?.getText({ blockSeparator: '\n' }) || ''
   }
 
   // ========================================
