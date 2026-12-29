@@ -257,6 +257,8 @@ type ResponseProvider<T = ChatCompletion> = (
 
 #### AskUser 协议
 
+默认提示词要求模型在每次调用中生成顶层字段 `heading`，作为整张卡片的标题。即使只有一道题，也应使用用户的语言简短概括需要确认的内容，例如「选择团建方案」。为兼容已有调用，Kit 仍接受省略 `heading` 的参数。
+
 `ask_user` 用于描述要向用户提出的问题、候选答案和回答约束。一次调用使用统一的 `questions` 结构：每题使用唯一的 `id` 和完整的 `question`；可选的 `summary` 用作多题表单的步骤条短标题，不参与结果返回。没有 `options` 的问题收集文本；有 `options` 的问题通过 `multiSelect` 区分单选和多选，`allowCustom` 决定是否允许用户输入候选项之外的答案。选项的 `label` 同时是用户看到的文字和返回给模型的值，`description` 只用于补充说明。
 
 ```json

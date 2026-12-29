@@ -24,6 +24,21 @@ export interface AskUserQuestionOption {
   description?: string
 }
 
+export interface AskUserOption extends AskUserQuestionOption {
+  value: string
+  disabled?: boolean
+}
+
+export type AskUserOptionsProps = {
+  heading?: string
+  options: readonly AskUserOption[]
+  disabled?: boolean
+} & (
+  | { mode?: 'single'; modelValue?: string }
+  | { mode: 'multiple'; modelValue?: string[] }
+  | { mode: 'action'; modelValue?: never; 'onUpdate:modelValue'?: never }
+)
+
 export interface AskUserQuestionBase {
   id: string
   summary?: string

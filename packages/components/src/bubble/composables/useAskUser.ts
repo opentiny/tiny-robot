@@ -1,6 +1,7 @@
 import { computed, ref, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import type {
   AskUserContent,
+  AskUserOption,
   AskUserQuestionOption,
   AskUserState,
   BubbleEvent,
@@ -12,11 +13,7 @@ type AskUserEventEmitter = (event: BubbleEvent) => void
 
 type AskUserRenderStepType = 'single' | 'multiple' | 'text'
 
-interface AskUserRenderOption {
-  label: string
-  value: string
-  description?: string
-  disabled?: boolean
+interface AskUserRenderOption extends AskUserOption {
   custom?: boolean
 }
 
@@ -591,36 +588,31 @@ const useAskUserView = (
     setAnswer(current)
   }
 
-  const isOptionSelected = (value: string) => {
-    if (supportsOther.value) {
-      return currentChoiceAnswer().selected.includes(value)
-    }
+  const choiceBinding = computed(() => {
+    const { selected } = currentChoiceAnswer()
+    return currentStep.value?.type === 'multiple'
+      ? { mode: 'multiple' as const, modelValue: selected }
+      : { mode: 'single' as const, modelValue: selected[0] }
+  })
 
-    if (currentStep.value?.type === 'multiple') {
-      return Array.isArray(currentAnswer.value) && currentAnswer.value.includes(value)
-    }
+  const isOptionSelected = (value: string) => currentChoiceAnswer().selected.includes(value)
 
-    return currentAnswer.value === value
+  const setSelectedOptions = (value: string | string[] = []) => {
+    const answer = currentChoiceAnswer()
+    answer.selected = Array.isArray(value) ? [...value] : [value]
+    if (currentStep.value?.type === 'single' && answer.other) {
+      answer.other.selected = false
+    }
+    setAnswer(answer)
   }
 
   const selectOption = (value: string) => {
-    const answer = currentChoiceAnswer()
-
-    if (currentStep.value?.type === 'multiple') {
-      const index = answer.selected.indexOf(value)
-      if (index === -1) {
-        answer.selected.push(value)
-      } else {
-        answer.selected.splice(index, 1)
-      }
-    } else {
-      answer.selected = [value]
-      if (answer.other?.selected) {
-        answer.other.selected = false
-      }
+    const selected = choiceBinding.value.modelValue
+    if (!Array.isArray(selected)) {
+      setSelectedOptions(value)
+      return
     }
-
-    setAnswer(answer)
+    setSelectedOptions(selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value])
   }
 
   const isOtherSelected = computed(() => supportsOther.value && Boolean(currentChoiceAnswer().other?.selected))
@@ -762,6 +754,8 @@ const useAskUserView = (
     toggleOption,
     isOptionSelected,
     selectOption,
+    choiceBinding,
+    setSelectedOptions,
     setOtherSelected,
     setOtherText,
     next,

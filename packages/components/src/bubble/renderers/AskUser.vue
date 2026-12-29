@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { IconArrowDown, IconCheckedSur } from '@opentiny/tiny-robot-svgs'
+import AskUserPrompt from '../AskUserPrompt.vue'
+import AskUserOptions from '../AskUserOptions.vue'
 import { TinyButton } from '@opentiny/vue'
 import { computed, nextTick, reactive, ref } from 'vue'
 import {
@@ -151,7 +153,6 @@ type AskUserRenderOption = NonNullable<AskUserRenderStep['options']>[number]
 
 const stepLabel = (step: AskUserRenderStep) => step.summary || step.title
 
-type SelectableOption = Omit<AskUserRenderOption, 'value'> & { value: string }
 const isCustomOption = (option: AskUserRenderOption) => option.custom === true
 
 const stepAnswer = (step: AskUserRenderStep) => {
@@ -198,7 +199,7 @@ const stepAnswer = (step: AskUserRenderStep) => {
   return value === undefined || value === null || value === '' ? '已跳过' : String(value)
 }
 
-const currentOptions = computed<SelectableOption[]>(() => {
+const currentOptions = computed<AskUserRenderOption[]>(() => {
   const step = askUser.currentStep
 
   if (!step) {
@@ -209,14 +210,6 @@ const currentOptions = computed<SelectableOption[]>(() => {
 })
 
 const otherOption = computed(() => askUser.currentStep?.options?.find(isCustomOption))
-
-const selectOption = (value: SelectableOption['value']) => {
-  askUser.selectOption(value)
-}
-
-const isOptionSelected = (value: SelectableOption['value']) => {
-  return askUser.isOptionSelected(value)
-}
 
 const answersExpanded = computed(() => askUser.expanded)
 const answersId = computed(() => `ask-user-answers-${askUserInstanceId}`)
@@ -279,7 +272,7 @@ const handleStepKeydown = (event: KeyboardEvent, index: number) => {
       :class="{ 'is-collapsed': askUser.status === 'submitted' && !answersExpanded }"
     >
       <div class="tr-bubble__ask-user-heading">
-        <h3 class="tr-bubble__ask-user-prompt">{{ askUserContent.heading || '提供详细的问题' }}</h3>
+        <AskUserPrompt>{{ askUserContent.heading || '提供详细的问题' }}</AskUserPrompt>
       </div>
       <tiny-button
         v-if="askUser.status === 'submitted' && askUser.steps.length"
@@ -373,33 +366,15 @@ const handleStepKeydown = (event: KeyboardEvent, index: number) => {
         ></textarea>
       </div>
 
-      <div v-else class="tr-bubble__ask-user-options" :class="`is-${askUser.currentStep.type}`">
-        <div
-          v-for="option in currentOptions"
-          :key="String(option.value)"
-          class="tr-bubble__ask-user-option"
-          :class="{ 'is-selected': isOptionSelected(option.value) }"
-        >
-          <label class="tr-bubble__ask-user-option-trigger">
-            <input
-              :type="askUser.currentStep.type === 'multiple' ? 'checkbox' : 'radio'"
-              :name="`ask-user-${askUserInstanceId}-${askUser.currentStep.id}`"
-              :value="String(option.value)"
-              :checked="isOptionSelected(option.value)"
-              :disabled="askUser.isLocked || option.disabled"
-              @change="selectOption(option.value)"
-            />
-            <span class="tr-bubble__ask-user-option-mark" aria-hidden="true">
-              <IconCheckedSur v-if="askUser.currentStep.type === 'multiple' && isOptionSelected(option.value)" />
-            </span>
-            <span class="tr-bubble__ask-user-option-copy">
-              <span class="tr-bubble__ask-user-option-label">{{ option.label }}</span>
-              <span v-if="option.description" class="tr-bubble__ask-user-option-description">
-                {{ option.description }}
-              </span>
-            </span>
-          </label>
-        </div>
+      <AskUserOptions
+        v-else
+        v-slot="{ groupName, disabled }"
+        :aria-labelledby="stepHeadingId(askUser.currentStep.id)"
+        :options="currentOptions"
+        v-bind="askUser.choiceBinding"
+        :disabled="askUser.isLocked"
+        @update:model-value="askUser.setSelectedOptions"
+      >
         <div
           v-if="askUser.supportsOther && otherOption && !otherOption.disabled"
           class="tr-bubble__ask-user-option tr-bubble__ask-user-other-option"
@@ -409,9 +384,9 @@ const handleStepKeydown = (event: KeyboardEvent, index: number) => {
           <label class="tr-bubble__ask-user-option-trigger" @click.stop>
             <input
               :type="askUser.currentStep.type === 'multiple' ? 'checkbox' : 'radio'"
-              :name="`ask-user-${askUserInstanceId}-${askUser.currentStep.id}`"
+              :name="groupName"
               :checked="askUser.isOtherSelected"
-              :disabled="askUser.isLocked || otherOption?.disabled"
+              :disabled="disabled"
               @change="handleOtherOptionChange"
             />
             <span class="tr-bubble__ask-user-option-mark" aria-hidden="true">
@@ -424,13 +399,13 @@ const handleStepKeydown = (event: KeyboardEvent, index: number) => {
             class="tr-bubble__ask-user-other-input"
             :value="askUser.otherText"
             placeholder="请输入"
-            :disabled="askUser.isLocked || otherOption?.disabled"
+            :disabled="disabled"
             :readonly="!askUser.isOtherSelected"
             @click.stop="handleOtherInputClick"
             @input="handleOtherInput"
           />
         </div>
-      </div>
+      </AskUserOptions>
 
       <p v-if="askUser.validationError" class="tr-bubble__ask-user-validation" role="alert">
         {{ askUser.validationError }}
@@ -516,13 +491,6 @@ const handleStepKeydown = (event: KeyboardEvent, index: number) => {
 }
 .tr-bubble__ask-user-header.is-collapsed {
   margin-bottom: 0;
-}
-.tr-bubble__ask-user-prompt {
-  min-width: 0;
-  margin: 0;
-  font-size: var(--tr-font-size-md);
-  font-weight: var(--tr-font-weight-semibold);
-  line-height: 24px;
 }
 .tr-bubble__ask-user-heading {
   flex: 1;
@@ -633,7 +601,6 @@ const handleStepKeydown = (event: KeyboardEvent, index: number) => {
   opacity: 0.55;
 }
 .tr-bubble__ask-user-progress-step:focus-visible,
-.tr-bubble__ask-user-option:has(input:focus-visible),
 .tr-bubble__ask-user-button:focus-visible,
 .tr-bubble__ask-user-expand:focus-visible {
   outline: 2px solid var(--tr-color-primary);
@@ -691,90 +658,6 @@ const handleStepKeydown = (event: KeyboardEvent, index: number) => {
   font-size: var(--tr-font-size-sm);
 }
 
-.tr-bubble__ask-user-options {
-  display: grid;
-  gap: var(--tr-spacing-sm);
-}
-.tr-bubble__ask-user-option {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--tr-spacing-sm);
-  min-width: 0;
-  padding: var(--tr-spacing-md) var(--tr-spacing-lg);
-  border: 1px solid var(--tr-border-color-default);
-  border-radius: var(--tr-radius-md);
-  background: var(--tr-container-bg-default-2);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background-color 0.2s ease,
-    border-color 0.2s ease;
-}
-.tr-bubble__ask-user-option-trigger {
-  display: flex;
-  align-items: flex-start;
-  flex: 1;
-  min-width: 0;
-  gap: var(--tr-spacing-sm);
-  cursor: pointer;
-}
-.tr-bubble__ask-user-option:has(.tr-bubble__ask-user-option-trigger input:disabled) {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-.tr-bubble__ask-user-options .tr-bubble__ask-user-option {
-  border: 0;
-}
-.tr-bubble__ask-user-option-trigger input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-.tr-bubble__ask-user-option-mark {
-  flex: 0 0 auto;
-  width: 16px;
-  height: 16px;
-  margin-top: 2px;
-  border: 1px solid var(--tr-border-color-default);
-  border-radius: 50%;
-}
-.tr-bubble__ask-user-options.is-multiple .tr-bubble__ask-user-option-mark {
-  border-radius: var(--tr-radius-xs);
-}
-.tr-bubble__ask-user-option:has(.tr-bubble__ask-user-option-trigger input:checked) .tr-bubble__ask-user-option-mark {
-  border-color: var(--tr-color-primary);
-  background: var(--tr-color-primary);
-  box-shadow: inset 0 0 0 3px var(--tr-container-bg-default);
-}
-.tr-bubble__ask-user-options.is-multiple
-  .tr-bubble__ask-user-option:has(.tr-bubble__ask-user-option-trigger input:checked)
-  .tr-bubble__ask-user-option-mark {
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.tr-bubble__ask-user-options.is-multiple .tr-bubble__ask-user-option-mark svg {
-  display: block;
-  width: 16px;
-  height: 16px;
-  color: var(--tr-color-primary);
-}
-.tr-bubble__ask-user-option-copy {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.tr-bubble__ask-user-option-label {
-  word-break: break-word;
-}
-.tr-bubble__ask-user-option-description {
-  color: var(--tr-text-tertiary);
-  font-size: var(--tr-font-size-sm);
-  word-break: break-word;
-}
 .tr-bubble__ask-user-other-option {
   align-items: center;
 }
@@ -799,9 +682,6 @@ const handleStepKeydown = (event: KeyboardEvent, index: number) => {
 .tr-bubble__ask-user-other-input:read-only {
   color: var(--tr-text-tertiary);
   cursor: pointer;
-}
-.tr-bubble__ask-user-other-option:has(input:focus-visible) {
-  outline: none;
 }
 .tr-bubble__ask-user-textarea {
   display: block;

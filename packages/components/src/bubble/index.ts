@@ -1,7 +1,14 @@
 import { App } from 'vue'
+import AskUserOptionsComp from './AskUserOptions.vue'
 import BubbleComp from './Bubble.vue'
 import BubbleListComp from './BubbleList.vue'
 import BubbleProviderComp from './BubbleProvider.vue'
+
+export const AskUserOptions = Object.assign(AskUserOptionsComp, {
+  install(app: App) {
+    app.component('TrAskUserOptions', AskUserOptionsComp)
+  },
+})
 
 BubbleComp.name = 'TrBubble'
 
