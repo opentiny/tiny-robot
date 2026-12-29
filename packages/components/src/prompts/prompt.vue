@@ -123,6 +123,11 @@ const handleKeydown = (event: KeyboardEvent) => {
     background: var(--bg-hover);
   }
 
+  &:focus-visible {
+    outline: 2px solid var(--title-color);
+    outline-offset: -2px;
+  }
+
   &.disabled {
     cursor: default;
     pointer-events: none;

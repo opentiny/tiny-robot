@@ -13,6 +13,7 @@ Public props and list event types remain defined in `packages/components/src/pro
 ## DOM and activation
 
 - Prompt retains its div-based layout and styles, with `role="button"`. Enabled items have `tabindex="0"`; disabled items have `tabindex="-1"` and `aria-disabled="true"`.
+- Keyboard focus uses an inset outline so the non-wrapping list's overflow container does not clip the focus indicator. Unfocused item appearance is unchanged.
 - A focused enabled Prompt activates once on Enter or Space keydown. Space prevents the browser scrolling default; repeated keydown events do not activate again, and keyup does not cause a second activation.
 - Keyboard activation follows the native click path. Standalone `click` receives the original mouse event; Prompts emits `item-click(event, item)` with that same event and the original raw item object, exactly as with mouse activation.
 - Disabled items neither emit click/item-click nor enter sequential keyboard navigation. Synthetic clicks are guarded as well as pointer clicks.

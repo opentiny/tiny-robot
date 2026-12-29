@@ -16,7 +16,7 @@ Public types remain defined in `packages/components/src/history/index.type.ts`.
 - While composition is active, Enter and Escape preserve the draft and editor without emitting `item-title-change`. Composition is active when any of `KeyboardEvent.isComposing`, legacy `keyCode === 229`, or the state between `compositionstart` and `compositionend` indicates it.
 - After composition ends, ordinary Enter emits `item-title-change(newTitle, item)` once and closes the editor. Escape closes the editor without emitting a rename.
 - Composition state is reset when editing starts or is cancelled/confirmed, so an interrupted composition cannot affect the next editor session.
-- Mouse confirm/cancel controls and the configured outside-click policy retain their existing behavior. Committing emits a request; the caller owns updates to item titles.
+- Mouse confirm emits the rename request and closes the editor; mouse cancel closes it without a request. An outside click follows `renameControlOnClickOutside`: omitted or `confirm` confirms, `cancel` closes without a request, and `none` leaves the editor and draft intact. The caller owns updates to item titles.
 
 ## Verification
 
