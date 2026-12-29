@@ -2,6 +2,7 @@
 component: Sender
 status: Active
 packages:
+  - '@opentiny/tiny-robot-core'
   - '@opentiny/tiny-robot'
 decisions: [DEC-0004, DEC-0006]
 ---
@@ -38,6 +39,15 @@ Vue header、prefix 为静态插槽，input-prefix 仅用于多行。content 提
 
 编辑器、附件注册和浮层按实例隔离。卸载清理编辑器、待同步状态和打开的浮层。重挂读入最新宿主值。结构化提交按文档顺序返回节点，mention 返回标签与关联值，模板 select 返回选中 value。提交节点不附带内部 ID。
 
+Vue 从编辑器读取正文和 Mention 状态，再调用 Core 纯规则。普通文本段落以单换行分隔。Context 保持响应式，鼠标、程序化提交和键盘提交在调用时重新读取文档并校验资格。Vue 负责结构化序列化和外部载荷组装。
+
+提交资格检查在禁用或加载时跳过编辑器读取，有非空白正文时跳过 Mention 遍历，仅在启用长度限制时统计字数。
+
+- `hasSenderEditorContent` 根据正文 trim 后非空或存在 Mention 返回有效性。`hasSenderContent` 合并编辑器、注册内容及 `hasExternalContent` 状态。
+- `countGraphemes` 对提取后的原始文本计数，保留其中的空格和换行，优先使用 `Intl.Segmenter`，缺失时使用 `unicode-segmenter`。Mention 标签不在计数输入中。
+- `isSenderOverLimit` 在上限为真值且计数 `>` 上限时返回 true。`canSubmitSender` 要求存在有效内容，Sender 未禁用、未加载、提交动作未禁用，且上限为假值或计数 `<=` 上限。`undefined` 和 `0` 不限制提交，`Infinity` 允许任意有限计数。
+- 这些函数通过 `@opentiny/tiny-robot-core` 和 `@opentiny/tiny-robot-core/sender` 公开。
+
 ## 7. Verification & References
 
 | ID    | 前提、操作与结果                                               | 证据                                                                                                          |
@@ -47,3 +57,5 @@ Vue header、prefix 为静态插槽，input-prefix 仅用于多行。content 提
 | SE-03 | A 挂载附件后空正文提交，B 无附件载荷，移除后 A 不可空提交      | sender.e2e、SenderExternalContent、attachments-submit                                                         |
 | SE-04 | A 打开提及浮层后卸载，B 保留并提交原稿，重挂 A 使用最新宿主值  | sender.e2e、SenderIsolation、SenderTemplateSelect、FloatingSenderOverlay、smoke/navigation                    |
 | SE-05 | 单行与多行插槽状态、编辑命令、真实提及与模板选项产生有序回执   | sender.e2e、SenderSlots、SenderLayoutRegression、SenderMentionTemplate、SenderTemplateBlock、SenderSuggestion |
+
+Core `sender` 单测验证内容、长度、提交资格及原生和回退分段。`SenderCore` CT 验证设置内容后立即提交的三种资格变化。共享 Vue `sender.e2e` 与应用 `basic-submit`、`ime-submit`、`attachments-submit` 验收提交及载荷。
