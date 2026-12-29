@@ -62,6 +62,25 @@ test.describe('Sender action UI', () => {
     await expect(component.getByTestId('submit-count')).toHaveText('0')
   })
 
+  test('allows stopping a disabled Sender unless the submit action is disabled', async ({ mount }) => {
+    const component = await mount(SenderActionsFixture, {
+      props: { disabled: true, defaultActions: { submit: { disabled: true } } },
+    })
+    const stop = component.getByTestId('sender-submit-button')
+
+    await component.getByTestId('toggle-loading').click()
+    await expect(stop).toHaveClass(/is-loading/)
+    await expect(stop).toHaveClass(/is-disabled/)
+    await stop.click()
+    await expect(component.getByTestId('cancel-count')).toHaveText('0')
+
+    await component.getByTestId('toggle-submit-disabled').click()
+    await expect(stop).not.toHaveClass(/is-disabled/)
+    await stop.click()
+    await expect(component.getByTestId('cancel-count')).toHaveText('1')
+    await expect(component.getByTestId('submit-count')).toHaveText('0')
+  })
+
   test('ACTION-06 renders configured stopText while loading', async ({ mount }) => {
     const component = await mount(SenderActionsFixture, { props: { stopText: '停止生成' } })
     const sender = component.getByTestId('sender-root')
@@ -137,6 +156,29 @@ test.describe('Sender action UI', () => {
     await expect(sender.locator('.tr-sender-word-counter')).toHaveText('1/2')
     await expect(sender.locator('.tr-sender-submit-button')).not.toHaveClass(/is-disabled/)
   })
+
+  for (const maxLength of [0, Infinity]) {
+    test('preserves word counters and submission with maxLength ' + maxLength, async ({ mount }) => {
+      const component = await mount(SenderActionsFixture, {
+        props: { maxLength, showWordLimit: true, standaloneWordCounter: true },
+      })
+      const sender = component.getByTestId('sender-root')
+      const counters = sender.getByTestId(/^(standalone|sender)-word-counter$/)
+      const counterText = '3/' + maxLength
+
+      await sender.locator('[contenteditable="true"]').pressSequentially('abc')
+      await expect(sender.getByTestId('standalone-word-counter')).toHaveText(counterText)
+      await expect(sender.getByTestId('sender-word-counter')).toHaveCount(maxLength === 0 ? 0 : 1)
+      await expect(counters).toHaveText(maxLength === 0 ? [counterText] : [counterText, counterText])
+      for (const counter of await counters.all()) {
+        await expect(counter.getByText('3', { exact: true })).not.toHaveClass(/is-over-limit/)
+      }
+
+      await sender.getByTestId('sender-submit-button').click()
+      await expect(component.getByTestId('submit-count')).toHaveText('1')
+      await expect(component.getByTestId('submitted-text')).toHaveText('abc')
+    })
+  }
 
   test('ACTION-14 prioritizes icon slot, active state, normal/small sizes, and custom size', async ({ mount }) => {
     const component = await mount(SenderActionsFixture)

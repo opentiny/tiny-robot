@@ -33,6 +33,7 @@ import { useModeSwitch } from './useModeSwitch'
 import { useAutoSize } from './useAutoSize'
 import { useSenderContentRegistry } from './useSenderContentRegistry'
 import { countGraphemes } from '../utils/countGraphemes'
+import { canSubmitSender, hasSenderContent, hasSenderEditorContent, isSenderOverLimit } from '@opentiny/tiny-robot-core'
 
 /**
  * useSenderCore 返回类型
@@ -74,38 +75,47 @@ export function useSenderCore(props: SenderPropsWithDefaults, emit: SenderEmits)
   // 2. 基础状态计算（依赖 editor）
   // ========================================
 
-  const getHasEditorContent = () => {
-    if (!editor.value) return false
-    const text = getTextWithTemplates(editor.value)
-    return text.trim().length > 0 || getMentions(editor.value).length > 0
+  const getEditorText = () => (editor.value ? getTextWithTemplates(editor.value) : '')
+  const getHasEditorContent = (text: string) => {
+    const hasMention = !text.trim() && !!editor.value && getMentions(editor.value).length > 0
+    return hasSenderEditorContent(text, hasMention)
   }
-  const hasEditorContent = computed(getHasEditorContent)
+  const hasEditorContent = computed(() => getHasEditorContent(getEditorText()))
 
   const { hasRegisteredContent, registerContent, externalPayloads } = useSenderContentRegistry()
 
   const hasContent = computed(() => {
-    return hasEditorContent.value || hasRegisteredContent.value || Boolean(props.hasExternalContent)
+    return hasSenderContent({
+      hasEditorContent: hasEditorContent.value,
+      hasRegisteredContent: hasRegisteredContent.value,
+      hasExternalContent: Boolean(props.hasExternalContent),
+    })
   })
 
-  const getCharacterCount = () => {
-    if (!editor.value) return 0
-    return countGraphemes(getTextWithTemplates(editor.value))
-  }
-  const characterCount = computed(getCharacterCount)
+  const characterCount = computed(() => countGraphemes(getEditorText()))
 
   const isOverLimit = computed(() => {
-    if (!props.maxLength) return false
-    return characterCount.value > props.maxLength
+    return !!props.maxLength && isSenderOverLimit(characterCount.value, props.maxLength)
   })
 
   const checkCanSubmit = () => {
-    return (
-      !props.disabled &&
-      !props.loading &&
-      (getHasEditorContent() || hasRegisteredContent.value || Boolean(props.hasExternalContent)) &&
-      (!props.maxLength || getCharacterCount() <= props.maxLength) &&
-      !props.defaultActions?.submit?.disabled
-    )
+    const { disabled, loading, maxLength } = props
+    if (disabled || loading) return false
+
+    const text = getEditorText()
+    const content = {
+      hasEditorContent: getHasEditorContent(text),
+      hasRegisteredContent: hasRegisteredContent.value,
+      hasExternalContent: Boolean(props.hasExternalContent),
+    }
+    return canSubmitSender({
+      ...content,
+      characterCount: maxLength && hasSenderContent(content) ? countGraphemes(text) : 0,
+      maxLength,
+      disabled,
+      loading,
+      submitDisabled: Boolean(props.defaultActions?.submit?.disabled),
+    })
   }
   const canSubmit = computed(checkCanSubmit)
 
