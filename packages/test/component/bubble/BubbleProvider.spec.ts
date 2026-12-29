@@ -2,8 +2,26 @@ import { expect, test } from '@playwright/experimental-ct-vue'
 import ConditionalProvider from './ConditionalProvider.fixture.vue'
 import DynamicProvider from './DynamicProvider.fixture.vue'
 import BubbleProviderFixture from './BubbleProvider.fixture.vue'
+import ReactiveBox from './ReactiveBox.fixture.vue'
 
 test.describe('BubbleProvider', () => {
+  test('useBubbleBoxRenderer rejects an empty split box synchronously during setup', async ({ mount }) => {
+    const component = await mount(ReactiveBox, { props: { initiallyEmpty: true } })
+    await expect(component.getByRole('alert')).toContainText('messages array length must be 1')
+  })
+
+  test('useBubbleBoxRenderer keeps matching a split box as its message group changes', async ({ mount }) => {
+    const component = await mount(ReactiveBox)
+    const image = component.locator('[data-box-type="image"]')
+    await expect(image).toHaveCount(1)
+    await component.getByRole('button', { name: 'Append' }).click()
+    await expect(component.getByTestId('test-box-renderer')).toHaveCount(1)
+    await component.getByRole('button', { name: 'Clear' }).click()
+    await expect(component.getByTestId('fallback-box-renderer')).toHaveCount(1)
+    await component.getByRole('button', { name: 'Restore' }).click()
+    await expect(image).toHaveCount(1)
+  })
+
   test('uses the lowest-priority matching content and box renderers', async ({ mount }) => {
     const component = await mount(BubbleProviderFixture)
     const provider = component.getByTestId('matched-provider')

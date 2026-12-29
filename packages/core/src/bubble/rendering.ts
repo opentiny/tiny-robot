@@ -159,16 +159,28 @@ export function assertBubbleBoxMessageCount(messageCount: number, contentIndex: 
   }
 }
 
+interface BoxRendererOptions<R, M extends BubbleRenderMessage> extends RendererOptions<R, M> {
+  matches: readonly BubbleBoxRendererMatch<R, M>[]
+  attributes?: BubbleBoxAttributesConfig<M>
+}
+
+/** 独立解析一个 Box 时先校验分框输入。 */
 export function resolveBubbleBoxRenderer<R, M extends BubbleRenderMessage>(
   messages: M[],
   contentIndex: number | undefined,
-  options: RendererOptions<R, M> & {
-    matches: readonly BubbleBoxRendererMatch<R, M>[]
-    attributes?: BubbleBoxAttributesConfig<M>
-  },
+  options: BoxRendererOptions<R, M>,
+) {
+  assertBubbleBoxMessageCount(messages.length, contentIndex)
+  return matchBubbleBoxRenderer(messages, contentIndex, options)
+}
+
+/** 适配层已在初始化时校验过分框输入，后续按当前消息组匹配，保留原分框模式。 */
+export function matchBubbleBoxRenderer<R, M extends BubbleRenderMessage>(
+  messages: M[],
+  contentIndex: number | undefined,
+  options: BoxRendererOptions<R, M>,
 ) {
   const { resolveContent = resolveBubbleMessageContent, attributes, matches } = options
-  assertBubbleBoxMessageCount(messages.length, contentIndex)
   const singleMessage = messages.length === 1
   const index = singleMessage ? (contentIndex ?? 0) : undefined
   const resolvedMessageContent = singleMessage ? resolveContent(messages[0]) : undefined

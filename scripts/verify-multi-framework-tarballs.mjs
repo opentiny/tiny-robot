@@ -309,7 +309,9 @@ try {
       const [part] = entry.resolveBubbleMessageParts([answer], 'split')
       entry.assertBubbleBoxMessageCount(1, 0)
       const frame = entry.resolveBubbleBoxRenderer([part.message], 0, { matches: box, defaultFallback: 'ordinary' })
-      if (!part.split || frame.renderer !== 'box' || !entry.hasBubbleMessageError({ state: { error: false } }) ||
+      const cleared = entry.matchBubbleBoxRenderer([], 0, { matches: box, defaultFallback: 'ordinary' })
+      if (!part.split || frame.renderer !== 'box' || cleared.renderer !== 'ordinary' ||
+          !entry.hasBubbleMessageError({ state: { error: false } }) ||
           entry.firstBubbleLoadingIndex([2, 1]) !== 1 || entry.BubbleRendererMatchPriority.LOADING !== -1)
         throw new Error('Bubble box or message state mismatch')
       const { renderer } = entry.resolveBubbleContentRenderer(answer, 0, {

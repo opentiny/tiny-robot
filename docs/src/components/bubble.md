@@ -726,6 +726,8 @@ AskUser 的每次交互都会先通过 `state:update` 请求更新状态，再�
 
 以下组合式函数均从 `@opentiny/tiny-robot` 导入。渲染器相关函数必须在 `Bubble`、`BubbleList` 或 `BubbleProvider` 建立的组件树中使用；缺少对应注入时会回退到默认渲染器、空存储或警告函数。
 
+调用 `useBubbleBoxRenderer(messages, contentIndex)` 时，如果传入数字索引，初始消息必须恰好有一条，否则会同步抛错。之后可以追加或清空消息，渲染器会按当前消息组重新匹配。恢复为一条消息时，仍使用原来的内容索引。
+
 | 函数                       | 用途                                                             | 签名或返回值                                                                                                                                                                      |
 | -------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `useBubbleBoxRenderer`     | 按当前消息组、内容索引和 Provider 配置选择 Box 渲染器            | `(messages: MaybeRefOrGetter<BubbleMessage[]>, contentIndex?: number) => ComputedRef<{ renderer: Component; attributes?: BubbleAttributes }>`                                     |

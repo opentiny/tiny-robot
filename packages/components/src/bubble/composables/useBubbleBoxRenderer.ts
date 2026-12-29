@@ -1,4 +1,4 @@
-import { assertBubbleBoxMessageCount, resolveBubbleBoxRenderer } from '@opentiny/tiny-robot-core/bubble'
+import { assertBubbleBoxMessageCount, matchBubbleBoxRenderer } from '@opentiny/tiny-robot-core/bubble'
 import type { Component, ComputedRef, MaybeRefOrGetter } from 'vue'
 import { computed, inject, provide, toValue } from 'vue'
 import {
@@ -54,11 +54,11 @@ export function useBubbleBoxRenderer(
   const propFallbackBoxRenderer = inject(BUBBLE_BOX_PROP_FALLBACK_RENDERER_KEY, undefined)
   const contentResolver = useContentResolver()
 
-  // 保留公开组合式函数在 setup 阶段同步报错的行为。
+  // 仅在 setup 时校验，后续消息组可以追加或清空。
   if (typeof contentIndex === 'number') assertBubbleBoxMessageCount(toValue(messages).length, contentIndex)
 
   return computed(() =>
-    resolveBubbleBoxRenderer(toValue(messages), contentIndex, {
+    matchBubbleBoxRenderer(toValue(messages), contentIndex, {
       resolveContent: contentResolver,
       matches: toValue(boxRendererMatches),
       attributes: toValue(boxAttributes),

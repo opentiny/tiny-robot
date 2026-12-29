@@ -65,7 +65,9 @@ decisions: [DEC-0001, DEC-0004]
 - 每个 Content 在实际挂载的 Provider 作用域内匹配，包括自定义 Box 在插槽外包裹的 Provider。多项加载时仅显示该消息实际命中内置 Loading 的最小索引项，其他自定义内容、各分框页脚和消息错误正常显示。
 - 内层 Provider 的匹配规则、回退和错误配置只作用于本层子树，嵌套时沿用外层 store。独立的 Provider 树互不共享。移除内层后，在外层重新挂载的气泡使用外层配置。
 
-Core 的渲染器类型参数由适配层指定。`resolveBubbleBoxRenderer` 和 `resolveBubbleContentRenderer` 对乱序规则也按优先级选择。适配层在配置变化时用 `orderBubbleRendererMatches` 合并并排序自定义与内置规则，所有内容项复用同一份规则。向 Box 传数字索引时必须恰有一条消息，否则抛出错误。Vue 提供组件引用、响应式配置、插槽、事件派发与注入，并在内容卸载或匹配变化时移除旧的 Loading 索引。Core 仅从当前输入计算结果。
+Core 的渲染器类型参数由适配层指定。`resolveBubbleBoxRenderer` 和 `resolveBubbleContentRenderer` 对乱序规则也按优先级选择。适配层在配置变化时用 `orderBubbleRendererMatches` 合并并排序自定义与内置规则，所有内容项复用同一份规则。Vue 提供组件引用、响应式配置、插槽、事件派发与注入，并在内容卸载或匹配变化时移除旧的 Loading 索引。Core 仅从当前输入计算结果。
+
+直接调用 Core 的 `resolveBubbleBoxRenderer` 时，数字索引要求恰有一条消息，否则抛出错误。Vue 的 `useBubbleBoxRenderer` 仅在初始化时同步校验此约束。后续用 `matchBubbleBoxRenderer` 按当前消息重新匹配。消息数变为零或多条时仍保留 `split` 模式，单项、索引和完整单条内容均为 `undefined`，未命中时正常回退。恢复单条消息后继续使用原索引。
 
 ## 6. 边界与生命周期
 
