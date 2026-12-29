@@ -7,7 +7,7 @@ import type { FileCardProps } from '../index.type'
 import type { FileCardInteractionEmits } from '../composables/useFileCard'
 import { IconFileRemove, IconUploadLoading, IconError } from '@opentiny/tiny-robot-svgs'
 
-const props = withDefaults(defineProps<FileCardProps>(), {
+const props = withDefaults(defineProps<FileCardProps & { imageSource?: string }>(), {
   variant: 'card',
   showStatus: true,
 })
@@ -27,6 +27,7 @@ const fileTypeIcon = getIconComponent()
 const isUploading = computed(() => props.file.status === 'uploading')
 const isUploadSuccess = computed(() => props.file.status === 'success')
 const isUploadFailed = computed(() => props.file.status === 'error')
+const isIconPreviewButton = computed(() => isImage.value && isUploadSuccess.value)
 
 // 卡片样式类
 const cardClasses = computed(() => {
@@ -50,7 +51,13 @@ const cardClasses = computed(() => {
     @click="variant === 'picture' ? handlePreview($event) : undefined"
   >
     <!-- 关闭按钮 - 通用组件 -->
-    <button v-if="!disabled" class="tr-file-card__close-btn" @click.stop="handleRemove" aria-label="移除文件">
+    <button
+      v-if="!disabled"
+      type="button"
+      class="tr-file-card__close-btn"
+      @click.stop="handleRemove"
+      aria-label="移除文件"
+    >
       <IconFileRemove />
     </button>
 
@@ -58,12 +65,18 @@ const cardClasses = computed(() => {
     <template v-if="variant === 'picture'">
       <div class="tr-file-card__picture-container">
         <!-- 图片预览 -->
-        <img :src="file.url" :alt="file.name" class="tr-file-card__picture-img" />
+        <img :src="imageSource" :alt="file.name" class="tr-file-card__picture-img" />
 
         <!-- 预览遮罩 - 只有上传成功状态才显示 -->
-        <div v-if="isUploadSuccess" class="tr-file-card__picture-overlay">
+        <component
+          :is="isImage ? 'button' : 'div'"
+          v-if="isUploadSuccess"
+          :type="isImage ? 'button' : undefined"
+          :aria-label="isImage ? `预览 ${file.name}` : undefined"
+          class="tr-file-card__picture-overlay"
+        >
           <span class="tr-file-card__picture-overlay-text">预览</span>
-        </div>
+        </component>
 
         <!-- 状态遮罩 -->
         <div
@@ -90,12 +103,16 @@ const cardClasses = computed(() => {
     <template v-else>
       <div class="tr-file-card__default-container">
         <!-- 文件图标区域 -->
-        <div
+        <component
+          :is="isIconPreviewButton ? 'button' : 'div'"
+          :type="isIconPreviewButton ? 'button' : undefined"
+          :tabindex="isIconPreviewButton && props.actions?.some(({ type }) => type === 'preview') ? -1 : undefined"
+          :aria-label="isIconPreviewButton ? `预览 ${file.name}` : undefined"
           class="tr-file-card__icon"
           :class="{ 'tr-file-card__icon--clickable': isImage }"
           @click.stop="isImage ? handlePreview($event) : null"
         >
-          <div class="tr-file-card__icon-wrapper">
+          <span class="tr-file-card__icon-wrapper">
             <!-- 文件类型图标 -->
             <component :is="fileTypeIcon" class="tr-file-card__file-icon" />
 
@@ -115,8 +132,8 @@ const cardClasses = computed(() => {
                 class="tr-file-card__status-icon tr-file-card__status-icon--error"
               />
             </div>
-          </div>
-        </div>
+          </span>
+        </component>
 
         <!-- 文件信息区域 -->
         <div class="tr-file-card__content">
@@ -146,7 +163,7 @@ const cardClasses = computed(() => {
                     <a
                       v-if="action.type === 'download'"
                       class="tr-file-card__action-btn--download"
-                      :href="file.url || '#'"
+                      :href="file.url ?? 'javascript:void(0)'"
                       :target="file.url ? '_blank' : '_self'"
                       @click="handleCustomAction(action, $event)"
                     >
@@ -154,6 +171,7 @@ const cardClasses = computed(() => {
                     >
                     <button
                       v-else
+                      type="button"
                       :class="`tr-file-card__action-btn--${action.type}`"
                       @click="handleCustomAction(action, $event)"
                     >
@@ -171,7 +189,7 @@ const cardClasses = computed(() => {
               <!-- 失败状态 - 显示上传失败和重试 -->
               <div v-else-if="isUploadFailed" class="tr-file-card__status-error">
                 <span class="tr-file-card__error-text">上传失败</span>
-                <button class="tr-file-card__retry-btn" @click="handleRetry">重试</button>
+                <button type="button" class="tr-file-card__retry-btn" @click="handleRetry">重试</button>
               </div>
             </div>
           </div>

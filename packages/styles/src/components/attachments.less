@@ -107,9 +107,24 @@
         opacity: 1;
       }
 
+      &:is(:where(.tr-file-card, .tr-file-card--picture):has(:focus-visible) *) {
+        opacity: 1;
+      }
+
       // 成功状态始终显示
       &:is(:where(.tr-file-card--success) *) {
         opacity: 1;
+      }
+    }
+
+    &__close-btn,
+    &__picture-overlay,
+    &__icon,
+    &__retry-btn,
+    &__action-btn > :is(a, button) {
+      &:focus-visible {
+        outline: 2px solid var(--tr-color-primary);
+        outline-offset: 2px;
       }
     }
 
@@ -129,6 +144,10 @@
     }
 
     &__picture-overlay {
+      padding: 0;
+      border: none;
+      cursor: pointer;
+      font-family: inherit;
       position: absolute;
       top: 0;
       left: 0;
@@ -150,7 +169,7 @@
       }
 
       // 只有成功状态且hover时才显示预览遮罩
-      &:is(:where(.tr-file-card--picture.tr-file-card--success:hover) *) {
+      &:is(:where(.tr-file-card--picture.tr-file-card--success:hover, .tr-file-card--picture:has(:focus-visible)) *) {
         opacity: 1;
       }
     }
@@ -170,6 +189,13 @@
       display: flex;
       align-items: center;
       justify-content: center;
+
+      &:is(button) {
+        color: inherit;
+        background: transparent;
+        border: none;
+        padding: 0;
+      }
 
       &-wrapper {
         width: 100%;
@@ -306,13 +332,35 @@
           gap: 12px;
         }
 
+        &:is(.tr-attachments--keyboard *) {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr);
+
+          .tr-file-card__status-info,
+          .tr-file-card__actions {
+            grid-area: 1 / 1;
+          }
+
+          .tr-file-card__actions {
+            display: flex;
+            opacity: 0;
+            pointer-events: none;
+          }
+        }
+
         // 悬浮时切换显示
-        &:is(.tr-file-card:hover *, :has(.tr-file-card__actions :is([data-tr-dialog-trigger], :focus-within))) {
+        &:is(
+          .tr-file-card:hover *,
+          .tr-file-card:has(:focus-visible) *,
+          :has(.tr-file-card__actions :is([data-tr-dialog-trigger], :focus-within))
+        ) {
           .tr-file-card__status-info {
             display: none;
           }
           .tr-file-card__actions {
             display: flex;
+            opacity: 1;
+            pointer-events: auto;
           }
         }
       }

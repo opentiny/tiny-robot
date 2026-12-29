@@ -29,6 +29,7 @@ const senderRef = ref()
 const content = ref('')
 const result = ref('')
 const submitDetail = ref('')
+const submitCount = ref(0)
 
 const isMultipleMode = ref(false)
 const constrainedWidth = ref(false)
@@ -74,6 +75,7 @@ const handleSizeChange = () => {
 
 const handleSubmit = (...args: [string, StructuredData?, SenderSubmitExtra?]) => {
   const [value, structuredData, extra] = args
+  submitCount.value += 1
   result.value = `提交内容: ${value}`
   submitDetail.value = JSON.stringify({
     argsLength: args.length,
@@ -439,7 +441,12 @@ onBeforeUnmount(() => {
       <p v-show="result" class="result-display" data-testid="result-display">
         {{ result }}
       </p>
-      <p v-show="submitDetail" class="result-display" data-testid="submit-detail-display">
+      <p
+        v-show="submitDetail"
+        class="result-display"
+        data-testid="submit-detail-display"
+        :data-submit-count="submitCount"
+      >
         {{ submitDetail }}
       </p>
     </div>

@@ -118,6 +118,23 @@ test.describe('Sender core public contract', () => {
       await expect(component.getByTestId('submit-count')).toHaveText(scenario.count)
       await expect(component.getByTestId('last-submit')).toHaveText(scenario.payload)
     })
+
+    for (const trigger of ['mouse', 'keyboard']) {
+      test(`synchronous setContent and ${trigger} validates ${scenario.name}`, async ({ mount }) => {
+        const component = await mount(SenderCoreFixture, {
+          props: { maxLength: 2, modelValue: scenario.initial, alwaysShowSubmit: true },
+        })
+        const button = component.getByTestId('sender-submit-button')
+        if (scenario.initial) await expect(button).not.toHaveClass(/is-disabled/)
+        else await expect(button).toHaveClass(/is-disabled/)
+
+        await component.getByTestId('synchronous-content').fill(scenario.content)
+        await component.getByTestId(`set-content-and-${trigger}`).click()
+        await expect(component.locator('.ProseMirror')).toHaveText(scenario.content)
+        await expect(component.getByTestId('submit-count')).toHaveText(scenario.count)
+        await expect(component.getByTestId('last-submit')).toHaveText(scenario.payload)
+      })
+    }
   }
 
   test('CORE-10 exposes setContent and getContent', async ({ mount }) => {
