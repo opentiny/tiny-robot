@@ -595,7 +595,7 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 
 #### AskUserOptions
 
-可用 `heading` 设置问题标题，并在 `#context` 插槽中展示需要用户核对的内容，例如脚本名和参数。标题和选项沿用 AskUser 的样式。
+可用 `heading` 设置问题标题。标题和选项沿用 AskUser 的样式。
 
 `options` 为必填数组，每项包含唯一字符串 `value` 和展示文本 `label`，还可设置说明 `description` 和禁用状态 `disabled`。组件的 `disabled` 属性可禁用整组，默认值为 `false`。
 
@@ -603,7 +603,7 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 | --- | --- | --- |
 | `single`（默认） | 单选 | `v-model` 绑定所选 `value` 字符串 |
 | `multiple` | 多选 | `v-model` 绑定所选 `value` 的字符串数组 |
-| `action` | 点击按钮或按 Enter、空格键立即触发 | `@select="handleSelect"` 接收一个 `value` 字符串 |
+| `action` | 点击按钮或按 Enter、空格键立即触发 | 通过 `@select="handleSelect"` 接收一个 `value` 字符串，不绑定 `v-model` |
 
 #### Bubble
 
@@ -685,6 +685,15 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 AskUser 的每次交互都会先通过 `state:update` 请求更新状态，再发出对应的 `ask-user:*` 事件。对于 AskUser，`state:update` 的 payload 为 `{ key: 'askUser'; value: AskUserStateValue }`；应用应同步该值，否则组件重新渲染后会回到旧状态。
 
 ### Slots
+
+#### AskUserOptions Slots
+
+| 插槽名 | 用途 | 作用域参数 |
+| --- | --- | --- |
+| `context` | 在标题和选项之间展示需要核对的内容，例如脚本名和参数 | — |
+| `default` | 在选项列表末尾追加自定义内容，例如“其他”单选项 | `{ groupName: string \| undefined }` |
+
+单选模式下，通过 `#default="{ groupName }"` 获取单选组名称。在自定义单选框上设置 `:name="groupName"` 并绑定同一个 `v-model`，即可与内置选项互斥并同步选中值。`groupName` 在组件挂载后生成，挂载前为 `undefined`。
 
 #### Bubble Slots
 

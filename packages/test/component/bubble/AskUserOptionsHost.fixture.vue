@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { createApp, h, onBeforeUnmount, onMounted, ref, type App } from 'vue'
+import { createApp, defineComponent, h, onBeforeUnmount, onMounted, ref, type App } from 'vue'
 import { TrAskUserOptions } from '@opentiny/tiny-robot'
 import AskUserOptionsFixture from './AskUserOptions.fixture.vue'
 
@@ -28,12 +28,16 @@ onMounted(() => {
     if (props.globalControls) {
       // 模拟宿主 UI 库，Label 只显示文字，Button 消费 type 属性。
       for (const [name, tag] of Object.entries({ Label: 'span', Button: 'button' })) {
-        app.component(name, {
-          props: ['type'],
-          render() {
-            return h(tag, this.$slots.default?.())
-          },
-        })
+        app.component(
+          name,
+          defineComponent({
+            props: ['type'],
+            setup:
+              (_, { slots }) =>
+              () =>
+                h(tag, slots.default?.()),
+          }),
+        )
       }
     }
     app.mount(element)

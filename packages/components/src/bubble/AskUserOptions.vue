@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, useModel, type VNode } from 'vue'
 import { IconCheckedSur } from '@opentiny/tiny-robot-svgs'
 import AskUserOptionText from './AskUserOptionText.vue'
 import AskUserPrompt from './AskUserPrompt.vue'
 import type { AskUserOptionsProps } from './index.type'
 
 defineOptions({ name: 'TrAskUserOptions' })
-withDefaults(defineProps<AskUserOptionsProps>(), { mode: 'single' })
-const model = defineModel<string | string[]>()
-const emit = defineEmits<{ select: [value: string] }>()
+const props = defineProps<AskUserOptionsProps>()
+const emit = defineEmits<{ select: [value: string]; 'update:modelValue': [value: string | string[]] }>()
+defineSlots<{
+  context?: () => VNode[]
+  default?: (props: { groupName: string | undefined }) => VNode[]
+}>()
+const model = useModel(props, 'modelValue')
 // Vue 的 useId 只在应用内唯一，原生 radio 却在同一文档内分组。
 // 挂载后再设置 name，避免独立应用之间串组和 SSR 水合时的随机值差异。
 const groupName = ref<string>()
@@ -27,7 +31,7 @@ const multipleSelection = computed({
 <template>
   <div
     class="tr-bubble__ask-user-options"
-    :class="`is-${mode}`"
+    :class="`is-${mode ?? 'single'}`"
     :role="heading ? 'group' : undefined"
     :aria-label="heading"
   >
@@ -170,7 +174,7 @@ const multipleSelection = computed({
     word-break: break-word;
   }
   .tr-bubble__ask-user-option-description {
-    color: var(--tr-text-tertiary);
+    color: var(--tr-text-secondary);
     font-size: var(--tr-font-size-sm);
     word-break: break-word;
   }

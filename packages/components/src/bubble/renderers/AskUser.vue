@@ -370,8 +370,7 @@ const handleStepKeydown = (event: KeyboardEvent, index: number) => {
         v-else
         v-slot="{ groupName }"
         :options="currentOptions"
-        :mode="askUser.currentStep.type"
-        :model-value="askUser.selectedOptions"
+        v-bind="askUser.choiceBinding"
         :disabled="askUser.isLocked"
         @update:model-value="askUser.setSelectedOptions"
       >

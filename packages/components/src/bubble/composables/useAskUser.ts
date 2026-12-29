@@ -588,9 +588,11 @@ const useAskUserView = (
     setAnswer(current)
   }
 
-  const selectedOptions = computed(() => {
+  const choiceBinding = computed(() => {
     const { selected } = currentChoiceAnswer()
-    return currentStep.value?.type === 'multiple' ? selected : selected[0]
+    return currentStep.value?.type === 'multiple'
+      ? { mode: 'multiple' as const, modelValue: selected }
+      : { mode: 'single' as const, modelValue: selected[0] }
   })
 
   const isOptionSelected = (value: string) => currentChoiceAnswer().selected.includes(value)
@@ -605,7 +607,7 @@ const useAskUserView = (
   }
 
   const selectOption = (value: string) => {
-    const selected = selectedOptions.value
+    const selected = choiceBinding.value.modelValue
     if (!Array.isArray(selected)) {
       setSelectedOptions(value)
       return
@@ -752,7 +754,7 @@ const useAskUserView = (
     toggleOption,
     isOptionSelected,
     selectOption,
-    selectedOptions,
+    choiceBinding,
     setSelectedOptions,
     setOtherSelected,
     setOtherText,
