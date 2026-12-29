@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import Sender from '../../../../components/src/sender/index.vue'
-import type {
-  AutoSize,
-  DefaultActions,
-  InputMode,
-  SenderSubmitExtra,
-  StructuredData,
-} from '../../../../components/src/sender/index.type'
+import {
+  Sender,
+  type AutoSize,
+  type DefaultActions,
+  type InputMode,
+  type SenderSubmitExtra,
+  type StructuredData,
+} from '@opentiny/tiny-robot'
 
 interface Props {
   modelValue?: string
