@@ -25,3 +25,6 @@ export function useGlobalPointer() {
   }
   return { x: pointer.x, y: pointer.y }
 }
+
+/** 滚动容器上的内部事件：组件代替用户使容器上滚前派发，useAutoScroll 据此停止跟随 */
+export const USER_SCROLL_UP_EVENT = 'tr-user-scroll-up'

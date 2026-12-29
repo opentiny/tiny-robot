@@ -19,6 +19,7 @@ import {
   type WatchHandle,
   type WatchSource,
 } from 'vue'
+import { USER_SCROLL_UP_EVENT } from '../utils'
 
 /**
  * 监听下降沿 (True -> False)，且只触发一次
@@ -310,7 +311,12 @@ export function useAutoScroll(
         scheduleScroll()
       }
     }
-    return confirm
+    return { current, confirm }
+  }
+
+  /** 滚轮、触摸和按下滚动条不会中断浏览器正在执行的平滑滚动。上移 1px 是因为 Firefox 忽略目标为当前位置的滚动 */
+  const interruptSmoothScroll = (root: HTMLElement) => {
+    root.scrollTo({ top: root.scrollTop - 1, left: root.scrollLeft, behavior: 'instant' })
   }
 
   /**
@@ -325,7 +331,7 @@ export function useAutoScroll(
 
     // 平滑滚动期间，从位置无法区分输入是否使容器上滚，因此一律停止
     if (!hasSettlingScroll && (uncertain || mayIsolateScroll(target, root))) {
-      beginHold(root)()
+      beginHold(root).confirm()
       return
     }
 
@@ -334,10 +340,7 @@ export function useAutoScroll(
     isFollowing.value = false
     // 输入事件派发时 scrollTop 可能已包含本次位移，因此优先取此前记录的位置
     lastTop = Math.max(lastTop, root.scrollTop)
-    if (hasSettlingScroll) {
-      // 滚轮和触摸输入不会中断浏览器正在执行的平滑滚动。上移 1px 是因为 Firefox 忽略目标为当前位置的滚动
-      root.scrollTo({ top: root.scrollTop - 1, left: root.scrollLeft, behavior: 'instant' })
-    }
+    if (hasSettlingScroll) interruptSmoothScroll(root)
   }
 
   // 等待状态和方向基准只对当前容器有效
@@ -350,29 +353,50 @@ export function useAutoScroll(
     { flush: 'sync' },
   )
 
+  /** 代理滚动条直接写入 scrollTop，不产生容器上的输入事件 */
+  useEventListener(targetElement, USER_SCROLL_UP_EVENT, (e: Event) => stopFollowingOnUpwardInput(e.target))
+
+  const isOnScrollbar = (e: PointerEvent, root: HTMLElement) => {
+    const { direction, borderLeftWidth, borderRightWidth } = getComputedStyle(root)
+    if (direction !== 'rtl') return e.offsetX >= root.clientWidth
+    // 滚动条在左侧。WebKit 的 clientLeft 不含滚动条宽度，因此由总宽度推算
+    return e.offsetX < root.offsetWidth - root.clientWidth - parseFloat(borderLeftWidth) - parseFloat(borderRightWidth)
+  }
+
+  let scrollbarPress:
+    | ({ root: HTMLElement; pointerId: number; startY: number; interrupted: boolean } & ReturnType<typeof beginHold>)
+    | null = null
   /** 拖动滚动条不产生滚轮、触摸或按键事件，因此按住期间暂停自动滚动 */
   useEventListener(
     targetElement,
     'pointerdown',
     (e: PointerEvent) => {
       const root = toValue(targetElement)
-      if (!(root instanceof HTMLElement) || e.target !== root || !isFollowing.value || stopWatches.size > 0) return
-      const isOnScrollbar = e.offsetX < 0 || e.offsetX >= root.clientWidth
-      if (!isOnScrollbar) return
-      const confirm = beginHold(root)
-      const current = hold
-      const stopListening = useEventListener(window, ['pointerup', 'pointercancel'], (end: PointerEvent) => {
-        stopListening()
-        const draggedUp = end.type === 'pointerup' && end.clientY < e.clientY && root.scrollTop > 0
-        // Firefox 按住滑块时，scrollTop 随内容增长而增大，向上拖动后仍可能大于起始位置，因此以指针方向为准
-        if (draggedUp && hold === current) {
-          hold = null
-          isFollowing.value = false
-          lastTop = root.scrollTop
-          return
-        }
-        confirm()
-      })
+      const interrupted = stopWatches.size > 0
+      if (!(root instanceof HTMLElement) || e.target !== root || (!isFollowing.value && !interrupted)) return
+      if (!isOnScrollbar(e, root)) return
+      if (interrupted) interruptSmoothScroll(root)
+      const press = beginHold(root)
+      // 中断平滑滚动后，未拖动时位置也可能减小，因此不以位置判断是否上滚
+      if (interrupted) press.current.top = 0
+      scrollbarPress = { root, pointerId: e.pointerId, startY: e.clientY, interrupted, ...press }
+    },
+    { passive: true },
+  )
+  useEventListener(
+    ['pointerup', 'pointercancel'],
+    (e: PointerEvent) => {
+      if (e.pointerId !== scrollbarPress?.pointerId) return
+      const { root, startY, interrupted, current, confirm } = scrollbarPress
+      scrollbarPress = null
+      if (hold !== current) return
+      // Firefox 按住滑块时，scrollTop 随内容增长而增大，向上拖动后仍可能大于起始位置，因此以指针方向为准
+      if (e.type === 'pointerup' && e.clientY < startY && root.scrollTop > 0) {
+        hold = null
+        isFollowing.value = false
+        lastTop = root.scrollTop
+      } else if (interrupted) scrollToBottom('auto')
+      else confirm()
     },
     { passive: true },
   )

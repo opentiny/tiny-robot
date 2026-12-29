@@ -259,7 +259,8 @@ test('End after clicking a message resumes following while content streams', asy
   await page.keyboard.press('End')
   // Following trails the streamed content by at most a few frames.
   await expect.poll(() => distanceToBottom(scroller)).toBeLessThan(20)
-  await page.waitForTimeout(500)
+  const height = await scroller.evaluate((element) => element.scrollHeight)
+  await expect.poll(() => scroller.evaluate((element) => element.scrollHeight)).toBeGreaterThan(height + 60)
   expect(await distanceToBottom(scroller)).toBeLessThan(20)
 })
 
@@ -275,8 +276,9 @@ test('upward input cancels the return to the bottom started by End', async ({ mo
   await page.keyboard.press('End')
   await expect.poll(() => distanceToBottom(scroller)).toBeLessThan(4900)
   await page.keyboard.press('PageUp')
-  await page.waitForTimeout(1000)
+  await waitForStable(scroller)
   expect(await distanceToBottom(scroller)).toBeGreaterThan(100)
+  await expectStopped(component)
 })
 
 test('upward scrolling inside a nested region keeps the outer container following', async ({ mount, page }) => {
@@ -380,10 +382,10 @@ test('upward input that does not scroll the previous container keeps the next on
   await expectDistance(next, 0)
 })
 
-const pressScrollbar = async (page: Page, scroller: Locator) => {
+const pressScrollbar = async (page: Page, scroller: Locator, side: 'left' | 'right' = 'right') => {
   const box = (await scroller.boundingBox())!
   // The thumb touches the lower end of the track while the container is at the bottom.
-  const point = { x: box.x + box.width - 8, y: box.y + box.height - 20 }
+  const point = { x: side === 'left' ? box.x + 8 : box.x + box.width - 8, y: box.y + box.height - 20 }
   await page.mouse.move(point.x, point.y)
   await page.mouse.down()
   return point
@@ -431,6 +433,71 @@ test('pressing the scrollbar without moving it resumes following on release', as
   await page.mouse.up()
   await expectFollowing(component)
 })
+
+test('dragging a scrollbar on the left side up slightly stops following', async ({ mount, page }) => {
+  const component = await mount(AutoScrollInput)
+  const scroller = component.getByTestId('scroller')
+  await scroller.evaluate((element) => (element.style.direction = 'rtl'))
+  await expectDistance(scroller, 0)
+  await waitForStable(scroller)
+  const { x, y } = await pressScrollbar(page, scroller, 'left')
+  await page.mouse.move(x, y - 2)
+  await page.mouse.up()
+  await waitForStable(scroller)
+  // The drag stays within bottomThreshold, so only recognizing the scrollbar can stop following.
+  expect(await distanceToBottom(scroller)).toBeGreaterThan(0)
+  expect(await distanceToBottom(scroller)).toBeLessThan(50)
+  await expectStopped(component)
+})
+
+for (const { action, movement } of [
+  { action: 'dragging the scrollbar up', movement: 8 },
+  { action: 'pressing the scrollbar without moving it', movement: 0 },
+]) {
+  test(`${action} during a smooth scroll ${movement ? 'stops' : 'keeps'} following`, async ({ mount, page }) => {
+    const component = await mount(AutoScrollInput)
+    const scroller = component.getByTestId('scroller')
+    await expectDistance(scroller, 0)
+    await scrollToDistance(scroller, 100)
+    await scroller.evaluate((element) => {
+      element.addEventListener(
+        'pointerdown',
+        () => {
+          const distance = element.scrollHeight - element.clientHeight - element.scrollTop
+          element.setAttribute('data-distance', String(distance))
+        },
+        { capture: true, once: true },
+      )
+    })
+    const box = (await scroller.boundingBox())!
+    const x = box.x + box.width - 8
+    // The thumb is about 60px tall and moves 25px, so this point stays on it during the whole animation.
+    const y = box.y + box.height - 43
+    await page.mouse.move(x, y)
+    await component.getByRole('button', { name: 'Smooth scroll to bottom' }).dispatchEvent('click')
+    await scroller.evaluate(async (element) => {
+      const start = element.scrollTop
+      while (element.scrollTop <= start) await new Promise((resolve) => requestAnimationFrame(resolve))
+    })
+    await page.mouse.down()
+    // The press must happen before the animation reaches the bottom.
+    const pressed = Number(await scroller.getAttribute('data-distance'))
+    expect(pressed).toBeGreaterThan(1)
+    await waitForStable(scroller)
+    // Chromium may drop the first move after the animation is interrupted.
+    if (movement) await page.mouse.move(x, y - movement, { steps: movement })
+    await waitForStable(scroller)
+    await page.mouse.up()
+    await waitForStable(scroller)
+    if (movement) {
+      expect(await distanceToBottom(scroller)).toBeGreaterThan(pressed + movement)
+      await expectStopped(component)
+    } else {
+      await expectDistance(scroller, 0)
+      await expectFollowing(component)
+    }
+  })
+}
 
 test('returning to the bottom within one throttle window resumes following', async ({ mount }) => {
   const component = await mount(AutoScrollInput, { props: { scrollThrottle: 500 } })

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/experimental-ct-vue'
 import type { Locator } from '@playwright/test'
 import ChatRenderContext from './ChatRenderContext.fixture.vue'
 import ChatRendererScroll from './ChatRendererScroll.fixture.vue'
+import ChatAnchor from './ChatAnchor.fixture.vue'
 
 const distance = (root: Locator) => root.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)
 const atBottom = (root: Locator) => expect.poll(() => distance(root)).toBeLessThanOrEqual(1)
@@ -762,3 +763,42 @@ for (const position of ['bottom', 'history', 'anchor'] as const) {
     }
   })
 }
+
+test('dragging the Chat scrollbar up slightly keeps the reading position until returning to the bottom', async ({
+  mount,
+  page,
+}) => {
+  const component = await mount(ChatAnchor)
+  const scroller = component.locator('.chat-main-scroll-host')
+  const thumb = component.locator('.tr-layout-proxy-scrollbar__thumb')
+  const growLastMessage = async (height: number) => {
+    const before = await scroller.evaluate((el) => el.scrollHeight)
+    const message = component.locator('.tr-bubble').last()
+    await message.evaluate((el, value) => (el.style.minHeight = `${value}px`), height)
+    await expect.poll(() => scroller.evaluate((el) => el.scrollHeight)).toBeGreaterThan(before + 100)
+    await settle(scroller)
+    await settle(scroller)
+  }
+  await atBottom(scroller)
+  await scroller.hover()
+  const drag = async (movement: number) => {
+    const box = (await thumb.boundingBox())!
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x, y + movement)
+    await page.mouse.up()
+  }
+  await drag(-1)
+  // The drag stays within the 50px threshold, so only the drag direction can stop following.
+  await expect.poll(() => distance(scroller)).toBeGreaterThan(1)
+  expect(await distance(scroller)).toBeLessThan(50)
+  const top = await scroller.evaluate((el) => el.scrollTop)
+  await growLastMessage(300)
+  expect(await scroller.evaluate((el) => el.scrollTop)).toBeCloseTo(top, 0)
+  await drag(200)
+  await atBottom(scroller)
+  await growLastMessage(600)
+  await atBottom(scroller)
+})
