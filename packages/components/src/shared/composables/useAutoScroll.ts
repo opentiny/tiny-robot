@@ -372,8 +372,8 @@ export function useAutoScroll(
     'pointerdown',
     (e: PointerEvent) => {
       const root = toValue(targetElement)
-      // 打开右键菜单后可能收不到 pointerup；macOS 上 Ctrl+单击等同右键
-      if (e.button === 2 || e.ctrlKey) return
+      // 右键不会拖动滚动条
+      if (e.button === 2) return
       if (!(root instanceof HTMLElement) || e.target !== root || !isOnScrollbar(e, root)) return
       // 平滑滚动期间按下滚动条即由用户接管，与其他输入一致
       if (stopWatches.size > 0) stopFollowingOnUpwardInput(root)
@@ -383,10 +383,11 @@ export function useAutoScroll(
     },
     { passive: true },
   )
+  // macOS 上 Ctrl+单击会打开右键菜单，此后可能收不到 pointerup，因此 contextmenu 也结束按住状态
   useEventListener(
-    ['pointerup', 'pointercancel'],
+    ['pointerup', 'pointercancel', 'contextmenu'],
     (e: PointerEvent) => {
-      if (e.pointerId !== scrollbarPress?.pointerId) return
+      if (!scrollbarPress || (e.type !== 'contextmenu' && e.pointerId !== scrollbarPress.pointerId)) return
       const { root, startY, current, confirm } = scrollbarPress
       scrollbarPress = null
       if (hold !== current) return

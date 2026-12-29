@@ -470,19 +470,40 @@ test('pressing the scrollbar without moving it resumes following on release', as
   await expectFollowing(component)
 })
 
-for (const { name, button, modifier } of [
-  { name: 'right-clicking', button: 'right', modifier: undefined },
-  { name: 'Ctrl+clicking', button: 'left', modifier: 'Control' },
-] as const) {
-  test(`${name} the scrollbar keeps following`, async ({ mount, page }) => {
+test('right-clicking the scrollbar keeps following', async ({ mount, page }) => {
+  const component = await mount(AutoScrollInput)
+  const scroller = component.getByTestId('scroller')
+  await expectDistance(scroller, 0)
+  await waitForStable(scroller)
+  // Chrome on macOS sends no pointerup once the context menu is open, so the button is never released here.
+  await pressScrollbar(page, scroller, 'right', 'right')
+  await expectFollowing(component)
+})
+
+// Ctrl+click opens the context menu on macOS only, so both outcomes are simulated.
+for (const { action, end } of [
+  { action: 'opening the context menu', end: 'contextmenu' },
+  { action: 'dragging up slightly', end: 'pointerup' },
+]) {
+  test(`${action} with Ctrl on the scrollbar ${end === 'pointerup' ? 'stops' : 'keeps'} following`, async ({
+    mount,
+  }) => {
     const component = await mount(AutoScrollInput)
     const scroller = component.getByTestId('scroller')
     await expectDistance(scroller, 0)
     await waitForStable(scroller)
-    if (modifier) await page.keyboard.down(modifier)
-    // Chrome sends no pointerup once the context menu is open, so the button is never released here.
-    await pressScrollbar(page, scroller, 'right', button)
-    await expectFollowing(component)
+    await scroller.evaluate((element, type) => {
+      const { right, bottom } = element.getBoundingClientRect()
+      const init = { pointerId: 1, ctrlKey: true, bubbles: true, clientX: right - 8 }
+      element.dispatchEvent(new PointerEvent('pointerdown', { ...init, clientY: bottom - 20 }))
+      if (type === 'pointerup') element.scrollTop -= 8
+      element.dispatchEvent(new PointerEvent(type, { ...init, clientY: bottom - (type === 'pointerup' ? 22 : 20) }))
+    }, end)
+    await waitForStable(scroller)
+    if (end === 'pointerup') {
+      await expectDistance(scroller, 8)
+      await expectStopped(component)
+    } else await expectFollowing(component)
   })
 }
 
