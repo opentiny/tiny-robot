@@ -368,7 +368,8 @@ const handleStepKeydown = (event: KeyboardEvent, index: number) => {
 
       <AskUserOptions
         v-else
-        v-slot="{ groupName }"
+        v-slot="{ groupName, disabled }"
+        :aria-labelledby="stepHeadingId(askUser.currentStep.id)"
         :options="currentOptions"
         v-bind="askUser.choiceBinding"
         :disabled="askUser.isLocked"
@@ -385,7 +386,7 @@ const handleStepKeydown = (event: KeyboardEvent, index: number) => {
               :type="askUser.currentStep.type === 'multiple' ? 'checkbox' : 'radio'"
               :name="groupName"
               :checked="askUser.isOtherSelected"
-              :disabled="askUser.isLocked || otherOption?.disabled"
+              :disabled="disabled"
               @change="handleOtherOptionChange"
             />
             <span class="tr-bubble__ask-user-option-mark" aria-hidden="true">
@@ -398,7 +399,7 @@ const handleStepKeydown = (event: KeyboardEvent, index: number) => {
             class="tr-bubble__ask-user-other-input"
             :value="askUser.otherText"
             placeholder="请输入"
-            :disabled="askUser.isLocked || otherOption?.disabled"
+            :disabled="disabled"
             :readonly="!askUser.isOtherSelected"
             @click.stop="handleOtherInputClick"
             @input="handleOtherInput"

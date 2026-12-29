@@ -29,16 +29,52 @@ test('choice modes bind option values as a string or an array', async ({ mount }
   await expect(group.locator('output')).toHaveText('["reject"]')
 })
 
-test('independent Vue apps preserve their own selection and accessible group name', async ({ mount }) => {
-  const host = await mount(AskUserOptionsHost, { props: { twoApps: true } })
-  const groups = host.getByRole('group')
-  await groups.first().getByText('null', { exact: true }).click()
-  await groups.last().getByText('null', { exact: true }).click()
-  await expect(groups.first().getByRole('radio', { name: 'null' })).toBeChecked()
-  await expect(groups.last().getByRole('radio', { name: 'null' })).toBeChecked()
-  await expect(host.locator('output')).toHaveText(['null', 'null'])
-  await expect(groups.first()).toHaveAccessibleName('默认值')
-  await expect(groups.last()).toHaveAccessibleName('备用值')
+for (const hasCrypto of [true, false]) {
+  test(`independent Vue apps preserve selection and group names ${hasCrypto ? 'with' : 'without'} Web Crypto`, async ({
+    mount,
+    page,
+  }) => {
+    if (!hasCrypto) {
+      await page.evaluate(() => {
+        Object.defineProperty(window, 'crypto', { configurable: true, value: undefined })
+      })
+    }
+    const host = await mount(AskUserOptionsHost, { props: { twoApps: true } })
+    const groups = host.getByRole('group')
+    const radios = host.getByRole('radio', { name: 'null' })
+    await expect(radios.first()).toHaveAttribute('name', /.+/)
+    await expect(radios.last()).toHaveAttribute('name', /.+/)
+    await groups.first().getByText('null', { exact: true }).click()
+    await groups.last().getByText('null', { exact: true }).click()
+    await expect(radios.first()).toBeChecked()
+    await expect(radios.last()).toBeChecked()
+    await expect(host.locator('output')).toHaveText(['null', 'null'])
+    await expect(groups.first()).toHaveAccessibleName('默认值')
+    await expect(groups.last()).toHaveAccessibleName('备用值')
+  })
+}
+
+test('a slotted radio shares the native group and follows its disabled state', async ({ mount, page }) => {
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'crypto', { configurable: true, value: {} })
+  })
+  const host = await mount(AskUserOptionsFixture, { props: { mode: 'single' } })
+  const once = host.getByRole('radio', { name: /允许本次/ })
+  const other = host.getByRole('radio', { name: '其他' })
+  await expect(once).toHaveAttribute('name', /.+/)
+  await expect(other).toHaveAttribute('name', (await once.getAttribute('name'))!)
+  await host.getByText('允许本次').click()
+  await other.check()
+  await expect(once).not.toBeChecked()
+  await expect(host.locator('output')).toHaveText('"other"')
+  await host.update({ props: { mode: 'single', disabled: true } })
+  await expect(once).toBeDisabled()
+  await expect(other).toBeDisabled()
+})
+
+test('a list without a heading can be named by an external title', async ({ mount }) => {
+  const host = await mount(AskUserOptionsFixture, { props: { mode: 'single' } })
+  await expect(host.getByRole('group', { name: '选择操作' }).getByRole('radio', { name: '拒绝' })).toBeVisible()
 })
 
 test('the string "undefined" is selected only after the user chooses it', async ({ mount }) => {

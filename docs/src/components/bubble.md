@@ -595,9 +595,9 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 
 #### AskUserOptions
 
-可用 `heading` 设置问题标题。标题和选项沿用 AskUser 的样式。
+可用 `heading` 设置问题标题，标题和选项沿用 AskUser 的样式。选项列表具有 `group` 角色。如果页面已有问题标题，可以省略 `heading`，用 `aria-labelledby` 引用该标题的 `id`，让辅助技术读出选项组名称。
 
-`options` 为必填数组，每项包含唯一字符串 `value` 和展示文本 `label`，还可设置说明 `description` 和禁用状态 `disabled`。组件的 `disabled` 属性可禁用整组，默认值为 `false`。
+`options` 为必填数组，每项包含唯一字符串 `value` 和展示文本 `label`，还可设置说明 `description` 和禁用状态 `disabled`。组件的 `disabled` 属性默认为 `false`，设为 `true` 时禁用所有内置选项，并将禁用状态传给默认插槽。
 
 | `mode` | 交互 | 取值方式 |
 | --- | --- | --- |
@@ -691,9 +691,23 @@ AskUser 的每次交互都会先通过 `state:update` 请求更新状态，再�
 | 插槽名 | 用途 | 作用域参数 |
 | --- | --- | --- |
 | `context` | 在标题和选项之间展示需要核对的内容，例如脚本名和参数 | — |
-| `default` | 在选项列表末尾追加自定义内容，例如“其他”单选项 | `{ groupName: string \| undefined }` |
+| `default` | 在选项列表末尾追加自定义内容，例如“其他”单选项 | `{ groupName: string \| undefined; disabled: boolean }` |
 
-单选模式下，通过 `#default="{ groupName }"` 获取单选组名称。在自定义单选框上设置 `:name="groupName"` 并绑定同一个 `v-model`，即可与内置选项互斥并同步选中值。`groupName` 在组件挂载后生成，挂载前为 `undefined`。
+单选模式下，自定义单选框使用相同的 `groupName` 和 `v-model`，即可与内置选项互斥并同步选中值。`groupName` 在组件挂载后生成，挂载前为 `undefined`。自定义控件需显式绑定插槽提供的 `disabled` 才能随整组禁用。
+
+以下 Vue 模板中，`answer` 为选中的字符串值，`options` 为内置选项数组，`locked` 控制整组是否禁用。
+
+```vue
+<h3 id="language-question">选择语言</h3>
+<TrAskUserOptions v-model="answer" :options="options" :disabled="locked" aria-labelledby="language-question">
+  <template #default="{ groupName, disabled }">
+    <label>
+      <input v-model="answer" type="radio" :name="groupName" :disabled="disabled" value="other" />
+      其他
+    </label>
+  </template>
+</TrAskUserOptions>
+```
 
 #### Bubble Slots
 

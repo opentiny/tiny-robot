@@ -15,7 +15,17 @@ const options = [
 
 <template>
   <form @submit.prevent="decisions.push('submit')">
-    <TrAskUserOptions v-if="mode === 'single'" v-model="single" :options="options" :disabled="disabled" />
+    <template v-if="mode === 'single'">
+      <h3 id="decision-title">选择操作</h3>
+      <TrAskUserOptions v-model="single" :options="options" :disabled="disabled" aria-labelledby="decision-title">
+        <template #default="{ groupName, disabled: groupDisabled }">
+          <label>
+            <input v-model="single" type="radio" :name="groupName" :disabled="groupDisabled" value="other" />
+            其他
+          </label>
+        </template>
+      </TrAskUserOptions>
+    </template>
     <TrAskUserOptions
       v-else-if="mode === 'multiple'"
       v-model="multiple"

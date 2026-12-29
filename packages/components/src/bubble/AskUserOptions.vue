@@ -1,5 +1,11 @@
+<script lang="ts">
+// 同一页面可能有多个 Vue 应用和多份组件库。每份模块使用独立前缀，实例共享计数器。
+const groupPrefix = `ask-user-${Math.random().toString(36).slice(2)}`
+let nextGroupId = 0
+</script>
+
 <script setup lang="ts" generic="Mode extends NonNullable<AskUserOptionsProps['mode']> = 'single'">
-import { computed, onMounted, ref, useModel, type VNode } from 'vue'
+import { computed, onMounted, ref, useModel, type AriaAttributes, type VNode } from 'vue'
 import { IconCheckedSur } from '@opentiny/tiny-robot-svgs'
 import AskUserOptionText from './AskUserOptionText.vue'
 import AskUserPrompt from './AskUserPrompt.vue'
@@ -7,21 +13,23 @@ import type { AskUserOptionsProps } from './index.type'
 
 defineOptions({ name: 'TrAskUserOptions' })
 // 模板事件由 Vue 单独推断，需用同一个 Mode 约束更新事件的参数。
-const props: AskUserOptionsProps = defineProps<AskUserOptionsProps & { mode?: Mode }>()
+// aria-* 保留为根节点的透传属性，避免编译为驼峰命名的组件属性。
+const props: AskUserOptionsProps = defineProps<
+  AskUserOptionsProps & { mode?: Mode } & /* @vue-ignore */ Pick<AriaAttributes, 'aria-label' | 'aria-labelledby'>
+>()
 const emit = defineEmits<{
   select: [value: string]
   'update:modelValue': [value: Mode extends 'multiple' ? string[] : Mode extends 'single' ? string : never]
 }>()
 defineSlots<{
   context?: () => VNode[]
-  default?: (props: { groupName: string | undefined }) => VNode[]
+  default?: (props: { groupName: string | undefined; disabled: boolean }) => VNode[]
 }>()
 const model = useModel(props, 'modelValue')
-// Vue 的 useId 只在应用内唯一，原生 radio 却在同一文档内分组。
-// 挂载后再设置 name，避免独立应用之间串组和 SSR 水合时的随机值差异。
+// 挂载后再设置 name，避免 SSR 水合时服务端和客户端的组名不一致。
 const groupName = ref<string>()
 onMounted(() => {
-  groupName.value = `ask-user-${crypto.getRandomValues(new Uint32Array(3)).join('-')}`
+  groupName.value = `${groupPrefix}-${++nextGroupId}`
 })
 
 const multipleSelection = computed({
@@ -33,12 +41,7 @@ const multipleSelection = computed({
 </script>
 
 <template>
-  <div
-    class="tr-bubble__ask-user-options"
-    :class="`is-${mode ?? 'single'}`"
-    :role="heading ? 'group' : undefined"
-    :aria-label="heading"
-  >
+  <div class="tr-bubble__ask-user-options" :class="`is-${mode ?? 'single'}`" role="group" :aria-label="heading">
     <AskUserPrompt v-if="heading">{{ heading }}</AskUserPrompt>
     <slot name="context" />
     <template v-for="option in props.options" :key="option.value">
@@ -81,7 +84,7 @@ const multipleSelection = computed({
         <AskUserOptionText :option="option" />
       </label>
     </template>
-    <slot :group-name="groupName" />
+    <slot :group-name="groupName" :disabled="disabled ?? false" />
   </div>
 </template>
 
@@ -149,6 +152,9 @@ const multipleSelection = computed({
   }
   &.is-multiple .tr-bubble__ask-user-option-mark {
     border-radius: var(--tr-radius-xs);
+  }
+  input:enabled:not(:checked) + .tr-bubble__ask-user-option-mark {
+    border-color: var(--tr-icon-color-default);
   }
   .tr-bubble__ask-user-option:has(.tr-bubble__ask-user-option-trigger input:checked) .tr-bubble__ask-user-option-mark {
     border-color: var(--tr-color-primary);
