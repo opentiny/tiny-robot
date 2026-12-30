@@ -319,16 +319,20 @@ function mergeComposedTree(
           leafLocations,
         )
       }
-    } else if (existingLeafLocation) {
+    }
+
+    if (existingLeafLocation && (existingLeafLocation.record !== target || existingLeafLocation.key !== key)) {
       const currentAtLocation = existingLeafLocation.record[existingLeafLocation.key]
       if (isRuntimeMessage(currentAtLocation)) {
-        // Cross-representation collision (e.g. flat `'ui.title'` vs nested `{ ui: { title } }`).
-        // Only remove the shadowed leaf here; empty ancestor objects are pruned after all merges complete.
-        const message = `[TinyRobot i18n] Duplicate locale key "${path}" while composing locale "${locale}".`
-        if (dev) {
-          throw new Error(message)
+        // Cross-representation collision (e.g. flat `'ui.title'` vs nested `{ ui: { title } }`),
+        // including when `target[key]` previously held a subtree while another object held the flat leaf.
+        if (!hasExisting) {
+          const message = `[TinyRobot i18n] Duplicate locale key "${path}" while composing locale "${locale}".`
+          if (dev) {
+            throw new Error(message)
+          }
+          warnOnce(`compose-dup:${locale}:${path}`, message, true)
         }
-        warnOnce(`compose-dup:${locale}:${path}`, message, true)
         delete existingLeafLocation.record[existingLeafLocation.key]
       }
       leafLocations.delete(path)

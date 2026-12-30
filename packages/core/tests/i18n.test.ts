@@ -902,6 +902,14 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
       expect(storeQ.getSnapshot().t('ui.title.short')).toBe('new')
       storeQ.dispose()
     }
+
+    // Replacing a nested subtree with a leaf must also evict any coexisting flat leaf at the same path
+    const r1: LocalePack = { locale: 'en-US', messages: { 'ui.title': 'old', ui: { title: { short: 'S' } } } }
+    const r2: LocalePack = { locale: 'en-US', messages: { ui: { title: 'new' } } }
+    const rMerged = composeLocalePacks('en-US', [r1, r2], { dev: false })
+    const storeR = createI18nStore({ locale: rMerged })
+    expect(storeR.getSnapshot().t('ui.title')).toBe('new')
+    storeR.dispose()
   })
 
   it('handles async loadAndActivateLocale races (helper/helper, helper/direct-setLocale, helper/concurrent-setMessages, failure, dispose)', async () => {
