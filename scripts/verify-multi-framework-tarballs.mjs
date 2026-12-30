@@ -641,6 +641,8 @@ export const check = [
         "const svgsReact = await import('@opentiny/tiny-robot-svgs/react');",
         "const svgsRaw = await import('@opentiny/tiny-robot-svgs/raw');",
         "if (coreDom.resolveOverlayTarget(null) !== null) throw new Error('SSR resolveOverlayTarget(null) must return null without DOM');",
+        "if (typeof coreDom.observeFocusInside !== 'function') throw new Error('ESM observeFocusInside missing');",
+        "if (typeof coreDom.createCloseFocusIntent !== 'function') throw new Error('ESM createCloseFocusIntent missing');",
         "if (svgsRaw.IconDeepseek[Symbol.for('@opentiny/tiny-robot-svgs/raw-icon')] !== true) throw new Error('ESM raw SVG brand missing');",
         "const ssrErrors = []; const origError = console.error; console.error = (...a) => ssrErrors.push(a.join(' '));",
         "const { IconButton, ThemeProvider, useTheme } = await import('@opentiny/tiny-robot-react');",

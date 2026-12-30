@@ -661,12 +661,19 @@ describe('core dom utilities', () => {
     iframeDocTarget.dispatch('focusout', { relatedTarget: iframeOutsideBtn })
     expect(crossRealmStates).toEqual([true, true, false, true, false])
 
-    // Returning focus inside then receiving a non-Node or throwing target safely reports false.
+    // Returning focus inside then receiving a non-Node, throwing target, or malformed getRootNode safely reports false.
     iframeActive = movedBtnA
     iframeDocTarget.dispatch('focusin', {})
     iframeActive = null
     iframeDocTarget.dispatch('focusout', { relatedTarget: throwingTarget })
     expect(crossRealmStates).toEqual([true, true, false, true, false, true, false])
+
+    const nonCallableGetRootNodeTarget = { nodeType: 1, nodeName: 'DIV', getRootNode: 1 }
+    iframeActive = movedBtnA
+    iframeDocTarget.dispatch('focusin', {})
+    iframeActive = null
+    expect(() => iframeDocTarget.dispatch('focusout', { relatedTarget: nonCallableGetRootNodeTarget })).not.toThrow()
+    expect(crossRealmStates).toEqual([true, true, false, true, false, true, false, true, false])
 
     stopCrossRealm()
     expect(iframeDocTarget.map.get('focusin')?.size).toBe(0)

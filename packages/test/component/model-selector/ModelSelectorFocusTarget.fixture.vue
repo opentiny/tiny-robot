@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { TrModelSelector } from '@opentiny/tiny-robot'
+import { observeFocusInside } from '@opentiny/tiny-robot-core/dom'
 import { onMounted, onUnmounted, shallowRef } from 'vue'
-import { observeFocusInside } from '../../../core/src/dom/interaction'
 
 const open = shallowRef(false)
 const closeRequests = shallowRef(0)

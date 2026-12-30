@@ -156,6 +156,17 @@ function safeContains(container: HTMLElement, target: Node): boolean {
   }
 }
 
+function safeGetRootNode(node: Node): Node | null {
+  if (typeof node.getRootNode !== 'function') {
+    return null
+  }
+  try {
+    return node.getRootNode()
+  } catch {
+    return null
+  }
+}
+
 function isNodeInsideElement(target: EventTarget | null, element: HTMLElement, doc: Document): boolean {
   if (!isCrossRealmNode(target, doc)) {
     return false
@@ -165,7 +176,7 @@ function isNodeInsideElement(target: EventTarget | null, element: HTMLElement, d
     if (safeContains(element, current)) {
       return true
     }
-    current = getShadowRootHost(current.getRootNode?.())
+    current = getShadowRootHost(safeGetRootNode(current))
   }
   return false
 }
@@ -173,7 +184,7 @@ function isNodeInsideElement(target: EventTarget | null, element: HTMLElement, d
 function collectAncestorShadowRoots(element: HTMLElement): { roots: EventTarget[]; hosts: Set<EventTarget> } {
   const roots: EventTarget[] = []
   const hosts = new Set<EventTarget>()
-  let root: Node | null | undefined = element.getRootNode?.()
+  let root: Node | null = safeGetRootNode(element)
   while (root) {
     const host = getShadowRootHost(root)
     if (!host) {
@@ -181,7 +192,7 @@ function collectAncestorShadowRoots(element: HTMLElement): { roots: EventTarget[
     }
     roots.push(root)
     hosts.add(host)
-    root = host.getRootNode?.()
+    root = safeGetRootNode(host)
   }
   return { roots, hosts }
 }
