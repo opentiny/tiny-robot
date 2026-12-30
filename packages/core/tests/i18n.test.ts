@@ -244,6 +244,37 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
     // clearMessages() without arguments clears all overrides
     store.clearMessages()
     expect(store.getSnapshot().t('sample.placeholder')).toBe('选择模型')
+
+    // Cross-representation updates & undefined deletions in setMessages (dotted vs nested)
+    const crossStore = createI18nStore({
+      locale: 'en-US',
+      locales: [{ locale: 'en-US', messages: { ui: { title: { short: 'base' }, keep: 'base-keep' } } }],
+    })
+    crossStore.setMessages('en-US', { ui: { 'title.short': 'A', sibling: 'S' } })
+    const snapA = crossStore.getSnapshot()
+    expect(snapA.t('ui.title.short')).toBe('A')
+    expect(snapA.t('ui.sibling')).toBe('S')
+
+    crossStore.setMessages('en-US', { ui: { title: { short: 'B' } } })
+    const snapB = crossStore.getSnapshot()
+    expect(snapB.t('ui.title.short')).toBe('B')
+    expect(snapB.t('ui.sibling')).toBe('S')
+    // Historical snapshot remains immutable
+    expect(snapA.t('ui.title.short')).toBe('A')
+
+    crossStore.setMessages('en-US', { ui: { title: { short: undefined } } })
+    expect(crossStore.getSnapshot().t('ui.title.short')).toBe('base')
+    expect(crossStore.getSnapshot().t('ui.sibling')).toBe('S')
+
+    // Reverse direction: nested -> dotted -> dotted undefined
+    crossStore.setMessages('en-US', { ui: { title: { short: 'N1' } } })
+    expect(crossStore.getSnapshot().t('ui.title.short')).toBe('N1')
+    crossStore.setMessages('en-US', { ui: { 'title.short': 'D2' } })
+    expect(crossStore.getSnapshot().t('ui.title.short')).toBe('D2')
+    crossStore.setMessages('en-US', { ui: { 'title.short': undefined } })
+    expect(crossStore.getSnapshot().t('ui.title.short')).toBe('base')
+    expect(crossStore.getSnapshot().t('ui.sibling')).toBe('S')
+    crossStore.dispose()
   })
 
   it('composeLocalePacks throws on duplicate namespace/key in dev and merges deterministically with deduped warning in prod', () => {
@@ -808,6 +839,23 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
       expect(storeProd.getSnapshot().t('ui.cancel')).toBe('Cancel')
       expect(storeProd.getSnapshot().t('ui.title.short')).toBe('B')
       storeProd.dispose()
+    }
+
+    // Replacing a leaf with a subtree must invalidate the old leaf index so a later flat key does not delete the subtree
+    const p1: LocalePack = { locale: 'en-US', messages: { ui: { title: 'A' } } }
+    const p2: LocalePack = { locale: 'en-US', messages: { ui: { title: { short: 'B', long: 'Long B' } } } }
+    const p3: LocalePack = { locale: 'en-US', messages: { 'ui.title': 'C' } }
+
+    const allAtOnce = composeLocalePacks('en-US', [p1, p2, p3], { dev: false })
+    const twoStage = composeLocalePacks('en-US', [composeLocalePacks('en-US', [p1, p2], { dev: false }), p3], {
+      dev: false,
+    })
+    for (const composed of [allAtOnce, twoStage]) {
+      const storeComposed = createI18nStore({ locale: composed })
+      expect(storeComposed.getSnapshot().t('ui.title')).toBe('C')
+      expect(storeComposed.getSnapshot().t('ui.title.short')).toBe('B')
+      expect(storeComposed.getSnapshot().t('ui.title.long')).toBe('Long B')
+      storeComposed.dispose()
     }
   })
 
