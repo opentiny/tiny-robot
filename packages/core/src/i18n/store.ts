@@ -437,10 +437,15 @@ function createStore(options: CreateI18nStoreOptions) {
 
       const packNorm = normalizeLocaleTag(pack.locale, { fallback: fallbackLocale, devWarnings })
       const targetNorm = normalizeLocaleTag(targetLocale, { fallback: fallbackLocale, devWarnings })
+      const cloned = packNorm.valid ? cloneAndFreezeMessages(pack.messages) : undefined
+
+      // Recheck lifetime and generation after reading/cloning host-owned pack before mutating state.
+      if (internals.disposed || internals.activationGeneration !== generation) {
+        return false
+      }
 
       let changed = false
-      if (packNorm.valid) {
-        const cloned = cloneAndFreezeMessages(pack.messages)
+      if (packNorm.valid && cloned) {
         if (!messagesEqual(basePacks.get(packNorm.baseLocale), cloned)) {
           basePacks.set(packNorm.baseLocale, cloned)
           changed = true
@@ -477,23 +482,27 @@ function createStore(options: CreateI18nStoreOptions) {
     },
   }
 
+  const syncTranslatorSnapshot = (): void => {
+    if (internals.disposed || !options.translator) {
+      return
+    }
+    const next = options.translator.getSnapshot()
+    if (
+      !Object.is(next, currentTranslatorSnapshot) &&
+      (next.version !== currentTranslatorSnapshot?.version ||
+        next.resolve !== currentTranslatorSnapshot?.resolve ||
+        next.locale !== currentTranslatorSnapshot?.locale)
+    ) {
+      currentTranslatorSnapshot = next
+      publish()
+    }
+  }
+
   let unsubscribeTranslator: (() => void) | undefined
   if (options.translator) {
-    unsubscribeTranslator = options.translator.subscribe(() => {
-      if (internals.disposed) {
-        return
-      }
-      const next = options.translator!.getSnapshot()
-      if (
-        !Object.is(next, currentTranslatorSnapshot) &&
-        (next.version !== currentTranslatorSnapshot?.version ||
-          next.resolve !== currentTranslatorSnapshot?.resolve ||
-          next.locale !== currentTranslatorSnapshot?.locale)
-      ) {
-        currentTranslatorSnapshot = next
-        publish()
-      }
-    })
+    unsubscribeTranslator = options.translator.subscribe(syncTranslatorSnapshot)
+    // Sync once after subscribe() so sources initializing silently during subscribe() are reflected immediately.
+    syncTranslatorSnapshot()
   }
 
   const store: I18nStore = {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { createI18nStore, type I18nSource, type LocalePack } from '@opentiny/tiny-robot-core/i18n'
 import TinyRobot, { TrConfigProvider, createTinyRobotConfig, useLocale } from '@opentiny/tiny-robot'
-import { createApp, defineComponent, h, onBeforeUnmount, onMounted, shallowRef } from 'vue'
+import { createApp, defineComponent, h, nextTick, onBeforeUnmount, onMounted, onUnmounted, shallowRef } from 'vue'
 
 const sampleZhCN: LocalePack = Object.freeze({
   locale: 'zh-CN',
@@ -79,6 +79,7 @@ const externalAfterUnmount = shallowRef('')
 const appUseHostA = shallowRef<HTMLElement | null>(null)
 const appUseHostB = shallowRef<HTMLElement | null>(null)
 const appUseHostC = shallowRef<HTMLElement | null>(null)
+const pluginLifecycleReport = shallowRef('')
 let subAppA: ReturnType<typeof createApp> | null = null
 let subAppB: ReturnType<typeof createApp> | null = null
 let subAppC: ReturnType<typeof createApp> | null = null
@@ -96,7 +97,7 @@ function switchExternalAndCheck() {
   externalAfterUnmount.value = externalStore.getSnapshot().t('sample.placeholder')
 }
 
-onMounted(() => {
+onMounted(async () => {
   if (appUseHostA.value) {
     subAppA = createApp({
       render: () => h(LocaleProbe),
@@ -120,6 +121,89 @@ onMounted(() => {
     subAppC.use(createTinyRobotConfig({ i18n: lazySubscribeSourceB }))
     subAppC.mount(appUseHostC.value)
   }
+
+  // Verify plugin unmount still executes root onUnmounted & clears DOM even if unsubscribe throws,
+  // and failed mount (throwing getSnapshot after subscribe) cleans up its subscription.
+  const unmountHost = document.createElement('div')
+  let rootUnmounted = false
+  let throwingUnsubCalls = 0
+  let unmountThrew = false
+  const throwUnsubSource: I18nSource = {
+    getSnapshot: () => externalStore.getSnapshot(),
+    subscribe: () => () => {
+      throwingUnsubCalls += 1
+      throw new Error('unsubscribe failed')
+    },
+  }
+  const unmountApp = createApp(
+    defineComponent({
+      setup() {
+        onUnmounted(() => {
+          rootUnmounted = true
+        })
+        return () => h('span', 'mounted-root')
+      },
+    }),
+  )
+  unmountApp.use(createTinyRobotConfig({ i18n: throwUnsubSource }))
+  unmountApp.mount(unmountHost)
+  try {
+    unmountApp.unmount()
+  } catch {
+    unmountThrew = true
+  }
+  await nextTick()
+  const containerCleared = unmountHost.innerHTML === ''
+
+  // Normal unmount unsubscribes exactly once
+  let normalUnsubCalls = 0
+  const normalSource: I18nSource = {
+    getSnapshot: () => externalStore.getSnapshot(),
+    subscribe: () => () => {
+      normalUnsubCalls += 1
+    },
+  }
+  const normalHost = document.createElement('div')
+  const normalApp = createApp({ render: () => h('span', 'normal') })
+  normalApp.use(createTinyRobotConfig({ i18n: normalSource }))
+  normalApp.mount(normalHost)
+  normalApp.unmount()
+  normalApp.unmount()
+
+  // Failed mount when getSnapshot() throws after subscribe() releases the listener
+  let failedMountListeners = 0
+  let mountThrew = false
+  const failSnapSource: I18nSource = {
+    getSnapshot: () => {
+      throw new Error('snapshot failed on mount')
+    },
+    subscribe: (listener) => {
+      failedMountListeners += 1
+      // Synchronous notification during subscribe must not leak before unsub is saved
+      listener()
+      return () => {
+        failedMountListeners -= 1
+      }
+    },
+  }
+  const failHost = document.createElement('div')
+  const failApp = createApp({ render: () => h('span', 'fail') })
+  failApp.use(createTinyRobotConfig({ i18n: failSnapSource }))
+  try {
+    failApp.mount(failHost)
+  } catch {
+    mountThrew = true
+  }
+
+  pluginLifecycleReport.value = JSON.stringify({
+    rootUnmounted,
+    unmountThrew,
+    throwingUnsubCalls,
+    containerCleared,
+    normalUnsubCalls,
+    mountThrew,
+    failedMountListeners,
+  })
 })
 
 onBeforeUnmount(() => {
@@ -187,6 +271,7 @@ onBeforeUnmount(() => {
     <div ref="appUseHostA" data-testid="i18n-app-use" />
     <div ref="appUseHostB" data-testid="i18n-create-config" />
     <div ref="appUseHostC" data-testid="i18n-plugin-lazy-subscribe" />
+    <output data-testid="i18n-plugin-lifecycle">{{ pluginLifecycleReport }}</output>
 
     <!-- 6. Source initializing locale during subscribe() -->
     <TrConfigProvider :i18n="lazySubscribeSourceA">

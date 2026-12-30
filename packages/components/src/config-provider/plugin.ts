@@ -33,11 +33,22 @@ export function provideTinyRobotConfigOnApp<T>(app: App<T>, options: TinyRobotCo
 
     const subscribe = () => {
       if (cleaned || unsubscribe) return
-      unsubscribe = source.subscribe(() => {
+      let subscribing = true
+      const unsub = source.subscribe(() => {
+        // Ignore synchronous notifications until subscribe() returns so a throwing getSnapshot()
+        // is handled below after the unsubscribe handle is stored and cannot leak the listener.
+        if (cleaned || subscribing) return
         snapshotRef.value = source.getSnapshot()
       })
-      // Read after subscribe() succeeds so sources initializing state during subscribe() are reflected.
-      snapshotRef.value = source.getSnapshot()
+      subscribing = false
+      unsubscribe = unsub
+      try {
+        // Read after subscribe() succeeds so sources initializing state during subscribe() are reflected.
+        snapshotRef.value = source.getSnapshot()
+      } catch (error) {
+        cleanup()
+        throw error
+      }
     }
 
     const cleanup = () => {
@@ -60,8 +71,8 @@ export function provideTinyRobotConfigOnApp<T>(app: App<T>, options: TinyRobotCo
     } else {
       const originalMount = app.mount
       app.mount = (...args) => {
-        subscribe()
         try {
+          subscribe()
           return originalMount.apply(app, args)
         } catch (error) {
           cleanup()
@@ -72,8 +83,11 @@ export function provideTinyRobotConfigOnApp<T>(app: App<T>, options: TinyRobotCo
 
     const originalUnmount = app.unmount
     app.unmount = (...args) => {
-      cleanup()
-      return originalUnmount.apply(app, args)
+      try {
+        cleanup()
+      } finally {
+        originalUnmount.apply(app, args)
+      }
     }
 
     return cleanup

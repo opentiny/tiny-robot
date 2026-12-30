@@ -201,16 +201,40 @@ export function lookupMessageInTree(tree: LocaleMessages | undefined, key: strin
   return isRuntimeMessage(current) ? current : undefined
 }
 
+interface LeafLocation {
+  readonly chain: readonly { record: Record<string, RuntimeMessage | Record<string, unknown>>; key: string }[]
+}
+
+function removeLeafLocation(location: LeafLocation): void {
+  for (let i = location.chain.length - 1; i >= 0; i -= 1) {
+    const { record, key } = location.chain[i]
+    if (i === location.chain.length - 1) {
+      delete record[key]
+    } else {
+      const child = record[key]
+      if (child && !isRuntimeMessage(child) && Object.keys(child).length === 0) {
+        delete record[key]
+      } else {
+        break
+      }
+    }
+  }
+}
+
 function mergeComposedTree(
   target: Record<string, RuntimeMessage | Record<string, unknown>>,
   source: LocaleMessages,
   locale: string,
   dev: boolean,
   prefix: string,
+  leafLocations: Map<string, LeafLocation>,
+  ancestors: readonly { record: Record<string, RuntimeMessage | Record<string, unknown>>; key: string }[],
 ): void {
   for (const [key, value] of Object.entries(source)) {
     const path = prefix ? `${prefix}.${key}` : key
     const hasExisting = Object.prototype.hasOwnProperty.call(target, key)
+    const isLeafValue = isRuntimeMessage(value)
+    const existingLeafLocation = isLeafValue ? leafLocations.get(path) : undefined
 
     if (hasExisting) {
       const message = `[TinyRobot i18n] Duplicate locale ${prefix ? 'key' : 'namespace'} "${path}" while composing locale "${locale}".`
@@ -220,23 +244,38 @@ function mergeComposedTree(
       warnOnce(`compose-dup:${locale}:${path}`, message, true)
 
       const existing = target[key]
-      if (!isRuntimeMessage(existing) && isPlainObject(existing) && !isRuntimeMessage(value) && isPlainObject(value)) {
+      if (!isLeafValue && isPlainObject(value) && !isRuntimeMessage(existing) && isPlainObject(existing)) {
         mergeComposedTree(
           existing as Record<string, RuntimeMessage | Record<string, unknown>>,
           value as LocaleMessages,
           locale,
           dev,
           path,
+          leafLocations,
+          [...ancestors, { record: target, key }],
         )
         continue
       }
+    } else if (existingLeafLocation) {
+      // Cross-representation collision (e.g. flat `'ui.title'` vs nested `{ ui: { title } }`).
+      const message = `[TinyRobot i18n] Duplicate locale key "${path}" while composing locale "${locale}".`
+      if (dev) {
+        throw new Error(message)
+      }
+      warnOnce(`compose-dup:${locale}:${path}`, message, true)
+      removeLeafLocation(existingLeafLocation)
+      leafLocations.delete(path)
     }
 
-    if (isRuntimeMessage(value)) {
+    if (isLeafValue) {
       target[key] = cloneAndFreezeMessageValue(value)
+      leafLocations.set(path, { chain: [...ancestors, { record: target, key }] })
     } else if (isPlainObject(value)) {
       const nested: Record<string, RuntimeMessage | Record<string, unknown>> = Object.create(null)
-      mergeComposedTree(nested, value as LocaleMessages, locale, dev, path)
+      mergeComposedTree(nested, value as LocaleMessages, locale, dev, path, leafLocations, [
+        ...ancestors,
+        { record: target, key },
+      ])
       if (Object.keys(nested).length > 0) {
         target[key] = nested
       }
@@ -268,11 +307,12 @@ export function composeLocalePacks<TMessages extends LocaleMessages = LocaleMess
   const effectiveLocale = normalized.valid ? normalized.baseLocale : locale
 
   const merged: Record<string, RuntimeMessage | Record<string, unknown>> = Object.create(null)
+  const leafLocations = new Map<string, LeafLocation>()
   for (const pack of packs) {
     if (!pack || !isPlainObject(pack.messages)) {
       continue
     }
-    mergeComposedTree(merged, pack.messages, effectiveLocale, dev, '')
+    mergeComposedTree(merged, pack.messages, effectiveLocale, dev, '', leafLocations, [])
   }
 
   const frozenMessages = deepFreezeRecord(merged) as TMessages

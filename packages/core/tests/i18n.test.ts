@@ -601,6 +601,172 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
     store.dispose()
   })
 
+  it('syncs TranslatorSource snapshots initialized silently during subscribe() without double-publishing', () => {
+    const snapV1: TranslatorSnapshot = Object.freeze({
+      version: 1,
+      resolve: (key: string) => (key === 'ui.title' ? 'Title v1' : undefined),
+    })
+    const snapV2: TranslatorSnapshot = Object.freeze({
+      version: 2,
+      resolve: (key: string) => (key === 'ui.title' ? 'Title v2' : undefined),
+    })
+    const snapV3: TranslatorSnapshot = Object.freeze({
+      version: 3,
+      resolve: (key: string) => (key === 'ui.title' ? 'Title v3' : undefined),
+    })
+
+    // Silent update from v1 -> v2 inside subscribe() before registering listener
+    let current = snapV1
+    const listeners = new Set<() => void>()
+    const silentSource: TranslatorSource = {
+      getSnapshot: () => current,
+      subscribe(listener) {
+        current = snapV2
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    }
+
+    const store = createI18nStore({ locale: 'en-US', translator: silentSource })
+    const initial = store.getSnapshot()
+    expect(initial.t('ui.title')).toBe('Title v2')
+
+    // Subsequent updates and dispose continue to work
+    current = snapV3
+    for (const l of listeners) l()
+    expect(store.getSnapshot().t('ui.title')).toBe('Title v3')
+    expect(initial.t('ui.title')).toBe('Title v2')
+
+    store.dispose()
+    expect(listeners.size).toBe(0)
+
+    // Synchronous notification during subscribe() does not double-publish the same version
+    let syncCurrent = snapV1
+    const syncSource: TranslatorSource = {
+      getSnapshot: () => syncCurrent,
+      subscribe(listener) {
+        syncCurrent = snapV2
+        listener()
+        return () => undefined
+      },
+    }
+    const syncStore = createI18nStore({ locale: 'en-US', translator: syncSource })
+    expect(syncStore.getSnapshot().t('ui.title')).toBe('Title v2')
+    expect(syncStore.getSnapshot().version).toBe(initial.version)
+    syncStore.dispose()
+  })
+
+  it('aborts async commit when pack.messages getter re-entrantly calls setLocale or dispose', async () => {
+    const store1 = createI18nStore({
+      locale: 'zh-CN',
+      locales: [sampleZhCN, { locale: 'ja-JP', messages: { sample: { placeholder: 'モデルを選択' } } }],
+    })
+    const reentrantSwitchPack: LocalePack = {
+      locale: 'fr-FR',
+      get messages() {
+        store1.setLocale('ja-JP')
+        return { sample: { placeholder: 'Choisir' } }
+      },
+    }
+    expect(await loadAndActivateLocale(store1, 'fr-FR', async () => reentrantSwitchPack)).toBe(false)
+    expect(store1.getSnapshot().locale).toBe('ja-JP')
+    expect(store1.getSnapshot().t('sample.placeholder')).toBe('モデルを選択')
+    // Stale fr-FR pack was NOT registered
+    expect(deriveLocaleView(store1.getSnapshot(), { locale: 'fr-FR' }).t('sample.placeholder')).toBe('选择模型')
+    store1.dispose()
+
+    const store2 = createI18nStore({ locale: 'zh-CN', locales: [sampleZhCN] })
+    const beforeDispose = store2.getSnapshot()
+    const reentrantDisposePack: LocalePack = {
+      locale: 'fr-FR',
+      get messages() {
+        store2.dispose()
+        return { sample: { placeholder: 'Choisir' } }
+      },
+    }
+    expect(await loadAndActivateLocale(store2, 'fr-FR', async () => reentrantDisposePack)).toBe(false)
+    expect(Object.is(store2.getSnapshot(), beforeDispose)).toBe(true)
+    expect(store2.getSnapshot().locale).toBe('zh-CN')
+  })
+
+  it('preserves explicit non-Han Chinese scripts (e.g. zh-Latn-HK / zh-Latn-CN) without cross-script Han fallback', () => {
+    expect(buildLocaleFallbackChain('zh-Latn-HK', { fallbackLocale: 'en-US' })).toEqual([
+      'zh-Latn-HK',
+      'zh-Latn',
+      'en-US',
+      'en',
+      'zh-CN',
+    ])
+    expect(buildLocaleFallbackChain('zh-Latn-CN', { fallbackLocale: 'en-US' })).toEqual([
+      'zh-Latn-CN',
+      'zh-Latn',
+      'en-US',
+      'en',
+      'zh-CN',
+    ])
+    // Existing Hans/Hant and region rules remain intact
+    expect(buildLocaleFallbackChain('zh-HK')).toEqual(['zh-HK', 'zh-Hant', 'zh-TW', 'zh-CN'])
+    expect(buildLocaleFallbackChain('zh-Hans-HK')).toEqual(['zh-Hans-HK', 'zh-Hans', 'zh-CN'])
+
+    const storeWithLatn = createI18nStore({
+      locale: 'zh-Latn-HK',
+      fallbackLocale: 'en-US',
+      locales: [
+        { locale: 'zh-Latn', messages: { ui: { title: 'Pinyin Title' } } },
+        { locale: 'zh-Hant', messages: { ui: { title: '繁體標題' } } },
+        { locale: 'en-US', messages: { ui: { title: 'English Title' } } },
+      ],
+    })
+    expect(storeWithLatn.getSnapshot().t('ui.title')).toBe('Pinyin Title')
+    storeWithLatn.dispose()
+
+    const storeWithoutLatn = createI18nStore({
+      locale: 'zh-Latn-HK',
+      fallbackLocale: 'en-US',
+      locales: [
+        { locale: 'zh-Hant', messages: { ui: { title: '繁體標題' } } },
+        { locale: 'en-US', messages: { ui: { title: 'English Title' } } },
+      ],
+    })
+    expect(storeWithoutLatn.getSnapshot().t('ui.title')).toBe('English Title')
+    storeWithoutLatn.dispose()
+  })
+
+  it('detects flat-vs-nested duplicate keys in composeLocalePacks in both orders', () => {
+    const flatPack: LocalePack = { locale: 'en-US', messages: { 'ui.title': 'Flat A' } }
+    const nestedPack: LocalePack = { locale: 'en-US', messages: { ui: { title: 'Nested B', sub: 'Keep' } } }
+
+    // Development throws in both orders
+    expect(() => composeLocalePacks('en-US', [flatPack, nestedPack], { dev: true })).toThrow(
+      /Duplicate locale key "ui\.title"/,
+    )
+    expect(() => composeLocalePacks('en-US', [nestedPack, flatPack], { dev: true })).toThrow(
+      /Duplicate locale key "ui\.title"/,
+    )
+
+    // Production warns and lets the later pack win deterministically in both orders
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const flatThenNested = composeLocalePacks('en-US', [flatPack, nestedPack], { dev: false })
+    const store1 = createI18nStore({ locale: flatThenNested })
+    expect(store1.getSnapshot().t('ui.title')).toBe('Nested B')
+    expect(store1.getSnapshot().t('ui.sub')).toBe('Keep')
+    store1.dispose()
+
+    const nestedThenFlat = composeLocalePacks('en-US', [nestedPack, flatPack], { dev: false })
+    const store2 = createI18nStore({ locale: nestedThenFlat })
+    expect(store2.getSnapshot().t('ui.title')).toBe('Flat A')
+    expect(store2.getSnapshot().t('ui.sub')).toBe('Keep')
+    store2.dispose()
+
+    // Single flat-key pack still resolves cleanly
+    const soloFlat = composeLocalePacks('en-US', [flatPack], { dev: true })
+    const store3 = createI18nStore({ locale: soloFlat })
+    expect(store3.getSnapshot().t('ui.title')).toBe('Flat A')
+    store3.dispose()
+
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+  })
+
   it('handles async loadAndActivateLocale races (helper/helper, helper/direct-setLocale, helper/concurrent-setMessages, failure, dispose)', async () => {
     // 1. helper vs helper: slower earlier request resolves after newer request -> stale discarded
     const store1 = createI18nStore({ locale: 'zh-CN', locales: [sampleZhCN] })

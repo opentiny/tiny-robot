@@ -3,10 +3,14 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalSto
 import { LocaleContext } from './context'
 import type { ConfigProviderProps } from './types'
 
-declare const process: { env?: { NODE_ENV?: string } } | undefined
+declare const process: { env: { NODE_ENV?: string } }
 
 function isDevEnvironment(): boolean {
-  return typeof process !== 'undefined' && process?.env != null && process.env.NODE_ENV !== 'production'
+  try {
+    return process.env.NODE_ENV !== 'production'
+  } catch {
+    return false
+  }
 }
 
 export function ConfigProvider(props: ConfigProviderProps) {

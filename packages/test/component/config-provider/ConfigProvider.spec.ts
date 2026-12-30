@@ -72,6 +72,19 @@ test('supports nested ConfigProvider overrides, messages-only no-lang, external 
   await expect(component.getByTestId('i18n-plugin-lazy-subscribe').locator('.probe-placeholder')).toHaveText(
     'Select model',
   )
+
+  // Plugin unmount still runs root onUnmounted & clears DOM if unsubscribe throws, and failed mount cleans up listeners
+  await expect(component.getByTestId('i18n-plugin-lifecycle')).toHaveText(
+    JSON.stringify({
+      rootUnmounted: true,
+      unmountThrew: true,
+      throwingUnsubCalls: 1,
+      containerCleared: true,
+      normalUnsubCalls: 1,
+      mountThrew: true,
+      failedMountListeners: 0,
+    }),
+  )
 })
 
 test('does not leak external I18nSource listeners across repeated SSR renderToString in component and plugin modes', async () => {
