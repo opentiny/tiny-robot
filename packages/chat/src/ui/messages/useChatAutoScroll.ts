@@ -1,5 +1,5 @@
 import { nextTick, onBeforeUnmount, watch, type Ref } from 'vue'
-import { useEventListener, useRafFn, useResizeObserver } from '@vueuse/core'
+import { defaultDocument, useEventListener, useRafFn, useResizeObserver } from '@vueuse/core'
 import { useAutoScroll } from '@opentiny/tiny-robot'
 
 interface UseChatAutoScrollOptions {
@@ -106,14 +106,12 @@ export function useChatAutoScroll({
     })
   }
 
-  useEventListener(scrollRoot, 'scroll', () => checkRendererResume(true), { passive: true })
-  useEventListener(scrollRoot, 'keydown', (event) => {
-    if (event.key !== 'End' || event.defaultPrevented) return
-    const target = event.target as HTMLElement
-    if (target.isContentEditable || target.closest('input, textarea, select')) return
+  function handleEnd(event: KeyboardEvent, target: EventTarget | null) {
+    if (event.key !== 'End' || event.defaultPrevented || !(target instanceof Element)) return
+    if ((target as HTMLElement).isContentEditable || target.closest('input, textarea, select')) return
     const root = scrollRoot()
     if (!root || !root.contains(target)) return
-    let element: HTMLElement | null = target
+    let element: Element | null = target
     while (element && element !== root) {
       if (element.scrollHeight > element.clientHeight) {
         const overflowY = getComputedStyle(element).overflowY
@@ -129,6 +127,17 @@ export function useChatAutoScroll({
     // 通过同一入口清除 Chat 层暂停，避免底层恢复后仍残留锚点状态。
     scrollToBottom()
     event.stopPropagation()
+  }
+
+  let lastPointerPath: EventTarget[] = []
+  useEventListener('pointerdown', (event) => (lastPointerPath = event.composedPath()), { capture: true, passive: true })
+  useEventListener(scrollRoot, 'scroll', () => checkRendererResume(true), { passive: true })
+  useEventListener(scrollRoot, 'keydown', (event) => handleEnd(event, event.target))
+  // 点击消息正文后焦点在 body 上，按键不经过滚动容器。useAutoScroll 在 window 上处理 End，因此在 document 上先行接管
+  useEventListener(defaultDocument, 'keydown', (event: KeyboardEvent) => {
+    if (event.target !== document.body) return
+    // 流式渲染可能已替换被点击的节点，因此取仍在文档中的祖先
+    handleEnd(event, lastPointerPath.find((node) => node instanceof Element && node.isConnected) ?? null)
   })
   useResizeObserver([contentRef, scrollRoot], () => checkRendererResume())
 
