@@ -1,10 +1,10 @@
 import { Extension } from '@tiptap/core'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
-import type { Transaction } from '@tiptap/pm/state'
+import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import type { EditorProps, EditorView } from '@tiptap/pm/view'
+import { isComposingKeyboardEvent } from '../../dom/interaction'
 
 export function isImeKeyEvent(event: KeyboardEvent, view?: EditorView): boolean {
-  return Boolean(view?.composing || event.isComposing || event.keyCode === 229)
+  return Boolean(view?.composing || isComposingKeyboardEvent(event))
 }
 
 export function hasCompositionTransaction(transactions: readonly Transaction[]): boolean {

@@ -24,7 +24,7 @@ import {
 } from '../extensions'
 import { getCombinedStructuredData, getTextFromStructuredData } from '../extensions/template/utils'
 import { EXTENSION_NAMES } from '../extensions/constants'
-import { isImeKeyEvent } from '../extensions/ime'
+import { isImeKeyEvent } from '@opentiny/tiny-robot-core/sender/editor'
 import { SENDER_CONTEXT_KEY, type SenderContext } from '../types/context'
 import { setupSenderContentRegistration } from '../../shared/composables'
 import { useEditor } from './useEditor'

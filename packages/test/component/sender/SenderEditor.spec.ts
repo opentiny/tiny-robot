@@ -262,6 +262,7 @@ test.describe('Sender editor behavior', () => {
     await expect.poll(() => component.getByTestId('model-value').textContent()).toBe('x\n\ny')
     await editor.press('ControlOrMeta+Z')
     await expect(editor.locator(':scope > p')).toHaveText(['before', 'after'])
+    await expect.poll(() => component.getByTestId('selected-text').textContent()).toBe('before\nafter')
     await editor.press('ControlOrMeta+Shift+Z')
     await editor.pressSequentially('!')
     await expect.poll(() => component.getByTestId('model-value').textContent()).toBe('x\n\ny!')
@@ -294,6 +295,14 @@ test.describe('Sender editor behavior', () => {
     await editor.pressSequentially('unchanged')
     await dispatchPaste(editor)
     await expect(editor).toHaveText('unchanged')
+  })
+
+  test('EDITOR-08 falls back to HTML when plain clipboard text is empty', async ({ mount }) => {
+    const component = await mount(SenderEditorFixture, { props: { mode: 'multiple' } })
+    const editor = component.getByTestId('sender-root').locator('[contenteditable="true"]')
+    await editor.focus()
+    await dispatchPaste(editor, '', '<p>from</p><p>HTML</p>')
+    await expect.poll(() => component.getByTestId('model-value').textContent()).toBe('from\nHTML')
   })
 
   test('COMPACT-EDITOR-HISTORY undoes a real edit then restores it with redo', async ({ mount }) => {
