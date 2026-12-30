@@ -12,6 +12,7 @@ decisions:
   - DEC-0002
   - DEC-0003
   - DEC-0004
+  - DEC-0008
 ---
 
 # ModelSelector Specification
@@ -31,7 +32,11 @@ decisions:
 - **核心配置项**：
   - 模型数据：`models`（按 `id` 去重，开发模式对重复 `id` 输出一次告警）、`filterMethod`、`renderTriggerText`。
   - 状态控制：`value` / `defaultValue`、`open` / `defaultOpen`、`featureValues` / `defaultFeatureValues`。
-  - 交互与展示：`closeOnSelect`（默认 `true`）、`disabled`（默认 `false`）、`searchable`（默认 `false`）、`placeholder`（默认 `'选择模型'`）、`searchPlaceholder`（默认 `'搜索模型'`）、`emptyText`（默认 `'暂无可用模型'`）、`variant`（`'outline' | 'ghost' | 'muted'`）、`size`（`'small' | 'normal' | 'large'`）、`placement`（默认 `'bottom-start'`）、`offset`（默认 `8`）、`appendTo`、`panelClass`。
+  - 交互与展示：`closeOnSelect`（默认 `true`）、`disabled`（默认 `false`）、`searchable`（默认 `false`）、`placeholder`（默认解析自当前语言作用域 `modelSelector.placeholder`，无配置时兜底 `'选择模型'`）、`searchPlaceholder`（默认解析自 `modelSelector.searchPlaceholder`，兜底 `'搜索模型'`）、`emptyText`（默认解析自 `modelSelector.emptyText`，兜底 `'暂无可用模型'`）、`variant`（`'outline' | 'ghost' | 'muted'`）、`size`（`'small' | 'normal' | 'large'`）、`placement`（默认 `'bottom-start'`）、`offset`（默认 `8`）、`appendTo`、`panelClass`。
+  - **国际化与文案解析（`DEC-0008`）**：
+    - `ModelSelectorStore` 不直接持有或订阅 `I18nStore`；各框架适配层去除文案 props 的静态中文默认值，单点派生有效文案（`prop ?? locale.t('modelSelector.*')`）并统一传递给 Store、触发器、面板与 ARIA 属性；`undefined` 表示继承语言包，`''` 视为显式空串保留（不使用 `||` 回退）。
+    - 面板打开期间切换语言或更新词典时，仅更新展示文案与属性，严格保留 `open`、搜索 `query`、当前选中值与焦点，不重建 Store 或触发关闭（`I18N-08`）。
+    - 组件根节点与 Teleport / Portal 外置浮层根节点按 `engineering/specs/i18n.md` 同步 `lang`/`dir`：仅当作用域显式配置了有效 `locale` 时写入规范化 `lang`；`dir === 'inherit'` 或无配置路径省略/移除 `dir`（绝不输出无效的 `dir="inherit"`）；显式 `dir="ltr" | "rtl"`（或 `dir="auto"` 解析结果）同步写入组件根与浮层根。
 - **状态归属、初值与生效时机**：
   - **仅用于初始化的值（Init-only）**：`defaultValue`（默认 `null`）、`defaultOpen`（默认 `false`，当初始 `disabled: true` 时收敛为 `false`）、`defaultFeatureValues`（默认 `{}`）。仅在实例创建时读取，后续 `syncConfig` 变更不覆盖已建立的非受控内部态，且初始化过程不发出 `onValueChange` / `onOpenChange` / `onChange`。
   - **持续生效的配置（Live Config）**：`models`、`disabled`、`searchable`、`closeOnSelect`、`placeholder`、`searchPlaceholder`、`emptyText`、`filterMethod`、`renderTriggerText`、`variant`、`size`、`placement`、`offset`、`appendTo`、`panelClass`。在每次 `syncConfig`（或 React 渲染期 `deriveSnapshot(latestConfig)`）即时生效。

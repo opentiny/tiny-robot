@@ -53,6 +53,7 @@ import {
   IconSearch,
   type RawSvgIconDescriptor,
 } from '@opentiny/tiny-robot-svgs/raw'
+import { injectLocale } from '../config-provider/inject-locale'
 import { TrSvgIconDirective, isRawSvgIconDescriptor } from '../svg-icon/tr-svg-icon.directive'
 import {
   TrModelSelectorEmptyDirective,
@@ -84,7 +85,7 @@ let nextAngularInstanceId = 0
     style: 'display: contents',
   },
   template: `
-    <div [class]="rootClassName()">
+    <div [class]="rootClassName()" [attr.lang]="locale().domLang ?? null" [attr.dir]="locale().domDir ?? null">
       <span #referenceEl class="tr-model-selector__anchor">
         <button
           type="button"
@@ -135,7 +136,12 @@ let nextAngularInstanceId = 0
     </div>
 
     <ng-template #dropdownTemplate>
-      <div class="tr-model-selector__dropdown-wrapper" [class.is-positioned]="isPositioned()">
+      <div
+        class="tr-model-selector__dropdown-wrapper"
+        [class.is-positioned]="isPositioned()"
+        [attr.lang]="locale().domLang ?? null"
+        [attr.dir]="locale().domDir ?? null"
+      >
         <div class="tr-model-selector__dropdown-surface">
           <div
             [class]="panelClassName()"
@@ -162,8 +168,8 @@ let nextAngularInstanceId = 0
                   data-model-selector-search-input
                   role="combobox"
                   [value]="snapshot().query"
-                  [placeholder]="searchPlaceholder()"
-                  [attr.aria-label]="searchPlaceholder()"
+                  [placeholder]="effectiveSearchPlaceholder()"
+                  [attr.aria-label]="effectiveSearchPlaceholder()"
                   [attr.aria-controls]="listboxId"
                   [attr.aria-activedescendant]="activeDescendantId()"
                   aria-autocomplete="list"
@@ -188,7 +194,7 @@ let nextAngularInstanceId = 0
                     aria-hidden="true"
                     focusable="false"
                   ></svg>
-                  <span>{{ emptyText() }}</span>
+                  <span>{{ effectiveEmptyText() }}</span>
                 }
               </div>
             }
@@ -199,7 +205,7 @@ let nextAngularInstanceId = 0
               [class.is-empty]="snapshot().isEmpty"
               role="listbox"
               tabindex="-1"
-              [attr.aria-label]="placeholder()"
+              [attr.aria-label]="effectivePlaceholder()"
               [attr.aria-activedescendant]="searchable() ? null : activeDescendantId()"
               (keydown)="onListboxKeydown($event)"
             >
@@ -352,6 +358,7 @@ let nextAngularInstanceId = 0
 export class TrModelSelectorComponent implements OnInit {
   private readonly vcr = inject(ViewContainerRef)
   private readonly destroyRef = inject(DestroyRef)
+  readonly locale = injectLocale()
 
   // Signal Inputs
   readonly models = input<readonly AngularModelSelectorOption[]>([])
@@ -367,9 +374,9 @@ export class TrModelSelectorComponent implements OnInit {
   readonly closeOnSelect = input<boolean>(MODEL_SELECTOR_DEFAULTS.closeOnSelect)
   readonly disabled = input<boolean>(MODEL_SELECTOR_DEFAULTS.disabled)
   readonly searchable = input<boolean>(MODEL_SELECTOR_DEFAULTS.searchable)
-  readonly placeholder = input<string>(MODEL_SELECTOR_DEFAULTS.placeholder)
-  readonly searchPlaceholder = input<string>(MODEL_SELECTOR_DEFAULTS.searchPlaceholder)
-  readonly emptyText = input<string>(MODEL_SELECTOR_DEFAULTS.emptyText)
+  readonly placeholder = input<string | undefined>(undefined)
+  readonly searchPlaceholder = input<string | undefined>(undefined)
+  readonly emptyText = input<string | undefined>(undefined)
   readonly filterMethod = input<AngularModelSelectorFilterMethod | undefined>(undefined)
   readonly variant = input<ModelSelectorVariant>(MODEL_SELECTOR_DEFAULTS.variant)
   readonly size = input<ModelSelectorSize>(MODEL_SELECTOR_DEFAULTS.size)
@@ -432,6 +439,12 @@ export class TrModelSelectorComponent implements OnInit {
   private pendingFocusFrame: { window: Window; id: number } | null = null
   private skipScrollForKey: string | null = null
 
+  readonly effectivePlaceholder = computed(() => this.placeholder() ?? this.locale().t('modelSelector.placeholder'))
+  readonly effectiveSearchPlaceholder = computed(
+    () => this.searchPlaceholder() ?? this.locale().t('modelSelector.searchPlaceholder'),
+  )
+  readonly effectiveEmptyText = computed(() => this.emptyText() ?? this.locale().t('modelSelector.emptyText'))
+
   private readonly coreConfig = computed<ModelSelectorCoreConfig<AngularModelSelectorIcon>>(() => ({
     models: this.models(),
     value: this.modelValue(),
@@ -446,9 +459,9 @@ export class TrModelSelectorComponent implements OnInit {
     closeOnSelect: this.closeOnSelect(),
     disabled: this.disabled(),
     searchable: this.searchable(),
-    placeholder: this.placeholder(),
-    searchPlaceholder: this.searchPlaceholder(),
-    emptyText: this.emptyText(),
+    placeholder: this.effectivePlaceholder(),
+    searchPlaceholder: this.effectiveSearchPlaceholder(),
+    emptyText: this.effectiveEmptyText(),
     filterMethod: this.filterMethod(),
     renderTriggerText: this.renderTriggerText(),
     devWarnings: isDevMode(),
@@ -683,9 +696,9 @@ export class TrModelSelectorComponent implements OnInit {
       closeOnSelect: this.closeOnSelect(),
       disabled: this.disabled(),
       searchable: this.searchable(),
-      placeholder: this.placeholder(),
-      searchPlaceholder: this.searchPlaceholder(),
-      emptyText: this.emptyText(),
+      placeholder: this.effectivePlaceholder(),
+      searchPlaceholder: this.effectiveSearchPlaceholder(),
+      emptyText: this.effectiveEmptyText(),
       filterMethod: this.filterMethod(),
       renderTriggerText: this.renderTriggerText(),
       devWarnings: isDevMode(),

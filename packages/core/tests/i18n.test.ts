@@ -22,30 +22,10 @@ import {
   type TranslatorSource,
 } from '../src/i18n'
 import enUS from '../src/locales/en-US'
+import modelSelectorEnUS from '../src/locales/en-US/model-selector'
 import zhCN from '../src/locales/zh-CN'
+import modelSelectorZhCN from '../src/locales/zh-CN/model-selector'
 import { assertCoreStoreInvariants } from './helpers/storeContract'
-
-const sampleZhCN: LocalePack = Object.freeze({
-  locale: 'zh-CN',
-  messages: Object.freeze({
-    sample: Object.freeze({
-      placeholder: '选择模型',
-      searchPlaceholder: '搜索模型',
-      emptyText: '暂无可用模型',
-    }),
-  }),
-})
-
-const sampleEnUS: LocalePack = Object.freeze({
-  locale: 'en-US',
-  messages: Object.freeze({
-    sample: Object.freeze({
-      placeholder: 'Select model',
-      searchPlaceholder: 'Search models',
-      emptyText: 'No available models',
-    }),
-  }),
-})
 
 function createDeferred<T>() {
   let resolve!: (value: T) => void
@@ -113,20 +93,19 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
     expect(DEFAULT_LOCALE_VIEW.hasExplicitLocale).toBe(false)
     expect(DEFAULT_LOCALE_VIEW.domLang).toBeUndefined()
     expect(DEFAULT_LOCALE_VIEW.domDir).toBeUndefined()
-    expect(zhCN.locale).toBe('zh-CN')
-    expect(enUS.locale).toBe('en-US')
-    expect(Object.isFrozen(zhCN.messages)).toBe(true)
-    expect(Object.isFrozen(enUS.messages)).toBe(true)
+    expect(DEFAULT_LOCALE_VIEW.t('modelSelector.placeholder')).toBe('选择模型')
+    expect(DEFAULT_LOCALE_VIEW.t('modelSelector.searchPlaceholder')).toBe('搜索模型')
+    expect(DEFAULT_LOCALE_VIEW.t('modelSelector.emptyText')).toBe('暂无可用模型')
+    expect(DEFAULT_LOCALE_VIEW.hasMessage('modelSelector.placeholder')).toBe(true)
     expect(DEFAULT_LOCALE_VIEW.hasMessage('nonexistent.key')).toBe(false)
-    expect(DEFAULT_LOCALE_VIEW.t('nonexistent.key')).toBe('nonexistent.key')
   })
 
   it('satisfies shared Core Store invariants (Object.is stability, frozen history, subscription safety)', () => {
     assertCoreStoreInvariants<I18nSnapshot, I18nStore>({
-      createUncontrolled: () => createI18nStore({ locale: 'zh-CN', locales: [sampleZhCN, sampleEnUS] }),
+      createUncontrolled: () => createI18nStore({ locale: 'zh-CN', locales: [zhCN, enUS] }),
       triggerNoop: (store) => {
         store.setLocale('zh-CN')
-        store.registerLocale(sampleZhCN)
+        store.registerLocale(zhCN)
         store.clearMessages()
         store.setFormats({})
       },
@@ -138,7 +117,7 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
       },
       readValue: (snapshot) => ({
         locale: snapshot.locale,
-        placeholder: snapshot.t('sample.placeholder'),
+        placeholder: snapshot.t('modelSelector.placeholder'),
       }),
     })
   })
@@ -205,45 +184,45 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
   })
 
   it('supports layered registerLocale / setMessages leaf deep merge & undefined deletion / clearMessages', () => {
-    const store = createI18nStore({ locale: 'en-US', locales: [sampleZhCN, sampleEnUS] })
+    const store = createI18nStore({ locale: 'en-US', locales: [enUS] })
 
     // Consecutive setMessages across different namespaces do not clobber each other
-    store.setMessages('en-US', { sample: { placeholder: 'Pick a model' } })
+    store.setMessages('en-US', { modelSelector: { placeholder: 'Pick a model' } })
     store.setMessages('en-US', { custom: { greeting: 'Hello {name}' } })
 
-    expect(store.getSnapshot().t('sample.placeholder')).toBe('Pick a model')
-    expect(store.getSnapshot().t('sample.searchPlaceholder')).toBe('Search models')
+    expect(store.getSnapshot().t('modelSelector.placeholder')).toBe('Pick a model')
+    expect(store.getSnapshot().t('modelSelector.searchPlaceholder')).toBe('Search models')
     expect(store.getSnapshot().t('custom.greeting', { name: 'World' })).toBe('Hello World')
 
     // Updating base pack does NOT erase overrides layer
     store.registerLocale({
       locale: 'en-US',
       messages: {
-        sample: {
+        modelSelector: {
           placeholder: 'Base Placeholder',
           searchPlaceholder: 'Base Search',
           emptyText: 'Base Empty',
         },
       },
     })
-    expect(store.getSnapshot().t('sample.placeholder')).toBe('Pick a model')
-    expect(store.getSnapshot().t('sample.searchPlaceholder')).toBe('Base Search')
+    expect(store.getSnapshot().t('modelSelector.placeholder')).toBe('Pick a model')
+    expect(store.getSnapshot().t('modelSelector.searchPlaceholder')).toBe('Base Search')
 
     // Setting a leaf to undefined deletes that override and falls back to base pack
-    store.setMessages('en-US', { sample: { placeholder: undefined } })
-    expect(store.getSnapshot().t('sample.placeholder')).toBe('Base Placeholder')
+    store.setMessages('en-US', { modelSelector: { placeholder: undefined } })
+    expect(store.getSnapshot().t('modelSelector.placeholder')).toBe('Base Placeholder')
     expect(store.getSnapshot().t('custom.greeting', { name: 'World' })).toBe('Hello World')
 
     // Add zh-CN override and verify clearMessages(locale) only clears specified locale
-    store.setMessages('zh-CN', { sample: { placeholder: '自定义中文' } })
+    store.setMessages('zh-CN', { modelSelector: { placeholder: '自定义中文' } })
     store.clearMessages('en-US')
     expect(store.getSnapshot().hasMessage('custom.greeting')).toBe(false)
     store.setLocale('zh-CN')
-    expect(store.getSnapshot().t('sample.placeholder')).toBe('自定义中文')
+    expect(store.getSnapshot().t('modelSelector.placeholder')).toBe('自定义中文')
 
     // clearMessages() without arguments clears all overrides
     store.clearMessages()
-    expect(store.getSnapshot().t('sample.placeholder')).toBe('选择模型')
+    expect(store.getSnapshot().t('modelSelector.placeholder')).toBe('选择模型')
   })
 
   it('composeLocalePacks throws on duplicate namespace/key in dev and merges deterministically with deduped warning in prod', () => {
@@ -293,7 +272,7 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
   it('derives nested views purely without mutating parent store (I18N-03) and preserves DOM lang/dir contracts', () => {
     const parentStore = createI18nStore({
       locale: 'zh-CN',
-      locales: [sampleZhCN, sampleEnUS],
+      locales: [zhCN, enUS],
       dir: 'ltr',
     })
     const parentSnap = parentStore.getSnapshot()
@@ -303,29 +282,29 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
     // Child selects non-current registered locale from parent + adds local override
     const childSnap = deriveLocaleView(parentSnap, {
       locale: 'en-US',
-      messages: { sample: { placeholder: 'Child Pick' } },
+      messages: { modelSelector: { placeholder: 'Child Pick' } },
     })
 
     // Parent is untouched
     expect(parentStore.getSnapshot().locale).toBe('zh-CN')
-    expect(parentStore.getSnapshot().t('sample.placeholder')).toBe('选择模型')
+    expect(parentStore.getSnapshot().t('modelSelector.placeholder')).toBe('选择模型')
 
     // Child uses parent's en-US pack + local override, inherits parent dir when omitted
     expect(childSnap.locale).toBe('en-US')
     expect(childSnap.domLang).toBe('en-US')
     expect(childSnap.dir).toBe('ltr')
     expect(childSnap.domDir).toBe('ltr')
-    expect(childSnap.t('sample.placeholder')).toBe('Child Pick')
-    expect(childSnap.t('sample.searchPlaceholder')).toBe('Search models')
+    expect(childSnap.t('modelSelector.placeholder')).toBe('Child Pick')
+    expect(childSnap.t('modelSelector.searchPlaceholder')).toBe('Search models')
 
     // Parent updates en-US resource -> re-derived child receives update on un-overridden leaves
-    parentStore.setMessages('en-US', { sample: { searchPlaceholder: 'Parent Updated Search' } })
+    parentStore.setMessages('en-US', { modelSelector: { searchPlaceholder: 'Parent Updated Search' } })
     const updatedChildSnap = deriveLocaleView(parentStore.getSnapshot(), {
       locale: 'en-US',
-      messages: { sample: { placeholder: 'Child Pick' } },
+      messages: { modelSelector: { placeholder: 'Child Pick' } },
     })
-    expect(updatedChildSnap.t('sample.placeholder')).toBe('Child Pick')
-    expect(updatedChildSnap.t('sample.searchPlaceholder')).toBe('Parent Updated Search')
+    expect(updatedChildSnap.t('modelSelector.placeholder')).toBe('Child Pick')
+    expect(updatedChildSnap.t('modelSelector.searchPlaceholder')).toBe('Parent Updated Search')
 
     // Explicit dir="inherit" omits domDir even under a parent with dir="ltr"
     const resetDirSnap = deriveLocaleView(parentSnap, { dir: 'inherit' })
@@ -338,11 +317,11 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
     expect(dirOnlySnap.domDir).toBe('rtl')
 
     const messagesOnlySnap = deriveLocaleView(DEFAULT_LOCALE_VIEW, {
-      messages: { sample: { placeholder: 'Custom' } },
+      messages: { modelSelector: { placeholder: 'Custom' } },
     })
     expect(messagesOnlySnap.domLang).toBeUndefined()
     expect(messagesOnlySnap.domDir).toBeUndefined()
-    expect(messagesOnlySnap.t('sample.placeholder')).toBe('Custom')
+    expect(messagesOnlySnap.t('modelSelector.placeholder')).toBe('Custom')
 
     // dir="auto" resolves rtl for Arabic and ltr for English
     const arAutoSnap = deriveLocaleView(DEFAULT_LOCALE_VIEW, { locale: 'ar-SA', dir: 'auto' })
@@ -515,7 +494,7 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
     let currentTranslatorSnap: TranslatorSnapshot = Object.freeze({
       version: 1,
       resolve(key: string) {
-        if (key === 'sample.placeholder') {
+        if (key === 'modelSelector.placeholder') {
           // Literal braces returned by external translator MUST NOT be re-interpolated by Core
           return 'External {literal} v1'
         }
@@ -531,17 +510,17 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
       },
     }
 
-    const store = createI18nStore({ locale: 'en-US', locales: [sampleEnUS], translator })
+    const store = createI18nStore({ locale: 'en-US', locales: [enUS], translator })
     const snap1 = store.getSnapshot()
-    expect(snap1.t('sample.placeholder', { literal: 'SHOULD_NOT_REPLACE' })).toBe('External {literal} v1')
+    expect(snap1.t('modelSelector.placeholder', { literal: 'SHOULD_NOT_REPLACE' })).toBe('External {literal} v1')
     // Returning undefined falls back to Core pack
-    expect(snap1.t('sample.searchPlaceholder')).toBe('Search models')
+    expect(snap1.t('modelSelector.searchPlaceholder')).toBe('Search models')
 
     // Update translator version
     currentTranslatorSnap = Object.freeze({
       version: 2,
       resolve(key: string) {
-        if (key === 'sample.placeholder') {
+        if (key === 'modelSelector.placeholder') {
           return 'External v2'
         }
         return undefined
@@ -551,13 +530,13 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
 
     const snap2 = store.getSnapshot()
     expect(Object.is(snap2, snap1)).toBe(false)
-    expect(snap2.t('sample.placeholder')).toBe('External v2')
+    expect(snap2.t('modelSelector.placeholder')).toBe('External v2')
     // Historical snapshot still uses version 1 translator
-    expect(snap1.t('sample.placeholder')).toBe('External {literal} v1')
+    expect(snap1.t('modelSelector.placeholder')).toBe('External {literal} v1')
 
     // Explicit scope override takes precedence over translator
-    store.setMessages('en-US', { sample: { placeholder: 'Local Override' } })
-    expect(store.getSnapshot().t('sample.placeholder')).toBe('Local Override')
+    store.setMessages('en-US', { modelSelector: { placeholder: 'Local Override' } })
+    expect(store.getSnapshot().t('modelSelector.placeholder')).toBe('Local Override')
 
     store.dispose()
     expect(translatorListeners.size).toBe(0)
@@ -565,7 +544,7 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
 
   it('handles async loadAndActivateLocale races (helper/helper, helper/direct-setLocale, helper/concurrent-setMessages, failure, dispose)', async () => {
     // 1. helper vs helper: slower earlier request resolves after newer request -> stale discarded
-    const store1 = createI18nStore({ locale: 'zh-CN', locales: [sampleZhCN] })
+    const store1 = createI18nStore({ locale: 'zh-CN', locales: [zhCN] })
     const slowEn = createDeferred<LocalePack>()
     const fastJa = createDeferred<LocalePack>()
 
@@ -574,67 +553,67 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
 
     // While loading, old complete locale stays active
     expect(store1.getSnapshot().locale).toBe('zh-CN')
-    expect(store1.getSnapshot().t('sample.placeholder')).toBe('选择模型')
+    expect(store1.getSnapshot().t('modelSelector.placeholder')).toBe('选择模型')
 
     fastJa.resolve({
       locale: 'ja-JP',
-      messages: { sample: { placeholder: 'モデルを選択' } },
+      messages: { modelSelector: { placeholder: 'モデルを選択' } },
     })
     expect(await pJa).toBe(true)
     expect(store1.getSnapshot().locale).toBe('ja-JP')
-    expect(store1.getSnapshot().t('sample.placeholder')).toBe('モデルを選択')
+    expect(store1.getSnapshot().t('modelSelector.placeholder')).toBe('モデルを選択')
 
-    slowEn.resolve(sampleEnUS)
+    slowEn.resolve(enUS)
     expect(await pEn).toBe(false)
     expect(store1.getSnapshot().locale).toBe('ja-JP')
-    expect(store1.getSnapshot().t('sample.placeholder')).toBe('モデルを選択')
+    expect(store1.getSnapshot().t('modelSelector.placeholder')).toBe('モデルを選択')
 
     // 2. helper vs direct setLocale (even to the same active locale!)
-    const store2 = createI18nStore({ locale: 'zh-CN', locales: [sampleZhCN] })
+    const store2 = createI18nStore({ locale: 'zh-CN', locales: [zhCN] })
     const pendingEn = createDeferred<LocalePack>()
     const pPending = loadAndActivateLocale(store2, 'en-US', () => pendingEn.promise)
     // Direct setLocale advances activationGeneration even though locale is still 'zh-CN'
     store2.setLocale('zh-CN')
-    pendingEn.resolve(sampleEnUS)
+    pendingEn.resolve(enUS)
     expect(await pPending).toBe(false)
     expect(store2.getSnapshot().locale).toBe('zh-CN')
 
     // 3. helper vs concurrent setMessages -> overrides preserved when async pack commits into base layer
-    const store3 = createI18nStore({ locale: 'zh-CN', locales: [sampleZhCN] })
+    const store3 = createI18nStore({ locale: 'zh-CN', locales: [zhCN] })
     const deferredEn = createDeferred<LocalePack>()
     const pConcurrent = loadAndActivateLocale(store3, 'en-US', () => deferredEn.promise)
-    store3.setMessages('en-US', { sample: { placeholder: 'Custom Concurrent Override' } })
-    deferredEn.resolve(sampleEnUS)
+    store3.setMessages('en-US', { modelSelector: { placeholder: 'Custom Concurrent Override' } })
+    deferredEn.resolve(enUS)
     expect(await pConcurrent).toBe(true)
     expect(store3.getSnapshot().locale).toBe('en-US')
-    expect(store3.getSnapshot().t('sample.placeholder')).toBe('Custom Concurrent Override')
-    expect(store3.getSnapshot().t('sample.searchPlaceholder')).toBe('Search models')
+    expect(store3.getSnapshot().t('modelSelector.placeholder')).toBe('Custom Concurrent Override')
+    expect(store3.getSnapshot().t('modelSelector.searchPlaceholder')).toBe('Search models')
 
     // 4. loader failure preserves previous locale and rethrows
-    const store4 = createI18nStore({ locale: 'zh-CN', locales: [sampleZhCN] })
+    const store4 = createI18nStore({ locale: 'zh-CN', locales: [zhCN] })
     await expect(
       loadAndActivateLocale(store4, 'en-US', async () => {
         throw new Error('network failed')
       }),
     ).rejects.toThrow('network failed')
     expect(store4.getSnapshot().locale).toBe('zh-CN')
-    expect(store4.getSnapshot().t('sample.placeholder')).toBe('选择模型')
+    expect(store4.getSnapshot().t('modelSelector.placeholder')).toBe('选择模型')
 
     // 5. dispose while async load in flight discards result
-    const store5 = createI18nStore({ locale: 'zh-CN', locales: [sampleZhCN] })
+    const store5 = createI18nStore({ locale: 'zh-CN', locales: [zhCN] })
     const deferredDispose = createDeferred<LocalePack>()
     const pDispose = loadAndActivateLocale(store5, 'en-US', () => deferredDispose.promise)
     store5.dispose()
-    deferredDispose.resolve(sampleEnUS)
+    deferredDispose.resolve(enUS)
     expect(await pDispose).toBe(false)
     expect(store5.getSnapshot().locale).toBe('zh-CN')
     // Already disposed store immediately resolves false
-    expect(await loadAndActivateLocale(store5, 'en-US', async () => sampleEnUS)).toBe(false)
+    expect(await loadAndActivateLocale(store5, 'en-US', async () => enUS)).toBe(false)
   })
 
-  it('memoizes withFallbackLocalePack and exposes base locale packs', () => {
-    expect(zhCN.locale).toBe('zh-CN')
-    expect(enUS.locale).toBe('en-US')
+  it('memoizes withFallbackLocalePack and exposes individual component locale subpaths', () => {
+    expect(modelSelectorZhCN.locale).toBe('zh-CN')
+    expect(modelSelectorEnUS.locale).toBe('en-US')
 
     const extraFallback: LocalePack = {
       locale: 'zh-CN',
@@ -642,12 +621,12 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
         extraComponent: { label: '额外默认中文' },
       },
     }
-    const baseView = createDefaultLocaleView(sampleZhCN)
+    const baseView = createDefaultLocaleView()
     const wrapped1 = withFallbackLocalePack(baseView, extraFallback)
     const wrapped2 = withFallbackLocalePack(baseView, extraFallback)
     expect(Object.is(wrapped1, wrapped2)).toBe(true)
     expect(wrapped1.t('extraComponent.label')).toBe('额外默认中文')
-    expect(wrapped1.t('sample.placeholder')).toBe('选择模型')
+    expect(wrapped1.t('modelSelector.placeholder')).toBe('选择模型')
   })
 
   it('covers edge cases across normalization, fallback chains, formatting, equality, derivation, and disposed stores', async () => {
@@ -721,8 +700,8 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
     expect(Object.is(store.getSnapshot(), snapA)).toBe(false)
 
     // setLocale with LocalePack & invalid inputs
-    store.setLocale(sampleEnUS)
-    expect(store.getSnapshot().t('sample.placeholder')).toBe('Select model')
+    store.setLocale(enUS)
+    expect(store.getSnapshot().t('modelSelector.placeholder')).toBe('Select model')
     store.setLocale('bad!!tag')
     expect(store.getSnapshot().locale).toBe('zh-CN')
     store.registerLocale({ locale: 'bad!!tag', messages: {} })

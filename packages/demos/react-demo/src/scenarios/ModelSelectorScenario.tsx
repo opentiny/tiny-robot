@@ -1,6 +1,16 @@
-import { TrModelSelector, type ModelSelectorSnapshot, type ReactModelSelectorOption } from '@opentiny/tiny-robot-react'
+import enUS from '@opentiny/tiny-robot-core/locales/en-US'
+import zhCN from '@opentiny/tiny-robot-core/locales/zh-CN'
+import {
+  ConfigProvider,
+  TrModelSelector,
+  type Direction,
+  type ModelSelectorSnapshot,
+  type ReactModelSelectorOption,
+} from '@opentiny/tiny-robot-react'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/react'
 import React, { useState } from 'react'
+
+const I18N_LOCALES = [zhCN, enUS] as const
 
 const BETA_ICON_URL =
   'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="%231476ff"/></svg>'
@@ -67,6 +77,8 @@ export function ModelSelectorScenario() {
 
   const [showMountable, setShowMountable] = useState(true)
   const [dynamicModels, setDynamicModels] = useState<readonly ReactModelSelectorOption[]>(shortModels)
+  const [i18nLocale, setI18nLocale] = useState<'zh-CN' | 'en-US'>('zh-CN')
+  const [i18nDir, setI18nDir] = useState<Direction>('inherit')
 
   function handleBasicChange(current: ModelSelectorSnapshot, previous: ModelSelectorSnapshot) {
     if (current.modelId !== previous.modelId) {
@@ -297,6 +309,34 @@ export function ModelSelectorScenario() {
           <div data-testid="model-selector-floating-host">
             <TrModelSelector models={baseModels} defaultValue="alpha" placeholder="Floating host model" />
           </div>
+        </div>
+      </section>
+
+      <section className="demo-card">
+        <h2>7. Internationalization (i18n) &amp; Direction (lang / dir)</h2>
+        <div className="demo-row">
+          <div data-testid="model-selector-i18n-unconfigured">
+            <TrModelSelector models={baseModels} searchable />
+          </div>
+          <button
+            type="button"
+            data-testid="model-selector-i18n-toggle-locale"
+            onClick={() => setI18nLocale((prev) => (prev === 'zh-CN' ? 'en-US' : 'zh-CN'))}
+          >
+            Locale: {i18nLocale}
+          </button>
+          <button
+            type="button"
+            data-testid="model-selector-i18n-toggle-dir"
+            onClick={() => setI18nDir((prev) => (prev === 'inherit' ? 'rtl' : 'inherit'))}
+          >
+            Dir: {i18nDir}
+          </button>
+          <ConfigProvider locale={i18nLocale} locales={I18N_LOCALES} dir={i18nDir}>
+            <div data-testid="model-selector-i18n-dynamic">
+              <TrModelSelector models={baseModels} searchable />
+            </div>
+          </ConfigProvider>
         </div>
       </section>
     </>

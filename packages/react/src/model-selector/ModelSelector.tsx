@@ -481,9 +481,9 @@ export function ModelSelector(props: ModelSelectorProps) {
     closeOnSelect: _closeOnSelect,
     disabled = MODEL_SELECTOR_DEFAULTS.disabled,
     searchable = MODEL_SELECTOR_DEFAULTS.searchable,
-    placeholder = MODEL_SELECTOR_DEFAULTS.placeholder,
-    searchPlaceholder = MODEL_SELECTOR_DEFAULTS.searchPlaceholder,
-    emptyText = MODEL_SELECTOR_DEFAULTS.emptyText,
+    placeholder: _placeholder,
+    searchPlaceholder: _searchPlaceholder,
+    emptyText: _emptyText,
     filterMethod: _filterMethod,
     variant = MODEL_SELECTOR_DEFAULTS.variant,
     size = MODEL_SELECTOR_DEFAULTS.size,
@@ -503,7 +503,10 @@ export function ModelSelector(props: ModelSelectorProps) {
     ...restDivProps
   } = props
 
-  const { store, snapshot } = useModelSelector(props)
+  const { store, snapshot, locale, effectivePlaceholder, effectiveSearchPlaceholder, effectiveEmptyText } =
+    useModelSelector(props)
+  const effectiveLang = restDivProps.lang ?? locale.domLang
+  const effectiveDir = restDivProps.dir ?? locale.domDir
   const reactId = useId().replace(/:/g, '')
   const idPrefix = `tr-model-selector-${reactId}`
   const listboxId = `${idPrefix}-listbox`
@@ -686,6 +689,8 @@ export function ModelSelector(props: ModelSelectorProps) {
     <div
       ref={setFloatingEl}
       className={['tr-model-selector__dropdown-wrapper', isPositioned ? 'is-positioned' : ''].filter(Boolean).join(' ')}
+      lang={effectiveLang}
+      dir={effectiveDir}
     >
       <div className="tr-model-selector__dropdown-surface">
         <ModelSelectorPanelView
@@ -695,9 +700,9 @@ export function ModelSelector(props: ModelSelectorProps) {
           isPositioned={isPositioned}
           listboxId={listboxId}
           optionIdPrefix={idPrefix}
-          placeholder={placeholder}
-          searchPlaceholder={searchPlaceholder}
-          emptyText={emptyText}
+          placeholder={effectivePlaceholder}
+          searchPlaceholder={effectiveSearchPlaceholder}
+          emptyText={effectiveEmptyText}
           size={size}
           panelClass={panelClass}
           onSelect={handleSelectOption}
@@ -713,7 +718,7 @@ export function ModelSelector(props: ModelSelectorProps) {
   ) : null
 
   return (
-    <div {...restDivProps} className={rootClassName}>
+    <div {...restDivProps} className={rootClassName} lang={effectiveLang} dir={effectiveDir}>
       <span ref={referenceRef} className="tr-model-selector__anchor">
         <button
           type="button"
