@@ -777,6 +777,79 @@ for (const entry of ['esm', 'umd'] as const) {
         storePrevThrow.dispose()
         storeNextThrow.dispose()
 
+        // 11. Registered source deactivate() calling destroy() during updateOptions() discards candidate cleanly
+        const storeDeactA = window.localeFixture.createStore({ locale: 'zh-CN' })
+        const storeDeactB = window.localeFixture.createStore({ locale: 'en-US', locales: [window.localeFixture.enUS] })
+        let deactBListeners = 0
+        const trackedDeactB = {
+          getSnapshot: () => storeDeactB.getSnapshot(),
+          subscribe: (listener: () => void) => {
+            deactBListeners += 1
+            const unsub = storeDeactB.subscribe(listener)
+            return () => {
+              deactBListeners -= 1
+              unsub()
+            }
+          },
+        }
+        const qaDeactDestroy = window.localeFixture.create({ i18n: storeDeactA })
+        qaDeactDestroy.registerSource({
+          name: 'destroy-on-deactivate',
+          activate() {},
+          deactivate() {
+            qaDeactDestroy.destroy()
+          },
+        })
+        qaDeactDestroy.updateOptions({ i18n: trackedDeactB })
+        qaDeactDestroy.destroy()
+        const deactDestroyRetainedListeners = deactBListeners
+        storeDeactA.dispose()
+        storeDeactB.dispose()
+
+        // 12. Registered source activate() mutating old source A during enable() cannot overwrite committed source B
+        const storeHandoffA = window.localeFixture.createStore({
+          locale: 'zh-CN',
+          locales: [window.localeFixture.zhCN, window.localeFixture.enUS],
+        })
+        const storeHandoffB = window.localeFixture.createStore({
+          locale: 'en-US',
+          locales: [window.localeFixture.zhCN, window.localeFixture.enUS],
+        })
+        let handoffAListeners = 0
+        const trackedHandoffA = {
+          getSnapshot: () => storeHandoffA.getSnapshot(),
+          subscribe: (listener: () => void) => {
+            handoffAListeners += 1
+            const unsub = storeHandoffA.subscribe(listener)
+            return () => {
+              handoffAListeners -= 1
+              unsub()
+            }
+          },
+        }
+        const qaHandoff = window.localeFixture.create({ i18n: trackedHandoffA })
+        let mutateAOnNextActivate = false
+        qaHandoff.registerSource({
+          name: 'mutate-old-source-on-activate',
+          activate() {
+            if (mutateAOnNextActivate) {
+              mutateAOnNextActivate = false
+              storeHandoffA.setMessages('zh-CN', { quickAssist: { triggerLabel: 'STALE_SOURCE_A' } })
+            }
+          },
+          deactivate() {},
+        })
+        mutateAOnNextActivate = true
+        qaHandoff.updateOptions({ i18n: storeHandoffB })
+        qaHandoff.activate({ anchor, text: 'hello', open: 'trigger' })
+        const handoffCopyText = document
+          .querySelector<HTMLButtonElement>('[data-tr-quick-assist] button')!
+          .textContent?.trim()
+        const handoffARetainedListeners = handoffAListeners
+        qaHandoff.destroy()
+        storeHandoffA.dispose()
+        storeHandoffB.dispose()
+
         return {
           lazyText,
           replacementThrew,
@@ -803,6 +876,9 @@ for (const entry of ['esm', 'umd'] as const) {
           reenterReleaseLiveText,
           prevReleaseThrew,
           throwReleaseLiveText,
+          deactDestroyRetainedListeners,
+          handoffCopyText,
+          handoffARetainedListeners,
         }
       })
 
@@ -837,6 +913,9 @@ for (const entry of ['esm', 'umd'] as const) {
       expect(outcome.reenterReleaseLiveText).toBe('AI Quick Assist')
       expect(outcome.prevReleaseThrew).toBe(true)
       expect(outcome.throwReleaseLiveText).toBe('AI Quick Assist')
+      expect(outcome.deactDestroyRetainedListeners).toBe(0)
+      expect(outcome.handoffCopyText).toBe('AI Quick Assist')
+      expect(outcome.handoffARetainedListeners).toBe(0)
     })
   })
 }

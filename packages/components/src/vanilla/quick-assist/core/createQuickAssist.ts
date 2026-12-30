@@ -225,7 +225,13 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
   let pointerDown = false
   let anchorCleanup: (() => void) | undefined
   let invalidationCleanup: (() => void) | undefined
-  let releaseLocaleSubscription: (() => void) | undefined
+  interface StagedLocaleSubscription {
+    getLatestView: () => VanillaLocaleView
+    activate: () => void
+    deactivate: () => void
+    release: () => void
+  }
+  let activeLocaleSubscription: StagedLocaleSubscription | undefined
   let currentLocaleView: VanillaLocaleView = VANILLA_DEFAULT_LOCALE_VIEW
   let currentCopy: ResolvedQuickAssistCopy = resolveQuickAssistCopy(resolved.explicitText, currentLocaleView)
   const manualOwner = {}
@@ -922,12 +928,6 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
     session?.refreshPosition?.()
   }
 
-  interface StagedLocaleSubscription {
-    getLatestView: () => VanillaLocaleView
-    activate: () => void
-    release: () => void
-  }
-
   const subscribeLocaleSource = (configuration: ResolvedQuickAssistOptions): StagedLocaleSubscription => {
     let active = false
     let released = false
@@ -958,7 +958,10 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
       return {
         getLatestView: () => latestView,
         activate: () => {
-          active = true
+          if (!released) active = true
+        },
+        deactivate: () => {
+          active = false
         },
         release: () => {
           if (released) return
@@ -980,7 +983,10 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
     return {
       getLatestView: () => latestView,
       activate: () => {
-        active = true
+        if (!released) active = true
+      },
+      deactivate: () => {
+        active = false
       },
       release: () => {
         if (released) return
@@ -1004,7 +1010,7 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
 
   try {
     const initialLocale = subscribeLocaleSource(resolved)
-    releaseLocaleSubscription = initialLocale.release
+    activeLocaleSubscription = initialLocale
     currentLocaleView = initialLocale.getLatestView()
     currentCopy = resolveQuickAssistCopy(resolved.explicitText, currentLocaleView)
     const initialModules = createModules(resolved, currentCopy)
@@ -1017,8 +1023,8 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
     installModules(initialModules)
     initialLocale.activate()
   } catch (error) {
-    releaseLocaleSubscription?.()
-    releaseLocaleSubscription = undefined
+    activeLocaleSubscription?.release()
+    activeLocaleSubscription = undefined
     emitError(0, 'config', error)
     throw error
   }
@@ -1045,10 +1051,10 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
   const destroy = (): void => {
     if (destroyed) return
     destroyed = true
-    const releaseLocale = releaseLocaleSubscription
-    releaseLocaleSubscription = undefined
+    const localeSubscription = activeLocaleSubscription
+    activeLocaleSubscription = undefined
     try {
-      releaseLocale?.()
+      localeSubscription?.release()
     } finally {
       for (const entry of sources) unmountSource(entry)
       sources.clear()
@@ -1103,12 +1109,19 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
       return
     }
     if (enabled) disable()
+    if (destroyed || optionsVersion !== startingVersion) {
+      discardCandidate()
+      return
+    }
     unsubscribeSelection?.()
     selectionModule.destroy?.()
     ui.destroy()
-    const prevRelease = nextLocale ? releaseLocaleSubscription : undefined
+    const prevLocale = nextLocale ? activeLocaleSubscription : undefined
     if (nextLocale) {
-      releaseLocaleSubscription = nextLocale.release
+      // Stop old-source delivery ownership at commit before enabling replacement sources,
+      // while deferring external unsubscribe until the replacement is live.
+      prevLocale?.deactivate()
+      activeLocaleSubscription = nextLocale
       currentLocaleView = nextLocale.getLatestView()
     }
     enabled = false
@@ -1119,9 +1132,12 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
     optionsVersion += 1
     installModules(nextModules)
     nextLocale?.activate()
-    if (shouldEnable) enable()
-    else enabled = false
-    prevRelease?.()
+    try {
+      if (shouldEnable) enable()
+      else enabled = false
+    } finally {
+      prevLocale?.release()
+    }
   }
 
   if (resolved.enabled) enable()
