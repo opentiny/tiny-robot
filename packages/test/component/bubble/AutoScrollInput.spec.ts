@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
-import type { Locator } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import AutoScrollInput from './AutoScrollInput.fixture.vue'
 
 const scrollTop = (scroller: Locator) => scroller.evaluate((element) => element.scrollTop)
@@ -54,6 +54,20 @@ const scrollToDistance = async (scroller: Locator, distance: number) => {
   }, distance)
   await waitForStable(scroller)
   await expectDistance(scroller, distance)
+}
+
+const swipe = async (page: Page, target: Locator, moves: [number, number][], fingers = 1) => {
+  const box = (await target.boundingBox())!
+  const session = await page.context().newCDPSession(page)
+  const points = (dx: number, dy: number) =>
+    Array.from({ length: fingers }, (_, id) => ({ id, x: box.x + 40 + id * 60 + dx, y: box.y + 10 + dy }))
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(0, 0) })
+  for (const [dx, dy] of moves) {
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(dx, dy) })
+  }
+  // Lifting a moving finger starts a fling, which scrolls by a varying distance.
+  await waitForStable(page.getByTestId('scroller'))
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
 }
 
 test.use({
@@ -397,4 +411,250 @@ test('upward input that does not scroll the previous container keeps the next on
   await waitForStable(next)
   await grow(component)
   await expectDistance(next, 0)
+})
+
+const pressScrollbar = async (
+  page: Page,
+  scroller: Locator,
+  side: 'left' | 'right' = 'right',
+  button: 'left' | 'right' = 'left',
+) => {
+  const box = (await scroller.boundingBox())!
+  // The thumb touches the lower end of the track while the container is at the bottom.
+  const point = { x: side === 'left' ? box.x + 8 : box.x + box.width - 8, y: box.y + box.height - 20 }
+  await page.mouse.move(point.x, point.y)
+  await page.mouse.down({ button })
+  return point
+}
+
+test('dragging the scrollbar up slightly stops following while content streams', async ({ mount, page }) => {
+  const component = await mount(AutoScrollInput)
+  const scroller = component.getByTestId('scroller')
+  await expectDistance(scroller, 0)
+  await waitForStable(scroller)
+  await component.getByRole('button', { name: 'Start streaming' }).dispatchEvent('click')
+  const { x, y } = await pressScrollbar(page, scroller)
+  await page.mouse.move(x, y - 1)
+  await page.mouse.move(x, y - 2)
+  await page.mouse.up()
+  await expect.poll(() => distanceToBottom(scroller)).toBeGreaterThan(150)
+})
+
+test('dragging the scrollbar up stops following even when content growth raises the position', async ({
+  mount,
+  page,
+}) => {
+  const component = await mount(AutoScrollInput)
+  const scroller = component.getByTestId('scroller')
+  await expectDistance(scroller, 0)
+  await waitForStable(scroller)
+  const before = await scrollTop(scroller)
+  const { x, y } = await pressScrollbar(page, scroller)
+  await grow(component)
+  // Firefox raises scrollTop with the content height while the thumb is held.
+  await scroller.evaluate((element, top) => (element.scrollTop = top), before + 50)
+  await page.mouse.move(x, y - 1)
+  await scroller.evaluate((element, top) => (element.scrollTop = top), before + 50)
+  await page.mouse.up()
+  await waitForStable(scroller)
+  await expectStopped(component)
+})
+
+test('pressing the scrollbar without moving it resumes following on release', async ({ mount, page }) => {
+  const component = await mount(AutoScrollInput)
+  const scroller = component.getByTestId('scroller')
+  await expectDistance(scroller, 0)
+  await waitForStable(scroller)
+  await pressScrollbar(page, scroller)
+  await page.mouse.up()
+  await expectFollowing(component)
+})
+
+test('right-clicking the scrollbar keeps following', async ({ mount, page }) => {
+  const component = await mount(AutoScrollInput)
+  const scroller = component.getByTestId('scroller')
+  await expectDistance(scroller, 0)
+  await waitForStable(scroller)
+  // Chrome on macOS sends no pointerup once the context menu is open, so the button is never released here.
+  await pressScrollbar(page, scroller, 'right', 'right')
+  await expectFollowing(component)
+})
+
+// Ctrl+click opens the context menu on macOS only, so both outcomes are simulated.
+for (const { action, end } of [
+  { action: 'opening the context menu', end: 'contextmenu' },
+  { action: 'dragging up slightly', end: 'pointerup' },
+]) {
+  test(`${action} with Ctrl on the scrollbar ${end === 'pointerup' ? 'stops' : 'keeps'} following`, async ({
+    mount,
+  }) => {
+    const component = await mount(AutoScrollInput)
+    const scroller = component.getByTestId('scroller')
+    await expectDistance(scroller, 0)
+    await waitForStable(scroller)
+    await scroller.evaluate((element, type) => {
+      const { right, bottom } = element.getBoundingClientRect()
+      const init = { pointerId: 1, ctrlKey: true, bubbles: true, clientX: right - 8 }
+      element.dispatchEvent(new PointerEvent('pointerdown', { ...init, clientY: bottom - 20 }))
+      if (type === 'pointerup') element.scrollTop -= 8
+      element.dispatchEvent(new PointerEvent(type, { ...init, clientY: bottom - (type === 'pointerup' ? 22 : 20) }))
+    }, end)
+    await waitForStable(scroller)
+    if (end === 'pointerup') {
+      await expectDistance(scroller, 8)
+      await expectStopped(component)
+    } else await expectFollowing(component)
+  })
+}
+
+test('dragging a scrollbar on the left side up slightly stops following', async ({ mount, page }) => {
+  const component = await mount(AutoScrollInput)
+  const scroller = component.getByTestId('scroller')
+  await scroller.evaluate((element) => (element.style.direction = 'rtl'))
+  await expectDistance(scroller, 0)
+  await waitForStable(scroller)
+  const { x, y } = await pressScrollbar(page, scroller, 'left')
+  await page.mouse.move(x, y - 2)
+  await page.mouse.up()
+  await waitForStable(scroller)
+  // The drag stays within bottomThreshold, so only recognizing the scrollbar can stop following.
+  expect(await distanceToBottom(scroller)).toBeGreaterThan(0)
+  expect(await distanceToBottom(scroller)).toBeLessThan(50)
+  await expectStopped(component)
+})
+
+for (const { action, movement } of [
+  { action: 'dragging the scrollbar up slightly', movement: 8 },
+  { action: 'dragging the scrollbar to the top', movement: 205 },
+  { action: 'pressing the scrollbar without moving it', movement: 0 },
+]) {
+  test(`${action} during a smooth scroll stops following`, async ({ mount, page }) => {
+    const component = await mount(AutoScrollInput)
+    const scroller = component.getByTestId('scroller')
+    await expectDistance(scroller, 0)
+    await scrollToDistance(scroller, 100)
+    await scroller.evaluate((element) => {
+      element.addEventListener(
+        'pointerdown',
+        () => {
+          const distance = element.scrollHeight - element.clientHeight - element.scrollTop
+          element.setAttribute('data-distance', String(distance))
+        },
+        { capture: true, once: true },
+      )
+    })
+    const box = (await scroller.boundingBox())!
+    const x = box.x + box.width - 8
+    // The thumb is about 60px tall and moves 25px, so this point stays on it during the whole animation.
+    const y = box.y + box.height - 43
+    await page.mouse.move(x, y)
+    await component.getByRole('button', { name: 'Smooth scroll to bottom' }).dispatchEvent('click')
+    await scroller.evaluate(async (element) => {
+      const start = element.scrollTop
+      while (element.scrollTop <= start) await new Promise((resolve) => requestAnimationFrame(resolve))
+    })
+    await page.mouse.down()
+    // The press must happen before the animation reaches the bottom.
+    const pressed = Number(await scroller.getAttribute('data-distance'))
+    expect(pressed).toBeGreaterThan(1)
+    await waitForStable(scroller)
+    // Chromium may drop the first move after the animation is interrupted.
+    if (movement) await page.mouse.move(x, y - movement, { steps: movement })
+    await waitForStable(scroller)
+    const released = await scrollTop(scroller)
+    if (movement === 205) expect(released).toBe(0)
+    else if (movement) expect(await distanceToBottom(scroller)).toBeGreaterThan(pressed + movement)
+    await page.mouse.up()
+    await waitForStable(scroller)
+    expect(await scrollTop(scroller)).toBeCloseTo(released, 0)
+    await expectStopped(component)
+  })
+}
+
+test('returning to the bottom within one throttle window resumes following', async ({ mount }) => {
+  const component = await mount(AutoScrollInput, { props: { scrollThrottle: 500 } })
+  const scroller = component.getByTestId('scroller')
+  await expectDistance(scroller, 0)
+  await waitForStable(scroller)
+  await scroller.evaluate(async (element) => {
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+    element.dispatchEvent(new WheelEvent('wheel', { deltaY: -20, bubbles: true }))
+    element.scrollTop -= 20
+    await nextFrame()
+    await nextFrame()
+    element.scrollTop = element.scrollHeight
+    await new Promise((resolve) => setTimeout(resolve, 600))
+  })
+  await expectFollowing(component)
+})
+
+test('swiping down stops following', async ({ mount, page }) => {
+  const component = await mount(AutoScrollInput)
+  const scroller = component.getByTestId('scroller')
+  await expectDistance(scroller, 0)
+  // Chromium starts scrolling only after the finger has moved about 15px.
+  await swipe(
+    page,
+    component.getByTestId('message'),
+    [5, 10, 15, 20, 25, 30, 35].map((y) => [0, y]),
+  )
+  await waitForStable(scroller)
+  expect(await distanceToBottom(scroller)).toBeGreaterThan(0)
+  expect(await distanceToBottom(scroller)).toBeLessThan(50)
+  await expectStopped(component)
+})
+
+test('horizontal swipes and multi-touch gestures keep following', async ({ mount, page }) => {
+  const component = await mount(AutoScrollInput)
+  await expectDistance(component.getByTestId('scroller'), 0)
+  const message = component.getByTestId('message')
+  await swipe(page, message, [
+    [20, 1],
+    [40, 2],
+    [60, 4],
+  ])
+  await expectFollowing(component)
+  await swipe(
+    page,
+    message,
+    [
+      [0, 10],
+      [0, 20],
+      [0, 30],
+    ],
+    2,
+  )
+  await expectFollowing(component)
+})
+
+for (const key of ['ArrowUp', 'PageUp', 'Home', 'Shift+Space']) {
+  test(`${key} after clicking a message stops following in that container only`, async ({ mount, page }) => {
+    // The whole scroll range is within the threshold, so only the key press itself can stop following.
+    const component = await mount(AutoScrollInput, { props: { historyHeight: 60 } })
+    const scroller = component.getByTestId('scroller')
+    await expectDistance(scroller, 0)
+    await expectDistance(component.getByTestId('other-scroller'), 0)
+    await component.getByTestId('message').click()
+    await page.keyboard.press(key)
+    await expect(scroller).toHaveJSProperty('scrollTop', 0)
+    await expectStopped(component)
+    await expectDistance(component.getByTestId('other-scroller'), 0)
+  })
+}
+
+test('ArrowUp stops following after the clicked node is replaced', async ({ mount, page }) => {
+  const component = await mount(AutoScrollInput)
+  const scroller = component.getByTestId('scroller')
+  const message = component.getByTestId('message')
+  await expectDistance(scroller, 0)
+  await waitForStable(scroller)
+  await message.evaluate((element) => (element.innerHTML = '<span>Streamed</span>'))
+  await message.locator('span').click()
+  await message.evaluate((element) => (element.innerHTML = '<span>Streamed again</span>'))
+  await page.keyboard.press('ArrowUp')
+  await waitForStable(scroller)
+  // A single step stays within bottomThreshold, so only the key press itself can stop following.
+  expect(await distanceToBottom(scroller)).toBeGreaterThan(0)
+  expect(await distanceToBottom(scroller)).toBeLessThan(50)
+  await expectStopped(component)
 })
