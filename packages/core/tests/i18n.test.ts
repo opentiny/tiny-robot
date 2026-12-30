@@ -563,6 +563,44 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
     expect(translatorListeners.size).toBe(0)
   })
 
+  it('scopes TranslatorSnapshot with declared locale to its normalized candidate locale across setLocale and derived child views', () => {
+    const enTranslatorSnap: TranslatorSnapshot = Object.freeze({
+      version: 1,
+      locale: 'en_us',
+      resolve(key: string) {
+        if (key === 'sample.placeholder') return 'Translator English'
+        return undefined
+      },
+    })
+    const translator: TranslatorSource = {
+      getSnapshot: () => enTranslatorSnap,
+      subscribe: () => () => undefined,
+    }
+
+    const store = createI18nStore({
+      locale: 'en-US',
+      locales: [sampleZhCN, sampleEnUS],
+      translator,
+    })
+
+    // Matches when active locale is en-US (normalized from en_us)
+    expect(store.getSnapshot().t('sample.placeholder')).toBe('Translator English')
+
+    // Child view locked to zh-CN must NOT be hijacked by parent's en-US translator
+    const zhChild = deriveLocaleView(store.getSnapshot(), { locale: 'zh-CN' })
+    expect(zhChild.t('sample.placeholder')).toBe('选择模型')
+
+    // Direct setLocale('zh-CN') must resolve zh-CN dictionary instead of en-US translator
+    store.setLocale('zh-CN')
+    expect(store.getSnapshot().t('sample.placeholder')).toBe('选择模型')
+
+    // Fallback chain matching en-US (e.g. en-GB -> en -> en-US) still uses en-US translator
+    const gbChild = deriveLocaleView(store.getSnapshot(), { locale: 'en-GB' })
+    expect(gbChild.t('sample.placeholder')).toBe('Translator English')
+
+    store.dispose()
+  })
+
   it('handles async loadAndActivateLocale races (helper/helper, helper/direct-setLocale, helper/concurrent-setMessages, failure, dispose)', async () => {
     // 1. helper vs helper: slower earlier request resolves after newer request -> stale discarded
     const store1 = createI18nStore({ locale: 'zh-CN', locales: [sampleZhCN] })

@@ -27,25 +27,47 @@ export function provideTinyRobotConfigOnApp<T>(app: App<T>, options: TinyRobotCo
 
   if (options.i18n) {
     const source = options.i18n
-    const snapshotRef = shallowRef<I18nSnapshot>(VUE_DEFAULT_LOCALE_VIEW)
-    const unsubscribe = source.subscribe(() => {
+    const snapshotRef = shallowRef<I18nSnapshot | null>(null)
+    let unsubscribe: (() => void) | null = null
+    let cleaned = false
+
+    const subscribe = () => {
+      if (cleaned || unsubscribe) return
+      unsubscribe = source.subscribe(() => {
+        snapshotRef.value = source.getSnapshot()
+      })
+      // Read after subscribe() succeeds so sources initializing state during subscribe() are reflected.
       snapshotRef.value = source.getSnapshot()
-    })
-    // Read after subscribe() succeeds so sources initializing state during subscribe() are reflected.
-    snapshotRef.value = source.getSnapshot()
+    }
+
+    const cleanup = () => {
+      if (cleaned) return
+      cleaned = true
+      unsubscribe?.()
+      unsubscribe = null
+    }
 
     const viewRef = computed<I18nSnapshot>(() => {
-      const base = withFallbackLocalePack(snapshotRef.value, vueZhCN)
+      const base = withFallbackLocalePack(snapshotRef.value ?? source.getSnapshot(), vueZhCN)
       return options.dir !== undefined ? deriveLocaleView(base, { dir: options.dir }) : base
     })
 
     app.provide(LOCALE_CONTEXT_KEY, viewRef)
 
-    let cleaned = false
-    const cleanup = () => {
-      if (cleaned) return
-      cleaned = true
-      unsubscribe()
+    // Defer external subscription until client mount so SSR renderToString never leaks listeners.
+    if ((app as { _container?: unknown })._container) {
+      subscribe()
+    } else {
+      const originalMount = app.mount
+      app.mount = (...args) => {
+        subscribe()
+        try {
+          return originalMount.apply(app, args)
+        } catch (error) {
+          cleanup()
+          throw error
+        }
+      }
     }
 
     const originalUnmount = app.unmount
