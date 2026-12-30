@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/experimental-ct-vue'
 import type { Locator } from '@playwright/test'
 import ChatRenderContext from './ChatRenderContext.fixture.vue'
 import ChatRendererScroll from './ChatRendererScroll.fixture.vue'
+import ChatAnchor from './ChatAnchor.fixture.vue'
 
 const distance = (root: Locator) => root.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)
 const atBottom = (root: Locator) => expect.poll(() => distance(root)).toBeLessThanOrEqual(1)
@@ -103,6 +104,34 @@ test('End clears anchor pause so the next renderer expansion can pause following
   await settle(root)
   await expect(root).toHaveJSProperty('scrollTop', before)
   await component.getByTestId('grow').click()
+  await settle(root)
+  await expect(root).toHaveJSProperty('scrollTop', before)
+})
+
+test('End after clicking a message clears anchor pause so the next renderer expansion can pause following', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 800 })
+  const component = await mount(ChatRenderContext)
+  const root = component.locator('.chat-main-scroll-host')
+  await atBottom(root)
+  await component.getByRole('navigation', { name: 'Content navigation' }).getByRole('button').first().click()
+  await expect.poll(() => root.evaluate((el) => el.scrollTop)).toBeLessThan(30)
+  const probe = component.locator('.context-probe').first()
+  await probe.evaluate((el) => el.insertAdjacentHTML('afterbegin', '<p data-testid="streamed">Streamed</p>'))
+  await probe.getByTestId('streamed').click()
+  // Streaming replaces rendered nodes, including the one that was clicked.
+  await probe.getByTestId('streamed').evaluate((el) => el.remove())
+  await expect(page.locator('body')).toBeFocused()
+  await page.keyboard.press('End')
+  await atBottom(root)
+  await component.getByTestId('grow').dispatchEvent('click')
+  await atBottom(root)
+  const before = await root.evaluate((el) => el.scrollTop)
+  await resize(component.locator('.context-probe').last())
+  await settle(root)
+  await component.getByTestId('grow').dispatchEvent('click')
   await settle(root)
   await expect(root).toHaveJSProperty('scrollTop', before)
 })
@@ -469,6 +498,38 @@ test('changing the scroll root invalidates pending recovery and rebinds it to th
   await atBottom(second)
 })
 
+test('upward input on the previous scroll root does not move the current one', async ({ mount }) => {
+  const component = await mount(ChatRendererScroll)
+  const first = component.getByTestId('first-root')
+  const second = component.getByTestId('second-root')
+  await atBottom(first)
+  await settleRendererRecovery(first)
+  const before = await first.evaluate((el) => el.scrollTop)
+  // The input leaves the first root in place, and the root changes before that is detected.
+  await component.evaluate(async (el) => {
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+    const wheelUp = () => new WheelEvent('wheel', { deltaY: -20, bubbles: true })
+    const firstRoot = el.querySelector('[data-testid="first-root"]')!
+    const secondRoot = el.querySelector('[data-testid="second-root"]')!
+    firstRoot.dispatchEvent(wheelUp())
+    // Moving the messages out would otherwise shrink the first root and lower its scrollTop.
+    const filler = document.createElement('div')
+    filler.style.height = '2000px'
+    firstRoot.append(filler)
+    el.querySelector<HTMLElement>('[data-testid="switch-root"]')!.click()
+    await nextFrame()
+    secondRoot.scrollTop = 500
+    secondRoot.dispatchEvent(wheelUp())
+    secondRoot.scrollTop -= 20
+    for (let i = 0; i < 10; i++) await nextFrame()
+  })
+  await expect(first).toHaveJSProperty('scrollTop', before)
+  await expect(second).toHaveJSProperty('scrollTop', 480)
+  await component.getByTestId('grow').dispatchEvent('click')
+  await settle(second)
+  await expect(second).toHaveJSProperty('scrollTop', 480)
+})
+
 test('changing the scroll root keeps following content growth during its first scroll', async ({ mount }) => {
   const component = await mount(ChatRendererScroll)
   const first = component.getByTestId('first-root')
@@ -702,3 +763,42 @@ for (const position of ['bottom', 'history', 'anchor'] as const) {
     }
   })
 }
+
+test('dragging the Chat scrollbar up slightly keeps the reading position until returning to the bottom', async ({
+  mount,
+  page,
+}) => {
+  const component = await mount(ChatAnchor)
+  const scroller = component.locator('.chat-main-scroll-host')
+  const thumb = component.locator('.tr-layout-proxy-scrollbar__thumb')
+  const growLastMessage = async (height: number) => {
+    const before = await scroller.evaluate((el) => el.scrollHeight)
+    const message = component.locator('.tr-bubble').last()
+    await message.evaluate((el, value) => (el.style.minHeight = `${value}px`), height)
+    await expect.poll(() => scroller.evaluate((el) => el.scrollHeight)).toBeGreaterThan(before + 100)
+    await settle(scroller)
+    await settle(scroller)
+  }
+  await atBottom(scroller)
+  await scroller.hover()
+  const drag = async (movement: number) => {
+    const box = (await thumb.boundingBox())!
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x, y + movement)
+    await page.mouse.up()
+  }
+  await drag(-1)
+  // The drag stays within the 50px threshold, so only the drag direction can stop following.
+  await expect.poll(() => distance(scroller)).toBeGreaterThan(1)
+  expect(await distance(scroller)).toBeLessThan(50)
+  const top = await scroller.evaluate((el) => el.scrollTop)
+  await growLastMessage(300)
+  expect(await scroller.evaluate((el) => el.scrollTop)).toBeCloseTo(top, 0)
+  await drag(200)
+  await atBottom(scroller)
+  await growLastMessage(600)
+  await atBottom(scroller)
+})
