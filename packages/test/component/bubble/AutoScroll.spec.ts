@@ -51,6 +51,63 @@ test.describe('useAutoScroll', () => {
     await expect.poll(edges).toEqual({ top: true, bottom: false, left: true, right: true })
   })
 
+  test('refreshes bottom on resize alone while paused or disabled', async ({ mount }) => {
+    const host = await mount(AutoScrollFixture)
+    const scroller = host.getByTestId('observed-scroll')
+    const bottom = async () => JSON.parse(await host.getByTestId('scroll-edges').innerText()).bottom
+    await expect.poll(bottom).toBe(true)
+    await host.getByRole('button', { name: 'Pause auto scroll' }).click()
+    const top = await scroller.evaluate((el) => el.scrollTop)
+    await host.getByRole('button', { name: 'Grow observed content' }).click()
+    await expect.poll(bottom).toBe(false)
+    await host.getByRole('button', { name: 'Toggle auto scroll' }).click()
+    await scroller.evaluate((el) => (el.style.height = `${el.scrollHeight - el.scrollTop}px`))
+    await expect.poll(bottom).toBe(true)
+    await expect(scroller).toHaveJSProperty('scrollTop', top)
+  })
+
+  test('leaves later positioning alone after End at the bottom', async ({ mount, page }) => {
+    const host = await mount(AutoScrollFixture)
+    const scroller = host.getByTestId('observed-scroll')
+    await expectAtBottom(scroller)
+    await host.getByRole('button', { name: 'Pause auto scroll' }).click()
+    await scroller.evaluate((el) => {
+      el.tabIndex = 0
+      el.focus()
+    })
+    await page.keyboard.press('End')
+    await host.getByRole('button', { name: 'Grow observed content' }).click()
+    await scroller.evaluate((el) => (el.scrollTop = 100))
+    expect(await maxScrollDisplacement(scroller, 100)).toBe(0)
+  })
+
+  test('retains intermediate positions when restarting a smooth scroll', async ({ mount }) => {
+    const host = await mount(AutoScrollFixture)
+    const scroller = host.getByTestId('observed-scroll')
+    await host.getByRole('button', { name: 'Toggle auto scroll' }).click()
+    await host.getByRole('button', { name: 'Grow observed content' }).evaluate((button) => {
+      for (let i = 0; i < 8; i++) (button as HTMLButtonElement).click()
+    })
+    const button = await host.getByRole('button', { name: 'Smooth scroll to bottom' }).elementHandle()
+    const positions = await scroller.evaluate(async (el, trigger) => {
+      const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      const start = () => (trigger as HTMLButtonElement).click()
+      el.scrollTop = 0
+      await frame()
+      start()
+      for (let i = 0; i < 30 && el.scrollTop < 100; i++) await frame()
+      const from = el.scrollTop
+      const bottom = el.scrollHeight - el.clientHeight
+      start()
+      for (let i = 0; i < 30 && el.scrollTop === from; i++) await frame()
+      return { from, next: el.scrollTop, bottom }
+    }, button)
+    expect(positions.from).toBeGreaterThan(0)
+    expect(positions.next).toBeGreaterThan(positions.from)
+    expect(positions.next).toBeLessThan(positions.bottom)
+    await expectAtBottom(scroller)
+  })
+
   test('follows repeated large content growth while at the bottom', async ({ mount }) => {
     const component = await mount(AutoScrollFixture)
     const scroller = component.getByTestId('observed-scroll')

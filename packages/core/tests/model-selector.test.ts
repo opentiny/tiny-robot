@@ -137,6 +137,44 @@ describe('createModelSelectorStore — shared Core store contract', () => {
           store.requestOpen()
         },
       },
+      // Pure highlight movement (without altering selection, query, or models) must preserve Layers 1-3 references.
+      prepareLocalChange: (store) => {
+        store.requestOpen()
+      },
+      triggerLocalChange: (store) => {
+        store.setHighlightedKey('id:beta')
+      },
+      readLocalState: (snapshot) => snapshot.highlightedKey,
+      readStableSlices: (snapshot) => ({
+        normalizedOptions: snapshot.normalizedOptions,
+        duplicateIds: snapshot.duplicateIds,
+        visibleOptions: snapshot.visibleOptions,
+        groups: snapshot.groups,
+        currentOption: snapshot.currentOption,
+        currentFields: snapshot.currentFields,
+        currentValues: snapshot.currentValues,
+      }),
+      // Render-phase deriveSnapshot must converge closed transient state (query/highlightedKey)
+      // identically to post-commit getSnapshot after silentConfigOnly sync.
+      silentSyncConsistency: {
+        createStore: () => {
+          const store = createModelSelectorStore({
+            models: SAMPLE_MODELS,
+            value: 'alpha',
+            open: true,
+            searchable: true,
+          })
+          store.setQuery('model')
+          store.setHighlightedKey('id:beta')
+          return store
+        },
+        nextConfig: {
+          models: SAMPLE_MODELS,
+          value: 'alpha',
+          open: false,
+          searchable: true,
+        },
+      },
     })
   })
 
@@ -179,7 +217,155 @@ describe('createModelSelectorStore — shared Core store contract', () => {
           store.selectOption('beta')
         },
       },
+      silentSyncConsistency: {
+        createStore: () => {
+          const store = createModelSelectorStore({
+            models: SAMPLE_MODELS,
+            value: 'alpha',
+            open: true,
+            searchable: true,
+          })
+          store.setQuery('beta')
+          return store
+        },
+        nextConfig: {
+          models: SAMPLE_MODELS,
+          value: 'alpha',
+          open: true,
+          disabled: true,
+          searchable: true,
+        },
+      },
     })
+  })
+
+  it('satisfies silentSyncConsistency when an uncontrolled open store becomes disabled', () => {
+    const baseConfig: ModelSelectorCoreConfig = {
+      models: SAMPLE_MODELS,
+      defaultValue: 'alpha',
+      defaultOpen: false,
+      searchable: true,
+    }
+
+    assertCoreStoreInvariants<ModelSelectorDerivedState, ModelSelectorStore, ModelSelectorCoreConfig>({
+      createUncontrolled: () => createModelSelectorStore(baseConfig),
+      triggerNoop: (store) => {
+        store.requestClose()
+      },
+      triggerChange: (store) => {
+        store.requestOpen()
+      },
+      triggerSecondChange: (store) => {
+        store.requestClose()
+      },
+      readValue: (snapshot) => ({
+        rawOpen: snapshot.rawOpen,
+        isOpen: snapshot.isOpen,
+        query: snapshot.query,
+      }),
+      sameConfig: baseConfig,
+      silentSyncConsistency: {
+        createStore: () => {
+          const store = createModelSelectorStore({
+            models: SAMPLE_MODELS,
+            defaultValue: 'alpha',
+            defaultOpen: true,
+            searchable: true,
+          })
+          store.setQuery('alpha')
+          store.setHighlightedKey('id:alpha')
+          return store
+        },
+        nextConfig: {
+          models: SAMPLE_MODELS,
+          defaultValue: 'alpha',
+          defaultOpen: true,
+          disabled: true,
+          searchable: true,
+        },
+      },
+    })
+  })
+
+  it('satisfies silentSyncConsistency when searchable toggles from false to true after setQuery', () => {
+    const baseConfig: ModelSelectorCoreConfig = {
+      models: SAMPLE_MODELS,
+      defaultValue: 'alpha',
+      defaultOpen: false,
+      searchable: false,
+    }
+
+    assertCoreStoreInvariants<ModelSelectorDerivedState, ModelSelectorStore, ModelSelectorCoreConfig>({
+      createUncontrolled: () => createModelSelectorStore(baseConfig),
+      triggerNoop: (store) => {
+        store.requestClose()
+      },
+      triggerChange: (store) => {
+        store.requestOpen()
+      },
+      triggerSecondChange: (store) => {
+        store.requestClose()
+      },
+      readValue: (snapshot) => ({
+        isOpen: snapshot.isOpen,
+        searchable: snapshot.searchable,
+        query: snapshot.query,
+        visibleIds: snapshot.visibleOptions.map((option) => option.id),
+      }),
+      sameConfig: baseConfig,
+      silentSyncConsistency: {
+        createStore: () => {
+          const store = createModelSelectorStore({
+            models: SAMPLE_MODELS,
+            value: 'alpha',
+            open: true,
+            searchable: false,
+          })
+          store.setQuery('Beta')
+          return store
+        },
+        nextConfig: {
+          models: SAMPLE_MODELS,
+          value: 'alpha',
+          open: true,
+          searchable: true,
+        },
+      },
+    })
+
+    // Explicitly verify render-phase deriveSnapshot resets stale query identically to post-commit getSnapshot
+    // on searchable false -> true, and still allows subsequent searches once committed.
+    const store = createModelSelectorStore({
+      models: SAMPLE_MODELS,
+      value: 'alpha',
+      open: true,
+      searchable: false,
+    })
+    store.setQuery('Beta')
+
+    const enabledSearchConfig: ModelSelectorCoreConfig = {
+      models: SAMPLE_MODELS,
+      value: 'alpha',
+      open: true,
+      searchable: true,
+    }
+    const preSyncDerived = store.deriveSnapshot(enabledSearchConfig)
+    expect(preSyncDerived.searchable).toBe(true)
+    expect(preSyncDerived.query).toBe('')
+    expect(preSyncDerived.visibleOptions.map((option) => option.id)).toEqual(['alpha', 'locked', 'beta'])
+
+    store.syncConfig(enabledSearchConfig, { silentConfigOnly: true })
+    const postSyncSnapshot = store.getSnapshot()
+    expect(postSyncSnapshot.searchable).toBe(true)
+    expect(postSyncSnapshot.query).toBe('')
+    expect(postSyncSnapshot.visibleOptions.map((option) => option.id)).toEqual(['alpha', 'locked', 'beta'])
+
+    // Subsequent searches while searchable remains true continue filtering normally.
+    store.setQuery('Beta')
+    expect(store.getSnapshot().query).toBe('Beta')
+    expect(store.getSnapshot().visibleOptions.map((option) => option.id)).toEqual(['beta'])
+    expect(store.deriveSnapshot(enabledSearchConfig).query).toBe('Beta')
+    expect(store.deriveSnapshot(enabledSearchConfig).visibleOptions.map((option) => option.id)).toEqual(['beta'])
   })
 
   it('notifies snapshot subscribers before semantic callbacks and supports re-entrant commands', () => {

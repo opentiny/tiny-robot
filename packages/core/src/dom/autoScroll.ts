@@ -1,5 +1,11 @@
 import { bindScrollInput } from './scrollInput'
 
+interface CommandWait {
+  reason: 'render' | 'input' | 'restart'
+  automatic: boolean
+  release: () => void
+}
+
 export interface AutoScrollControllerOptions {
   enabled?: boolean
   scrollOnMount?: boolean
@@ -40,12 +46,13 @@ export function createAutoScrollController({
   let throttleTimer: number | undefined
   let idleTimer: number | undefined
   let revision = 0
-  let renderWait: { automatic: boolean; cancel: () => void } | undefined
+  let commandWait: CommandWait | undefined
   let unbindInput: (() => void) | undefined
   let hold: { top: number } | 'interrupted' | undefined
   let destroyed = false
   let following: 'initial' | 'active' | 'reading' | 'paused' = 'initial'
-  let pendingEnd: 'automatic' | 'manual' | 'keyboard' | undefined
+  let pendingEnd: { source: 'automatic' | 'manual' | 'keyboard'; started: boolean } | undefined
+  let interruptedSmooth = false
   let previousTop = 0
 
   const nearBottom = (el: Element, threshold = bottomThreshold) =>
@@ -60,8 +67,8 @@ export function createAutoScrollController({
   function cancelPending() {
     revision++
     hold = undefined
-    renderWait?.cancel()
-    renderWait = undefined
+    commandWait?.release()
+    commandWait = undefined
     cancelFrame()
     view?.clearTimeout(idleTimer)
     idleTimer = undefined
@@ -69,10 +76,13 @@ export function createAutoScrollController({
   }
 
   function stopScrolling() {
-    const smooth = pendingEnd === 'automatic' || pendingEnd === 'manual'
+    const smooth = pendingEnd && pendingEnd.source !== 'keyboard'
     cancelPending()
     // Native smooth scrolling outlives animation frames and event listeners.
-    if (smooth && root) root.scrollTo({ top: root.scrollTop, left: root.scrollLeft, behavior: 'instant' })
+    if (smooth && root) {
+      interruptedSmooth = true
+      root.scrollTo({ top: root.scrollTop, left: root.scrollLeft, behavior: 'instant' })
+    }
   }
 
   function pause() {
@@ -80,14 +90,17 @@ export function createAutoScrollController({
     stopScrolling()
   }
 
+  function isSmooth(target: Element, behavior: ScrollBehavior) {
+    return behavior === 'smooth' || (behavior === 'auto' && view?.getComputedStyle(target).scrollBehavior === 'smooth')
+  }
+
   function moveToBottom(target: Element, behavior: ScrollBehavior, source: 'automatic' | 'manual') {
+    interruptedSmooth = false
     target.scrollTo({ top: target.scrollHeight, behavior })
     // The browser may coalesce this scroll event with the user's first upward movement.
     previousTop = target.scrollTop
-    const moving =
-      target.scrollHeight - target.clientHeight - previousTop > 1 &&
-      (behavior === 'smooth' || (behavior === 'auto' && view?.getComputedStyle(target).scrollBehavior === 'smooth'))
-    pendingEnd = moving ? source : undefined
+    const moving = target.scrollHeight - target.clientHeight - previousTop > 1 && isSmooth(target, behavior)
+    pendingEnd = moving ? { source, started: false } : undefined
   }
 
   async function issueScroll(behavior: ScrollBehavior, source: 'automatic' | 'manual' | 'settle') {
@@ -95,22 +108,35 @@ export function createAutoScrollController({
     following = 'active'
     if (!root) return
     const command = revision
-    if (afterRender) {
-      // An adapter's render hook may never complete once its viewport is gone.
-      const cancelled = new Promise<void>((resolve) => {
-        renderWait = { automatic: source === 'automatic', cancel: resolve }
+    const waitFor = (reason: CommandWait['reason']) =>
+      new Promise<void>((resolve) => {
+        const id = reason === 'restart' ? view?.requestAnimationFrame(() => resolve()) : undefined
+        commandWait = {
+          automatic: source === 'automatic',
+          reason,
+          release() {
+            if (id !== undefined) view?.cancelAnimationFrame(id)
+            resolve()
+          },
+        }
       })
-      try {
+    try {
+      // An adapter's render hook may never complete once its viewport is gone.
+      if (afterRender) {
+        const cancelled = waitFor('render')
         await Promise.race([afterRender(), cancelled])
-      } catch (error) {
-        // Only an explicit command has a caller to receive a failed render.
-        if (command === revision && source === 'manual') throw error
-        return
-      } finally {
-        if (command === revision) renderWait = undefined
-      }
-    } else {
-      await Promise.resolve()
+      } else await Promise.resolve()
+      // Chromium can drop a second smooth request in the same frame as an instant stop.
+      if (command === revision && view && interruptedSmooth && isSmooth(root, behavior)) await waitFor('restart')
+      // A nested gesture may settle before or after render. Only confirmed
+      // upward movement invalidates the command and its requested behavior.
+      while (command === revision && hold) await waitFor('input')
+    } catch (error) {
+      // Only an explicit command has a caller to receive a failed render.
+      if (command === revision && source === 'manual') throw error
+      return
+    } finally {
+      if (command === revision) commandWait = undefined
     }
     if (!root || command !== revision || (source === 'automatic' && !enabled)) return
     moveToBottom(root, behavior, source === 'settle' ? 'manual' : source)
@@ -123,7 +149,7 @@ export function createAutoScrollController({
   function scheduleScroll() {
     // An in-flight command already reads the latest height after render. Do not
     // supersede its behavior (notably smooth scrolling) with a resize.
-    if (!view || frame !== undefined || !enabled || following !== 'active' || hold || renderWait) return
+    if (!view || frame !== undefined || !enabled || following !== 'active' || hold || commandWait) return
     frame = view.requestAnimationFrame(() => {
       frame = undefined
       if (root && enabled && following === 'active') void issueScroll('auto', 'automatic')
@@ -134,7 +160,7 @@ export function createAutoScrollController({
     if (value === enabled) return
     enabled = value
     if (enabled) scheduleScroll()
-    else if (pendingEnd === 'automatic' || renderWait?.automatic) stopScrolling()
+    else if (pendingEnd?.source === 'automatic' || commandWait?.automatic) stopScrolling()
     else if (!hold) cancelFrame()
   }
 
@@ -144,10 +170,18 @@ export function createAutoScrollController({
     if (root && view) onArrivedChange?.(scrollEdges(root, view))
   }
 
+  function scheduleEdges() {
+    if (!onArrivedChange || !view) return
+    if (!scrollThrottle) publishEdges()
+    else if (throttleTimer === undefined) throttleTimer = view.setTimeout(publishEdges, scrollThrottle)
+  }
+
   function finishScroll() {
     if (throttleTimer !== undefined) publishEdges()
-    if (pendingEnd) {
-      const source = pendingEnd === 'automatic' ? 'automatic' : 'settle'
+    // Cancelling a previous animation can deliver scrollend before the new
+    // animation has moved at all.
+    if (pendingEnd?.started) {
+      const source = pendingEnd.source === 'automatic' ? 'automatic' : 'settle'
       pendingEnd = undefined
       void issueScroll('auto', source)
     }
@@ -157,6 +191,7 @@ export function createAutoScrollController({
     if (!view || !root) return
     // A reversal can start and finish between two throttled edge notifications.
     const current = root.scrollTop
+    if (pendingEnd && current > previousTop) pendingEnd.started = true
     if (following !== 'paused' && hold !== 'interrupted') {
       if ((hold && current < hold.top) || (current < previousTop && !nearBottom(root))) {
         stopFollowing()
@@ -167,11 +202,10 @@ export function createAutoScrollController({
     // WebKit can dispatch scroll before wheel. Keep the baseline for a small
     // upward movement until input confirms it or the viewport reaches bottom.
     if (following !== 'active' || current >= previousTop || nearBottom(root, 0.5)) previousTop = current
-    if (!scrollThrottle) publishEdges()
-    else if (throttleTimer === undefined) throttleTimer = view.setTimeout(publishEdges, scrollThrottle)
+    scheduleEdges()
 
     // Browsers without scrollend still need to settle a smooth scroll or End key.
-    if (pendingEnd) {
+    if (pendingEnd?.started) {
       view.clearTimeout(idleTimer)
       idleTimer = view.setTimeout(finishScroll, scrollThrottle + 200)
     }
@@ -188,7 +222,7 @@ export function createAutoScrollController({
   // until the browser reports the movement or the input has settled.
   function beginHold() {
     if (!root) return
-    cancelPending()
+    cancelFrame()
     previousTop = Math.max(previousTop, root.scrollTop)
     const current = { top: previousTop }
     hold = current
@@ -200,6 +234,7 @@ export function createAutoScrollController({
       else if (remaining-- > 0) frame = view.requestAnimationFrame(confirm)
       else {
         hold = undefined
+        if (commandWait?.reason === 'input') commandWait.release()
         scheduleScroll()
       }
     }
@@ -239,6 +274,7 @@ export function createAutoScrollController({
     unbindInput?.()
     unbindInput = undefined
     stopScrolling()
+    interruptedSmooth = false
     view?.clearTimeout(throttleTimer)
     throttleTimer = undefined
     observer?.disconnect()
@@ -254,6 +290,7 @@ export function createAutoScrollController({
       publishEdges()
       return
     }
+    scheduleEdges()
     scheduleScroll()
   }
 
@@ -274,7 +311,7 @@ export function createAutoScrollController({
           upward: onUpwardInput,
           press: onScrollbarPress,
           end: () => {
-            if (following !== 'active') pendingEnd = 'keyboard'
+            if (following !== 'active' && !nearBottom(target, 1)) pendingEnd = { source: 'keyboard', started: true }
           },
         })
       }

@@ -122,6 +122,57 @@ describe('auto scroll', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it.each([false, true])(
+    'preserves a manual smooth command across isolated wheel input (enabled: %s)',
+    async (enabled) => {
+      const { root, content, scroll } = viewport({ animate: true })
+      const nested = document.createElement('div')
+      nested.style.overflowY = 'auto'
+      nested.style.overscrollBehaviorY = 'contain'
+      Object.defineProperty(nested, 'scrollHeight', { value: 300 })
+      content.append(nested)
+      let render!: () => void
+      const rendered = new Promise<void>((resolve) => {
+        render = resolve
+      })
+      const controller = createAutoScrollController({ enabled, scrollOnMount: false, afterRender: () => rendered })
+      controller.setElements(root, content)
+      scroll(200)
+      const done = vi.fn()
+      const command = controller.scrollToBottom('smooth').then(done)
+      nested.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -5 }))
+      // Exercise both orders of render completion and outer movement confirmation.
+      if (enabled) render()
+      await vi.advanceTimersByTimeAsync(enabled ? 32 : 160)
+      expect(done).not.toHaveBeenCalled()
+      if (!enabled) render()
+      await vi.advanceTimersByTimeAsync(160)
+      await command
+      expect(root.scrollTop).toBe(200)
+      scroll(350)
+      root.dispatchEvent(new Event('scrollend'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(root.scrollTop).toBe(400)
+      controller.destroy()
+    },
+  )
+
+  it('cancels a rendered manual command when the outer viewport does move upward', async () => {
+    const { root, content, scroll } = viewport()
+    const controller = createAutoScrollController({ scrollOnMount: false, afterRender: async () => {} })
+    controller.setElements(root, content)
+    scroll(200)
+    const command = controller.scrollToBottom()
+    root.dispatchEvent(new WheelEvent('wheel', { deltaY: -5, shiftKey: true }))
+    await vi.advanceTimersByTimeAsync(16)
+    expect(root.scrollTop).toBe(200)
+    scroll(198)
+    await command
+    await vi.advanceTimersByTimeAsync(160)
+    expect(root.scrollTop).toBe(198)
+    controller.destroy()
+  })
+
   it('keeps the initial smooth command pending through resize until rendering completes', async () => {
     const { root, content, grow, scroll } = viewport({ animate: true })
     let render!: () => void
@@ -284,6 +335,28 @@ describe('auto scroll', () => {
     controller.destroy()
   })
 
+  it('throttles resize-only edges while following is disabled', () => {
+    const { root, content, grow } = viewport()
+    root.scrollTop = 400
+    let bottom = false
+    const controller = createAutoScrollController({
+      enabled: false,
+      scrollThrottle: 100,
+      onArrivedChange: (edges) => {
+        bottom = edges.bottom
+      },
+    })
+    controller.setElements(root, content)
+    grow()
+    vi.advanceTimersByTime(50)
+    grow()
+    expect(bottom).toBe(true)
+    vi.advanceTimersByTime(50)
+    expect(bottom).toBe(false)
+    expect(root.scrollTop).toBe(400)
+    controller.destroy()
+  })
+
   it('cancels pending automatic work on disable without dropping a manual command', async () => {
     const { root, content, grow } = viewport()
     const controller = createAutoScrollController()
@@ -361,6 +434,42 @@ describe('auto scroll', () => {
     scroll(50)
     await vi.advanceTimersByTimeAsync(300)
     expect(root.scrollTop).toBe(50)
+    controller.destroy()
+  })
+
+  it('ignores a delayed scrollend until the new smooth command moves', async () => {
+    const { root, content, scroll } = viewport({ animate: true })
+    const controller = createAutoScrollController({ enabled: false })
+    controller.setElements(root, content)
+    await controller.scrollToBottom('smooth')
+    scroll(120)
+    const restart = controller.scrollToBottom('smooth')
+    await vi.advanceTimersByTimeAsync(32)
+    await restart
+    root.dispatchEvent(new Event('scrollend'))
+    await Promise.resolve()
+    expect(root.scrollTop).toBe(120)
+    scroll(320)
+    root.dispatchEvent(new Event('scrollend'))
+    await Promise.resolve()
+    expect(root.scrollTop).toBe(400)
+    controller.destroy()
+  })
+
+  it.each(['pause', 'rebind', 'destroy'])('releases a smooth restart on %s before the next frame', async (action) => {
+    const { root, content, scroll } = viewport({ animate: true })
+    const controller = createAutoScrollController({ enabled: false })
+    controller.setElements(root, content)
+    await controller.scrollToBottom('smooth')
+    scroll(120)
+    const restart = controller.scrollToBottom('smooth')
+    await vi.advanceTimersByTimeAsync(0)
+    if (action === 'pause') controller.pause()
+    if (action === 'rebind') controller.setElements(viewport().root)
+    if (action === 'destroy') controller.destroy()
+    await restart
+    expect(vi.getTimerCount()).toBe(0)
+    expect(root.scrollTop).toBe(120)
     controller.destroy()
   })
 
