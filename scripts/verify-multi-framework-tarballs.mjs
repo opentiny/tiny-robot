@@ -706,6 +706,8 @@ import { canSubmitSender, type SenderSubmissionInput } from '@opentiny/tiny-robo
 import * as sender from '@opentiny/tiny-robot-core/sender'
 import { createSenderEditorExtensions, handleSenderPlainTextPaste, hasCompositionTransaction, isImeKeyEvent, type SenderEditorExtensionOptions } from '@opentiny/tiny-robot-core/sender/editor'
 import {
+  bindCopyCleanup,
+  createAutoScrollController,
   createCloseFocusIntent,
   createFloatingController,
   observeFocusInside,
@@ -718,6 +720,17 @@ import { createAnchorStore } from '@opentiny/tiny-robot-core/anchor'
 import { Anchor as AnchorSubpath } from '@opentiny/tiny-robot-react/anchor'
 import { IconDeepseek as ReactIcon } from '@opentiny/tiny-robot-svgs/react'
 import { IconDeepseek as RawIcon } from '@opentiny/tiny-robot-svgs/raw'
+
+export function bindTranscript(root: HTMLElement, content: HTMLElement) {
+  const controller = createAutoScrollController()
+  controller.setElements(root, content)
+  const scrolling: Promise<void> = controller.scrollToBottom('smooth')
+  const unbind: () => void = bindCopyCleanup(root)
+  controller.pause()
+  controller.destroy()
+  unbind()
+  return scrolling
+}
 
 export type SenderInputs = [
   SenderSubmissionInput, sender.SenderSubmissionInput, sender.SenderContentInput, sender.SenderClearButtonInput,
@@ -759,8 +772,10 @@ export const check = [
   )
 
   const assertDisjointCoreExports = [
-    'const overlappingExports = Object.keys(coreDom).filter((name) => Object.hasOwn(coreRoot, name));',
-    "if (overlappingExports.length > 0) throw new Error('Core root and /dom share exports: ' + overlappingExports.join(', '));",
+    'const overlappingExports = Object.keys(coreDom).filter((name) => Object.hasOwn(coreRoot, name) || Object.hasOwn(coreBubble, name));',
+    "if (overlappingExports.length > 0) throw new Error('Headless Core entries and /dom share exports: ' + overlappingExports.join(', '));",
+    "if (typeof coreDom.bindCopyCleanup !== 'function') throw new Error('Missing copy cleanup binding');",
+    'coreDom.createAutoScrollController().destroy();',
   ].join(' ')
 
   // 6a-runtime. Real Node CJS require() & No-DOM ESM import() + React SSR renderToString smoke
@@ -769,6 +784,7 @@ export const check = [
     [
       '-e',
       [
+        assertNoDom,
         "const { createRequire } = require('node:module');",
         "const req = createRequire(process.cwd() + '/package.json');",
         `for (const spec of ${JSON.stringify(allDualSpecifiers)}) {`,
@@ -780,6 +796,7 @@ export const check = [
         "if (typeof req('@opentiny/tiny-robot-react/anchor').Anchor !== 'function') throw new Error('CJS Anchor export missing');",
         "const coreRoot = req('@opentiny/tiny-robot-core');",
         "const coreDom = req('@opentiny/tiny-robot-core/dom');",
+        "const coreBubble = req('@opentiny/tiny-robot-core/bubble');",
         assertDisjointCoreExports,
         "if (typeof coreRoot.processFiles !== 'function' || typeof coreDom.bindDropzone !== 'function') throw new Error('CJS DragOverlay Core exports missing');",
         "const reactPkg = req('@opentiny/tiny-robot-react');",
@@ -812,6 +829,7 @@ export const check = [
         '}',
         "const coreRoot = await import('@opentiny/tiny-robot-core');",
         "const coreDom = await import('@opentiny/tiny-robot-core/dom');",
+        "const coreBubble = await import('@opentiny/tiny-robot-core/bubble');",
         assertDisjointCoreExports,
         "const reactMs = await import('@opentiny/tiny-robot-react/model-selector');",
         "const reactCfg = await import('@opentiny/tiny-robot-react/config-provider');",
