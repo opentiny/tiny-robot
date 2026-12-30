@@ -239,7 +239,12 @@ try {
   fs.writeFileSync(
     path.join(reactAppDir, 'headless.ts'),
     `
-    import { createModelSelectorStore, normalizeAttachments } from '@opentiny/tiny-robot-core'
+    import {
+      createModelSelectorStore,
+      normalizeAttachments,
+      resolveBubbleContentRenderer,
+      type BubbleContentRendererMatch,
+    } from '@opentiny/tiny-robot-core'
     import { createAnchorStore } from '@opentiny/tiny-robot-core/anchor'
     import { countGraphemes, type SenderSubmissionInput } from '@opentiny/tiny-robot-core'
     import { canSubmitSender, type SenderSubmissionInput as SubpathSubmissionInput } from '@opentiny/tiny-robot-core/sender'
@@ -259,7 +264,12 @@ try {
     resolveKey(groups[0].messages[0])
     const anonymous = getBubbleMessageGroups([{ content: 'hello' }])
     const content: string = reconcileBubbleMessageGroups(anonymous).groups[0].group.messages[0].content
-    void [createModelSelectorStore, createAnchorStore, normalizeAttachments(attachments)]
+    const message = { content: 'Route', ticket: 123 }
+    const matches: BubbleContentRendererMatch<string, typeof message>[] = [
+      { find: (msg, part) => msg.ticket === 123 && part.type === 'text', renderer: 'ticket' },
+    ]
+    const renderer: string = resolveBubbleContentRenderer(message, 0, { matches, defaultFallback: 'text' }).renderer
+    void [createModelSelectorStore, createAnchorStore, normalizeAttachments(attachments), renderer]
   `,
   )
   fs.writeFileSync(
@@ -289,6 +299,40 @@ try {
     const { groups: keyed } = bubble.reconcileBubbleMessageGroups(groups)
     if (keyed.length !== 1 || bubble.resolveBubbleMessageIndex(keyed[0].group, 1) !== 1)
       throw new Error('Bubble message grouping mismatch')
+    for (const entry of [core, bubble]) {
+      const { box, content } = entry.createBubbleRendererMatches({
+        Box: 'box', Loading: 'loading', Reasoning: 'reasoning', Tools: 'tools',
+        AskUser: 'ask', Image: 'image', ToolRole: 'result',
+      })
+      const message = { content: [{ type: 'image_url' }], reasoning_content: 'plan' }
+      const answer = entry.omitBubbleMessageFields(message, ['reasoning_content'])
+      const [part] = entry.resolveBubbleMessageParts([answer], 'split')
+      entry.assertBubbleBoxMessageCount(1, 0)
+      const frame = entry.resolveBubbleBoxRenderer([part.message], 0, { matches: box, defaultFallback: 'ordinary' })
+      const cleared = entry.matchBubbleBoxRenderer([], 0, { matches: box, defaultFallback: 'ordinary' })
+      if (!part.split || frame.renderer !== 'box' || cleared.renderer !== 'ordinary' ||
+          !entry.hasBubbleMessageError({ state: { error: false } }) ||
+          entry.firstBubbleLoadingIndex([2, 1]) !== 1 || entry.BubbleRendererMatchPriority.LOADING !== -1)
+        throw new Error('Bubble box or message state mismatch')
+      const { renderer } = entry.resolveBubbleContentRenderer(answer, 0, {
+        matches: entry.orderBubbleRendererMatches([], content), defaultFallback: 'text',
+      })
+      const pending = {
+        tool_calls: [{ id: 'ask', type: 'function', function: {
+          name: 'ask_user', arguments: JSON.stringify({ questions: [{ id: 'city', question: 'City?' }] }),
+        } }],
+        state: { toolCall: { ask: { status: 'awaiting-approval' } } },
+      }
+      const resolved = entry.resolveBubbleMessageContent(pending)
+      if (!entry.isBubbleAskUserContent(entry.getBubbleContentItem(resolved, 0)) ||
+          entry.getBubbleAskUserIds(resolved)[0] !== 'ask' ||
+          entry.getBubbleAskUserInteractionId(resolved[0], 0) !== 'ask' ||
+          !entry.resolveBubbleTools(pending, resolved, 0).syntheticAskUser)
+        throw new Error('Bubble content resolution mismatch')
+      const change = entry.getBubbleStateChange(entry.createBubbleStateUpdate('open', false), 1)
+      if (renderer !== 'image' || change?.contentIndex !== 1 || change.value !== false)
+        throw new Error('Bubble rendering or event protocol mismatch')
+    }
   `
   run(
     process.execPath,
@@ -410,7 +454,7 @@ export function App() {
   const node16Imports = allDualSpecifiers.map((spec, idx) => `import * as m${idx} from '${spec}'`).join('\n')
   const node16Probe = `${node16Imports}
 import { createModelSelectorStore as createRootModelSelectorStore, getBubbleMessageGroups } from '@opentiny/tiny-robot-core'
-import { createBubbleMessageKeyResolver } from '@opentiny/tiny-robot-core/bubble'
+import { createBubbleMessageKeyResolver, resolveBubbleMessageContent, resolveBubbleContentRenderer, getBubbleStateChange } from '@opentiny/tiny-robot-core/bubble'
 import { canSubmitSender, type SenderSubmissionInput } from '@opentiny/tiny-robot-core'
 import * as sender from '@opentiny/tiny-robot-core/sender'
 import { createFloatingController, resolveOverlayTarget } from '@opentiny/tiny-robot-core/dom'
@@ -434,6 +478,9 @@ export const check = [
   createRootModelSelectorStore,
   getBubbleMessageGroups,
   createBubbleMessageKeyResolver,
+  resolveBubbleMessageContent,
+  resolveBubbleContentRenderer,
+  getBubbleStateChange,
   resolveOverlayTarget,
   createFloatingController,
   createModelSelectorStore,
