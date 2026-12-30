@@ -29,6 +29,16 @@
         "default": "./dist/anchor/index.cjs"
       }
     },
+    "./config-provider": {
+      "import": {
+        "types": "./dist/config-provider/index.d.ts",
+        "default": "./dist/config-provider/index.js"
+      },
+      "require": {
+        "types": "./dist/config-provider/index.d.cts",
+        "default": "./dist/config-provider/index.cjs"
+      }
+    },
     "./model-selector": {
       "import": {
         "types": "./dist/model-selector/index.d.ts",
