@@ -27,11 +27,11 @@ function copyRootReadmeToComponents(): Plugin {
 }
 
 // 构建入口
-const entries = {
+const entries: Record<string, string> = {
   index: './src/index.ts',
 }
 
-const componentWhitelist = ['assets', 'shared', 'styles', 'vanilla']
+const componentWhitelist = ['assets', 'locales', 'shared', 'styles', 'vanilla']
 
 // 为每个组件添加入口
 const components = readdirSync(resolve(__dirname, 'src'), { withFileTypes: true })
@@ -40,6 +40,21 @@ const components = readdirSync(resolve(__dirname, 'src'), { withFileTypes: true 
 components.forEach((comp) => {
   entries[`${comp}/index`] = `./src/${comp}/index.ts`
 })
+
+// 为语言包子路径添加独立入口（纯数据，不引入框架运行时）
+const localesDir = resolve(__dirname, 'src/locales')
+if (existsSync(localesDir)) {
+  for (const langDir of readdirSync(localesDir, { withFileTypes: true })) {
+    if (!langDir.isDirectory()) continue
+    const langPath = resolve(localesDir, langDir.name)
+    for (const file of readdirSync(langPath, { withFileTypes: true })) {
+      if (file.isFile() && file.name.endsWith('.ts') && !file.name.endsWith('.d.ts')) {
+        const entryName = file.name.slice(0, -3)
+        entries[`locales/${langDir.name}/${entryName}`] = `./src/locales/${langDir.name}/${file.name}`
+      }
+    }
+  }
+}
 
 // https://vitejs.dev/config/
 export default defineConfig({

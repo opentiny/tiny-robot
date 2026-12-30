@@ -41,6 +41,14 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./locales/zh-CN": {
+      "types": "./dist/locales/zh-CN/index.d.ts",
+      "default": "./dist/locales/zh-CN/index.js"
+    },
+    "./locales/en-US": {
+      "types": "./dist/locales/en-US/index.d.ts",
+      "default": "./dist/locales/en-US/index.js"
+    },
     "./vanilla": {
       "types": "./dist/vanilla/index.d.ts",
       "default": "./dist/vanilla/index.js"
@@ -51,6 +59,18 @@
   },
   "typesVersions": {
     "*": {
+      "locales/zh-CN": [
+        "dist/locales/zh-CN/index.d.ts"
+      ],
+      "locales/zh-CN/*": [
+        "dist/locales/zh-CN/*.d.ts"
+      ],
+      "locales/en-US": [
+        "dist/locales/en-US/index.d.ts"
+      ],
+      "locales/en-US/*": [
+        "dist/locales/en-US/*.d.ts"
+      ],
       "vanilla": [
         "dist/vanilla/index.d.ts"
       ],
@@ -71,7 +91,7 @@
   ],
   "scripts": {
     "dev": "vue-tsc && vite build --watch",
-    "build": "vue-tsc && vite build && npm run build:vanilla",
+    "build": "vue-tsc && vite build && tsc -p tsconfig.locales.json && npm run build:vanilla",
     "generate:vanilla-theme": "node scripts/vanilla-theme.mjs",
     "test:vanilla-theme": "node scripts/vanilla-theme.mjs --check && node --test scripts/vanilla-theme.test.mjs",
     "build:vanilla": "vite build --config vite.vanilla.config.ts && tsc -p tsconfig.vanilla.json && api-extractor run --local --config api-extractor.vanilla.json && vite build --config vite.vanilla-umd.config.ts",

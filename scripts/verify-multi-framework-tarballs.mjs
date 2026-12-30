@@ -79,12 +79,75 @@ function verifyDualFormatExports(pkgName, pkgJson, unpackedDir, { forbidVue = fa
   return specifiers
 }
 
+const FORBIDDEN_DEFAULT_EN_STRINGS = [
+  'Select model',
+  'No available models',
+  'AI Quick Assist',
+  'Tell AI what you want to do',
+]
+
+function collectReachableChunkFiles(entryPath, pkgRoot) {
+  const resolvedRoot = path.resolve(pkgRoot)
+  const visited = new Set()
+  const queue = [path.resolve(entryPath)]
+  const relImportRe = /(?:(?:import|export)\s+(?:[^'"]*?\s+from\s+)?|import\s*\(\s*|require\s*\(\s*)['"](\.[^'"]+)['"]/g
+
+  while (queue.length > 0) {
+    const current = queue.pop()
+    if (!current || visited.has(current)) continue
+    if (!current.startsWith(resolvedRoot + path.sep) && current !== resolvedRoot) continue
+    if (!fs.existsSync(current) || !fs.statSync(current).isFile()) continue
+    visited.add(current)
+
+    const content = fs.readFileSync(current, 'utf8')
+    const baseDir = path.dirname(current)
+    for (const match of content.matchAll(relImportRe)) {
+      const spec = match[1]
+      const rawTarget = path.resolve(baseDir, spec)
+      const candidates = [
+        rawTarget,
+        `${rawTarget}.js`,
+        `${rawTarget}.mjs`,
+        `${rawTarget}.cjs`,
+        path.join(rawTarget, 'index.js'),
+        path.join(rawTarget, 'index.mjs'),
+        path.join(rawTarget, 'index.cjs'),
+      ]
+      for (const candidate of candidates) {
+        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+          if (!visited.has(candidate)) {
+            queue.push(candidate)
+          }
+          break
+        }
+      }
+    }
+  }
+
+  return [...visited]
+}
+
+function assertNoNonZhBuiltinStrings(filePath, label, pkgRoot) {
+  const filesToScan = pkgRoot ? collectReachableChunkFiles(filePath, pkgRoot) : [filePath]
+  for (const scannedFile of filesToScan) {
+    const content = fs.readFileSync(scannedFile, 'utf8')
+    const relScanned = pkgRoot ? path.relative(pkgRoot, scannedFile) : scannedFile
+    for (const forbidden of FORBIDDEN_DEFAULT_EN_STRINGS) {
+      assert(
+        !content.includes(forbidden),
+        `${label} (chunk ${relScanned}): default entry must not embed non-zh-CN built-in string "${forbidden}"`,
+      )
+    }
+  }
+}
+
 try {
-  console.log(`[verify-tarballs] Packing 5 packages into ${tmpDir}...`)
+  console.log(`[verify-tarballs] Packing 6 packages into ${tmpDir}...`)
   const tarballs = {
     core: pack(path.join(rootDir, 'packages/core')),
     styles: pack(path.join(rootDir, 'packages/styles')),
     svgs: pack(path.join(rootDir, 'packages/svgs')),
+    components: pack(path.join(rootDir, 'packages/components')),
     react: pack(path.join(rootDir, 'packages/react')),
     angular: pack(path.join(rootDir, 'packages/angular/dist')),
   }
@@ -104,14 +167,58 @@ try {
     forbidVue: true,
   })
   const coreRootExport = corePkg.exports['.']
+  const coreI18nExport = corePkg.exports['./i18n']
   assert(coreRootExport, 'core root export missing')
   assert(corePkg.exports['./attachments'], 'core attachments export missing')
   assert(corePkg.exports['./sender'], 'core sender export missing')
   assert(corePkg.exports['./sender/editor'], 'core sender editor export missing')
   assert(corePkg.dependencies?.['unicode-segmenter'], 'core must declare unicode-segmenter as a runtime dependency')
-  for (const { default: rel } of [coreRootExport.import, coreRootExport.require]) {
-    const bundleText = fs.readFileSync(path.join(unpacked.core, rel), 'utf8')
-    assert(!/['"]@floating-ui\/dom(?:\/[^'"]+)?['"]/.test(bundleText), `core: ${rel} must not import @floating-ui/dom`)
+  assert(coreI18nExport, 'core ./i18n export missing')
+  for (const [label, exp] of [
+    ['core root', coreRootExport],
+    ['core ./i18n', coreI18nExport],
+  ]) {
+    for (const { default: rel } of [exp.import, exp.require]) {
+      const abs = path.join(unpacked.core, rel)
+      const bundleText = fs.readFileSync(abs, 'utf8')
+      assert(
+        !/['"]@floating-ui\/dom(?:\/[^'"]+)?['"]/.test(bundleText),
+        `${label} (${rel}) must not import @floating-ui/dom`,
+      )
+      assertNoNonZhBuiltinStrings(abs, `${label} (${rel})`, unpacked.core)
+    }
+  }
+  assert(corePkg.exports['./locales/zh-CN'], 'core ./locales/zh-CN export missing')
+  assert(corePkg.exports['./locales/en-US'], 'core ./locales/en-US export missing')
+  // Verify standalone locale bundle stays small and does not bundle the full i18n store
+  const coreEnEsm = fs.readFileSync(path.join(unpacked.core, corePkg.exports['./locales/en-US'].import.default), 'utf8')
+  assert(!coreEnEsm.includes('createI18nStore'), 'core locale pack must not bundle createI18nStore')
+
+  // 1b. Vue (@opentiny/tiny-robot) ESM + .d.ts checks, pure-data locale subpaths, and non-zh-CN default exclusion
+  const vuePkg = readPkg('components')
+  for (const subpath of ['.', './locales/zh-CN', './locales/en-US']) {
+    const entry = vuePkg.exports?.[subpath]
+    assert(entry && typeof entry === 'object', `components: export "${subpath}" missing`)
+    assert(
+      typeof entry.default === 'string' && fs.existsSync(path.join(unpacked.components, entry.default)),
+      `components: export "${subpath}" JS missing`,
+    )
+    assert(
+      typeof entry.types === 'string' && fs.existsSync(path.join(unpacked.components, entry.types)),
+      `components: export "${subpath}" .d.ts missing`,
+    )
+    if (subpath.includes('/locales/')) {
+      const localeBundle = fs.readFileSync(path.join(unpacked.components, entry.default), 'utf8')
+      assert(
+        !/from\s+['"]vue['"]|require\(['"]vue['"]\)/.test(localeBundle),
+        `components: ${subpath} must not import vue`,
+      )
+    }
+  }
+  for (const rel of ['dist/index.js', 'dist/config-provider/index.js']) {
+    const abs = path.join(unpacked.components, rel)
+    assert(fs.existsSync(abs), `components: ${rel} missing`)
+    assertNoNonZhBuiltinStrings(abs, `components (${rel})`, unpacked.components)
   }
 
   // 2. Styles checks (data-driven across all CSS exports + full CSS token, scoping, and contrast contract)
@@ -194,6 +301,12 @@ try {
     forbidVue: true,
   })
   assert(reactPkg.exports['./attachments'], 'React attachments export missing')
+  for (const subpath of ['.', './config-provider', './model-selector']) {
+    const entry = reactPkg.exports[subpath]
+    for (const { default: rel } of [entry.import, entry.require]) {
+      assertNoNonZhBuiltinStrings(path.join(unpacked.react, rel), `react ${subpath} (${rel})`, unpacked.react)
+    }
+  }
 
   // 5. Angular APF checks
   const ngPkg = readPkg('angular')
@@ -216,6 +329,11 @@ try {
   const ngBundle = fs.readFileSync(path.join(unpacked.angular, 'fesm2022/opentiny-tiny-robot-angular.mjs'), 'utf8')
   assert(!/from\s+['"]vue['"]/.test(ngBundle), 'angular bundle must not import vue')
   assert(!/from\s+['"]react['"]/.test(ngBundle), 'angular bundle must not import react')
+  assertNoNonZhBuiltinStrings(
+    path.join(unpacked.angular, 'fesm2022/opentiny-tiny-robot-angular.mjs'),
+    'angular APF fesm2022',
+    unpacked.angular,
+  )
 
   // 6. Isolated consumer build verification WITHOUT vue in node_modules
   function copyPackage(nmRoot, pkgName, sourceDir) {
@@ -249,6 +367,7 @@ try {
     import { createAnchorStore } from '@opentiny/tiny-robot-core/anchor'
     import { countGraphemes, type SenderSubmissionInput } from '@opentiny/tiny-robot-core'
     import { canSubmitSender, type SenderSubmissionInput as SubpathSubmissionInput } from '@opentiny/tiny-robot-core/sender'
+    import { createI18nStore } from '@opentiny/tiny-robot-core/i18n'
     const draft: SenderSubmissionInput = {
       hasEditorContent: true, hasRegisteredContent: false, hasExternalContent: false,
       characterCount: countGraphemes('a👋🏽'), maxLength: 2,
@@ -270,7 +389,7 @@ try {
       { find: (msg, part) => msg.ticket === 123 && part.type === 'text', renderer: 'ticket' },
     ]
     const renderer: string = resolveBubbleContentRenderer(message, 0, { matches, defaultFallback: 'text' }).renderer
-    void [createModelSelectorStore, createAnchorStore, normalizeAttachments(attachments), renderer]
+    void [createModelSelectorStore, createAnchorStore, createI18nStore, normalizeAttachments(attachments), renderer]
   `,
   )
   fs.writeFileSync(
@@ -299,7 +418,8 @@ try {
       reactAppDir,
     )
   }
-  // Load the root entry in Node before making the DOM dependencies available.
+  copyPackage(reactNm, '@opentiny/tiny-robot', unpacked.components)
+  // Load root, /i18n, and explicit locale packs in Node BEFORE making DOM dependencies available (and without vue).
   const assertNoDom =
     "if (typeof globalThis.window !== 'undefined' || typeof globalThis.document !== 'undefined') throw new Error('Expected no-DOM Node environment');"
   const assertSenderRules =
@@ -348,7 +468,7 @@ try {
     process.execPath,
     [
       '-e',
-      `${assertNoDom} const core = require('@opentiny/tiny-robot-core'); if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root CJS missing createModelSelectorStore'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root CJS store snapshot mismatch');
+      `${assertNoDom} const core = require('@opentiny/tiny-robot-core'); const i18n = require('@opentiny/tiny-robot-core/i18n'); const enUS = require('@opentiny/tiny-robot-core/locales/en-US'); if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root CJS missing createModelSelectorStore'); const store = i18n.createI18nStore({ locale: enUS.default ?? enUS.enUS, messages: { sample: { label: 'Hello' } } }); if (store.getSnapshot().locale !== 'en-US' || store.getSnapshot().t('sample.label') !== 'Hello') throw new Error('Core CJS i18n mismatch'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root CJS store snapshot mismatch');
        const bubble = require('@opentiny/tiny-robot-core/bubble'); ${assertBubble}
        const sender = require('@opentiny/tiny-robot-core/sender'); ${assertSenderRules}`,
     ],
@@ -359,13 +479,70 @@ try {
     [
       '--input-type=module',
       '-e',
-      `${assertNoDom} const core = await import('@opentiny/tiny-robot-core'); if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root ESM missing createModelSelectorStore'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root ESM store snapshot mismatch');
+      `${assertNoDom} const core = await import('@opentiny/tiny-robot-core'); const i18n = await import('@opentiny/tiny-robot-core/i18n'); const enUS = (await import('@opentiny/tiny-robot-core/locales/en-US')).default; const vueEnUS = (await import('@opentiny/tiny-robot/locales/en-US')).default; if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root ESM missing createModelSelectorStore'); const store = i18n.createI18nStore({ locale: enUS, messages: { sample: { label: 'Hello' } } }); if (store.getSnapshot().locale !== 'en-US' || store.getSnapshot().t('sample.label') !== 'Hello') throw new Error('Core ESM i18n mismatch'); if (vueEnUS.locale !== 'en-US') throw new Error('Vue ESM locale subpath mismatch without vue'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root ESM store snapshot mismatch');
        const bubble = await import('@opentiny/tiny-robot-core/bubble'); ${assertBubble}
        const sender = await import('@opentiny/tiny-robot-core/sender'); ${assertSenderRules}`,
     ],
     reactAppDir,
   )
-  console.log('[verify-tarballs] Core root and /sender compile and run without DOM or Tiptap (ESM/CJS) PASSED!')
+  // Exercise both conditional exports in the same consumer, as when a CJS store feeds an ESM Provider.
+  run(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `${assertNoDom}
+      import assert from 'node:assert/strict'
+      import { createRequire } from 'node:module'
+      import * as esm from '@opentiny/tiny-robot-core/i18n'
+      const cjs = createRequire(import.meta.url)('@opentiny/tiny-robot-core/i18n')
+      const pack = { locale: 'en-US', messages: { extra: 'fallback', title: 'shadowed' } }
+      for (const [source, consumer] of [[cjs, esm], [esm, cjs]]) {
+        const store = source.createI18nStore({ locale: 'en-US', messages: { title: 'parent' } })
+        const parent = store.getSnapshot()
+        const wrapped = consumer.withFallbackLocalePack(parent, pack)
+        assert.equal(consumer.withFallbackLocalePack(parent, pack), wrapped)
+        assert.equal(source.withFallbackLocalePack(parent, pack), wrapped)
+        await assert.rejects(consumer.loadAndActivateLocale(store, 'en-US', async () => pack), /requires an I18nStore/)
+        assert.equal(wrapped.t('extra'), 'fallback')
+        assert.equal(wrapped.t('title'), 'parent')
+        const child = source.deriveLocaleView(wrapped, { messages: { title: 'child' } })
+        assert.equal(child.t('title'), 'child')
+        assert.equal(child.t('extra'), 'fallback')
+        assert.equal(parent.hasMessage('extra'), false)
+        store.setMessages('en-US', { title: 'updated' })
+        assert.equal(wrapped.t('title'), 'parent')
+        assert.equal(consumer.deriveLocaleView(store.getSnapshot(), {}).t('title'), 'updated')
+        const key = Symbol.for('@opentiny/tiny-robot-core/i18n/snapshot-meta/v1')
+        const forged = {}
+        const rebound = { ...parent }
+        const fake = Object.freeze({ scopes: [], builtInPacks: new Map() })
+        for (const owner of [forged, rebound]) {
+          const meta = owner === forged ? fake : (parent[key]?.meta ?? fake)
+          Object.defineProperty(owner, key, { value: Object.freeze({ owner, meta }) })
+        }
+        const copy = Object.create(null, Object.getOwnPropertyDescriptors(parent))
+        for (const invalid of [{}, { ...parent }, forged, rebound, copy, new Proxy(parent, {})]) {
+          Object.freeze(invalid)
+          assert.throws(() => consumer.withFallbackLocalePack(invalid, pack), /Invalid I18nSnapshot/)
+          assert.throws(() => consumer.deriveLocaleView(invalid, {}), /Invalid I18nSnapshot/)
+        }
+        const other = source.createI18nStore({ locale: 'en-US' })
+        const sibling = consumer.deriveLocaleView(other.getSnapshot(), { messages: { title: 'second' } })
+        const scoped = consumer.deriveLocaleView(parent, { messages: { title: 'first' } })
+        scoped[key]?.meta.scopes[0].basePacks.set('en-US', { leaked: 'polluted' })
+        assert.equal(sibling.hasMessage('leaked'), false)
+        assert.equal(sibling.t('title'), 'second')
+        for (const view of [parent, wrapped, child, scoped, sibling]) {
+          assert.deepEqual(Object.getOwnPropertySymbols(view), [])
+        }
+      }`,
+    ],
+    reactAppDir,
+  )
+  // Remove Vue package before React consumer checks so React isolation remains strictly vue-free.
+  fs.rmSync(path.join(reactNm, '@opentiny/tiny-robot'), { recursive: true, force: true })
+  console.log('[verify-tarballs] Core root, /i18n, and /sender compile and run without DOM or Tiptap (ESM/CJS) PASSED!')
 
   for (const name of Object.keys(corePkg.dependencies).filter((name) => name.startsWith('@tiptap/'))) {
     linkPackage(reactNm, name, path.join(rootDir, 'packages/core/node_modules', name))
@@ -397,7 +574,6 @@ void [undone, redone, characterCount]
     run(process.execPath, [tsc, '--noEmit', '--strict', '--module', 'Node16', '--target', 'ES2022', probe], reactAppDir)
   }
   console.log('[verify-tarballs] Core /sender/editor Node16 ESM/CJS extension types PASSED!')
-
   copyPackage(reactNm, '@opentiny/tiny-robot-styles', unpacked.styles)
   copyPackage(reactNm, '@opentiny/tiny-robot-svgs', unpacked.svgs)
   copyPackage(reactNm, '@opentiny/tiny-robot-react', unpacked.react)
@@ -601,6 +777,8 @@ export const check = [
         "const coreDom = await import('@opentiny/tiny-robot-core/dom');",
         assertDisjointCoreExports,
         "const reactMs = await import('@opentiny/tiny-robot-react/model-selector');",
+        "const reactCfg = await import('@opentiny/tiny-robot-react/config-provider');",
+        "const enUS = (await import('@opentiny/tiny-robot-core/locales/en-US')).default;",
         "const svgsReact = await import('@opentiny/tiny-robot-svgs/react');",
         "const svgsRaw = await import('@opentiny/tiny-robot-svgs/raw');",
         "if (coreDom.resolveOverlayTarget(null) !== null) throw new Error('SSR resolveOverlayTarget(null) must return null without DOM');",
@@ -620,6 +798,8 @@ export const check = [
         "const { Attachments } = await import('@opentiny/tiny-robot-react/attachments');",
         "function OverlayProbe() { const ref = useDropzone({ onDraggingChange() {}, onDrop() {}, onError() {} }); return React.createElement('div', { ref }, React.createElement(DragOverlay, { isDragging: true, overlayTitle: 'Drop files' })); }",
         'const overlayHtml = renderToString(React.createElement(OverlayProbe));',
+        "function I18nProbe() { const loc = reactCfg.useLocale(); return React.createElement('div', { lang: loc.domLang, dir: loc.domDir }, loc.locale + ':' + loc.t('sample.label')); }",
+        "const i18nHtml = renderToString(React.createElement(reactCfg.ConfigProvider, { locale: enUS, messages: { sample: { label: 'Hello SSR' } } }, React.createElement(I18nProbe)));",
         'globalThis.File = undefined;',
         "const attachments = renderToString(React.createElement(Attachments, { items: [{ url: '/report.pdf' }] }));",
         "if (!attachments.includes('report.pdf') || !attachments.includes('data-file-type=\"pdf\"')) throw new Error('Attachments SSR rendering failed');",
@@ -629,6 +809,7 @@ export const check = [
         'if (!/<svg[^>]*aria-label="Deepseek"/.test(svg)) throw new Error(\'React SVG SSR label missing: \' + svg);',
         "if (!/<button[^>]*aria-label=\"Deepseek\"/.test(html) || !html.includes('<svg')) throw new Error('React IconButton SSR failed: ' + html);",
         "if (!msHtml.includes('Alpha SSR') || !msHtml.includes('aria-haspopup=\"listbox\"')) throw new Error('React ModelSelector SSR failed: ' + msHtml);",
+        "if (!i18nHtml.includes('en-US:Hello SSR') || !i18nHtml.includes('lang=\"en-US\"') || i18nHtml.includes('dir=')) throw new Error('React ConfigProvider SSR failed: ' + i18nHtml);",
       ].join(' '),
     ],
     reactAppDir,
@@ -683,6 +864,7 @@ import {
   TrAnchorComponent,
   TrAnchorItemDirective,
   TrAnchorSearchDirective,
+  TrConfigDirective,
   TrDragOverlayComponent,
   TrDragOverlayContentDirective,
   TrDropzoneDirective,
@@ -697,12 +879,17 @@ import {
   TrThemeProviderComponent,
   useTheme,
   TrSvgIconDirective,
+  injectLocale,
   isRawSvgIconDescriptor,
+  provideTinyRobotConfig,
   type AngularModelSelectorOption,
   type AttachmentMouseEvent,
 } from '@opentiny/tiny-robot-angular'
+import enUS from '@opentiny/tiny-robot-core/locales/en-US'
 import type { Attachment } from '@opentiny/tiny-robot-core/attachments'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/raw'
+
+export const smokeConfigProvider = provideTinyRobotConfig({ locale: enUS })
 
 @Component({
   selector: 'theme-toggle',
@@ -718,6 +905,7 @@ class ThemeToggle {
     TrAnchorComponent,
     TrAnchorItemDirective,
     TrAnchorSearchDirective,
+    TrConfigDirective,
     TrDragOverlayComponent,
     TrDragOverlayContentDirective,
     TrDropzoneDirective,
@@ -738,19 +926,22 @@ class ThemeToggle {
       <button trIconButton [svgSize]="20" aria-label="Deepseek"><svg [trSvgIcon]="icon"></svg></button>
       <theme-toggle />
     </tr-theme-provider>
-    <tr-model-selector [models]="models" defaultValue="alpha">
-      <ng-template trModelSelectorTrigger let-text="text">{{ text }}</ng-template>
-      <ng-template trModelSelectorHeader let-query="query" let-close="close">
-        <button type="button" (click)="close()">{{ query }}</button>
-      </ng-template>
-      <ng-template trModelSelectorItem let-option="option" let-selected="selected">
-        {{ option.label }} {{ selected }}
-      </ng-template>
-      <ng-template trModelSelectorEmpty let-query="query">{{ query }}</ng-template>
-      <ng-template trModelSelectorFooter let-values="values" let-setFeatureValue="setFeatureValue">
-        <button type="button" (click)="setFeatureValue('search', values['search'] !== true)">Toggle</button>
-      </ng-template>
-    </tr-model-selector>
+    <div [trConfig]="{ locale: enUS }">
+      <span>{{ locale().locale }}</span>
+      <tr-model-selector [models]="models" defaultValue="alpha">
+        <ng-template trModelSelectorTrigger let-text="text">{{ text }}</ng-template>
+        <ng-template trModelSelectorHeader let-query="query" let-close="close">
+          <button type="button" (click)="close()">{{ query }}</button>
+        </ng-template>
+        <ng-template trModelSelectorItem let-option="option" let-selected="selected">
+          {{ option.label }} {{ selected }}
+        </ng-template>
+        <ng-template trModelSelectorEmpty let-query="query">{{ query }}</ng-template>
+        <ng-template trModelSelectorFooter let-values="values" let-setFeatureValue="setFeatureValue">
+          <button type="button" (click)="setFeatureValue('search', values['search'] !== true)">Toggle</button>
+        </ng-template>
+      </tr-model-selector>
+    </div>
     <div #target [trDropzone]="{ accept: '.txt' }" (dropzoneDrop)="accept($event)"></div>
     <tr-drag-overlay [isDragging]="true" [dragTarget]="target">
       <ng-template trDragOverlayContent let-isDragging="isDragging">{{ label(isDragging) }}</ng-template>
@@ -766,6 +957,8 @@ class ThemeToggle {
 })
 export class SmokeComponent {
   readonly items = [{ id: 'intro', label: 'Introduction' }]
+  readonly enUS = enUS
+  readonly locale = injectLocale()
   readonly icon = IconDeepseek
   readonly trusted = isRawSvgIconDescriptor(IconDeepseek)
   readonly models: readonly AngularModelSelectorOption[] = [{ id: 'alpha', label: 'Alpha', icon: IconDeepseek }]
