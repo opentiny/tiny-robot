@@ -12,6 +12,7 @@ import { ref } from 'vue'
 const props = defineProps<{
   scene: 'image' | 'tools' | 'markdown' | 'reasoning' | 'multipart'
   overrideFirst?: boolean
+  withTools?: boolean
 }>()
 const multipartMatches: BubbleContentRendererMatch[] = [
   {
@@ -22,12 +23,16 @@ const multipartMatches: BubbleContentRendererMatch[] = [
   },
   {
     priority: 1,
-    find: (message, item) => Boolean(message.reasoning_content) && item.type === 'text',
+    find: (message, item) =>
+      Boolean(message.reasoning_content && (!props.withTools || message.tool_calls?.length)) && item.type === 'text',
     renderer: BubbleRenderers.Text,
     attributes: { 'data-part': 'with-context' },
   },
 ]
-const partAttributes = (message: BubbleMessage) => ({ 'data-context': message.reasoning_content ?? 'answer' })
+const partAttributes = (message: BubbleMessage) => ({
+  'data-context': message.reasoning_content ?? 'answer',
+  'data-tool': message.tool_calls?.[0]?.id ?? 'none',
+})
 
 const image = ref<string | { url: string }>('/missing-chart.svg')
 const markdown = ref('**Draft**')
@@ -58,6 +63,9 @@ const change = ref()
       <Bubble
         role="assistant"
         reasoning_content="Compare routes"
+        :tool_calls="
+          withTools ? [{ id: 'routes', type: 'function', function: { name: 'search', arguments: '{}' } }] : undefined
+        "
         :content="[
           { type: 'text', text: 'Take the train' },
           { type: 'text', text: 'Change at Central' },

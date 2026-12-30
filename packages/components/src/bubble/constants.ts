@@ -19,7 +19,7 @@ export const BUBBLE_MESSAGE_GROUP_KEY: InjectionKey<MaybeRefOrGetter<BubbleMessa
 export const BUBBLE_BOX_RENDERER_MATCHES_KEY: InjectionKey<MaybeRefOrGetter<Array<BubbleBoxRendererMatch>>> =
   Symbol('bubble-box-renderer-matches')
 
-export const BUBBLE_BOX_FALLBACK_RENDERER_KEY: InjectionKey<MaybeRefOrGetter<Component>> =
+export const BUBBLE_BOX_FALLBACK_RENDERER_KEY: InjectionKey<MaybeRefOrGetter<Component | undefined>> =
   Symbol('bubble-box-fallback-renderer')
 
 export const BUBBLE_BOX_ATTRIBUTES_KEY: InjectionKey<MaybeRefOrGetter<BubbleBoxAttributesConfig | undefined>> =
@@ -32,7 +32,7 @@ export const BUBBLE_BOX_PROP_FALLBACK_RENDERER_KEY: InjectionKey<MaybeRefOrGette
 export const BUBBLE_CONTENT_RENDERER_MATCHES_KEY: InjectionKey<MaybeRefOrGetter<Array<BubbleContentRendererMatch>>> =
   Symbol('bubble-content-renderer-matches')
 
-export const BUBBLE_CONTENT_FALLBACK_RENDERER_KEY: InjectionKey<MaybeRefOrGetter<Component>> = Symbol(
+export const BUBBLE_CONTENT_FALLBACK_RENDERER_KEY: InjectionKey<MaybeRefOrGetter<Component | undefined>> = Symbol(
   'bubble-content-fallback-renderer',
 )
 
@@ -60,20 +60,3 @@ export const BUBBLE_ERROR_RENDERER_KEY: InjectionKey<
  * 用于标识 Bubble 组件是否在 BubbleList 下
  */
 export const BUBBLE_LIST_CONTEXT_KEY: InjectionKey<boolean> = Symbol('bubble-list-context')
-
-/**
- * 气泡渲染器匹配优先级常量
- *
- * 用于定义不同类型渲染器的匹配优先级，数值越小优先级越高
- *
- * - LOADING: 通常基于 message.loading 判断。比如: `{ loading: true }`
- * - NORMAL: 普通渲染器的默认优先级
- * - CONTENT: 通常基于 message.content 判断。比如: `{ content: [{ type: 'image_url', image_url: 'xxx' }] }`
- * - ROLE: 通常基于 message.role 判断。比如: `{ role: 'tool' }`
- */
-export const BubbleRendererMatchPriority = {
-  LOADING: -1,
-  NORMAL: 0,
-  CONTENT: 10,
-  ROLE: 20,
-} as const

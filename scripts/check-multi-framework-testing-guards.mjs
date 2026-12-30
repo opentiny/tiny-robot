@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { dirname, relative, resolve } from 'node:path'
+import { dirname, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
@@ -1081,10 +1081,10 @@ export function checkPackageSubpathExports(pkgJson, srcSubpaths, pkgLabel) {
 }
 
 function discoverSubpaths(srcDir) {
-  if (!existsSync(srcDir)) return []
-  return readdirSync(srcDir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && existsSync(resolve(srcDir, entry.name, 'index.ts')))
-    .map((entry) => entry.name)
+  return walkFiles(srcDir)
+    .map((file) => relative(srcDir, file).split(sep).join('/'))
+    .filter((file) => file.endsWith('/index.ts'))
+    .map((file) => file.slice(0, -'/index.ts'.length))
     .sort()
 }
 

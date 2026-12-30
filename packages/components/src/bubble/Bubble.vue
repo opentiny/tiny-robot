@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { createBubbleMessageKeyResolver } from '@opentiny/tiny-robot-core/bubble'
+import {
+  createBubbleMessageKeyResolver,
+  hasBubbleMessageError,
+  resolveBubbleMessageParts,
+  resolveBubbleMessageContent,
+} from '@opentiny/tiny-robot-core/bubble'
 import { computed, inject, ref, toValue } from 'vue'
 import BubbleBoxWrapper from './BubbleBoxWrapper.vue'
 import BubbleContentWrapper from './BubbleContentWrapper.vue'
@@ -12,10 +17,9 @@ import {
   useBubbleMessageGroup,
   useContentResolver,
   useCopyCleanup,
-  resolveBubbleMessageContent,
 } from './composables'
 import { BUBBLE_LIST_CONTEXT_KEY } from './constants'
-import type { BubbleEvent, BubbleMessage, BubbleMessageGroup, BubbleProps, BubbleSlots } from './index.type'
+import type { BubbleEvent, BubbleMessageGroup, BubbleProps, BubbleSlots } from './index.type'
 
 const props = withDefaults(defineProps<BubbleProps>(), {
   placement: 'start',
@@ -52,20 +56,13 @@ const messages = computed(() => {
 
 const messageKey = computed(() => createBubbleMessageKeyResolver(messages.value))
 const messageParts = computed(() =>
-  messages.value.map((message) => {
-    const content = contentResolver(message)
-    const count = Array.isArray(content) ? content.length : 0
-    return {
-      message,
-      // 字符串和空数组也需要一个渲染位置，用于显示文本、加载状态或工具调用。
-      count: Math.max(1, count),
-      split: props.contentRenderMode === 'split' && messages.value.length === 1 && count > 0,
-      loadingGroup: message.loading && count > 1 ? createLoadingGroup() : undefined,
-    }
-  }),
+  resolveBubbleMessageParts(messages.value, props.contentRenderMode, contentResolver).map(
+    ({ groupLoading, ...part }) => ({
+      ...part,
+      loadingGroup: groupLoading ? createLoadingGroup() : undefined,
+    }),
+  ),
 )
-
-const hasMessageError = (message: BubbleMessage) => message.state?.error != null
 
 // Setup prop-level fallback renderers for responsive tracking
 setupBubblePropBoxRenderer({ fallbackBoxRenderer: () => props.fallbackBoxRenderer })
@@ -123,7 +120,7 @@ if (!isInBubbleList) {
             <slot name="content-footer" :messages="messages" :role="props.role" :content-index="index"></slot>
           </BubbleBoxWrapper>
           <component
-            v-if="errorRenderer && hasMessageError(messages.at(0)!)"
+            v-if="errorRenderer && hasBubbleMessageError(messages.at(0)!)"
             :is="errorRenderer"
             :message="messages.at(0)!"
           ></component>
@@ -144,7 +141,7 @@ if (!isInBubbleList) {
                 @bubble-event="emit('bubble-event', { ...$event, messageIndex: msgIndex })"
               ></BubbleContentWrapper>
               <component
-                v-if="errorRenderer && hasMessageError(message)"
+                v-if="errorRenderer && hasBubbleMessageError(message)"
                 :is="errorRenderer"
                 :message="message"
               ></component>

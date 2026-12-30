@@ -14,9 +14,9 @@ import {
 interface AutoScrollBehaviorOptions {
   /** 是否在组件挂载时滚动到底部，默认为 true */
   scrollOnMount?: boolean
-  /** 滚动事件的节流时间（毫秒），默认为 0 */
+  /** `arrivedState` 更新的节流时间（毫秒），默认为 0；不影响跟随判断 */
   scrollThrottle?: number
-  /** 判断接近底部的阈值（像素），默认为 20 */
+  /** 跟随期间允许的底部偏差（像素），默认为 20；停止跟随后，恢复跟随的距离不超过 10 */
   bottomThreshold?: number
   /** 是否启用自动滚动，可传入响应式值 */
   enabled?: MaybeRefOrGetter<boolean>

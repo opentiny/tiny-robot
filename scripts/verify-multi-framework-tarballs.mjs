@@ -107,6 +107,7 @@ try {
   assert(coreRootExport, 'core root export missing')
   assert(corePkg.exports['./attachments'], 'core attachments export missing')
   assert(corePkg.exports['./sender'], 'core sender export missing')
+  assert(corePkg.exports['./sender/editor'], 'core sender editor export missing')
   assert(corePkg.dependencies?.['unicode-segmenter'], 'core must declare unicode-segmenter as a runtime dependency')
   for (const { default: rel } of [coreRootExport.import, coreRootExport.require]) {
     const bundleText = fs.readFileSync(path.join(unpacked.core, rel), 'utf8')
@@ -239,7 +240,12 @@ try {
   fs.writeFileSync(
     path.join(reactAppDir, 'headless.ts'),
     `
-    import { createModelSelectorStore, normalizeAttachments } from '@opentiny/tiny-robot-core'
+    import {
+      createModelSelectorStore,
+      normalizeAttachments,
+      resolveBubbleContentRenderer,
+      type BubbleContentRendererMatch,
+    } from '@opentiny/tiny-robot-core'
     import { createAnchorStore } from '@opentiny/tiny-robot-core/anchor'
     import { countGraphemes, type SenderSubmissionInput } from '@opentiny/tiny-robot-core'
     import { canSubmitSender, type SenderSubmissionInput as SubpathSubmissionInput } from '@opentiny/tiny-robot-core/sender'
@@ -259,7 +265,12 @@ try {
     resolveKey(groups[0].messages[0])
     const anonymous = getBubbleMessageGroups([{ content: 'hello' }])
     const content: string = reconcileBubbleMessageGroups(anonymous).groups[0].group.messages[0].content
-    void [createModelSelectorStore, createAnchorStore, normalizeAttachments(attachments)]
+    const message = { content: 'Route', ticket: 123 }
+    const matches: BubbleContentRendererMatch<string, typeof message>[] = [
+      { find: (msg, part) => msg.ticket === 123 && part.type === 'text', renderer: 'ticket' },
+    ]
+    const renderer: string = resolveBubbleContentRenderer(message, 0, { matches, defaultFallback: 'text' }).renderer
+    void [createModelSelectorStore, createAnchorStore, normalizeAttachments(attachments), renderer]
   `,
   )
   fs.writeFileSync(
@@ -279,6 +290,15 @@ try {
     }),
   )
   run(process.execPath, [tsc, '-p', 'tsconfig.headless.json'], reactAppDir)
+  for (const extension of ['mts', 'cts']) {
+    const probe = 'headless.' + extension
+    fs.copyFileSync(path.join(reactAppDir, 'headless.ts'), path.join(reactAppDir, probe))
+    run(
+      process.execPath,
+      [tsc, '--noEmit', '--strict', '--module', 'Node16', '--target', 'ES2022', '--lib', 'ES2022', probe],
+      reactAppDir,
+    )
+  }
   // Load the root entry in Node before making the DOM dependencies available.
   const assertNoDom =
     "if (typeof globalThis.window !== 'undefined' || typeof globalThis.document !== 'undefined') throw new Error('Expected no-DOM Node environment');"
@@ -289,6 +309,40 @@ try {
     const { groups: keyed } = bubble.reconcileBubbleMessageGroups(groups)
     if (keyed.length !== 1 || bubble.resolveBubbleMessageIndex(keyed[0].group, 1) !== 1)
       throw new Error('Bubble message grouping mismatch')
+    for (const entry of [core, bubble]) {
+      const { box, content } = entry.createBubbleRendererMatches({
+        Box: 'box', Loading: 'loading', Reasoning: 'reasoning', Tools: 'tools',
+        AskUser: 'ask', Image: 'image', ToolRole: 'result',
+      })
+      const message = { content: [{ type: 'image_url' }], reasoning_content: 'plan' }
+      const answer = entry.omitBubbleMessageFields(message, ['reasoning_content'])
+      const [part] = entry.resolveBubbleMessageParts([answer], 'split')
+      entry.assertBubbleBoxMessageCount(1, 0)
+      const frame = entry.resolveBubbleBoxRenderer([part.message], 0, { matches: box, defaultFallback: 'ordinary' })
+      const cleared = entry.matchBubbleBoxRenderer([], 0, { matches: box, defaultFallback: 'ordinary' })
+      if (!part.split || frame.renderer !== 'box' || cleared.renderer !== 'ordinary' ||
+          !entry.hasBubbleMessageError({ state: { error: false } }) ||
+          entry.firstBubbleLoadingIndex([2, 1]) !== 1 || entry.BubbleRendererMatchPriority.LOADING !== -1)
+        throw new Error('Bubble box or message state mismatch')
+      const { renderer } = entry.resolveBubbleContentRenderer(answer, 0, {
+        matches: entry.orderBubbleRendererMatches([], content), defaultFallback: 'text',
+      })
+      const pending = {
+        tool_calls: [{ id: 'ask', type: 'function', function: {
+          name: 'ask_user', arguments: JSON.stringify({ questions: [{ id: 'city', question: 'City?' }] }),
+        } }],
+        state: { toolCall: { ask: { status: 'awaiting-approval' } } },
+      }
+      const resolved = entry.resolveBubbleMessageContent(pending)
+      if (!entry.isBubbleAskUserContent(entry.getBubbleContentItem(resolved, 0)) ||
+          entry.getBubbleAskUserIds(resolved)[0] !== 'ask' ||
+          entry.getBubbleAskUserInteractionId(resolved[0], 0) !== 'ask' ||
+          !entry.resolveBubbleTools(pending, resolved, 0).syntheticAskUser)
+        throw new Error('Bubble content resolution mismatch')
+      const change = entry.getBubbleStateChange(entry.createBubbleStateUpdate('open', false), 1)
+      if (renderer !== 'image' || change?.contentIndex !== 1 || change.value !== false)
+        throw new Error('Bubble rendering or event protocol mismatch')
+    }
   `
   run(
     process.execPath,
@@ -311,6 +365,39 @@ try {
     ],
     reactAppDir,
   )
+  console.log('[verify-tarballs] Core root and /sender compile and run without DOM or Tiptap (ESM/CJS) PASSED!')
+
+  for (const name of Object.keys(corePkg.dependencies).filter((name) => name.startsWith('@tiptap/'))) {
+    linkPackage(reactNm, name, path.join(rootDir, 'packages/core/node_modules', name))
+  }
+  const editorSpecifier = '@opentiny/tiny-robot-core/sender/editor'
+  const assertEditor =
+    "if (!editor.createSenderEditorExtensions().some(({ name }) => name === 'senderImeGuard') || typeof editor.handleSenderPlainTextPaste !== 'function' || editor.isImeKeyEvent({ isComposing: true }) !== true || editor.hasCompositionTransaction([])) throw new Error('Core Sender editor exports mismatch');"
+  run(process.execPath, ['-e', "const editor = require('" + editorSpecifier + "'); " + assertEditor], reactAppDir)
+  run(
+    process.execPath,
+    ['--input-type=module', '-e', "const editor = await import('" + editorSpecifier + "'); " + assertEditor],
+    reactAppDir,
+  )
+  console.log('[verify-tarballs] Core /sender/editor ESM/CJS runtime PASSED!')
+
+  const editorTypeProbe = `
+import { Editor } from '@tiptap/core'
+import { createSenderEditorExtensions } from '@opentiny/tiny-robot-core/sender/editor'
+
+const editor = new Editor({ extensions: createSenderEditorExtensions() })
+const undone: boolean = editor.commands.undo()
+const redone: boolean = editor.commands.redo()
+const characterCount: number = editor.storage.characterCount.characters()
+void [undone, redone, characterCount]
+`
+  for (const extension of ['mts', 'cts']) {
+    const probe = 'sender-editor.' + extension
+    fs.writeFileSync(path.join(reactAppDir, probe), editorTypeProbe)
+    run(process.execPath, [tsc, '--noEmit', '--strict', '--module', 'Node16', '--target', 'ES2022', probe], reactAppDir)
+  }
+  console.log('[verify-tarballs] Core /sender/editor Node16 ESM/CJS extension types PASSED!')
+
   copyPackage(reactNm, '@opentiny/tiny-robot-styles', unpacked.styles)
   copyPackage(reactNm, '@opentiny/tiny-robot-svgs', unpacked.svgs)
   copyPackage(reactNm, '@opentiny/tiny-robot-react', unpacked.react)
@@ -410,9 +497,10 @@ export function App() {
   const node16Imports = allDualSpecifiers.map((spec, idx) => `import * as m${idx} from '${spec}'`).join('\n')
   const node16Probe = `${node16Imports}
 import { createModelSelectorStore as createRootModelSelectorStore, getBubbleMessageGroups } from '@opentiny/tiny-robot-core'
-import { createBubbleMessageKeyResolver } from '@opentiny/tiny-robot-core/bubble'
+import { createBubbleMessageKeyResolver, resolveBubbleMessageContent, resolveBubbleContentRenderer, getBubbleStateChange } from '@opentiny/tiny-robot-core/bubble'
 import { canSubmitSender, type SenderSubmissionInput } from '@opentiny/tiny-robot-core'
 import * as sender from '@opentiny/tiny-robot-core/sender'
+import { createSenderEditorExtensions, handleSenderPlainTextPaste, hasCompositionTransaction, isImeKeyEvent, type SenderEditorExtensionOptions } from '@opentiny/tiny-robot-core/sender/editor'
 import { bindCopyCleanup, createAutoScrollController, createFloatingController, resolveOverlayTarget } from '@opentiny/tiny-robot-core/dom'
 import { createModelSelectorStore } from '@opentiny/tiny-robot-core/model-selector'
 import { Anchor, TrModelSelector, useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
@@ -437,7 +525,9 @@ export type SenderInputs = [
   SenderSubmissionInput, sender.SenderSubmissionInput, sender.SenderContentInput, sender.SenderClearButtonInput,
   sender.SenderDefaultActionsInput, sender.SenderSubmitButtonInput, sender.SenderWordCounterInput,
 ]
+const editorOptions: SenderEditorExtensionOptions = { placeholder: () => 'Write here' }
 export const check = [
+  createSenderEditorExtensions(editorOptions), handleSenderPlainTextPaste, hasCompositionTransaction, isImeKeyEvent,
   canSubmitSender, sender.canSubmitSender, sender.countGraphemes, sender.getSenderClearButtonState,
   sender.getSenderDefaultActionsState, sender.getSenderSubmitButtonState, sender.hasSenderContent,
   sender.hasSenderEditorContent, sender.isSenderOverLimit, sender.shouldShowSenderWordCounter,
@@ -445,6 +535,9 @@ export const check = [
   createRootModelSelectorStore,
   getBubbleMessageGroups,
   createBubbleMessageKeyResolver,
+  resolveBubbleMessageContent,
+  resolveBubbleContentRenderer,
+  getBubbleStateChange,
   resolveOverlayTarget,
   createFloatingController,
   createModelSelectorStore,

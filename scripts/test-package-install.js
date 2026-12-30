@@ -173,6 +173,22 @@ function assertInstalledManifests(consumerDirectory) {
   }
 }
 
+function assertInstalledCoreEditor(consumerDirectory) {
+  const editorEntry = '@opentiny/tiny-robot-core/sender/editor'
+  const require = createRequire(path.join(consumerDirectory, 'package.json'))
+  assert.equal(require(editorEntry).createSenderEditorExtensions()[0].name, 'doc')
+  run(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `import { createSenderEditorExtensions } from '${editorEntry}'; ` +
+        "if (createSenderEditorExtensions()[0].name !== 'doc') throw new Error('Sender editor ESM entry mismatch');",
+    ],
+    { cwd: consumerDirectory },
+  )
+}
+
 function assertInstalledSender(consumerDirectory) {
   const name = '@opentiny/tiny-robot'
   const require = createRequire(path.join(consumerDirectory, 'package.json'))
@@ -180,6 +196,8 @@ function assertInstalledSender(consumerDirectory) {
   for (const entry of ['sender/index.js', 'sender-actions/index.js', 'style.css']) {
     assert.ok(fs.statSync(require.resolve(`${name}/dist/${entry}`)).size > 0)
   }
+
+  assertInstalledCoreEditor(consumerDirectory)
 
   const sourceFile = path.join(consumerDirectory, 'sender-types.ts')
   fs.writeFileSync(
@@ -240,6 +258,33 @@ function installWith(packageManager, tarballs, peerDependencies, temporaryRoot) 
   console.log(`${packageManager} installed all publish tarballs successfully`)
 }
 
+function assertCoreWithoutAutoPeers(tarballs, temporaryRoot) {
+  const consumerDirectory = path.join(temporaryRoot, 'core-no-auto-peers')
+  fs.mkdirSync(consumerDirectory)
+  fs.writeFileSync(
+    path.join(consumerDirectory, 'package.json'),
+    JSON.stringify({
+      name: 'core-no-auto-peers-consumer',
+      private: true,
+      dependencies: { '@opentiny/tiny-robot-core': `file:${tarballs.get('@opentiny/tiny-robot-core')}` },
+    }),
+  )
+  run(
+    'pnpm',
+    [
+      'install',
+      '--ignore-scripts',
+      '--no-frozen-lockfile',
+      '--package-import-method=copy',
+      '--config.auto-install-peers=false',
+      '--config.strict-peer-dependencies=false',
+    ],
+    { cwd: consumerDirectory },
+  )
+  assertInstalledCoreEditor(consumerDirectory)
+  console.log('Core ESM/CJS installed and loaded with automatic peer installation disabled')
+}
+
 function testPackageInstall({ rootDir = process.cwd() } = {}) {
   const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tiny-robot-package-install-'))
 
@@ -251,6 +296,7 @@ function testPackageInstall({ rootDir = process.cwd() } = {}) {
     copyPublishPackages(rootDir, stagingRoot)
     preparePublishPackages({ rootDir: stagingRoot })
     const tarballs = packPublishPackages(stagingRoot, tarballDirectory)
+    assertCoreWithoutAutoPeers(tarballs, temporaryRoot)
     const peers = collectPeerDependencies(readPublishPackages(stagingRoot), new Set(tarballs.keys()))
     installWith('npm', tarballs, peers, temporaryRoot)
     installWith('pnpm', tarballs, peers, temporaryRoot)

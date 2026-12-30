@@ -58,6 +58,16 @@
         "default": "./dist/sender/index.cjs"
       }
     },
+    "./sender/editor": {
+      "import": {
+        "types": "./dist/sender/editor/index.d.ts",
+        "default": "./dist/sender/editor/index.js"
+      },
+      "require": {
+        "types": "./dist/sender/editor/index.d.cts",
+        "default": "./dist/sender/editor/index.cjs"
+      }
+    },
     "./dom": {
       "import": {
         "types": "./dist/dom/index.d.ts",
@@ -122,6 +132,15 @@
   },
   "dependencies": {
     "@floating-ui/dom": "^1.6.0",
+    "@tiptap/core": "3.17.1",
+    "@tiptap/extension-character-count": "3.17.1",
+    "@tiptap/extension-document": "3.17.1",
+    "@tiptap/extension-history": "3.17.1",
+    "@tiptap/extension-paragraph": "3.17.1",
+    "@tiptap/extension-placeholder": "3.17.1",
+    "@tiptap/extension-text": "3.17.1",
+    "@tiptap/extensions": "3.17.1",
+    "@tiptap/pm": "3.17.1",
     "unicode-segmenter": "^0.14.5"
   },
   "devDependencies": {

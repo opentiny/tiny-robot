@@ -1,3 +1,4 @@
+import { omitBubbleMessageFields } from '@opentiny/tiny-robot-core/bubble'
 import { computed, ComputedRef } from 'vue'
 import { BubbleContentRendererProps, BubbleMessage } from '../index.type'
 
@@ -14,10 +15,7 @@ export function useOmitMessageFields<P extends BubbleContentRendererProps, K ext
   restMessage: ComputedRef<Omit<BubbleMessage, K>>
   restProps: ComputedRef<P>
 } {
-  const restMessage = computed(() => {
-    const filteredEntries = Object.entries(props.message).filter(([key]) => !fields.includes(key as K))
-    return Object.fromEntries(filteredEntries) as Omit<BubbleMessage, K>
-  })
+  const restMessage = computed(() => omitBubbleMessageFields(props.message, fields))
 
   const restProps = computed(() => {
     return {

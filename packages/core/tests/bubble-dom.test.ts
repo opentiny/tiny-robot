@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { bindCopyCleanup, createAutoScrollController } from '../src/dom'
+import { bindCopyCleanup, createAutoScrollController, USER_SCROLL_UP_EVENT } from '../src/dom'
 
 const observed = new Map<Element, () => void>()
 
@@ -57,6 +57,139 @@ function viewport({ animate = false, deferEvent = false } = {}) {
 }
 
 describe('auto scroll', () => {
+  it('does not resume on a late smooth scroll event while the scrollbar is pressed', async () => {
+    const { root, content, grow, scroll } = viewport({ animate: true })
+    const controller = createAutoScrollController()
+    controller.setElements(root, content)
+    await controller.scrollToBottom('smooth')
+    scroll(380)
+    const pointer = (type: string) =>
+      Object.assign(new MouseEvent(type, { bubbles: true, clientX: 105 }), { pointerId: 1 })
+    Object.defineProperty(root, 'clientWidth', { value: 100 })
+    root.dispatchEvent(pointer('pointerdown'))
+    scroll(397)
+    window.dispatchEvent(pointer('pointerup'))
+    grow()
+    await vi.advanceTimersByTimeAsync(32)
+    expect(root.scrollTop).toBe(397)
+    scroll(500)
+    grow()
+    await vi.advanceTimersByTimeAsync(32)
+    expect(root.scrollTop).toBe(600)
+    controller.destroy()
+  })
+
+  it('stops for proxy scrollbar input before the next frame and ignores input on a detached root', async () => {
+    const first = viewport()
+    const next = viewport()
+    const controller = createAutoScrollController()
+    controller.setElements(first.root, first.content)
+    await controller.scrollToBottom()
+    first.grow()
+    first.root.dispatchEvent(new Event(USER_SCROLL_UP_EVENT))
+    first.scroll(398)
+    await vi.advanceTimersByTimeAsync(32)
+    expect(first.root.scrollTop).toBe(398)
+    controller.setElements(next.root, next.content)
+    await controller.scrollToBottom()
+    first.root.dispatchEvent(new Event(USER_SCROLL_UP_EVENT))
+    next.grow()
+    await vi.advanceTimersByTimeAsync(32)
+    expect(next.root.scrollTop).toBe(500)
+    controller.destroy()
+  })
+
+  it('confirms uncertain wheel movement before following again and releases the confirmation frame', async () => {
+    const { root, content, grow, scroll } = viewport()
+    const controller = createAutoScrollController()
+    controller.setElements(root, content)
+    await controller.scrollToBottom()
+    const wheel = () => root.dispatchEvent(new WheelEvent('wheel', { deltaY: -3, shiftKey: true }))
+    wheel()
+    grow()
+    await vi.advanceTimersByTimeAsync(32)
+    expect(root.scrollTop).toBe(400)
+    await vi.advanceTimersByTimeAsync(128)
+    expect(root.scrollTop).toBe(500)
+    wheel()
+    scroll(497)
+    grow()
+    await vi.advanceTimersByTimeAsync(160)
+    expect(root.scrollTop).toBe(497)
+    await controller.scrollToBottom()
+    wheel()
+    controller.destroy()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('keeps the initial smooth command pending through resize until rendering completes', async () => {
+    const { root, content, grow, scroll } = viewport({ animate: true })
+    let render!: () => void
+    const pending = new Promise<void>((resolve) => {
+      render = resolve
+    })
+    const controller = createAutoScrollController({ afterRender: () => pending })
+    controller.setElements(root, content)
+    grow()
+    await vi.advanceTimersByTimeAsync(32)
+    expect(root.scrollTop).toBe(0)
+    render()
+    await vi.advanceTimersByTimeAsync(32)
+    expect(root.scrollTop).toBe(0)
+    scroll(400)
+    root.dispatchEvent(new Event('scrollend'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(root.scrollTop).toBe(500)
+    controller.destroy()
+  })
+
+  it('cancels a resize command paused while its render is pending', async () => {
+    const { root, content, grow } = viewport()
+    let render!: () => void
+    const pending = new Promise<void>((resolve) => {
+      render = resolve
+    })
+    const controller = createAutoScrollController({ enabled: false, afterRender: () => pending })
+    controller.setElements(root, content)
+    controller.setEnabled(true)
+    grow()
+    await vi.advanceTimersByTimeAsync(32)
+    controller.pause()
+    render()
+    await vi.advanceTimersByTimeAsync(32)
+    expect(root.scrollTop).toBe(0)
+    controller.destroy()
+  })
+
+  it('skips failed internal renders, reports manual failures and follows later successful renders', async () => {
+    const { root, content, grow, scroll } = viewport({ animate: true })
+    const error = new Error('render cancelled')
+    let cancelled = true
+    const controller = createAutoScrollController({
+      afterRender: async () => {
+        if (cancelled) throw error
+      },
+    })
+    controller.setElements(root, content)
+    await vi.advanceTimersByTimeAsync(0)
+    grow()
+    await vi.advanceTimersByTimeAsync(32)
+    expect(root.scrollTop).toBe(0)
+    await expect(controller.scrollToBottom()).rejects.toBe(error)
+    cancelled = false
+    await controller.scrollToBottom('smooth')
+    scroll(250)
+    cancelled = true
+    root.dispatchEvent(new Event('scrollend'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(root.scrollTop).toBe(250)
+    cancelled = false
+    grow()
+    await vi.advanceTimersByTimeAsync(32)
+    expect(root.scrollTop).toBe(600)
+    controller.destroy()
+  })
+
   it.each(['pause', 'rebind', 'destroy', 'supersede'])(
     'settles a command on %s even if the render hook is still pending',
     async (action) => {
@@ -167,7 +300,7 @@ describe('auto scroll', () => {
     controller.destroy()
   })
 
-  it('preserves a historical position and follows subsequent growth after returning within the threshold', async () => {
+  it('resumes within 10px even when the following threshold is larger', async () => {
     const { root, content, scroll, grow } = viewport()
     const controller = createAutoScrollController({ scrollOnMount: false, bottomThreshold: 35 })
     controller.setElements(root, null)
@@ -178,7 +311,11 @@ describe('auto scroll', () => {
     scroll(470)
     grow(root)
     await vi.advanceTimersByTimeAsync(20)
-    expect(root.scrollTop).toBe(600)
+    expect(root.scrollTop).toBe(470)
+    scroll(590)
+    grow()
+    await vi.advanceTimersByTimeAsync(20)
+    expect(root.scrollTop).toBe(700)
     scroll(500)
     grow()
     await vi.advanceTimersByTimeAsync(20)

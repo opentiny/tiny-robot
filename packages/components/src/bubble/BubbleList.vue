@@ -2,12 +2,13 @@
 import {
   reconcileBubbleMessageGroups,
   resolveBubbleMessageIndex,
+  resolveBubbleMessageContent,
   type BubbleGroupHistory,
 } from '@opentiny/tiny-robot-core/bubble'
 import { computed, nextTick, provide, ref, watch, type ComponentPublicInstance } from 'vue'
 import { useAutoScroll } from '../shared/composables'
 import BubbleItem from './BubbleItem.vue'
-import { resolveBubbleMessageContent, setupBubbleStore, useCopyCleanup } from './composables'
+import { setupBubbleStore, useCopyCleanup } from './composables'
 import { BUBBLE_LIST_CONTEXT_KEY } from './constants'
 import { getBubbleMessageGroups } from './messageGroups'
 import type { BubbleEvent, BubbleListProps, BubbleListSlots, BubbleMessageGroup } from './index.type'
