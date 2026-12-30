@@ -28,6 +28,7 @@ const options = computed(() => ({
     <button data-testid="toggle-enabled" @click="enabled = !enabled">Toggle auto scroll</button>
     <button data-testid="anchor" @click="chat?.pauseAutoScroll()">Anchor pause</button>
     <button data-testid="bottom" @click="chat?.scrollToBottom()">Bottom</button>
+    <button data-testid="smooth" @click="chat?.scrollToBottom('smooth')">Smooth scroll</button>
     <button data-testid="detach" @click="visible = false">Unmount messages</button>
     <div ref="firstRoot" data-testid="first-root" style="height: 300px; overflow-y: auto">
       <div style="height: 1200px" />

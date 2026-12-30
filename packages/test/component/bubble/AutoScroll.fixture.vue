@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useAutoScroll } from '@opentiny/tiny-robot'
 
+const props = defineProps<{ initiallyHidden?: boolean }>()
 const scrollRef = ref<HTMLElement | null>(null)
 const contentRef = ref<HTMLElement | null>(null)
 const enabled = ref(true)
 const blockHeight = ref(520)
 
-const { pause, scrollToBottom } = useAutoScroll({
+const { pause, scrollToBottom, arrivedState } = useAutoScroll({
   scrollRef,
   contentRef,
   enabled,
@@ -24,11 +25,15 @@ useAutoScroll(legacyScrollRef, legacySignal)
 
 const noMountScrollRef = ref<HTMLElement | null>(null)
 const noMountContentRef = ref<HTMLElement | null>(null)
+const visible = ref(!props.initiallyHidden)
 
 useAutoScroll({
   scrollRef: noMountScrollRef,
   contentRef: noMountContentRef,
   scrollOnMount: false,
+})
+onMounted(() => {
+  visible.value = true
 })
 
 const delayedScrollRef = ref<HTMLElement | null>(null)
@@ -57,6 +62,7 @@ const growLegacyContent = () => {
     <button type="button" @click="enabled = !enabled">Toggle auto scroll</button>
     <button type="button" @click="pause">Pause auto scroll</button>
     <button type="button" @click="scrollToBottom('smooth')">Smooth scroll to bottom</button>
+    <output data-testid="scroll-edges">{{ JSON.stringify(arrivedState) }}</output>
     <div ref="scrollRef" data-testid="observed-scroll" class="scroll-host">
       <div ref="contentRef" :style="{ height: `${blockHeight}px` }" />
     </div>
@@ -66,7 +72,7 @@ const growLegacyContent = () => {
       <div :style="{ height: `${legacyBlockHeight}px` }" />
     </div>
 
-    <div ref="noMountScrollRef" data-testid="no-mount-scroll" class="scroll-host">
+    <div v-show="visible" ref="noMountScrollRef" data-testid="no-mount-scroll" class="scroll-host">
       <div ref="noMountContentRef" :style="{ height: `${blockHeight}px` }" />
     </div>
 
