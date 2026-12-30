@@ -1,4 +1,5 @@
 export * from './anchor'
+export * from './layout'
 export * from './bubble'
 export * from './model-selector/types'
 export * from './model-selector/featureFields'

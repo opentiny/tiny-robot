@@ -425,6 +425,8 @@ export class TrModelSelectorComponent implements OnInit {
   private stopLayoutModeObserver: (() => void) | null = null
   private pendingFocusRestore: boolean | null = null
   private isRequestingClose = false
+  private pendingClose = false
+  private lastCloseAt = 0
   private focusInsideFloating = false
   private prevOpen = false
   private prevSearchable: boolean | null = null
@@ -585,6 +587,7 @@ export class TrModelSelectorComponent implements OnInit {
         this.prevOpen = isOpen
 
         if (!isOpen) {
+          this.pendingClose = false
           const shouldRestoreFocus = this.pendingFocusRestore ?? this.focusInsideFloating
           this.pendingFocusRestore = null
           this.focusInsideFloating = false
@@ -862,6 +865,12 @@ export class TrModelSelectorComponent implements OnInit {
       const didRequest = store.requestClose()
       if (!didRequest) {
         this.pendingFocusRestore = previousIntent
+        this.pendingClose = false
+      } else {
+        const effectiveOpen = this.snapshot().isOpen
+        this.pendingClose = !effectiveOpen
+        if (effectiveOpen) this.lastCloseAt = 0
+        else this.lastCloseAt = Date.now()
       }
     } finally {
       this.isRequestingClose = false
@@ -869,16 +878,44 @@ export class TrModelSelectorComponent implements OnInit {
   }
 
   onTriggerClick(): void {
-    if (this.snapshot().isOpen) {
+    if (this.pendingClose) {
+      this.pendingClose = false
+      this.unmountPortal()
+      this.layoutModeRevision.update((value) => value + 1)
+      this.ensureStore().requestOpen()
+      return
+    }
+    if (Date.now() - this.lastCloseAt < 500 && !this.portalView) {
+      this.lastCloseAt = 0
+      this.layoutModeRevision.update((value) => value + 1)
+      this.ensureStore().requestOpen()
+      return
+    }
+    const open = this.snapshot().isOpen
+    if (open && !this.portalView) {
+      // A close/select transition can update the Core snapshot one render before
+      // the portal effect removes its old view. Reconcile that transient state
+      // instead of treating the next click as another close request.
+      this.layoutModeRevision.update((value) => value + 1)
+      this.ensureStore().requestClose()
+      queueMicrotask(() => this.ensureStore().requestOpen())
+    } else if (open) {
       this.requestClose(false)
     } else {
+      // Re-resolve the portal target synchronously when a trigger is used immediately
+      // after a Layout mode switch, before the ancestor MutationObserver callback runs.
+      this.unmountPortal()
+      this.layoutModeRevision.update((value) => value + 1)
       this.ensureStore().requestOpen()
     }
   }
 
   onTriggerKeydown(event: KeyboardEvent): void {
     handleTriggerKeydown(event, {
-      onEnter: () => this.ensureStore().requestOpen(),
+      onEnter: () => {
+        this.layoutModeRevision.update((value) => value + 1)
+        this.ensureStore().requestOpen()
+      },
     })
   }
 

@@ -443,6 +443,7 @@ import { ModelSelector } from '@opentiny/tiny-robot-react/model-selector'
 import { createAnchorStore } from '@opentiny/tiny-robot-core/anchor'
 import type { Attachment } from '@opentiny/tiny-robot-core/attachments'
 import { Anchor as AnchorSubpath } from '@opentiny/tiny-robot-react/anchor'
+import { Layout as ReactLayout } from '@opentiny/tiny-robot-react/layout'
 import { IconButton } from '@opentiny/tiny-robot-react/icon-button'
 import { ThemeProvider } from '@opentiny/tiny-robot-react/theme-provider'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/react'
@@ -504,6 +505,7 @@ import { createSenderEditorExtensions, handleSenderPlainTextPaste, hasCompositio
 import { createFloatingController, resolveOverlayTarget } from '@opentiny/tiny-robot-core/dom'
 import { createModelSelectorStore } from '@opentiny/tiny-robot-core/model-selector'
 import { Anchor, TrModelSelector, useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
+import { Layout as ReactLayout } from '@opentiny/tiny-robot-react/layout'
 import { ModelSelector } from '@opentiny/tiny-robot-react/model-selector'
 import { createAnchorStore } from '@opentiny/tiny-robot-core/anchor'
 import { Anchor as AnchorSubpath } from '@opentiny/tiny-robot-react/anchor'
@@ -531,6 +533,7 @@ export const check = [
   createFloatingController,
   createModelSelectorStore,
   TrModelSelector,
+  ReactLayout,
   ModelSelector,
   useIsomorphicLayoutEffect,
   createAnchorStore,
@@ -567,6 +570,7 @@ export const check = [
         "const { createAnchorStore } = req('@opentiny/tiny-robot-core/anchor');",
         "if (createAnchorStore({ items: [] }).getSnapshot().expanded) throw new Error('CJS Anchor initial state invalid');",
         "if (typeof req('@opentiny/tiny-robot-react/anchor').Anchor !== 'function') throw new Error('CJS Anchor export missing');",
+        "if (typeof req('@opentiny/tiny-robot-react/layout').Layout !== 'function') throw new Error('CJS React Layout export missing');",
         "const coreRoot = req('@opentiny/tiny-robot-core');",
         "const coreDom = req('@opentiny/tiny-robot-core/dom');",
         assertDisjointCoreExports,
@@ -614,8 +618,10 @@ export const check = [
         "const button = React.createElement(IconButton, { icon, 'aria-label': 'Deepseek' });",
         "const html = renderToString(React.createElement(ThemeProvider, { defaultColorMode: 'dark' }, button));",
         "const { Anchor } = await import('@opentiny/tiny-robot-react/anchor');",
+        "const { Layout: ReactLayout } = await import('@opentiny/tiny-robot-react/layout');",
         "const anchor = renderToString(React.createElement(Anchor, { items: [{ id: 'intro', label: 'Introduction' }], activeId: 'intro' }));",
         "if (!anchor.includes('Content navigation') || !anchor.includes('aria-current')) throw new Error('Anchor SSR markup missing');",
+        "if (typeof ReactLayout !== 'function') throw new Error('ESM React Layout export missing');",
         "const msHtml = renderToString(React.createElement(reactMs.TrModelSelector, { models: [{ id: 'alpha', label: 'Alpha SSR', icon: svgsReact.IconDeepseek }], defaultValue: 'alpha' }));",
         "const { Attachments } = await import('@opentiny/tiny-robot-react/attachments');",
         "function OverlayProbe() { const ref = useDropzone({ onDraggingChange() {}, onDrop() {}, onError() {} }); return React.createElement('div', { ref }, React.createElement(DragOverlay, { isDragging: true, overlayTitle: 'Drop files' })); }",

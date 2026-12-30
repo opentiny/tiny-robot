@@ -111,9 +111,8 @@ onBeforeUnmount(() => {
         <div class="border-line"></div>
       </div>
       <p class="detail-content" ref="detailRef">
-        <span v-for="(line, index) in reasoningLines.completed" :key="index" class="detail-line">{{
-          line + '\n'
-        }}</span>{{ reasoningLines.last }}
+        <span v-for="(line, index) in reasoningLines.completed" :key="index" class="detail-line">{{ line + '\n' }}</span
+        >{{ reasoningLines.last }}
       </p>
     </div>
   </div>

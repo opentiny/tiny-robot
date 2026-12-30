@@ -203,15 +203,15 @@ const messageListRef = ref<HTMLElement | null>(null)
 
 ### Layout {#layout-props}
 
-| 属性名                 | 说明                                                                                             | 类型                                                | 默认值     |
-| ---------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------- | ---------- |
-| `mode`                 | 布局模式；`normal` 参与普通布局，`floating` 会脱离普通布局，不占原来的位置空间                   | `'normal' \| 'floating'`                            | `'normal'` |
-| `leftAside`            | 左侧栏配置                                                                                       | [`LayoutAsideOptions`](#layout-aside-options)       | `-`        |
-| `rightAside`           | 右侧栏配置                                                                                       | [`LayoutAsideOptions`](#layout-aside-options)       | `-`        |
-| `floatingState`        | 受控浮层状态，需配合 `update:floatingState` 同步外部状态；不要和 `defaultFloatingState` 同时传入 | [`LayoutFloatingState`](#layout-floating-state)     | `-`        |
-| `defaultFloatingState` | 非受控浮层初始状态，仅首次挂载读取一次；不要和 `floatingState` 同时传入                          | [`LayoutFloatingState`](#layout-floating-state)     | `-`        |
-| `floatingOptions`      | 浮层行为配置，包括拖拽、缩放和尺寸约束；不参与状态控制                                           | [`LayoutFloatingOptions`](#layout-floating-options) | `-`        |
-| `rightAsideDrawerOnOverflow` | 浮层宽度不足以容纳当前左侧栏、主区最小宽度和展开的右侧栏时，将右侧栏从 dock 切换为 Drawer | `boolean` | `false` |
+| 属性名                       | 说明                                                                                             | 类型                                                | 默认值     |
+| ---------------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------- | ---------- |
+| `mode`                       | 布局模式；`normal` 参与普通布局，`floating` 会脱离普通布局，不占原来的位置空间                   | `'normal' \| 'floating'`                            | `'normal'` |
+| `leftAside`                  | 左侧栏配置                                                                                       | [`LayoutAsideOptions`](#layout-aside-options)       | `-`        |
+| `rightAside`                 | 右侧栏配置                                                                                       | [`LayoutAsideOptions`](#layout-aside-options)       | `-`        |
+| `floatingState`              | 受控浮层状态，需配合 `update:floatingState` 同步外部状态；不要和 `defaultFloatingState` 同时传入 | [`LayoutFloatingState`](#layout-floating-state)     | `-`        |
+| `defaultFloatingState`       | 非受控浮层初始状态，仅首次挂载读取一次；不要和 `floatingState` 同时传入                          | [`LayoutFloatingState`](#layout-floating-state)     | `-`        |
+| `floatingOptions`            | 浮层行为配置，包括拖拽、缩放和尺寸约束；不参与状态控制                                           | [`LayoutFloatingOptions`](#layout-floating-options) | `-`        |
+| `rightAsideDrawerOnOverflow` | 浮层宽度不足以容纳当前左侧栏、主区最小宽度和展开的右侧栏时，将右侧栏从 dock 切换为 Drawer        | `boolean`                                           | `false`    |
 
 ### Layout.ProxyScrollbar {#layout-proxy-scrollbar-props}
 
@@ -379,3 +379,56 @@ const messageListRef = ref<HTMLElement | null>(null)
 | `--tr-layout-main-scrollbar-thumb-bg`        | 滚动条滑块颜色  |
 | `--tr-layout-main-scrollbar-thumb-bg-hover`  | 滑块悬停颜色    |
 | `--tr-layout-main-scrollbar-thumb-bg-active` | 滑块激活颜色    |
+
+## 多框架适配
+
+React 和 Angular 适配层复用同一套 Core 类型、浮动几何约束和 `@opentiny/tiny-robot-styles` 样式。
+Vue 入口已经包含组件样式；React 和 Angular 应用需要显式引入共享样式包：
+
+```ts
+import '@opentiny/tiny-robot-styles'
+```
+
+React 使用 `@opentiny/tiny-robot-react/layout`：
+
+```tsx
+import { Layout, LayoutAsideToggle } from '@opentiny/tiny-robot-react/layout'
+
+;<Layout
+  mode="normal"
+  leftAside={{ defaultOpen: true }}
+  leftAsideContent={<nav>Navigation</nav>}
+  header={<LayoutAsideToggle side="left" />}
+  main={<article>Content</article>}
+/>
+```
+
+Angular 使用 standalone 组件，并通过投影属性对应 Vue 的五个区域插槽：
+
+```ts
+import {
+  TrLayoutComponent,
+  TrLayoutAsideToggleComponent,
+  TrLayoutAsideToggleTemplateDirective,
+} from '@opentiny/tiny-robot-angular'
+```
+
+```html
+<tr-layout mode="normal" [leftAside]="{ defaultOpen: true }">
+  <nav trLayoutLeftAside>Navigation</nav>
+  <header trLayoutHeader><tr-layout-aside-toggle side="left" /></header>
+  <main trLayoutMain>Content</main>
+</tr-layout>
+```
+
+Angular 的切换按钮可以使用 `trLayoutAsideToggle` 模板指令读取当前生效状态：
+
+```html
+<tr-layout-aside-toggle side="left">
+  <ng-template trLayoutAsideToggle let-isOpen="isOpen"> {{ isOpen ? '收起导航' : '展开导航' }} </ng-template>
+</tr-layout-aside-toggle>
+```
+
+三端的 Layout 行为契约由 `packages/test/multi-framework/layout.e2e.spec.ts` 共享验证；Core 的公开类型和几何计算位于 `@opentiny/tiny-robot-core/layout`。
+
+React 和 Angular 的视觉场景已经接入独立 demo，但正式 PNG 仍沿用已审核的 Vue 基线。若三端适配引入有意的视觉变化，应通过 `.github/workflows/visual-update.yml` 生成候选基线并经维护者审核后提交，不能直接覆盖 `packages/test/visual/baselines/`。

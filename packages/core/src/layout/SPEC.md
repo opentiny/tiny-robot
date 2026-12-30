@@ -2,7 +2,10 @@
 component: Layout
 status: Active
 packages:
+  - '@opentiny/tiny-robot-core'
   - '@opentiny/tiny-robot'
+  - '@opentiny/tiny-robot-react'
+  - '@opentiny/tiny-robot-angular'
 decisions: [DEC-0004]
 ---
 
@@ -10,17 +13,26 @@ decisions: [DEC-0004]
 
 ## 1. Scope
 
-Vue Layout、LayoutAsideToggle 与 LayoutProxyScrollbar 的迁移前契约。类型以 `packages/components/src/layout/index.type.ts` 为准。Core 状态机及其他框架适配不属于本基线。
+Layout、LayoutAsideToggle 与 LayoutProxyScrollbar 的跨框架契约。Core 保存无框架的类型和浮动几何计算；Vue、React 与 Angular 适配层分别负责 slots/render props、DOM 事件和宿主框架生命周期。公开行为以本规格为准。
 
 ## 2. Public Contract
 
-- 根入口保留 Layout、LayoutAsideToggle、LayoutProxyScrollbar 及 Tr 别名。`dist/layout/index.js` 保留默认 Layout、同名导出、`Layout.AsideToggle`、`Layout.ProxyScrollbar` 和安装入口。
+- Vue 根入口 `@opentiny/tiny-robot` 保留 Layout、LayoutAsideToggle、LayoutProxyScrollbar 及 Tr 别名；Vue 的 `dist/layout/index.js` 保留默认 Layout、同名导出、`Layout.AsideToggle`、`Layout.ProxyScrollbar` 和安装入口。
+- Core 子路径 `@opentiny/tiny-robot-core/layout` 只导出框架无关的 Layout 类型、常量和浮动几何函数，不引入任何 Vue、React 或 Angular 运行时。
+- React 子路径 `@opentiny/tiny-robot-react/layout` 导出 Layout、LayoutAsideToggle、LayoutProxyScrollbar 及对应类型；Angular 根入口导出 `TrLayoutComponent`、`TrLayoutAsideToggleComponent`、`TrLayoutProxyScrollbarComponent` 及对应类型。
 - 左右侧独立管理 open 和 expandedWidth。提供有效受控值时，交互发出候选请求，宿主未回写时显示状态不变。省略受控值时使用 default 值初始化，后续 default 值更新不重置状态。
 - 打开请求先发出 `aside-open-change({ side, open })`，再发出对应侧的 `left-aside-open-change({ open })` 或 `right-aside-open-change({ open })`。初始化、宿主直接更新有效值不产生打开请求事件。
 - floating 模式下，`rightAsideDrawerOnOverflow` 只在测量到 dock 宽度无法容纳主区最小宽度时把右侧临时解析为 drawer；首次测量和后续尺寸回退本身不产生打开请求。普通 dock 的受控值同步、用户打开/关闭请求和双 drawer 互斥分别遵循各自的状态语义。
 - 当左右 drawer 同时可见且右侧回退生效时，组件请求关闭左侧以保证单一浮层宿主。受控左侧拒绝该请求时，左侧状态仍保持打开，但其内容会临时隐藏；回退条件解除后恢复显示。
 - normal 与 floating 是互斥配置。浮动位置和尺寸可受控或通过 defaultFloatingState 初始化；用户拖动和调整发出 start、progress、end，end 表示最后一次有效进度。尺寸受 min/max 约束，面板位置受视口约束。
 - scrollTarget 接受 HTMLElement、具有 `$el` 的 Vue 组件实例、null 或 undefined。共享浏览器用例使用真实元素。
+
+### Framework adapter contract
+
+- React exposes the same domain fields with React render nodes and callbacks. `leftAsideContent`, `header`, `main`, `footer`, and `rightAsideContent` are the React equivalents of the five Vue slots.
+- Angular exposes the same domain fields through standalone signal inputs and projected attributes `[trLayoutLeftAside]`, `[trLayoutHeader]`, `[trLayoutMain]`, `[trLayoutFooter]`, and `[trLayoutRightAside]`. Every public event has a kebab-case alias matching the Vue event where Angular supports an alias.
+- All three adapters use the Core floating geometry functions for viewport clamping, resize constraints, and state derivation. No adapter may maintain a second geometry algorithm.
+- The adapters must preserve controlled rejection semantics: a request event is emitted, but the rendered state remains at the controlled input until the host writes the accepted value back.
 
 ## 3. DOM, Slots & Keyboard
 

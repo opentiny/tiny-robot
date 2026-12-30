@@ -1,6 +1,7 @@
 export { useIsomorphicLayoutEffect } from './hooks/useIsomorphicLayoutEffect'
 export * from './anchor'
 export * from './model-selector'
+export * from './layout'
 export * from './attachments'
 export * from './drag-overlay'
 export * from './icon-button'

@@ -1,0 +1,608 @@
+﻿/* source: Layout.vue */
+.tr-layout__body,
+.tr-layout__header,
+.tr-layout__main,
+.tr-layout__footer {
+  min-width: 0;
+  min-height: 0;
+}
+
+.tr-layout__body {
+  position: relative;
+  display: grid;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  grid-template-columns:
+    var(--left-width)
+    minmax(var(--tr-layout-main-min-width, 320px), 1fr)
+    var(--right-width);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'left header right'
+    'left main right'
+    'left footer right';
+  overflow: hidden;
+  background: var(--tr-layout-bg);
+  border-radius: inherit;
+  transition: var(
+    --tr-layout-body-transition,
+    grid-template-columns var(--transition-duration) var(--transition-easing)
+  );
+}
+
+.tr-layout__header {
+  grid-area: header;
+  background: var(--tr-layout-header-bg);
+}
+
+.tr-layout__main-min-width {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: var(--tr-layout-main-min-width, 320px);
+  height: 0;
+  visibility: hidden;
+}
+
+.tr-layout__main {
+  grid-area: main;
+  position: relative;
+  overflow: hidden;
+  background: var(--tr-layout-main-bg);
+}
+
+.tr-layout__footer {
+  grid-area: footer;
+  background: var(--tr-layout-footer-bg);
+}
+
+.tr-layout__backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: calc(var(--overlay-z-index) - 1);
+  background: var(--tr-layout-overlay-bg);
+}
+
+/* source: LayoutAsideToggle.vue */
+.tr-layout-aside-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* source: LayoutProxyScrollbar.vue */
+.tr-layout-proxy-scrollbar-target {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* source: LayoutProxyScrollbar.vue */
+.tr-layout-proxy-scrollbar {
+  position: absolute;
+  top: var(--scrollbar-block-inset);
+  right: var(--scrollbar-inline-end);
+  bottom: var(--scrollbar-block-inset);
+  width: var(--tr-layout-main-scrollbar-width);
+  border-radius: 999px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+  z-index: 2;
+
+  &--visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  &__thumb {
+    position: absolute;
+    left: var(--scrollbar-thumb-inset);
+    right: var(--scrollbar-thumb-inset);
+    min-height: 36px;
+    border-radius: 999px;
+    background: var(--tr-layout-main-scrollbar-thumb-bg);
+    cursor: grab;
+    pointer-events: auto;
+    transition: background-color 140ms ease;
+
+    &:hover {
+      background: var(--tr-layout-main-scrollbar-thumb-bg-hover);
+    }
+  }
+
+  &--dragging-thumb &__thumb {
+    cursor: grabbing;
+    background: var(--tr-layout-main-scrollbar-thumb-bg-active);
+  }
+}
+
+/* source: components/LayoutSurface.vue */
+.tr-layout {
+  --left-width: 0px;
+  --right-width: 0px;
+  --left-collapsed-width: 0px;
+  --right-collapsed-width: 0px;
+  --tr-layout-body-transition: grid-template-columns var(--transition-duration) var(--transition-easing);
+  --tr-layout-aside-body-transition:
+    width var(--transition-duration) var(--transition-easing),
+    transform var(--transition-duration) var(--transition-easing);
+  --tr-layout-aside-transition:
+    transform var(--transition-duration) var(--transition-easing),
+    visibility var(--transition-duration) var(--transition-easing);
+
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
+  height: var(--tr-layout-height, 100vh);
+  height: var(--tr-layout-height, 100dvh);
+  isolation: isolate;
+  overflow: visible;
+  color: var(--tr-text-primary);
+
+  &--floating {
+    position: fixed;
+    overflow: visible;
+    border-radius: var(--tr-layout-floating-radius);
+    box-shadow: var(--tr-layout-floating-shadow);
+    z-index: var(--tr-layout-floating-z-index);
+    outline: 1px solid var(--outline-color);
+    outline-offset: -1px;
+  }
+
+  &--resizing {
+    --tr-layout-body-transition: none;
+    --tr-layout-aside-body-transition: none;
+
+    cursor: col-resize;
+    transition: none;
+  }
+
+  &--mode-changing {
+    --tr-layout-body-transition: none;
+    --tr-layout-aside-body-transition: none;
+    --tr-layout-aside-transition: none;
+    --tr-layout-aside-content-transition: none;
+  }
+
+  &--left-dock&--left-expanded {
+    --left-width: var(--left-dock-width);
+  }
+
+  &--left-dock&--left-rail {
+    --left-width: var(--left-collapsed-width);
+  }
+
+  &--right-dock&--right-expanded {
+    --right-width: var(--right-dock-width);
+  }
+
+  &--right-dock&--right-rail {
+    --right-width: var(--right-collapsed-width);
+  }
+}
+
+.tr-layout__overlay-host {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.tr-layout--no-select,
+.tr-layout--no-select * {
+  user-select: none;
+}
+
+/* source: components/AsideContent.vue */
+.tr-layout__aside {
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  overflow: visible;
+
+  &--left {
+    --tr-layout-aside-expanded-width: var(--left-dock-width);
+    --tr-layout-aside-collapsed-width: var(--left-collapsed-width);
+    --tr-layout-aside-rail-overlay-transform: translateX(0);
+    --tr-layout-aside-rail-slide-transform: translateX(
+      calc(var(--tr-layout-aside-collapsed-width) - var(--tr-layout-aside-expanded-width))
+    );
+    --tr-layout-aside-hidden-transform: translateX(calc(-100% - var(--hidden-offset, 12px)));
+
+    grid-area: left;
+    background: var(--tr-layout-left-aside-bg);
+    border-inline-end: 1px solid var(--tr-layout-divider-color);
+  }
+
+  &--right {
+    --tr-layout-aside-expanded-width: var(--right-dock-width);
+    --tr-layout-aside-collapsed-width: var(--right-collapsed-width);
+    --tr-layout-aside-rail-overlay-transform: translateX(
+      calc(var(--tr-layout-aside-collapsed-width) - var(--tr-layout-aside-expanded-width))
+    );
+    --tr-layout-aside-rail-slide-transform: translateX(0);
+    --tr-layout-aside-hidden-transform: translateX(calc(100% + var(--hidden-offset, 12px)));
+
+    grid-area: right;
+    background: var(--tr-layout-right-aside-bg);
+    border-inline-start: 1px solid var(--tr-layout-divider-color);
+  }
+
+  &--hidden {
+    border-color: transparent;
+  }
+
+  &--dock {
+    position: relative;
+    z-index: 1;
+
+    &.tr-layout__aside--rail {
+      overflow: visible;
+    }
+  }
+
+  &--drawer {
+    position: absolute;
+    grid-area: auto;
+    top: 0;
+    bottom: 0;
+    z-index: var(--overlay-z-index);
+    width: var(--tr-layout-drawer-width, var(--tr-layout-aside-expanded-width));
+    max-width: 100%;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+    box-shadow: var(--tr-layout-panel-shadow);
+    will-change: transform;
+    transition: var(--tr-layout-aside-transition);
+
+    &.tr-layout__aside--left {
+      left: 0;
+      transform: translateX(-100%);
+    }
+
+    &.tr-layout__aside--right {
+      right: 0;
+      transform: translateX(100%);
+    }
+
+    &.tr-layout__aside--expanded {
+      visibility: visible;
+      pointer-events: auto;
+      transform: translateX(0);
+    }
+  }
+}
+
+.tr-layout__aside-mask {
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.tr-layout__aside-body {
+  min-width: 0;
+  min-height: 0;
+  width: var(--tr-layout-aside-expanded-width);
+  height: 100%;
+  transition: var(--tr-layout-aside-body-transition);
+  will-change: width, transform;
+}
+
+.tr-layout__aside--drawer .tr-layout__aside-body {
+  width: 100%;
+}
+
+.tr-layout__aside--dock .tr-layout__aside-body {
+  transform: translateX(0);
+}
+
+.tr-layout__aside--dock.tr-layout__aside--rail.tr-layout__aside--effect-overlay .tr-layout__aside-body {
+  transform: var(--tr-layout-aside-rail-overlay-transform);
+}
+
+.tr-layout__aside--dock.tr-layout__aside--rail.tr-layout__aside--effect-slide .tr-layout__aside-body {
+  transform: var(--tr-layout-aside-rail-slide-transform);
+}
+
+.tr-layout__aside--dock.tr-layout__aside--hidden .tr-layout__aside-body {
+  transform: var(--tr-layout-aside-hidden-transform);
+}
+
+/* source: components/AsideResizeTrigger.vue */
+.tr-layout__resize-trigger {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--trigger-size);
+  padding: 0;
+  outline: 0;
+  border: 0;
+  background: transparent;
+  touch-action: none;
+  cursor: col-resize;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    left: 50%;
+    width: 1px;
+    background: var(--line-color);
+    transform: translateX(-50%);
+    transition: background-color 180ms ease;
+    z-index: 0;
+  }
+
+  &--left {
+    right: calc(var(--trigger-size) / -2);
+
+    .tr-layout__resize-trigger-indicator {
+      transform: translateX(calc(var(--indicator-idle-offset) * -1)) scale(0.92);
+    }
+  }
+
+  &--right {
+    left: calc(var(--trigger-size) / -2);
+  }
+
+  &-indicator {
+    position: relative;
+    display: block;
+    width: var(--indicator-width);
+    height: var(--indicator-height);
+    border-radius: 999px;
+    background: var(--indicator-bg);
+    border: 1px solid var(--indicator-border);
+    opacity: var(--indicator-idle-opacity);
+    transform: translateX(var(--indicator-idle-offset)) scale(0.92);
+    pointer-events: none;
+    transition:
+      opacity 140ms ease,
+      background-color 180ms ease,
+      border-color 180ms ease,
+      box-shadow 180ms ease,
+      transform 180ms ease;
+    z-index: 1;
+  }
+
+  &:hover,
+  &.is-dragging {
+    .tr-layout__resize-trigger-indicator {
+      opacity: 1;
+      transform: translateX(0) scale(1);
+    }
+  }
+
+  &:hover::before,
+  &.is-dragging::before {
+    background: var(--line-hover-color);
+  }
+
+  &.is-dragging {
+    &::before {
+      background: var(--line-active-color);
+    }
+
+    .tr-layout__resize-trigger-indicator {
+      background: var(--indicator-active-bg);
+      border-color: var(--indicator-active-border);
+      box-shadow: var(--indicator-active-shadow);
+    }
+  }
+}
+
+/* source: components/FloatingDragBar.vue */
+.tr-layout__drag-bar {
+  position: absolute;
+  top: var(--drag-bar-top);
+  left: 50%;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  width: var(--drag-hit-width);
+  height: var(--drag-hit-height);
+  touch-action: none;
+  transform: translateX(-50%);
+  user-select: none;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 1px 3px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    transition:
+      background-color 180ms ease,
+      border-color 180ms ease,
+      box-shadow 180ms ease;
+  }
+
+  &::after {
+    content: '';
+    width: var(--drag-pill-width);
+    height: var(--drag-pill-height);
+    border-radius: 999px;
+    background: var(--drag-pill-bg);
+    box-shadow: var(--drag-pill-shadow);
+  }
+
+  &--draggable {
+    cursor: grab;
+
+    &:hover::before {
+      background: var(--drag-hover-bg);
+      border-color: var(--drag-hover-border);
+      box-shadow: var(--drag-hover-shadow);
+    }
+  }
+
+  &--dragging {
+    cursor: grabbing;
+  }
+}
+
+/* source: components/FloatingResizeTrigger.vue */
+.tr-layout__floating-resize-trigger {
+  position: absolute;
+  padding: 0;
+  outline: 0;
+  border: 0;
+  background: transparent;
+  touch-action: none;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  isolation: isolate;
+
+  &--n,
+  &--s {
+    left: 12px;
+    right: 12px;
+    height: var(--hit-area-size);
+  }
+
+  &--e,
+  &--w {
+    top: 12px;
+    bottom: 12px;
+    width: var(--hit-area-size);
+  }
+
+  &--ne,
+  &--nw,
+  &--se,
+  &--sw {
+    width: calc(var(--hit-area-size) + 6px);
+    height: calc(var(--hit-area-size) + 6px);
+  }
+
+  &--n {
+    top: calc(var(--hit-area-size) / -2);
+  }
+
+  &--s {
+    bottom: calc(var(--hit-area-size) / -2);
+  }
+
+  &--e {
+    right: calc(var(--hit-area-size) / -2);
+  }
+
+  &--w {
+    left: calc(var(--hit-area-size) / -2);
+  }
+
+  &--ne {
+    top: calc(var(--hit-area-size) / -2);
+    right: calc(var(--hit-area-size) / -2);
+  }
+
+  &--nw {
+    top: calc(var(--hit-area-size) / -2);
+    left: calc(var(--hit-area-size) / -2);
+  }
+
+  &--se {
+    right: calc(var(--hit-area-size) / -2);
+    bottom: calc(var(--hit-area-size) / -2);
+  }
+
+  &--sw {
+    left: calc(var(--hit-area-size) / -2);
+    bottom: calc(var(--hit-area-size) / -2);
+  }
+
+  &--ns {
+    cursor: ns-resize;
+  }
+
+  &--ew {
+    cursor: ew-resize;
+  }
+
+  &--nesw {
+    cursor: nesw-resize;
+  }
+
+  &--nwse {
+    cursor: nwse-resize;
+  }
+
+  &-indicator {
+    position: relative;
+    display: block;
+    width: var(--indicator-width);
+    height: var(--indicator-height);
+    border-radius: 999px;
+    background: var(--indicator-bg);
+    border: 1px solid var(--indicator-border);
+    opacity: var(--indicator-idle-opacity);
+    pointer-events: none;
+    transition:
+      opacity 140ms ease,
+      background-color 180ms ease,
+      border-color 180ms ease,
+      box-shadow 180ms ease,
+      transform 180ms ease;
+    z-index: 1;
+  }
+
+  &--n .tr-layout__floating-resize-trigger-indicator,
+  &--s .tr-layout__floating-resize-trigger-indicator {
+    width: 28px;
+    height: 6px;
+  }
+
+  &--e .tr-layout__floating-resize-trigger-indicator,
+  &--w .tr-layout__floating-resize-trigger-indicator {
+    width: 6px;
+    height: 28px;
+  }
+
+  &--ne .tr-layout__floating-resize-trigger-indicator,
+  &--nw .tr-layout__floating-resize-trigger-indicator,
+  &--se .tr-layout__floating-resize-trigger-indicator,
+  &--sw .tr-layout__floating-resize-trigger-indicator {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+  }
+
+  &:hover {
+    .tr-layout__floating-resize-trigger-indicator {
+      opacity: var(--indicator-hover-opacity);
+    }
+  }
+
+  &.is-active {
+    .tr-layout__floating-resize-trigger-indicator {
+      opacity: 1;
+      background: var(--indicator-active-bg);
+      border-color: var(--indicator-active-border);
+      box-shadow: var(--indicator-active-shadow);
+    }
+  }
+}

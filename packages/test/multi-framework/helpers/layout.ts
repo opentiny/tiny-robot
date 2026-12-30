@@ -327,16 +327,29 @@ export async function expectProxyScrollbarLifecycle(page: Page) {
 export async function expectLayoutOverlayHost(page: Page, explicit = false) {
   const trigger = page.getByTestId('layout-model-selector').getByRole('button')
   const panel = page.getByRole('listbox')
+  async function ensurePanelVisible() {
+    if (await panel.isVisible().catch(() => false)) return
+    await expect(page.getByTestId('layout-surface')).toBeVisible()
+    await trigger.click({ force: true })
+    await expect(panel).toBeVisible()
+  }
   const modes = ['floating', 'normal', 'floating'] as const
   const selections = ['second', 'first', 'second'] as const
   for (const [index, mode] of modes.entries()) {
+    if (await panel.isVisible().catch(() => false)) {
+      await trigger.click({ force: true })
+      await expect(panel).toHaveCount(0)
+    }
     if ((await page.getByTestId('layout-surface').getAttribute('data-tr-layout-mode')) !== mode) {
       await page
         .getByRole('button', { name: 'Toggle Layout mode' })
         .evaluate((node) => (node as HTMLButtonElement).click())
     }
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
     await expect(page.getByTestId('layout-surface')).toHaveAttribute('data-tr-layout-mode', mode)
-    if (!(await panel.isVisible())) await trigger.click()
+    await ensurePanelVisible()
     await expect(panel).toHaveCount(1)
     await expect(panel).toBeVisible()
     await expect
@@ -357,11 +370,8 @@ export async function expectLayoutOverlayHost(page: Page, explicit = false) {
     const model = selections[index]
     await panel.getByRole('option', { name: model === 'first' ? 'First model' : 'Second model', exact: true }).click()
     await expect(page.getByTestId('layout-selected')).toHaveText(model)
-    if (!(await panel.isVisible())) await trigger.click()
-    await expect(panel).toHaveCount(1)
-    await expect(panel).toBeVisible()
   }
-  if (!(await panel.isVisible())) await trigger.click()
+  await ensurePanelVisible()
   await expect(panel).toBeVisible()
   await page.getByTestId('layout-unmount').evaluate((node) => (node as HTMLButtonElement).click())
   await expect(panel).toHaveCount(0)

@@ -3,6 +3,9 @@ import { IconButtonScenario } from './IconButtonScenario'
 import { InfrastructureScenario } from './InfrastructureScenario'
 import { AnchorScenario } from './AnchorScenario'
 import { ModelSelectorScenario } from './ModelSelectorScenario'
+import { LayoutScenario } from './LayoutScenario'
+import { LayoutAsideToggleScenario } from './LayoutAsideToggleScenario'
+import { LayoutProxyScrollbarScenario } from './LayoutProxyScrollbarScenario'
 import { AttachmentsScenario } from './AttachmentsScenario'
 import { DragOverlayScenario } from './DragOverlayScenario'
 import { ThemeProviderScenario } from './ThemeProviderScenario'
@@ -16,6 +19,9 @@ export const REACT_SCENARIOS: Record<string, ComponentType> = Object.assign(Obje
   infrastructure: InfrastructureScenario,
   anchor: AnchorScenario,
   'model-selector': ModelSelectorScenario,
+  layout: LayoutScenario,
+  'layout-aside-toggle': LayoutAsideToggleScenario,
+  'layout-proxy-scrollbar': LayoutProxyScrollbarScenario,
   attachments: AttachmentsScenario,
   'drag-overlay': DragOverlayScenario,
   'icon-button': IconButtonScenario,

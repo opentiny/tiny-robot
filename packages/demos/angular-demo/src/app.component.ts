@@ -3,6 +3,8 @@ import { Component, type Type, effect, inject, signal } from '@angular/core'
 import { anchorVisualItems } from '../../anchor-visual'
 import {
   TrAnchorComponent,
+  TrLayoutComponent,
+  TrLayoutAsideToggleComponent,
   TrIconButtonDirective,
   TrThemeProviderComponent,
   TrModelSelectorComponent,
@@ -55,10 +57,12 @@ const VISUAL_MOCK_MODELS: readonly AngularModelSelectorOption[] = [
   imports: [
     NgComponentOutlet,
     TrAnchorComponent,
-    TrIconButtonDirective,
-    TrThemeProviderComponent,
+    TrLayoutComponent,
+    TrLayoutAsideToggleComponent,
     TrModelSelectorComponent,
     TrSvgIconDirective,
+    TrIconButtonDirective,
+    TrThemeProviderComponent,
     DragOverlayVisualComponent,
     AttachmentsVisualComponent,
   ],
@@ -129,6 +133,44 @@ const VISUAL_MOCK_MODELS: readonly AngularModelSelectorOption[] = [
               expandTrigger="manual"
               [placement]="scenarioVariant === 'tooltip-left' ? 'left' : 'right'"
             />
+          </section>
+        } @else if (activeScenario === 'layout') {
+          <section class="visual-stage-box" style="height:560px;padding:0;overflow:hidden">
+            <tr-layout
+              mode="normal"
+              [leftAside]="{
+                mode: 'dock',
+                open: scenarioVariant === 'expanded',
+                expandedWidth: 240,
+                collapsedWidth: 52,
+              }"
+              [rightAside]="{ mode: 'dock', open: scenarioVariant === 'expanded', expandedWidth: 220 }"
+            >
+              <div trLayoutLeftAside style="padding:16px;height:100%;background:var(--tr-container-bg-default-2)">
+                Session history
+              </div>
+              <div
+                trLayoutHeader
+                class="visual-stage-row"
+                style="padding:12px 16px;border-bottom:1px solid var(--tr-border-color-default);justify-content:space-between"
+              >
+                <tr-layout-aside-toggle side="left" /><span style="font-weight:600">TinyRobot Layout</span
+                ><tr-layout-aside-toggle side="right" />
+              </div>
+              <div trLayoutMain style="padding:20px">
+                <h3 style="margin:0 0 8px">Conversation workspace</h3>
+                <p style="margin:0;color:var(--tr-text-secondary)">Desktop dual-panel layout visual baseline.</p>
+              </div>
+              <div
+                trLayoutFooter
+                style="padding:12px 16px;border-top:1px solid var(--tr-border-color-default);color:var(--tr-text-secondary);font-size:13px"
+              >
+                Layout Footer
+              </div>
+              <div trLayoutRightAside style="padding:16px;height:100%;background:var(--tr-container-bg-default-2)">
+                Side panel
+              </div>
+            </tr-layout>
           </section>
         } @else if (activeScenario === 'model-selector') {
           <section class="visual-stage-box" [style.min-height]="scenarioVariant === 'open-panel' ? '440px' : null">

@@ -39,17 +39,3 @@ const fallbackText = computed(() => {
     </slot>
   </button>
 </template>
-
-<style scoped>
-.tr-layout-aside-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-</style>

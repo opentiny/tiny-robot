@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { anchorVisualItems } from '../../anchor-visual'
 import {
   Anchor,
+  Layout,
+  LayoutAsideToggle,
   IconButton,
   ThemeProvider,
   TrModelSelector,
@@ -161,6 +163,58 @@ export function App() {
                 <div id="visual-model-selector-host" style={{ position: 'relative', marginTop: '8px' }} />
               </div>
             )}
+          </section>
+        ) : activeScenario === 'layout' ? (
+          <section className="visual-stage-box" style={{ height: 560, padding: 0, overflow: 'hidden' }}>
+            <Layout
+              mode="normal"
+              leftAside={{ mode: 'dock', open: scenarioVariant === 'expanded', expandedWidth: 240, collapsedWidth: 52 }}
+              rightAside={{ mode: 'dock', open: scenarioVariant === 'expanded', expandedWidth: 220 }}
+              leftAsideContent={
+                <div style={{ padding: 16, height: '100%', background: 'var(--tr-container-bg-default-2)' }}>
+                  Session history
+                </div>
+              }
+              header={
+                <div
+                  className="visual-stage-row"
+                  style={{
+                    padding: '12px 16px',
+                    borderBottom: '1px solid var(--tr-border-color-default)',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <LayoutAsideToggle side="left" />
+                  <span style={{ fontWeight: 600 }}>TinyRobot Layout</span>
+                  <LayoutAsideToggle side="right" />
+                </div>
+              }
+              main={
+                <div style={{ padding: 20 }}>
+                  <h3 style={{ margin: '0 0 8px' }}>Conversation workspace</h3>
+                  <p style={{ margin: 0, color: 'var(--tr-text-secondary)' }}>
+                    Desktop dual-panel layout visual baseline.
+                  </p>
+                </div>
+              }
+              footer={
+                <div
+                  style={{
+                    padding: '12px 16px',
+                    borderTop: '1px solid var(--tr-border-color-default)',
+                    color: 'var(--tr-text-secondary)',
+                    fontSize: 13,
+                  }}
+                >
+                  Layout Footer
+                </div>
+              }
+              rightAsideContent={
+                <div style={{ padding: 16, height: '100%', background: 'var(--tr-container-bg-default-2)' }}>
+                  Side panel
+                </div>
+              }
+            />
           </section>
         ) : activeScenario === 'drag-overlay' && scenarioVariant === 'active' ? (
           <DragOverlayVisual />

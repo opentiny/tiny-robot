@@ -14,7 +14,8 @@
     "./model-selector.css": "./dist/model-selector.css",
     "./attachments.css": "./dist/attachments.css",
     "./drag-overlay.css": "./dist/drag-overlay.css",
-    "./src/*": "./src/*"
+      "./src/*": "./src/*",
+      "./layout.css": "./dist/layout.css"
   },
   "files": [
     "dist",

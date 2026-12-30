@@ -1,65 +1,37 @@
 import type { ComponentPublicInstance, VNode } from 'vue'
+import type {
+  LayoutAsideOpenDetail,
+  LayoutAsideOptions,
+  LayoutAsideResizeDetail,
+  LayoutFloatingDragDetail,
+  LayoutFloatingOptions,
+  LayoutFloatingResizeDetail,
+  LayoutFloatingState,
+  LayoutSide,
+} from '@opentiny/tiny-robot-core/layout'
 
-export type LayoutSide = 'left' | 'right'
-export type LayoutAsideMode = 'dock' | 'drawer'
-export type LayoutAsideCollapseEffect = 'overlay' | 'slide'
-export type LayoutMode = 'normal' | 'floating'
-export type LayoutFloatingPlacement = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'center'
-
-export interface LayoutFloatingState {
-  placement: LayoutFloatingPlacement
-  offsetX: number
-  offsetY: number
-  width: number
-  height: number
-}
-
-export interface LayoutFloatingOptions {
-  draggable?: boolean
-  resizable?: boolean
-  minWidth?: number
-  maxWidth?: number
-  minHeight?: number
-  maxHeight?: number
-}
-
-export type LayoutFloatingResizeHandle = 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
-
-export interface LayoutAsideOpenDetail {
-  side: LayoutSide
-  open: boolean
-}
+export type {
+  LayoutAsideCollapseEffect,
+  LayoutAsideMode,
+  LayoutAsideOpenDetail,
+  LayoutAsideOptions,
+  LayoutAsideResizeDetail,
+  LayoutFloatingDragDetail,
+  LayoutFloatingOptions,
+  LayoutFloatingPlacement,
+  LayoutFloatingResizeHandle,
+  LayoutFloatingResizeDetail,
+  LayoutFloatingState,
+  LayoutMode,
+  LayoutSide,
+} from '@opentiny/tiny-robot-core/layout'
 
 export interface LayoutAsideOpenValue {
   open: boolean
 }
 
-export interface LayoutAsideResizeDetail {
-  side: LayoutSide
-  expandedWidth: number
-}
-
 export interface LayoutAsideResizeValue {
   expandedWidth: number
-}
-
-export type LayoutFloatingDragDetail = LayoutFloatingState
-
-export type LayoutFloatingResizeDetail = LayoutFloatingState & {
-  handle: LayoutFloatingResizeHandle
-}
-
-export interface LayoutAsideOptions {
-  mode?: LayoutAsideMode
-  open?: boolean
-  defaultOpen?: boolean
-  expandedWidth?: number
-  defaultExpandedWidth?: number
-  minExpandedWidth?: number
-  maxExpandedWidth?: number
-  collapsedWidth?: number
-  collapseEffect?: LayoutAsideCollapseEffect
-  resizable?: boolean
 }
 
 export interface LayoutAsidePanelsProps {
