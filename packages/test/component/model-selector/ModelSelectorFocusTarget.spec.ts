@@ -35,6 +35,7 @@ for (const target of ['shadow', 'frame'] as const) {
     // A later external close should restore focus while focus actually remains in the panel.
     await toggle.evaluate((el) => (el as HTMLElement).click())
     await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    await expect(scope.getByRole('listbox')).toBeFocused()
     const reopened = scope.getByRole('button', { name: 'First focus target' })
     await reopened.focus()
     await expect(reopened).toBeFocused()
@@ -142,6 +143,7 @@ test('moving focus from an iframe panel to a parent-document button clears rejec
   await acceptCloseToggle.evaluate((el) => (el as HTMLElement).click())
   await toggle.evaluate((el) => (el as HTMLElement).click())
   await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  await expect(frameScope.getByRole('listbox')).toBeFocused()
   const reopenedFirst = frameScope.getByRole('button', { name: 'First focus target' })
   await reopenedFirst.focus()
   await expect(reopenedFirst).toBeFocused()
@@ -179,6 +181,7 @@ test('observeFocusInside reports onExternalFocus accurately across blur/refocus 
   const shadowInside = shadowHost.getByTestId('shadow-probe-inside')
   const shadowOutside = shadowHost.getByTestId('shadow-probe-outside')
   const shadowExternalCount = page.getByTestId('shadow-external-count')
+  const shadowTransitions = page.getByTestId('shadow-transitions')
 
   await page.getByTestId('reset-shadow-probe').evaluate((el) => (el as HTMLElement).click())
   await expect(shadowExternalCount).toHaveText('0')
@@ -188,6 +191,43 @@ test('observeFocusInside reports onExternalFocus accurately across blur/refocus 
   await shadowOutside.focus()
   await expect(shadowOutside).toBeFocused()
   await expect(shadowExternalCount).toHaveText('1')
+
+  // Single-level open ShadowRoot -> document.body button: onExternalFocus fires once,
+  // and blur -> focus on that button increments to 2 without duplicating onChange(false).
+  await page.getByTestId('reset-shadow-probe').evaluate((el) => (el as HTMLElement).click())
+  await shadowInside.focus()
+  await expect(shadowInside).toBeFocused()
+  await lightOutside.focus()
+  await expect(lightOutside).toBeFocused()
+  await expect(shadowExternalCount).toHaveText('1')
+  await expect(shadowTransitions).toHaveText('true,true,false')
+
+  await lightOutside.evaluate((el) => (el as HTMLElement).blur())
+  await lightOutside.focus()
+  await expect(lightOutside).toBeFocused()
+  await expect(shadowExternalCount).toHaveText('2')
+  await expect(shadowTransitions).toHaveText('true,true,false')
+
+  // Two-level nested open ShadowRoots -> document.body button: same focusout across doc + 2 ShadowRoots
+  // still fires onExternalFocus once, and blur -> focus increments to 2 without duplicating onChange(false).
+  const nestedShadowHost = page.getByTestId('nested-shadow-probe-host')
+  const nestedShadowInside = nestedShadowHost.getByTestId('nested-shadow-probe-inside')
+  const nestedShadowExternalCount = page.getByTestId('nested-shadow-external-count')
+  const nestedShadowTransitions = page.getByTestId('nested-shadow-transitions')
+
+  await page.getByTestId('reset-shadow-probe').evaluate((el) => (el as HTMLElement).click())
+  await nestedShadowInside.focus()
+  await expect(nestedShadowInside).toBeFocused()
+  await lightOutside.focus()
+  await expect(lightOutside).toBeFocused()
+  await expect(nestedShadowExternalCount).toHaveText('1')
+  await expect(nestedShadowTransitions).toHaveText('true,false')
+
+  await lightOutside.evaluate((el) => (el as HTMLElement).blur())
+  await lightOutside.focus()
+  await expect(lightOutside).toBeFocused()
+  await expect(nestedShadowExternalCount).toHaveText('2')
+  await expect(nestedShadowTransitions).toHaveText('true,false')
 })
 
 for (const kind of ['form', 'img'] as const) {

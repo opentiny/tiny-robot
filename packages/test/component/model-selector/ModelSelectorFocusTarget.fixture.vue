@@ -12,19 +12,31 @@ const target = shallowRef<HTMLElement | undefined>(undefined)
 const focusInsideLog = shallowRef<boolean[]>([])
 const lightProbePanel = shallowRef<HTMLElement | null>(null)
 const shadowProbeHost = shallowRef<HTMLElement | null>(null)
+const nestedShadowProbeHost = shallowRef<HTMLElement | null>(null)
 const lightExternalFocusCount = shallowRef(0)
 const lightTransitions = shallowRef<boolean[]>([])
 const shadowExternalFocusCount = shallowRef(0)
+const shadowTransitions = shallowRef<boolean[]>([])
+const nestedShadowExternalFocusCount = shallowRef(0)
+const nestedShadowTransitions = shallowRef<boolean[]>([])
 let shadowTarget: HTMLElement
 let stopObservingPanel: (() => void) | undefined
 let stopLightProbe: (() => void) | undefined
 let stopShadowProbe: (() => void) | undefined
+let stopNestedShadowProbe: (() => void) | undefined
 
 function handleOpenUpdate(nextOpen: boolean) {
   closeRequests.value += 1
   if (acceptClose.value) {
     open.value = nextOpen
   }
+}
+
+function resetShadowProbes() {
+  shadowExternalFocusCount.value = 0
+  shadowTransitions.value = []
+  nestedShadowExternalFocusCount.value = 0
+  nestedShadowTransitions.value = []
 }
 
 function startObservingFramePanel() {
@@ -80,11 +92,45 @@ onMounted(() => {
     siblingBtn.dataset.testid = 'shadow-probe-outside'
     siblingBtn.textContent = 'Shadow probe outside'
     probeRoot.append(probePanel, siblingBtn)
-    stopShadowProbe = observeFocusInside(probePanel, document, () => undefined, {
-      onExternalFocus: () => {
-        shadowExternalFocusCount.value += 1
+    stopShadowProbe = observeFocusInside(
+      probePanel,
+      document,
+      (inside) => {
+        shadowTransitions.value = [...shadowTransitions.value, inside]
       },
-    })
+      {
+        onExternalFocus: () => {
+          shadowExternalFocusCount.value += 1
+        },
+      },
+    )
+  }
+
+  if (nestedShadowProbeHost.value) {
+    const outerRoot = nestedShadowProbeHost.value.attachShadow({ mode: 'open' })
+    const innerHost = document.createElement('div')
+    innerHost.dataset.testid = 'nested-shadow-inner-host'
+    outerRoot.appendChild(innerHost)
+    const innerRoot = innerHost.attachShadow({ mode: 'open' })
+    const nestedPanel = document.createElement('div')
+    const nestedInsideBtn = document.createElement('button')
+    nestedInsideBtn.type = 'button'
+    nestedInsideBtn.dataset.testid = 'nested-shadow-probe-inside'
+    nestedInsideBtn.textContent = 'Nested shadow probe inside'
+    nestedPanel.appendChild(nestedInsideBtn)
+    innerRoot.appendChild(nestedPanel)
+    stopNestedShadowProbe = observeFocusInside(
+      nestedPanel,
+      document,
+      (inside) => {
+        nestedShadowTransitions.value = [...nestedShadowTransitions.value, inside]
+      },
+      {
+        onExternalFocus: () => {
+          nestedShadowExternalFocusCount.value += 1
+        },
+      },
+    )
   }
 })
 
@@ -95,6 +141,8 @@ onUnmounted(() => {
   stopLightProbe = undefined
   stopShadowProbe?.()
   stopShadowProbe = undefined
+  stopNestedShadowProbe?.()
+  stopNestedShadowProbe = undefined
 })
 </script>
 
@@ -104,18 +152,22 @@ onUnmounted(() => {
   <button data-testid="target-shadow" @click="target = shadowTarget">Move to shadow root</button>
   <button data-testid="target-frame" @click="target = frame?.contentDocument?.body">Move to frame</button>
   <button data-testid="observe-frame-panel" @click="startObservingFramePanel">Observe frame panel</button>
-  <button data-testid="reset-shadow-probe" @click="shadowExternalFocusCount = 0">Reset shadow probe</button>
+  <button data-testid="reset-shadow-probe" @click="resetShadowProbes">Reset shadow probe</button>
   <button type="button" data-testid="parent-outside-button">Parent outside button</button>
   <output data-testid="close-requests">{{ closeRequests }}</output>
   <output data-testid="focus-inside-log">{{ focusInsideLog.join(',') }}</output>
   <output data-testid="light-external-count">{{ lightExternalFocusCount }}</output>
   <output data-testid="light-transitions">{{ lightTransitions.join(',') }}</output>
   <output data-testid="shadow-external-count">{{ shadowExternalFocusCount }}</output>
+  <output data-testid="shadow-transitions">{{ shadowTransitions.join(',') }}</output>
+  <output data-testid="nested-shadow-external-count">{{ nestedShadowExternalFocusCount }}</output>
+  <output data-testid="nested-shadow-transitions">{{ nestedShadowTransitions.join(',') }}</output>
   <div ref="lightProbePanel" data-testid="light-probe-panel">
     <button type="button" data-testid="light-probe-inside">Light probe inside</button>
   </div>
   <button type="button" data-testid="light-probe-outside">Light probe outside</button>
   <div ref="shadowProbeHost" data-testid="shadow-probe-host"></div>
+  <div ref="nestedShadowProbeHost" data-testid="nested-shadow-probe-host"></div>
   <div ref="shadowHost" data-testid="shadow-host"></div>
   <iframe ref="frame" title="Overlay target" data-testid="target-frame-host"></iframe>
   <TrModelSelector

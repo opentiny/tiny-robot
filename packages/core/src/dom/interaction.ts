@@ -351,6 +351,7 @@ export function observeFocusInside(
   let lastNotified: boolean | undefined
   let pendingExternalFocusTarget: EventTarget | null = null
   let lastHandledFocusInEvent: Event | null = null
+  let lastHandledFocusOutEvent: Event | null = null
 
   const emit = (
     inside: boolean,
@@ -448,21 +449,28 @@ export function observeFocusInside(
     syncFocusInside(false, event)
   }
 
-  const createFocusOutHandler = (isDocumentLevel: boolean) => (event: Event) => {
-    const relatedTarget = (event as FocusEvent).relatedTarget
-    // When `element` lives inside an open ShadowRoot, a document-level `focusout` retargets
-    // `relatedTarget` to the enclosing shadow host even if focus stays inside `element`.
-    // Defer to the shadow-root capture listener firing next with the un-retargeted target.
-    if (isDocumentLevel && relatedTarget && ancestorShadowHosts.has(relatedTarget)) {
+  const createFocusOutHandler = (canDeferToInnerShadowRoot: boolean) => (event: Event) => {
+    // Deduplicate the exact same `focusout` event as it captures through `doc` and each
+    // ancestor open ShadowRoot, while deferring retargeted ancestor shadow hosts to inner roots
+    // before marking the event handled.
+    if (event && event === lastHandledFocusOutEvent) {
       return
     }
+    const relatedTarget = (event as FocusEvent).relatedTarget
+    // When `element` lives inside open ShadowRoot(s), outer capture listeners see `relatedTarget`
+    // retargeted to an enclosing shadow host even if focus stays inside `element`.
+    // Defer to the deeper shadow-root capture listener firing next with the un-retargeted target.
+    if (canDeferToInnerShadowRoot && relatedTarget && ancestorShadowHosts.has(relatedTarget)) {
+      return
+    }
+    lastHandledFocusOutEvent = event ?? null
     const inside = isNodeInsideElement(relatedTarget, element, doc)
     const movedToExternalTarget = !inside && isExplicitExternalTarget(relatedTarget, element, doc)
     emit(inside, { movedToExternalTarget, externalTarget: relatedTarget, source: 'focusout' })
   }
 
-  const handleDocFocusOut = createFocusOutHandler(true)
-  const handleShadowFocusOut = createFocusOutHandler(false)
+  const handleDocFocusOut = createFocusOutHandler(shadowRoots.length > 0)
+  const shadowFocusOutHandlers = shadowRoots.map((_, index) => createFocusOutHandler(index > 0))
   const externalDocHandlers = new Map<Document, (event: Event) => void>()
 
   for (const extraDoc of extraExternalDocs) {
@@ -482,10 +490,10 @@ export function observeFocusInside(
 
   doc.addEventListener('focusin', handleFocusIn, true)
   doc.addEventListener('focusout', handleDocFocusOut, true)
-  for (const root of shadowRoots) {
+  shadowRoots.forEach((root, index) => {
     root.addEventListener('focusin', handleFocusIn, true)
-    root.addEventListener('focusout', handleShadowFocusOut, true)
-  }
+    root.addEventListener('focusout', shadowFocusOutHandlers[index], true)
+  })
   for (const [extraDoc, handler] of externalDocHandlers) {
     extraDoc.addEventListener('focusin', handler, true)
   }
@@ -497,13 +505,14 @@ export function observeFocusInside(
     }
     disposed = true
     lastHandledFocusInEvent = null
+    lastHandledFocusOutEvent = null
     pendingExternalFocusTarget = null
     doc.removeEventListener('focusin', handleFocusIn, true)
     doc.removeEventListener('focusout', handleDocFocusOut, true)
-    for (const root of shadowRoots) {
+    shadowRoots.forEach((root, index) => {
       root.removeEventListener('focusin', handleFocusIn, true)
-      root.removeEventListener('focusout', handleShadowFocusOut, true)
-    }
+      root.removeEventListener('focusout', shadowFocusOutHandlers[index], true)
+    })
     for (const root of observedDescendantShadowRoots) {
       root.removeEventListener('focusin', handleFocusIn, true)
     }

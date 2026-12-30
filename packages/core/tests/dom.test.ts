@@ -848,6 +848,98 @@ describe('core dom utilities', () => {
     expect(parentDocTarget.map.get('focusin')?.size).toBe(0)
     expect(childDocTarget.map.get('focusin')?.size).toBe(0)
     expect(childDocTarget.map.get('focusout')?.size).toBe(0)
+
+    // Nested open ShadowRoots -> document.body external button: the same focusout event
+    // capturing across doc + outerShadowRoot + innerShadowRoot must notify onExternalFocus only once.
+    const nestedDocTarget = createListenerTarget()
+    const outerShadowTarget = createListenerTarget()
+    const innerShadowTarget = createListenerTarget()
+    const nestedBody = new FakeNode()
+    const nestedOutsideBtn = Object.assign(new FakeNode(), { getRootNode: () => nestedDoc })
+    const nestedInsideBtn = Object.assign(new FakeNode(), { getRootNode: () => innerShadowRoot })
+    let nestedInnerActive: unknown = nestedInsideBtn
+    const innerShadowHost = Object.assign(new FakeNode(), {
+      getRootNode: () => outerShadowRoot,
+      shadowRoot: null as unknown,
+    })
+    const innerShadowRoot = {
+      nodeType: 11,
+      host: innerShadowHost,
+      get activeElement() {
+        return nestedInnerActive
+      },
+      addEventListener: innerShadowTarget.addEventListener,
+      removeEventListener: innerShadowTarget.removeEventListener,
+    }
+    innerShadowHost.shadowRoot = innerShadowRoot
+    let nestedOuterActive: unknown = innerShadowHost
+    const outerShadowHost = Object.assign(new FakeNode(), {
+      getRootNode: () => nestedDoc,
+      shadowRoot: null as unknown,
+    })
+    const outerShadowRoot = {
+      nodeType: 11,
+      host: outerShadowHost,
+      get activeElement() {
+        return nestedOuterActive
+      },
+      addEventListener: outerShadowTarget.addEventListener,
+      removeEventListener: outerShadowTarget.removeEventListener,
+    }
+    outerShadowHost.shadowRoot = outerShadowRoot
+    let nestedDocActive: unknown = outerShadowHost
+    const nestedDoc = {
+      nodeType: 9,
+      body: nestedBody,
+      get activeElement() {
+        return nestedDocActive
+      },
+      defaultView: { Node: FakeNode },
+      addEventListener: nestedDocTarget.addEventListener,
+      removeEventListener: nestedDocTarget.removeEventListener,
+    } as unknown as Document
+    const nestedPanel = Object.assign(new FakeNode(), {
+      ownerDocument: nestedDoc,
+      getRootNode: () => innerShadowRoot,
+      contains: (node: unknown) => node === nestedPanel || node === nestedInsideBtn,
+    }) as unknown as HTMLElement
+
+    const nestedTransitions: boolean[] = []
+    let nestedExternalCalls = 0
+    const stopNested = observeFocusInside(nestedPanel, nestedDoc, (inside) => nestedTransitions.push(inside), {
+      onExternalFocus: () => {
+        nestedExternalCalls += 1
+      },
+    })
+    expect(nestedTransitions).toEqual([true])
+
+    // Same focusout event captures through doc -> outerShadowRoot -> innerShadowRoot -> must notify once.
+    nestedDocActive = nestedOutsideBtn
+    nestedOuterActive = null
+    nestedInnerActive = null
+    const sharedFocusOut = { relatedTarget: nestedOutsideBtn }
+    nestedDocTarget.dispatch('focusout', sharedFocusOut)
+    outerShadowTarget.dispatch('focusout', sharedFocusOut)
+    innerShadowTarget.dispatch('focusout', sharedFocusOut)
+    nestedDocTarget.dispatch('focusin', { target: nestedOutsideBtn })
+    expect(nestedTransitions).toEqual([true, false])
+    expect(nestedExternalCalls).toBe(1)
+
+    // Blurring the external button then focusing it again notifies a second time without duplicating false.
+    nestedDocActive = nestedBody
+    nestedDocTarget.dispatch('focusout', { relatedTarget: null })
+    nestedDocActive = nestedOutsideBtn
+    nestedDocTarget.dispatch('focusin', { target: nestedOutsideBtn })
+    expect(nestedTransitions).toEqual([true, false])
+    expect(nestedExternalCalls).toBe(2)
+
+    stopNested()
+    expect(nestedDocTarget.map.get('focusin')?.size).toBe(0)
+    expect(nestedDocTarget.map.get('focusout')?.size).toBe(0)
+    expect(outerShadowTarget.map.get('focusin')?.size).toBe(0)
+    expect(outerShadowTarget.map.get('focusout')?.size).toBe(0)
+    expect(innerShadowTarget.map.get('focusin')?.size).toBe(0)
+    expect(innerShadowTarget.map.get('focusout')?.size).toBe(0)
   })
 
   it('createCloseFocusIntent enforces re-entrancy lock, rollback on noop, throw safety, async controlled close, and fallback consume', () => {
