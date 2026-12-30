@@ -2,14 +2,21 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_LOCALE,
   DEFAULT_LOCALE_VIEW,
+  buildLocaleFallbackChain,
   composeLocalePacks,
   createI18nStore,
   deriveLocaleView,
+  inferLocaleDirection,
+  loadAndActivateLocale,
+  normalizeLocaleTag,
   resetDevWarnings,
+  resolveEffectiveDirection,
   withFallbackLocalePack,
   type I18nSnapshot,
   type I18nStore,
   type LocalePack,
+  type TranslatorSnapshot,
+  type TranslatorSource,
 } from '../src/i18n'
 import enUS from '../src/locales/en-US'
 import zhCN from '../src/locales/zh-CN'
@@ -329,5 +336,472 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
     // Duplicate namespace warning emitted once per unique key
     const dupWarnings = warnSpy.mock.calls.filter((args) => String(args[0]).includes('Duplicate locale'))
     expect(dupWarnings.length).toBe(2) // namespace "modelSelector" + key "modelSelector.placeholder", not doubled on prod2
+  })
+
+  it('derives nested views purely without mutating parent store (I18N-03) and preserves DOM lang/dir contracts', () => {
+    const parentStore = createI18nStore({
+      locale: 'zh-CN',
+      locales: [sampleZhCN, sampleEnUS],
+      dir: 'ltr',
+    })
+    const parentSnap = parentStore.getSnapshot()
+    expect(parentSnap.domLang).toBe('zh-CN')
+    expect(parentSnap.domDir).toBe('ltr')
+
+    // Child selects non-current registered locale from parent + adds local override
+    const childSnap = deriveLocaleView(parentSnap, {
+      locale: 'en-US',
+      messages: { sample: { placeholder: 'Child Pick' } },
+    })
+
+    // Parent is untouched
+    expect(parentStore.getSnapshot().locale).toBe('zh-CN')
+    expect(parentStore.getSnapshot().t('sample.placeholder')).toBe('选择模型')
+
+    // Child uses parent's en-US pack + local override, inherits parent dir when omitted
+    expect(childSnap.locale).toBe('en-US')
+    expect(childSnap.domLang).toBe('en-US')
+    expect(childSnap.dir).toBe('ltr')
+    expect(childSnap.domDir).toBe('ltr')
+    expect(childSnap.t('sample.placeholder')).toBe('Child Pick')
+    expect(childSnap.t('sample.searchPlaceholder')).toBe('Search models')
+
+    // Parent updates en-US resource -> re-derived child receives update on un-overridden leaves
+    parentStore.setMessages('en-US', { sample: { searchPlaceholder: 'Parent Updated Search' } })
+    const updatedChildSnap = deriveLocaleView(parentStore.getSnapshot(), {
+      locale: 'en-US',
+      messages: { sample: { placeholder: 'Child Pick' } },
+    })
+    expect(updatedChildSnap.t('sample.placeholder')).toBe('Child Pick')
+    expect(updatedChildSnap.t('sample.searchPlaceholder')).toBe('Parent Updated Search')
+
+    // Explicit dir="inherit" omits domDir even under a parent with dir="ltr"
+    const resetDirSnap = deriveLocaleView(parentSnap, { dir: 'inherit' })
+    expect(resetDirSnap.dir).toBe('inherit')
+    expect(resetDirSnap.domDir).toBeUndefined()
+
+    // Scope with ONLY dir="rtl" or ONLY messages does NOT write domLang
+    const dirOnlySnap = deriveLocaleView(DEFAULT_LOCALE_VIEW, { dir: 'rtl' })
+    expect(dirOnlySnap.domLang).toBeUndefined()
+    expect(dirOnlySnap.domDir).toBe('rtl')
+
+    const messagesOnlySnap = deriveLocaleView(DEFAULT_LOCALE_VIEW, {
+      messages: { sample: { placeholder: 'Custom' } },
+    })
+    expect(messagesOnlySnap.domLang).toBeUndefined()
+    expect(messagesOnlySnap.domDir).toBeUndefined()
+    expect(messagesOnlySnap.t('sample.placeholder')).toBe('Custom')
+
+    // dir="auto" resolves rtl for Arabic and ltr for English
+    const arAutoSnap = deriveLocaleView(DEFAULT_LOCALE_VIEW, { locale: 'ar-SA', dir: 'auto' })
+    expect(arAutoSnap.domLang).toBe('ar-SA')
+    expect(arAutoSnap.domDir).toBe('rtl')
+    expect(inferLocaleDirection('he-IL')).toBe('rtl')
+    expect(inferLocaleDirection('zh-Hans-CN')).toBe('ltr')
+    expect(resolveEffectiveDirection('auto', 'en-US')).toBe('ltr')
+    expect(resolveEffectiveDirection('inherit', 'ar-SA')).toBeUndefined()
+  })
+
+  it('normalizes BCP 47 tags tolerantly, preserves -u-* extensions, handles invalid tags safely, and builds script-aware cycle-safe fallback chains', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    expect(normalizeLocaleTag('en_us')).toEqual({ valid: true, baseLocale: 'en-US', formatLocale: 'en-US' })
+    expect(normalizeLocaleTag('zh_hant')).toEqual({ valid: true, baseLocale: 'zh-Hant', formatLocale: 'zh-Hant' })
+    expect(normalizeLocaleTag('en_us-u-ca-gregory')).toEqual({
+      valid: true,
+      baseLocale: 'en-US',
+      formatLocale: 'en-US-u-ca-gregory',
+    })
+
+    // Explicit invalid locale warns once (deduped) and falls back safely
+    expect(normalizeLocaleTag('not a locale!!', { devWarnings: true })).toEqual({
+      valid: false,
+      baseLocale: 'zh-CN',
+      formatLocale: 'zh-CN',
+    })
+    expect(normalizeLocaleTag('not a locale!!', { devWarnings: true })).toEqual({
+      valid: false,
+      baseLocale: 'zh-CN',
+      formatLocale: 'zh-CN',
+    })
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+
+    // DOM invalid locale falls back silently without warning
+    warnSpy.mockClear()
+    expect(normalizeLocaleTag('bad!!!dom', { source: 'dom', devWarnings: true })).toEqual({
+      valid: false,
+      baseLocale: 'zh-CN',
+      formatLocale: 'zh-CN',
+    })
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    // Script-aware safe fallback chains
+    expect(buildLocaleFallbackChain('en-GB')).toEqual(['en-GB', 'en', 'en-US', 'zh-CN'])
+    expect(buildLocaleFallbackChain('zh-HK')).toEqual(['zh-HK', 'zh-Hant', 'zh-TW', 'zh-CN'])
+    expect(buildLocaleFallbackChain('zh-MO')).toEqual(['zh-MO', 'zh-Hant', 'zh-TW', 'zh-CN'])
+    expect(buildLocaleFallbackChain('zh-SG')).toEqual(['zh-SG', 'zh-Hans', 'zh-CN'])
+    // Explicit Hant/Hans overrides region
+    expect(buildLocaleFallbackChain('zh-Hant-SG')).toEqual(['zh-Hant-SG', 'zh-Hant', 'zh-TW', 'zh-CN'])
+    expect(buildLocaleFallbackChain('zh-Hans-HK')).toEqual(['zh-Hans-HK', 'zh-Hans', 'zh-CN'])
+    // Non-zh script does not cross script
+    expect(buildLocaleFallbackChain('sr-Cyrl-RS')).toEqual(['sr-Cyrl-RS', 'sr-Cyrl', 'zh-CN'])
+
+    // Cycle detection in fallbackMap
+    expect(
+      buildLocaleFallbackChain('fr-CA', {
+        fallbackMap: {
+          'fr-CA': 'fr-BE',
+          'fr-BE': ['fr-CA', 'en-GB'],
+        },
+      }),
+    ).toEqual(['fr-CA', 'fr-BE', 'en-GB', 'fr', 'en', 'en-US', 'zh-CN'])
+
+    // Invalid explicit locale on store does not crash and does not write domLang
+    const badStore = createI18nStore({ locale: 'invalid@@tag', devWarnings: true })
+    expect(badStore.getSnapshot().locale).toBe('zh-CN')
+    expect(badStore.getSnapshot().domLang).toBeUndefined()
+  })
+
+  it('returns raw key with deduped dev warning on missing key, or throws in strict mode', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const store = createI18nStore({ locale: 'en-US', locales: [enUS], devWarnings: true })
+
+    expect(store.getSnapshot().t('missing.namespace.key')).toBe('missing.namespace.key')
+    expect(store.getSnapshot().t('missing.namespace.key')).toBe('missing.namespace.key')
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+
+    const strictStore = createI18nStore({
+      locale: 'en-US',
+      locales: [enUS],
+      missingKeyBehavior: 'throw',
+    })
+    expect(() => strictStore.getSnapshot().t('missing.strict.key')).toThrow(/Missing translation key/)
+  })
+
+  it('separates pluralization locale (matched message locale) from formatLocale (I18N-05) and supports interpolation, ordinals, functions, and Intl formatters', () => {
+    // In French (fr-FR), Intl.PluralRules selects 'one' for 0 and 1.
+    // In English (en-US), Intl.PluralRules selects 'other' for 0 and 'one' for 1.
+    // Here active locale is fr-FR (formatLocale de-DE), while the matched plural message comes from en-US!
+    const enPluralPack: LocalePack = {
+      locale: 'en-US',
+      messages: {
+        items: {
+          count: {
+            plural: 'count',
+            forms: {
+              one: '{count} item',
+              other: '{count} items',
+            },
+          },
+          withZero: {
+            plural: 'count',
+            forms: {
+              zero: 'No items',
+              one: '{count} item',
+              other: '{count} items',
+            },
+          },
+          rank: {
+            plural: 'n',
+            type: 'ordinal',
+            forms: {
+              one: '{n}st',
+              two: '{n}nd',
+              few: '{n}rd',
+              other: '{n}th',
+            },
+          },
+          dynamic: (params, ctx) => `${ctx.locale}|${ctx.formatLocale}|${ctx.formatNumber(Number(params.val))}`,
+        },
+      },
+    }
+
+    const fixedNow = () => Date.UTC(2026, 0, 15, 12, 30, 0)
+    const store = createI18nStore({
+      locale: 'fr-FR',
+      fallbackLocale: 'en-US',
+      locales: [enPluralPack],
+      formats: {
+        formatLocale: 'de-DE',
+        timeZone: 'UTC',
+        now: fixedNow,
+      },
+    })
+
+    const snap = store.getSnapshot()
+    // Matched message is in en-US -> 0 MUST use en-US plural category ('other' -> "0 items"), NOT fr-FR ('one' -> "0 item")!
+    expect(snap.t('items.count', { count: 0 })).toBe('0 items')
+    expect(snap.t('items.count', { count: 1 })).toBe('1 item')
+    expect(snap.t('items.count', { count: 2 })).toBe('2 items')
+    expect(snap.t('items.withZero', { count: 0 })).toBe('No items')
+    expect(snap.t('items.rank', { n: 1 })).toBe('1st')
+    expect(snap.t('items.rank', { n: 2 })).toBe('2nd')
+    expect(snap.t('items.rank', { n: 3 })).toBe('3rd')
+    expect(snap.t('items.rank', { n: 4 })).toBe('4th')
+
+    // Function message receives matched locale + formatLocale (de-DE uses '.' for thousands separator)
+    expect(snap.t('items.dynamic', { val: 1234.5 })).toBe(
+      `en-US|de-DE|${new Intl.NumberFormat('de-DE').format(1234.5)}`,
+    )
+
+    // Formatters use formatLocale + injectable timeZone + now
+    expect(snap.formatNumber(1234.5)).toBe(new Intl.NumberFormat('de-DE').format(1234.5))
+    expect(snap.formatDate(fixedNow(), { hour: '2-digit', minute: '2-digit', hour12: false })).toBe('12:30')
+    expect(snap.formatList(['A', 'B'], { type: 'conjunction' })).toBe(
+      new Intl.ListFormat('de-DE', { type: 'conjunction' }).format(['A', 'B']),
+    )
+    expect(snap.now()).toBe(fixedNow())
+
+    // setFormats publishes a new snapshot with updated timeZone
+    store.setFormats({ formatLocale: 'en-US', timeZone: 'Asia/Shanghai', now: fixedNow })
+    const nextSnap = store.getSnapshot()
+    expect(Object.is(nextSnap, snap)).toBe(false)
+    expect(nextSnap.formatDate(fixedNow(), { hour: '2-digit', minute: '2-digit', hour12: false })).toBe('20:30')
+  })
+
+  it('integrates Tier 2 versioned TranslatorSource without double-interpolating and preserves historical snapshots', () => {
+    let currentTranslatorSnap: TranslatorSnapshot = Object.freeze({
+      version: 1,
+      resolve(key: string) {
+        if (key === 'sample.placeholder') {
+          // Literal braces returned by external translator MUST NOT be re-interpolated by Core
+          return 'External {literal} v1'
+        }
+        return undefined
+      },
+    })
+    const translatorListeners = new Set<() => void>()
+    const translator: TranslatorSource = {
+      getSnapshot: () => currentTranslatorSnap,
+      subscribe(listener) {
+        translatorListeners.add(listener)
+        return () => translatorListeners.delete(listener)
+      },
+    }
+
+    const store = createI18nStore({ locale: 'en-US', locales: [sampleEnUS], translator })
+    const snap1 = store.getSnapshot()
+    expect(snap1.t('sample.placeholder', { literal: 'SHOULD_NOT_REPLACE' })).toBe('External {literal} v1')
+    // Returning undefined falls back to Core pack
+    expect(snap1.t('sample.searchPlaceholder')).toBe('Search models')
+
+    // Update translator version
+    currentTranslatorSnap = Object.freeze({
+      version: 2,
+      resolve(key: string) {
+        if (key === 'sample.placeholder') {
+          return 'External v2'
+        }
+        return undefined
+      },
+    })
+    for (const l of translatorListeners) l()
+
+    const snap2 = store.getSnapshot()
+    expect(Object.is(snap2, snap1)).toBe(false)
+    expect(snap2.t('sample.placeholder')).toBe('External v2')
+    // Historical snapshot still uses version 1 translator
+    expect(snap1.t('sample.placeholder')).toBe('External {literal} v1')
+
+    // Explicit scope override takes precedence over translator
+    store.setMessages('en-US', { sample: { placeholder: 'Local Override' } })
+    expect(store.getSnapshot().t('sample.placeholder')).toBe('Local Override')
+
+    store.dispose()
+    expect(translatorListeners.size).toBe(0)
+  })
+
+  it('scopes TranslatorSnapshot with declared locale to its normalized candidate locale across setLocale and derived child views', () => {
+    const enTranslatorSnap: TranslatorSnapshot = Object.freeze({
+      version: 1,
+      locale: 'en_us',
+      resolve(key: string) {
+        if (key === 'sample.placeholder') return 'Translator English'
+        return undefined
+      },
+    })
+    const translator: TranslatorSource = {
+      getSnapshot: () => enTranslatorSnap,
+      subscribe: () => () => undefined,
+    }
+
+    const store = createI18nStore({
+      locale: 'en-US',
+      locales: [sampleZhCN, sampleEnUS],
+      translator,
+    })
+
+    // Matches when active locale is en-US (normalized from en_us)
+    expect(store.getSnapshot().t('sample.placeholder')).toBe('Translator English')
+
+    // Child view locked to zh-CN must NOT be hijacked by parent's en-US translator
+    const zhChild = deriveLocaleView(store.getSnapshot(), { locale: 'zh-CN' })
+    expect(zhChild.t('sample.placeholder')).toBe('选择模型')
+
+    // Direct setLocale('zh-CN') must resolve zh-CN dictionary instead of en-US translator
+    store.setLocale('zh-CN')
+    expect(store.getSnapshot().t('sample.placeholder')).toBe('选择模型')
+
+    // Fallback chain matching en-US (e.g. en-GB -> en -> en-US) still uses en-US translator
+    const gbChild = deriveLocaleView(store.getSnapshot(), { locale: 'en-GB' })
+    expect(gbChild.t('sample.placeholder')).toBe('Translator English')
+
+    store.dispose()
+  })
+
+  it('syncs TranslatorSource snapshots initialized silently during subscribe() without double-publishing', () => {
+    const snapV1: TranslatorSnapshot = Object.freeze({
+      version: 1,
+      resolve: (key: string) => (key === 'ui.title' ? 'Title v1' : undefined),
+    })
+    const snapV2: TranslatorSnapshot = Object.freeze({
+      version: 2,
+      resolve: (key: string) => (key === 'ui.title' ? 'Title v2' : undefined),
+    })
+    const snapV3: TranslatorSnapshot = Object.freeze({
+      version: 3,
+      resolve: (key: string) => (key === 'ui.title' ? 'Title v3' : undefined),
+    })
+
+    // Silent update from v1 -> v2 inside subscribe() before registering listener
+    let current = snapV1
+    const listeners = new Set<() => void>()
+    const silentSource: TranslatorSource = {
+      getSnapshot: () => current,
+      subscribe(listener) {
+        current = snapV2
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    }
+
+    const store = createI18nStore({ locale: 'en-US', translator: silentSource })
+    const initial = store.getSnapshot()
+    expect(initial.t('ui.title')).toBe('Title v2')
+
+    // Subsequent updates and dispose continue to work
+    current = snapV3
+    for (const l of listeners) l()
+    expect(store.getSnapshot().t('ui.title')).toBe('Title v3')
+    expect(initial.t('ui.title')).toBe('Title v2')
+
+    store.dispose()
+    expect(listeners.size).toBe(0)
+
+    // Synchronous notification during subscribe() does not double-publish the same version
+    let syncCurrent = snapV1
+    const syncSource: TranslatorSource = {
+      getSnapshot: () => syncCurrent,
+      subscribe(listener) {
+        syncCurrent = snapV2
+        listener()
+        return () => undefined
+      },
+    }
+    const syncStore = createI18nStore({ locale: 'en-US', translator: syncSource })
+    expect(syncStore.getSnapshot().t('ui.title')).toBe('Title v2')
+    expect(syncStore.getSnapshot().version).toBe(initial.version)
+    syncStore.dispose()
+
+    // Failing post-subscribe getSnapshot() rolls back the translator subscription with 0 active listeners
+    let failingListeners = 0
+    let snapReads = 0
+    const failingTranslator: TranslatorSource = {
+      getSnapshot: () => {
+        snapReads += 1
+        if (snapReads >= 2) {
+          throw new Error('translator snapshot failed after subscribe')
+        }
+        return snapV1
+      },
+      subscribe(listener) {
+        failingListeners += 1
+        // Synchronous notify before unsub is stored must not bypass rollback
+        listener()
+        return () => {
+          failingListeners -= 1
+        }
+      },
+    }
+    expect(() => createI18nStore({ locale: 'en-US', translator: failingTranslator })).toThrow(
+      'translator snapshot failed after subscribe',
+    )
+    expect(failingListeners).toBe(0)
+  })
+
+  it('aborts async commit when pack.messages getter re-entrantly calls setLocale or dispose', async () => {
+    const store1 = createI18nStore({
+      locale: 'zh-CN',
+      locales: [sampleZhCN, { locale: 'ja-JP', messages: { sample: { placeholder: 'モデルを選択' } } }],
+    })
+    const reentrantSwitchPack: LocalePack = {
+      locale: 'fr-FR',
+      get messages() {
+        store1.setLocale('ja-JP')
+        return { sample: { placeholder: 'Choisir' } }
+      },
+    }
+    expect(await loadAndActivateLocale(store1, 'fr-FR', async () => reentrantSwitchPack)).toBe(false)
+    expect(store1.getSnapshot().locale).toBe('ja-JP')
+    expect(store1.getSnapshot().t('sample.placeholder')).toBe('モデルを選択')
+    // Stale fr-FR pack was NOT registered
+    expect(deriveLocaleView(store1.getSnapshot(), { locale: 'fr-FR' }).t('sample.placeholder')).toBe('选择模型')
+    store1.dispose()
+
+    const store2 = createI18nStore({ locale: 'zh-CN', locales: [sampleZhCN] })
+    const beforeDispose = store2.getSnapshot()
+    const reentrantDisposePack: LocalePack = {
+      locale: 'fr-FR',
+      get messages() {
+        store2.dispose()
+        return { sample: { placeholder: 'Choisir' } }
+      },
+    }
+    expect(await loadAndActivateLocale(store2, 'fr-FR', async () => reentrantDisposePack)).toBe(false)
+    expect(Object.is(store2.getSnapshot(), beforeDispose)).toBe(true)
+    expect(store2.getSnapshot().locale).toBe('zh-CN')
+  })
+
+  it('preserves explicit non-Han Chinese scripts (e.g. zh-Latn-HK / zh-Latn-CN) without cross-script Han fallback', () => {
+    expect(buildLocaleFallbackChain('zh-Latn-HK', { fallbackLocale: 'en-US' })).toEqual([
+      'zh-Latn-HK',
+      'zh-Latn',
+      'en-US',
+      'en',
+      'zh-CN',
+    ])
+    expect(buildLocaleFallbackChain('zh-Latn-CN', { fallbackLocale: 'en-US' })).toEqual([
+      'zh-Latn-CN',
+      'zh-Latn',
+      'en-US',
+      'en',
+      'zh-CN',
+    ])
+    // Existing Hans/Hant and region rules remain intact
+    expect(buildLocaleFallbackChain('zh-HK')).toEqual(['zh-HK', 'zh-Hant', 'zh-TW', 'zh-CN'])
+    expect(buildLocaleFallbackChain('zh-Hans-HK')).toEqual(['zh-Hans-HK', 'zh-Hans', 'zh-CN'])
+
+    const storeWithLatn = createI18nStore({
+      locale: 'zh-Latn-HK',
+      fallbackLocale: 'en-US',
+      locales: [
+        { locale: 'zh-Latn', messages: { ui: { title: 'Pinyin Title' } } },
+        { locale: 'zh-Hant', messages: { ui: { title: '繁體標題' } } },
+        { locale: 'en-US', messages: { ui: { title: 'English Title' } } },
+      ],
+    })
+    expect(storeWithLatn.getSnapshot().t('ui.title')).toBe('Pinyin Title')
+    storeWithLatn.dispose()
+
+    const storeWithoutLatn = createI18nStore({
+      locale: 'zh-Latn-HK',
+      fallbackLocale: 'en-US',
+      locales: [
+        { locale: 'zh-Hant', messages: { ui: { title: '繁體標題' } } },
+        { locale: 'en-US', messages: { ui: { title: 'English Title' } } },
+      ],
+    })
+    expect(storeWithoutLatn.getSnapshot().t('ui.title')).toBe('English Title')
+    storeWithoutLatn.dispose()
   })
 })
