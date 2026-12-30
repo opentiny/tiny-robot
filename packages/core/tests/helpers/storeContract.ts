@@ -37,6 +37,34 @@ export interface StoreContractSpec<
     }
     triggerAttemptedChange: (store: TStore) => void
   }
+  /** Optional setup invoked before `triggerLocalChange` (e.g. opening the panel). */
+  prepareLocalChange?: (store: TStore) => void
+  /**
+   * Optional high-frequency local state transition (e.g. highlight/hover/draft) that must preserve
+   * `Object.is` reference identity for all slices returned by `readStableSlices`.
+   */
+  triggerLocalChange?: (store: TStore) => void
+  /** Optional selector reading the local field expected to change during `triggerLocalChange`. */
+  readLocalState?: (snapshot: TSnapshot) => unknown
+  /**
+   * Optional selector returning snapshot slices that MUST preserve `Object.is` reference identity
+   * across `triggerLocalChange` (structural sharing invariant).
+   */
+  readStableSlices?: (snapshot: TSnapshot) => Readonly<Record<string, unknown>>
+  /**
+   * Optional verification that render-phase `deriveSnapshot(nextConfig)` matches post-commit
+   * `getSnapshot()` and `deriveSnapshot(nextConfig)` across `syncConfig(nextConfig, { silentConfigOnly: true })`,
+   * ensuring transient state convergence does not rely on silent internal mutation.
+   */
+  silentSyncConsistency?: {
+    createStore: () => TStore
+    nextConfig: TConfig
+    /**
+     * Optional projection of observable snapshot fields to compare; defaults to the full snapshot
+     * so newly added transient fields (e.g. `query`, `highlightedKey`) cannot be accidentally omitted.
+     */
+    readObservableState?: (snapshot: TSnapshot) => unknown
+  }
 }
 
 function cloneValue<T>(value: T): T {
@@ -50,6 +78,8 @@ function cloneValue<T>(value: T): T {
  * 2. Historical snapshot immutability (frozen and deep value unaffected by subsequent transitions)
  * 3. Subscription safety (deduped duplicate subscribe, active unsubscribe, duplicate unsubscribe, unsubscribe inside listener)
  * 4. Controlled rejected-update fidelity (callback fires while getSnapshot, getInternalSnapshot, and deriveSnapshot remain locked)
+ * 5. Structural sharing under high-frequency local state changes (`triggerLocalChange` + `readStableSlices`)
+ * 6. Render/commit derivation consistency across `syncConfig(..., { silentConfigOnly: true })`
  */
 export function assertCoreStoreInvariants<
   TSnapshot extends object,
@@ -216,5 +246,112 @@ export function assertCoreStoreInvariants<
         'Rejected controlled update must keep deriveSnapshot() locked to parent value',
       ).toEqual(expectedLockedValue)
     }
+  }
+
+  // 5. Structural sharing under high-frequency local state changes
+  const hasTriggerLocalChange = spec.triggerLocalChange !== undefined
+  const hasReadStableSlices = spec.readStableSlices !== undefined
+  if (hasTriggerLocalChange !== hasReadStableSlices) {
+    throw new Error('Structural sharing verification requires both triggerLocalChange and readStableSlices')
+  }
+  if (spec.triggerLocalChange && spec.readStableSlices) {
+    const localStore = spec.createUncontrolled()
+    spec.prepareLocalChange?.(localStore)
+    const beforeLocal = localStore.getSnapshot()
+    const beforeLocalState = spec.readLocalState ? cloneValue(spec.readLocalState(beforeLocal)) : undefined
+    const beforeSlices = spec.readStableSlices(beforeLocal)
+    const sliceKeys = Object.keys(beforeSlices)
+    expect(sliceKeys.length, 'readStableSlices must return at least one slice to verify').toBeGreaterThan(0)
+
+    spec.triggerLocalChange(localStore)
+    const afterLocal = localStore.getSnapshot()
+    if (spec.readLocalState) {
+      expect(
+        spec.readLocalState(afterLocal),
+        'triggerLocalChange must update the targeted local state before asserting structural sharing',
+      ).not.toEqual(beforeLocalState)
+    }
+    expect(Object.is(afterLocal, beforeLocal), 'Local state change must emit a new top-level snapshot reference').toBe(
+      false,
+    )
+
+    const afterSlices = spec.readStableSlices(afterLocal)
+    expect(
+      Object.keys(afterSlices),
+      'readStableSlices must return the same keys before and after local change',
+    ).toEqual(sliceKeys)
+    for (const key of sliceKeys) {
+      expect(
+        Object.is(afterSlices[key], beforeSlices[key]),
+        `Structural sharing violated for slice "${key}" across local state change`,
+      ).toBe(true)
+    }
+  }
+
+  // 6. Render/commit derivation consistency across silentConfigOnly sync
+  if (spec.silentSyncConsistency) {
+    const silentStore = spec.silentSyncConsistency.createStore()
+    if (!silentStore.deriveSnapshot || !silentStore.syncConfig) {
+      throw new Error('silentSyncConsistency verification requires both deriveSnapshot and syncConfig')
+    }
+    const readObservable = spec.silentSyncConsistency.readObservableState ?? ((snapshot: TSnapshot) => snapshot)
+    const beforeDeriveSnap = silentStore.getSnapshot()
+    const beforeDeriveObservableCopy = cloneValue(readObservable(beforeDeriveSnap))
+    const beforeDeriveInternal = silentStore.getInternalSnapshot?.()
+    const beforeDeriveInternalCopy = beforeDeriveInternal !== undefined ? cloneValue(beforeDeriveInternal) : undefined
+    const preSyncDerived = silentStore.deriveSnapshot(spec.silentSyncConsistency.nextConfig)
+    const preSyncObservableCopy = cloneValue(readObservable(preSyncDerived))
+
+    expect(
+      Object.is(silentStore.getSnapshot(), beforeDeriveSnap),
+      'deriveSnapshot() must not mutate getSnapshot() before syncConfig()',
+    ).toBe(true)
+    expect(
+      readObservable(silentStore.getSnapshot()),
+      'deriveSnapshot() must not mutate getSnapshot() contents in place before syncConfig()',
+    ).toEqual(beforeDeriveObservableCopy)
+    if (silentStore.getInternalSnapshot) {
+      expect(
+        Object.is(silentStore.getInternalSnapshot(), beforeDeriveInternal),
+        'deriveSnapshot() must not mutate internal snapshot before syncConfig()',
+      ).toBe(true)
+      expect(
+        silentStore.getInternalSnapshot(),
+        'deriveSnapshot() must not mutate internal snapshot in place before syncConfig()',
+      ).toEqual(beforeDeriveInternalCopy)
+    }
+
+    let silentNotifications = 0
+    const unsubscribe = silentStore.subscribe(() => {
+      silentNotifications += 1
+    })
+    silentStore.syncConfig(spec.silentSyncConsistency.nextConfig, { silentConfigOnly: true })
+    unsubscribe()
+
+    expect(silentNotifications, 'silentConfigOnly sync must not notify subscribers').toBe(0)
+    expect(readObservable(beforeDeriveSnap), 'Retained public snapshot must not be mutated by syncConfig()').toEqual(
+      beforeDeriveObservableCopy,
+    )
+    if (beforeDeriveInternal !== undefined) {
+      expect(beforeDeriveInternal, 'Retained internal snapshot must not be mutated by syncConfig()').toEqual(
+        beforeDeriveInternalCopy,
+      )
+    }
+
+    const postSyncSnapshot = silentStore.getSnapshot()
+    const postSyncDerived = silentStore.deriveSnapshot(spec.silentSyncConsistency.nextConfig)
+
+    expect(
+      readObservable(preSyncDerived),
+      'Pre-sync deriveSnapshot(nextConfig) must not be mutated in place by syncConfig()',
+    ).toEqual(preSyncObservableCopy)
+    expect(
+      preSyncObservableCopy,
+      'Pre-sync deriveSnapshot(nextConfig) must match post-sync getSnapshot() without relying on silent internal mutation',
+    ).toEqual(readObservable(postSyncSnapshot))
+    expect(
+      readObservable(postSyncDerived),
+      'Post-sync deriveSnapshot(nextConfig) must agree with pre-sync deriveSnapshot(nextConfig)',
+    ).toEqual(preSyncObservableCopy)
   }
 }
