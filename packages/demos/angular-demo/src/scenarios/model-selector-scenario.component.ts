@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core'
 import {
+  TrConfigDirective,
   TrModelSelectorComponent,
   TrModelSelectorEmptyDirective,
   TrModelSelectorFooterDirective,
@@ -7,8 +8,13 @@ import {
   TrModelSelectorItemDirective,
   type AngularModelSelectorOption,
   type AngularModelSelectorSelectionChangeEvent,
+  type Direction,
 } from '@opentiny/tiny-robot-angular'
+import enUS from '@opentiny/tiny-robot-core/locales/en-US'
+import zhCN from '@opentiny/tiny-robot-core/locales/zh-CN'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/raw'
+
+const I18N_LOCALES = [zhCN, enUS] as const
 
 const BETA_ICON_URL =
   'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="%231476ff"/></svg>'
@@ -63,6 +69,7 @@ const WIDE_MODELS: readonly AngularModelSelectorOption[] = [
 @Component({
   selector: 'app-model-selector-scenario',
   imports: [
+    TrConfigDirective,
     TrModelSelectorComponent,
     TrModelSelectorHeaderDirective,
     TrModelSelectorItemDirective,
@@ -256,6 +263,24 @@ const WIDE_MODELS: readonly AngularModelSelectorOption[] = [
         </div>
       </div>
     </section>
+
+    <section class="demo-card">
+      <h2>7. Internationalization (i18n) &amp; Direction (lang / dir)</h2>
+      <div class="demo-row">
+        <div data-testid="model-selector-i18n-unconfigured">
+          <tr-model-selector [models]="baseModels" [searchable]="true" />
+        </div>
+        <button type="button" data-testid="model-selector-i18n-toggle-locale" (click)="toggleI18nLocale()">
+          Locale: {{ i18nLocale() }}
+        </button>
+        <button type="button" data-testid="model-selector-i18n-toggle-dir" (click)="toggleI18nDir()">
+          Dir: {{ i18nDir() }}
+        </button>
+        <div [trConfig]="i18nConfig()" data-testid="model-selector-i18n-dynamic">
+          <tr-model-selector [models]="baseModels" [searchable]="true" />
+        </div>
+      </div>
+    </section>
   `,
 })
 export class ModelSelectorScenarioComponent {
@@ -272,6 +297,13 @@ export class ModelSelectorScenarioComponent {
 
   readonly showMountable = signal(true)
   readonly dynamicModels = signal<readonly AngularModelSelectorOption[]>(SHORT_MODELS)
+  readonly i18nLocale = signal<'zh-CN' | 'en-US'>('zh-CN')
+  readonly i18nDir = signal<Direction>('inherit')
+  readonly i18nConfig = computed(() => ({
+    locale: this.i18nLocale(),
+    locales: I18N_LOCALES,
+    dir: this.i18nDir(),
+  }))
 
   readonly basicEventsJson = computed(() => JSON.stringify(this.basicEvents()))
   readonly keyboardEventsJson = computed(() => JSON.stringify(this.keyboardEvents()))
@@ -328,5 +360,13 @@ export class ModelSelectorScenarioComponent {
 
   loadWideModels(): void {
     this.dynamicModels.set(WIDE_MODELS)
+  }
+
+  toggleI18nLocale(): void {
+    this.i18nLocale.update((prev) => (prev === 'zh-CN' ? 'en-US' : 'zh-CN'))
+  }
+
+  toggleI18nDir(): void {
+    this.i18nDir.update((prev) => (prev === 'inherit' ? 'rtl' : 'inherit'))
   }
 }

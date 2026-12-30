@@ -5,8 +5,11 @@ import '@angular/compiler'
 import { Component, getPlatform, provideZonelessChangeDetection, signal } from '@angular/core'
 import { bootstrapApplication } from '@angular/platform-browser'
 import { createI18nStore } from '@opentiny/tiny-robot-core/i18n'
+import enUS from '@opentiny/tiny-robot-core/locales/en-US'
+import zhCN from '@opentiny/tiny-robot-core/locales/zh-CN'
 import {
   TrConfigDirective,
+  TrModelSelectorComponent,
   injectLocale,
   provideTinyRobotConfig,
 } from '../dist/fesm2022/opentiny-tiny-robot-angular.mjs'
@@ -449,5 +452,252 @@ test('provideTinyRobotConfig handles synchronously notifying and lazy-initializi
       getPlatform()?.destroy()
       dom.window.close()
     }
+  }
+})
+
+const MODELS = [
+  { id: 'alpha', label: 'Alpha model', description: 'Fast model' },
+  { id: 'beta', label: 'Beta model', description: 'Reasoning model' },
+]
+
+test('defaults to zh-CN without writing DOM lang/dir, and updates immediately under Zoneless when locale/dir changes while open', async () => {
+  const dom = setupDom()
+
+  class HostComponent {
+    models = MODELS
+    locale = signal('zh-CN')
+    dir = signal('inherit')
+    locales = [zhCN, enUS]
+  }
+  Component({
+    selector: 'app-host',
+    imports: [TrConfigDirective, TrModelSelectorComponent],
+    template: `
+      <div data-testid="default-selector">
+        <tr-model-selector [models]="models" [searchable]="true" />
+      </div>
+      <div [trConfig]="{ locale: locale(), locales: locales, dir: dir() }" data-testid="dynamic-selector">
+        <tr-model-selector [models]="models" [searchable]="true" />
+      </div>
+    `,
+  })(HostComponent)
+
+  let appRef
+  try {
+    appRef = await bootstrapApplication(HostComponent, {
+      providers: [provideZonelessChangeDetection()],
+    })
+    await appRef.whenStable()
+
+    // 1. Default unconfigured path: zh-CN, zero lang/dir attributes
+    const defaultRoot = dom.window.document.querySelector('[data-testid="default-selector"] .tr-model-selector')
+    const defaultTrigger = defaultRoot.querySelector('button')
+    assert.equal(defaultTrigger.getAttribute('aria-label'), '选择模型')
+    assert.equal(defaultRoot.getAttribute('lang'), null)
+    assert.equal(defaultRoot.getAttribute('dir'), null)
+
+    // 2. Dynamic [trConfig] with dir="inherit" omits dir attribute
+    const dynamicRoot = dom.window.document.querySelector('[data-testid="dynamic-selector"] .tr-model-selector')
+    const dynamicTrigger = dynamicRoot.querySelector('button')
+    assert.equal(dynamicTrigger.getAttribute('aria-label'), '选择模型')
+    assert.equal(dynamicRoot.getAttribute('lang'), 'zh-CN')
+    assert.equal(dynamicRoot.getAttribute('dir'), null)
+
+    // Open dropdown and type non-matching query
+    dynamicTrigger.click()
+    await appRef.whenStable()
+    const wrapper = dom.window.document.querySelector('.tr-model-selector__dropdown-wrapper')
+    assert.ok(wrapper)
+    assert.equal(wrapper.getAttribute('lang'), 'zh-CN')
+    assert.equal(wrapper.getAttribute('dir'), null)
+
+    const searchInput = wrapper.querySelector('[data-model-selector-search-input]')
+    searchInput.value = 'no-match'
+    searchInput.dispatchEvent(new dom.window.Event('input'))
+    await appRef.whenStable()
+    assert.equal(wrapper.querySelector('[role="status"]').textContent.trim(), '暂无可用模型')
+
+    // Switch locale and dir dynamically under Zoneless while open
+    const host = appRef.components[0].instance
+    host.locale.set('en-US')
+    host.dir.set('rtl')
+    await appRef.whenStable()
+
+    assert.equal(dynamicTrigger.getAttribute('aria-expanded'), 'true')
+    assert.equal(dynamicTrigger.getAttribute('aria-label'), 'Select model')
+    assert.equal(dynamicRoot.getAttribute('lang'), 'en-US')
+    assert.equal(dynamicRoot.getAttribute('dir'), 'rtl')
+    assert.equal(wrapper.getAttribute('lang'), 'en-US')
+    assert.equal(wrapper.getAttribute('dir'), 'rtl')
+    assert.equal(searchInput.value, 'no-match')
+    assert.equal(searchInput.getAttribute('placeholder'), 'Search models')
+    assert.equal(wrapper.querySelector('[role="status"]').textContent.trim(), 'No available models')
+
+    // Switch dir back to 'inherit' removes DOM dir attribute
+    host.dir.set('inherit')
+    await appRef.whenStable()
+    assert.equal(dynamicRoot.getAttribute('dir'), null)
+    assert.equal(wrapper.getAttribute('dir'), null)
+  } finally {
+    appRef?.destroy()
+    getPlatform()?.destroy()
+    dom.window.close()
+  }
+})
+
+test('supports provideTinyRobotConfig, nested [trConfig], dual-instance isolation, explicit empty strings, and read-only injectLocale()', async () => {
+  const dom = setupDom()
+  const externalStore = createI18nStore({ locale: 'en-US', locales: [zhCN, enUS] })
+  let observedLocaleApi = null
+
+  class ProbeComponent {
+    locale = injectLocale()
+    constructor() {
+      observedLocaleApi = this.locale
+    }
+  }
+  Component({
+    selector: 'app-probe',
+    template: `<span data-testid="probe-locale">{{ locale().locale }}</span>`,
+  })(ProbeComponent)
+
+  class HostComponent {
+    models = MODELS
+    store = externalStore
+    mountExternal = signal(true)
+  }
+  Component({
+    selector: 'app-host',
+    imports: [ProbeComponent, TrConfigDirective, TrModelSelectorComponent],
+    template: `
+      <app-probe />
+      <div data-testid="root-scoped">
+        <tr-model-selector [models]="models" [searchable]="true" />
+      </div>
+      <div [trConfig]="{ messages: { modelSelector: { placeholder: 'Nested Override' } } }" data-testid="nested-override">
+        <tr-model-selector [models]="models" [searchable]="true" />
+      </div>
+      <div [trConfig]="{ locale: 'zh-CN' }" data-testid="nested-locked">
+        <tr-model-selector [models]="models" [searchable]="true" />
+      </div>
+      <div data-testid="empty-string">
+        <tr-model-selector [models]="[]" placeholder="" searchPlaceholder="" emptyText="" [searchable]="true" />
+      </div>
+      @if (mountExternal()) {
+        <div [trConfig]="{ i18n: store }" data-testid="external-scoped">
+          <tr-model-selector [models]="models" />
+        </div>
+      }
+    `,
+  })(HostComponent)
+
+  let appRef
+  try {
+    appRef = await bootstrapApplication(HostComponent, {
+      providers: [provideZonelessChangeDetection(), provideTinyRobotConfig({ locale: 'en-US', locales: [zhCN, enUS] })],
+    })
+    await appRef.whenStable()
+
+    // injectLocale() returns strictly read-only Signal<LocaleView> (no .set(), no setLocale())
+    assert.equal(typeof observedLocaleApi, 'function')
+    assert.equal(typeof observedLocaleApi.set, 'undefined')
+    assert.equal(typeof observedLocaleApi().setLocale, 'undefined')
+    assert.equal(dom.window.document.querySelector('[data-testid="probe-locale"]').textContent.trim(), 'en-US')
+
+    // Root provideTinyRobotConfig applies en-US
+    assert.equal(
+      dom.window.document.querySelector('[data-testid="root-scoped"] button').getAttribute('aria-label'),
+      'Select model',
+    )
+
+    // Nested messages-only inherits en-US while overriding placeholder
+    const nestedTrigger = dom.window.document.querySelector('[data-testid="nested-override"] button')
+    assert.equal(nestedTrigger.getAttribute('aria-label'), 'Nested Override')
+    nestedTrigger.click()
+    await appRef.whenStable()
+    assert.equal(
+      dom.window.document.querySelector('[data-model-selector-search-input]').getAttribute('placeholder'),
+      'Search models',
+    )
+    nestedTrigger.click()
+    await appRef.whenStable()
+
+    // Nested locked zh-CN stays zh-CN inside en-US parent (dual-instance isolation)
+    assert.equal(
+      dom.window.document.querySelector('[data-testid="nested-locked"] button').getAttribute('aria-label'),
+      '选择模型',
+    )
+
+    // Explicit empty strings preserved
+    const emptyTrigger = dom.window.document.querySelector('[data-testid="empty-string"] button')
+    assert.equal(emptyTrigger.getAttribute('aria-label'), '')
+    emptyTrigger.click()
+    await appRef.whenStable()
+    assert.equal(
+      dom.window.document.querySelector('[data-model-selector-search-input]').getAttribute('placeholder'),
+      '',
+    )
+    assert.equal(dom.window.document.querySelector('[role="status"]').textContent.trim(), '')
+    emptyTrigger.click()
+    await appRef.whenStable()
+
+    // External I18nSource updates reactively and is NOT disposed when directive unmounts
+    const extTrigger = dom.window.document.querySelector('[data-testid="external-scoped"] button')
+    assert.equal(extTrigger.getAttribute('aria-label'), 'Select model')
+    externalStore.setLocale('zh-CN')
+    await appRef.whenStable()
+    assert.equal(extTrigger.getAttribute('aria-label'), '选择模型')
+
+    appRef.components[0].instance.mountExternal.set(false)
+    await appRef.whenStable()
+    externalStore.setLocale('en-US')
+    assert.equal(externalStore.getSnapshot().locale, 'en-US')
+  } finally {
+    externalStore.dispose()
+    appRef?.destroy()
+    getPlatform()?.destroy()
+    dom.window.close()
+  }
+})
+
+test('fills missing selector messages for a strict external store and preserves empty translations', async () => {
+  const dom = setupDom()
+  const store = createI18nStore({
+    locale: enUS,
+    defaultPacks: [{ locale: 'zh-CN', messages: { app: { title: '名称' } } }],
+    missingKeyBehavior: 'throw',
+  })
+  class HostComponent {}
+  Component({
+    selector: 'app-host',
+    imports: [TrModelSelectorComponent],
+    template: '<tr-model-selector [models]="[]" [searchable]="true" />',
+  })(HostComponent)
+  let appRef
+  try {
+    appRef = await bootstrapApplication(HostComponent, {
+      providers: [provideZonelessChangeDetection(), provideTinyRobotConfig({ i18n: store })],
+    })
+    await appRef.whenStable()
+    const trigger = dom.window.document.querySelector('button')
+    assert.equal(trigger.getAttribute('aria-label'), 'Select model')
+    trigger.click()
+    await appRef.whenStable()
+    store.setLocale('zh-CN')
+    await appRef.whenStable()
+    assert.equal(trigger.getAttribute('aria-label'), '选择模型')
+    assert.equal(
+      dom.window.document.querySelector('[data-model-selector-search-input]').getAttribute('placeholder'),
+      '搜索模型',
+    )
+    assert.equal(dom.window.document.querySelector('[role="status"]').textContent.trim(), '暂无可用模型')
+    store.setMessages('zh-CN', { modelSelector: { placeholder: '' } })
+    await appRef.whenStable()
+    assert.equal(trigger.getAttribute('aria-label'), '')
+  } finally {
+    appRef?.destroy()
+    store.dispose()
+    getPlatform()?.destroy()
+    dom.window.close()
   }
 })

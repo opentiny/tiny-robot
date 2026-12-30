@@ -9,6 +9,7 @@
     "preview": "vite preview --port 4102 --strictPort"
   },
   "dependencies": {
+    "@opentiny/tiny-robot-core": "workspace:*",
     "@opentiny/tiny-robot-react": "workspace:*",
     "@opentiny/tiny-robot-styles": "workspace:*",
     "@opentiny/tiny-robot-svgs": "workspace:*",
