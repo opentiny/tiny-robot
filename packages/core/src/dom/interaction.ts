@@ -1,9 +1,12 @@
+// 组合输入首尾的 keydown 可能落在 composition 事件区间之外，仍需识别历史 IME 键码。
+const IME_PROCESS_KEY_CODE = 229
+
 /**
  * Returns true while an IME composition session is active (`isComposing` or legacy `keyCode === 229`)
  * so Enter, Arrow, Space, and Escape handlers never interrupt CJK / dead-key input.
  */
 export function isComposingKeyboardEvent(event: KeyboardEvent): boolean {
-  return event.isComposing || event.keyCode === 229
+  return event.isComposing || event.keyCode === IME_PROCESS_KEY_CODE
 }
 
 /**

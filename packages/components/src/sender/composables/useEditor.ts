@@ -4,19 +4,9 @@
 
 import { ref, watch, onBeforeUnmount, nextTick, toRef } from 'vue'
 import { useEditor as useTiptapEditor } from '@tiptap/vue-3'
-import Document from '@tiptap/extension-document'
-import Paragraph from '@tiptap/extension-paragraph'
-import Text from '@tiptap/extension-text'
-import History from '@tiptap/extension-history'
-import Placeholder from '@tiptap/extension-placeholder'
-import CharacterCount from '@tiptap/extension-character-count'
-import type { AnyExtension } from '@tiptap/core'
-import { closeHistory } from '@tiptap/pm/history'
-import { Fragment, Slice } from '@tiptap/pm/model'
+import { createSenderEditorExtensions, handleSenderPlainTextPaste } from '@opentiny/tiny-robot-core/sender/editor'
 import type { SenderEmits, UseEditorReturn } from '../index.type'
 import type { SenderPropsWithDefaults } from '../index.vue'
-import { countGraphemes } from '../utils/countGraphemes'
-import { ImeGuard } from '../extensions/ime'
 import { NODE_TYPE_NAMES } from '../extensions/constants'
 
 /**
@@ -43,28 +33,11 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
    *
    * 基础扩展 + 用户传入的扩展
    */
-  const buildExtensions = (): AnyExtension[] => {
-    const extensions: AnyExtension[] = [
-      Document,
-      Paragraph,
-      Text,
-      History, // 提供 undo/redo 功能
-      ImeGuard,
-      Placeholder.configure({
-        placeholder: () => placeholderRef.value || '请输入内容...',
-      }),
-      CharacterCount.configure({
-        mode: 'textSize',
-        textCounter: countGraphemes,
-      }),
-    ]
-
-    if (props.extensions?.length) {
-      extensions.push(...props.extensions)
-    }
-
-    return extensions
-  }
+  const buildExtensions = () =>
+    createSenderEditorExtensions({
+      placeholder: () => placeholderRef.value || '请输入内容...',
+      extensions: props.extensions,
+    })
 
   const editor = useTiptapEditor({
     content: props.modelValue ?? props.defaultValue ?? '',
@@ -108,34 +81,13 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
       },
       // 处理粘贴事件 - 只粘贴纯文本
       handlePaste(view, event) {
-        const text = event.clipboardData?.getData('text/plain')
-        if (!text) return false
-
-        // Normalize platform line endings before applying the single-line behavior.
-        const normalizedText = text.replace(/\r\n?/g, '\n')
-        const processedText = props.mode === 'single' ? normalizedText.replace(/\n/g, ' ') : normalizedText
-
-        // 插入纯文本
-        const { state } = view
-        const { tr } = state
-        const selection = state.selection
-        const insideTemplate =
-          selection.$from.sameParent(selection.$to) &&
-          selection.$from.parent.type.name === NODE_TYPE_NAMES.TEMPLATE_BLOCK
-        if (processedText.includes('\n') && !insideTemplate) {
-          const { schema } = state
-          const paragraphs = processedText
-            .split('\n')
-            .map((line) => schema.nodes.paragraph.create(null, line ? schema.text(line) : null))
-          closeHistory(tr).replaceSelection(new Slice(Fragment.fromArray(paragraphs), 1, 1))
-        } else {
-          if (processedText.includes('\n')) closeHistory(tr)
-          tr.insertText(processedText)
-        }
-        view.dispatch(tr)
+        if (!handleSenderPlainTextPaste(view, event, props.mode, NODE_TYPE_NAMES.TEMPLATE_BLOCK)) return false
 
         nextTick(() => {
-          editor.value?.commands.scrollIntoView()
+          const currentEditor = editor.value
+          if (currentEditor && !currentEditor.isDestroyed && currentEditor.view === view) {
+            currentEditor.commands.scrollIntoView()
+          }
         })
 
         return true
@@ -158,13 +110,15 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
   watch(
     () => props.modelValue,
     (newValue) => {
-      if (isComposing.value || editor.value?.view.composing || pendingModelTimer !== undefined) {
+      const currentEditor = editor.value
+      if (!currentEditor || currentEditor.isDestroyed) return
+      if (isComposing.value || currentEditor.view.composing || pendingModelTimer !== undefined) {
         hasPendingModelValue.value = true
         return
       }
 
-      if (editor.value && newValue !== editor.value.getText({ blockSeparator: '\n' })) {
-        editor.value.commands.setContent(newValue ?? '', { emitUpdate: false })
+      if (newValue !== currentEditor.getText({ blockSeparator: '\n' })) {
+        currentEditor.commands.setContent(newValue ?? '', { emitUpdate: false })
       }
     },
   )
@@ -199,6 +153,8 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
   // 清理
   onBeforeUnmount(() => {
     clearTimeout(pendingModelTimer)
+    pendingModelTimer = undefined
+    hasPendingModelValue.value = false
     editor.value?.destroy()
   })
 

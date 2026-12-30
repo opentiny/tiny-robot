@@ -10,7 +10,7 @@ import type { Node as PMNode } from '@tiptap/pm/model'
 import { ZERO_WIDTH_CHAR } from '../utils'
 import { NODE_TYPE_NAMES, PLUGIN_KEY_NAMES, TEMPLATE_ZERO_WIDTH_REPAIR } from '../../constants'
 import { isKey, isAnyKey } from '../../utils'
-import { hasCompositionTransaction, isImeKeyEvent } from '../../ime'
+import { hasCompositionTransaction, isImeKeyEvent } from '@opentiny/tiny-robot-core/sender/editor'
 
 /**
  * 处理零宽字符逻辑

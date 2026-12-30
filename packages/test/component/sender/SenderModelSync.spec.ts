@@ -105,11 +105,56 @@ test.describe('Sender model synchronization after composition', () => {
     expect(errors).toEqual([])
   })
 
+  test('applies the latest empty model silently after composition', async ({ mount, page }) => {
+    const component = await mount(SenderModelSyncFixture)
+    const editor = component.locator('[contenteditable="true"]')
+    await editor.dispatchEvent('compositionstart')
+    await setModel(component, 'external')
+    await setModel(component, '')
+    await expect(editor).toHaveText('nihao')
+    await endComposition(editor)
+    await page.clock.runFor(30)
+
+    await expect(editor).toBeEmpty()
+    await expect(component.getByTestId('input-count')).toHaveText('0')
+  })
+
+  test('keeps the selection when the latest model matches the composition draft', async ({ mount, page }) => {
+    const component = await mount(SenderModelSyncFixture)
+    const editor = component.locator('[contenteditable="true"]')
+    await editor.press('End')
+    await editor.press('Shift+ArrowLeft')
+    await editor.dispatchEvent('compositionstart')
+    await setModel(component, 'external')
+    await setModel(component, 'nihao')
+    await endComposition(editor)
+    await page.clock.runFor(30)
+
+    await expect.poll(() => editor.evaluate(() => window.getSelection()?.toString())).toBe('o')
+    await expect(component.getByTestId('input-count')).toHaveText('0')
+  })
+
   test('applies ordinary external model updates without waiting for a timer', async ({ mount }) => {
     const component = await mount(SenderModelSyncFixture)
 
     await setModel(component, 'external')
 
     await expect(component.locator('.tiptap')).toHaveText('external')
+  })
+
+  test('clears a mention-only document when modelValue becomes undefined without echoing events', async ({ mount }) => {
+    const component = await mount(SenderModelSyncFixture, { props: { withMention: true } })
+    const editor = component.locator('[contenteditable="true"]')
+    const mention = editor.getByText('@Model Sync User', { exact: true })
+    await expect(mention).toBeVisible()
+
+    await component.getByTestId('clear-model-to-undefined').click()
+
+    await expect(mention).toHaveCount(0)
+    await expect(editor).toBeEmpty()
+    await expect(component.getByTestId('update-count')).toHaveText('0')
+    await expect(component.getByTestId('input-count')).toHaveText('0')
+    await editor.press('Enter')
+    await expect(component.getByTestId('submit-count')).toHaveText('0')
   })
 })
