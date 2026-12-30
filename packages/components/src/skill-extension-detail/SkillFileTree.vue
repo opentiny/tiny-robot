@@ -34,15 +34,16 @@ const emit = defineEmits<{
   clearInlineRenameError: []
 }>()
 
-const inlineRenameInput = ref<HTMLInputElement | null>(null)
+const inlineRenameInput = ref<HTMLInputElement[]>([])
 
 watch(
   () => props.inlineRename?.row.key,
   (key) => {
     if (!key) return
     void nextTick(() => {
-      inlineRenameInput.value?.focus()
-      inlineRenameInput.value?.select()
+      const input = inlineRenameInput.value[0]
+      input?.focus()
+      input?.select()
     })
   },
   { flush: 'post' },

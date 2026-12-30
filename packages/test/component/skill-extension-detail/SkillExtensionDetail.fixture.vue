@@ -1,8 +1,34 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, provide, ref, shallowReactive } from 'vue'
 import SkillExtensionDetail from '../../../components/src/skill-extension-detail/index.vue'
 import type { SkillDefinition } from '../../../components/src/skill-import-form/index.type'
 import type { SkillFileAction } from '../../../components/src/skill-extension-detail/index.type'
+import { editorFocusWindowKey } from '../../../components/src/skill-extension-detail/editor-focus'
+
+const holdFocus = ref(false)
+const focusFrames = shallowReactive(new Map<number, FrameRequestCallback>())
+// Hold focus frames only so layout and dialog animations can continue.
+provide(
+  editorFocusWindowKey,
+  Object.assign(Object.create(window) as Window, {
+    requestAnimationFrame(callback: FrameRequestCallback) {
+      if (!holdFocus.value) return window.requestAnimationFrame(callback)
+      const id = window.requestAnimationFrame(() => {})
+      focusFrames.set(id, callback)
+      return id
+    },
+    cancelAnimationFrame(id: number) {
+      focusFrames.delete(id)
+      window.cancelAnimationFrame(id)
+    },
+  }),
+)
+
+const releaseFocus = () => {
+  holdFocus.value = false
+  focusFrames.forEach((callback) => window.requestAnimationFrame(callback))
+  focusFrames.clear()
+}
 
 const definition = {
   name: 'tiny-genui-skill',
@@ -136,6 +162,9 @@ const saveSingleFileFolderDefinition = (nextDefinition: SkillDefinition) => {
 </script>
 
 <template>
+  <button data-testid="hold-editor-focus" type="button" @click="holdFocus = true">暂停聚焦</button>
+  <button data-testid="release-editor-focus" type="button" @click="releaseFocus">执行聚焦</button>
+  <output data-testid="pending-editor-focus">{{ focusFrames.size }}</output>
   <button data-testid="switch-definition" type="button" @click="switchDefinition">切换 Skill</button>
   <output data-testid="file-action-log">
     {{ fileActionLog.map((action) => `${action.type}|${action.path}|${action.nextPath ?? ''}`).join('|') }}

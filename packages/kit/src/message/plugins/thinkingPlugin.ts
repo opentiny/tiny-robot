@@ -1,4 +1,33 @@
-import type { MessageEnginePlugin } from '../types'
+import type { BasePluginContext, MessageEnginePlugin } from '../types'
+
+const settleStoppedThinking = ({ currentTurn, mutate }: BasePluginContext) => {
+  const thinkingMessages = currentTurn.flatMap((message) => {
+    const { role, state, content, reasoning_content } = message
+    if (role !== 'assistant') return []
+
+    const hasAnswer = Boolean(content?.length)
+    const uninitializedThinking =
+      state?.thinking === undefined && typeof reasoning_content === 'string' && reasoning_content.trim().length > 0
+    const stoppedThinkingWithAnswer = state?.thinkingAborted === true && hasAnswer
+    return state?.thinking === true || uninitializedThinking || stoppedThinkingWithAnswer
+      ? [{ message, hasAnswer }]
+      : []
+  })
+  if (thinkingMessages.length === 0) return
+
+  mutate('messages', () => {
+    for (const { message, hasAnswer } of thinkingMessages) {
+      const state = (message.state ??= {})
+      state.thinking = false
+      if (hasAnswer) {
+        state.open = false
+        delete state.thinkingAborted
+      } else {
+        state.thinkingAborted = true
+      }
+    }
+  })
+}
 
 export const thinkingPlugin = (options: MessageEnginePlugin = {}): MessageEnginePlugin => {
   const stateShouldUpdate = (state: Record<string, unknown>, thinking: boolean) => {
@@ -9,6 +38,8 @@ export const thinkingPlugin = (options: MessageEnginePlugin = {}): MessageEngine
     name: 'thinking',
     ...options,
     onCompletionChunk(context) {
+      if (context.abortSignal.aborted) return options.onCompletionChunk?.(context)
+
       const { choice, currentMessage, updateCurrentMessage } = context
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const c = choice as any
@@ -42,10 +73,14 @@ export const thinkingPlugin = (options: MessageEnginePlugin = {}): MessageEngine
 
       return options.onCompletionChunk?.(context)
     },
+    onTurnAbort(context) {
+      settleStoppedThinking(context)
+      return options.onTurnAbort?.(context)
+    },
     onTurnEnd(context) {
       const { currentTurn, mutate } = context
 
-      // 如果不是流式数据或者请求被中断，thinking 状态可能不会被更新，在 onTurnEnd 中手动更新
+      // 回合可能以推理片段结束，需在正常完成时收起推理。
       const lastMessage = currentTurn.at(-1)
 
       if (
@@ -61,6 +96,11 @@ export const thinkingPlugin = (options: MessageEnginePlugin = {}): MessageEngine
       }
 
       return options.onTurnEnd?.(context)
+    },
+    onFinally(context) {
+      // Provider 可能自行中止，取消后也可能保留已缓冲的正文片段。
+      if (context.getState().requestState === 'aborted') settleStoppedThinking(context)
+      return options.onFinally?.(context)
     },
   }
 }

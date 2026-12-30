@@ -1,9 +1,21 @@
 <script setup lang="ts">
 import { TinyButton } from '@opentiny/vue'
 import { IconFile } from '@opentiny/tiny-robot-svgs'
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useEventListener } from '@vueuse/core'
+import { defineAsyncComponent, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { SkillResourceDescriptor } from '../skill-import-form/index.type'
-import SkillMarkdownEditor from './SkillMarkdownEditor.vue'
+
+const SkillMarkdownEditor = defineAsyncComponent({
+  loader: () => import('./SkillMarkdownEditor.vue'),
+  errorComponent: defineComponent({
+    setup: () => () =>
+      h(
+        'p',
+        { class: 'skill-extension-detail__async-error', role: 'alert' },
+        '可视化编辑器加载失败，请切换到“源码编辑”继续编辑。',
+      ),
+  }),
+})
 
 const props = defineProps<{
   selectedResource?: SkillResourceDescriptor
@@ -32,6 +44,9 @@ const emit = defineEmits<{
 const viewerHeading = ref<HTMLElement>()
 const fileNameElement = ref<HTMLElement>()
 const editActions = ref<HTMLElement>()
+const visualEditorFocusTarget = ref<HTMLElement>()
+const visualEditorFocusRequestId = ref(0)
+let nextVisualEditorFocusRequestId = 0
 const actionsWrapped = ref(false)
 let actionsLayoutObserver: ResizeObserver | undefined
 let layoutFrame: number | undefined
@@ -71,6 +86,7 @@ const updateActionsLayout = (force = false) => {
 onMounted(() => {
   actionsLayoutObserver = new ResizeObserver(() => updateActionsLayout())
   if (viewerHeading.value) actionsLayoutObserver.observe(viewerHeading.value)
+  useEventListener(document, ['pointerdown', 'keydown'], cancelPendingVisualEditorFocus, { capture: true })
   updateActionsLayout(true)
 })
 
@@ -101,6 +117,29 @@ defineSlots<{
 
 const updateDraftContent = (event: Event) => {
   emit('updateDraftContent', (event.target as HTMLTextAreaElement).value)
+}
+
+const requestVisualEditorFocus = (target: HTMLElement) => {
+  visualEditorFocusTarget.value = target
+  visualEditorFocusRequestId.value = ++nextVisualEditorFocusRequestId
+}
+
+const cancelPendingVisualEditorFocus = () => {
+  visualEditorFocusRequestId.value = 0
+}
+
+const handleVisualEditorFocusHandled = (requestId: number) => {
+  if (visualEditorFocusRequestId.value === requestId) visualEditorFocusRequestId.value = 0
+}
+
+const handleStartEditing = (event: MouseEvent) => {
+  requestVisualEditorFocus(event.currentTarget as HTMLElement)
+  emit('startEditing')
+}
+
+const handleEditingModeChange = (mode: 'visual' | 'source', event: MouseEvent) => {
+  if (mode === 'visual') requestVisualEditorFocus(event.currentTarget as HTMLElement)
+  emit('updateEditingMode', mode)
 }
 </script>
 
@@ -191,7 +230,7 @@ const updateDraftContent = (event: Event) => {
             round
             :reset-time="0"
             :disabled="props.contentLoading || props.contentError || props.selectedResource?.kind === 'binary'"
-            @click="emit('startEditing')"
+            @click="handleStartEditing"
           >
             编辑
           </TinyButton>
@@ -210,7 +249,7 @@ const updateDraftContent = (event: Event) => {
         class="skill-extension-detail__mode-tab"
         :class="{ 'is-active': props.editingMode === 'visual' }"
         :aria-selected="props.editingMode === 'visual'"
-        @click="emit('updateEditingMode', 'visual')"
+        @click="handleEditingModeChange('visual', $event)"
       >
         可视化编辑
       </button>
@@ -220,7 +259,7 @@ const updateDraftContent = (event: Event) => {
         class="skill-extension-detail__mode-tab"
         :class="{ 'is-active': props.editingMode === 'source' }"
         :aria-selected="props.editingMode === 'source'"
-        @click="emit('updateEditingMode', 'source')"
+        @click="handleEditingModeChange('source', $event)"
       >
         源码编辑
       </button>
@@ -248,6 +287,9 @@ const updateDraftContent = (event: Event) => {
         >
           <SkillMarkdownEditor
             :model-value="props.draftContent"
+            :autofocus-target="visualEditorFocusTarget"
+            :autofocus-request-id="visualEditorFocusRequestId"
+            @autofocus-handled="handleVisualEditorFocusHandled"
             @update:model-value="emit('updateDraftContent', $event)"
           />
         </slot>
@@ -420,6 +462,13 @@ const updateDraftContent = (event: Event) => {
 .skill-extension-detail__visual-editor {
   min-height: 0;
   flex: 1;
+
+  :deep(.skill-extension-detail__async-error) {
+    margin: 0;
+    color: var(--tr-color-error);
+    font-size: 13px;
+    line-height: 1.6;
+  }
 }
 
 .skill-extension-detail__editor {

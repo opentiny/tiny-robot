@@ -33,6 +33,19 @@ import { createBadgeHTML } from './utils'
 
 export function MarkdownBadgePlugin(md: any): void {
   const defaultRender = md.renderer.rules.text
+  const defaultHeadingClose = md.renderer.rules.heading_close
+
+  md.renderer.rules.heading_close = (tokens: any, idx: any, options: any, env: any, self: any) => {
+    const closingTag = defaultHeadingClose
+      ? defaultHeadingClose(tokens, idx, options, env, self)
+      : self.renderToken(tokens, idx, options)
+
+    if (tokens[idx].tag === 'h1' && env.frontmatter?.titleBadge === 'experimental') {
+      return ` <span class="ignore-header">${createBadgeHTML('experimental')}</span>${closingTag}`
+    }
+
+    return closingTag
+  }
 
   md.renderer.rules.text = (tokens: any, idx: any, options: any, env: any, self: any) => {
     const token = tokens[idx]

@@ -49,7 +49,9 @@ function getContextRegistry(context: SdkToolContext) {
 }
 
 function readContext() {
-  return (document as Document & { modelContext?: SdkToolContext }).modelContext
+  const context = (document as Document & { modelContext?: SdkToolContext }).modelContext
+  if (!context) throw new Error('WebMCP modelContext is unavailable')
+  return context
 }
 
 function acquireRegistration(
@@ -116,7 +118,6 @@ export function createSdkPageTools() {
   initializeBuiltinWebMCP()
 
   const context = readContext()
-  if (!context) throw new Error('WebMCP modelContext is unavailable')
   const registry = getContextRegistry(context)
   const section = registry.section
   const statusToolAdded = ref(false)

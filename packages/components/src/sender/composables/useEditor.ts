@@ -7,6 +7,9 @@ import { useEditor as useTiptapEditor } from '@tiptap/vue-3'
 import { createSenderEditorExtensions, handleSenderPlainTextPaste } from '@opentiny/tiny-robot-core/sender/editor'
 import type { SenderEmits, UseEditorReturn } from '../index.type'
 import type { SenderPropsWithDefaults } from '../index.vue'
+import { Extension, type JSONContent } from '@tiptap/core'
+import { Plugin } from '@tiptap/pm/state'
+import { getTextFromParagraphs } from '../extensions/utils/paragraphs'
 import { NODE_TYPE_NAMES } from '../extensions/constants'
 
 /**
@@ -23,6 +26,7 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
   const editorRef = ref<HTMLElement | null>(null)
   const isComposing = ref(false)
   const hasPendingModelValue = ref(false)
+  let formatChangedDuringComposition = false
   let pendingModelTimer: ReturnType<typeof setTimeout> | undefined
 
   // 将 placeholder 转换为响应式引用
@@ -33,19 +37,56 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
    *
    * 基础扩展 + 用户传入的扩展
    */
-  const buildExtensions = () =>
-    createSenderEditorExtensions({
+  const buildExtensions = () => {
+    const extensions = createSenderEditorExtensions({
       placeholder: () => placeholderRef.value || '请输入内容...',
       extensions: props.extensions,
     })
 
+    extensions.push(
+      Extension.create({
+        name: 'senderClipboardTextSerializer',
+        priority: Number.MIN_SAFE_INTEGER,
+        addProseMirrorPlugins: () => [
+          new Plugin({
+            props: {
+              clipboardTextSerializer: (_slice, view) => {
+                const ranges = view.state.selection.ranges
+                return getTextFromParagraphs(editor.value!, {
+                  range: {
+                    from: Math.min(...ranges.map(({ $from }) => $from.pos)),
+                    to: Math.max(...ranges.map(({ $to }) => $to.pos)),
+                  },
+                })
+              },
+            },
+          }),
+        ],
+      }),
+    )
+
+    return extensions
+  }
+
+  const normalizeLineEndings = (text: string) => text.replace(/\r\n?/g, '\n')
+
+  const createDocumentFromText = (text: string): JSONContent => ({
+    type: 'doc',
+    content: normalizeLineEndings(text)
+      .split('\n')
+      .map((line) => ({
+        type: 'paragraph',
+        ...(line ? { content: [{ type: 'text', text: line }] } : {}),
+      })),
+  })
+
+  const valueContent = (value: string) => (props.valueFormat === 'html' ? value : createDocumentFromText(value))
+
   const editor = useTiptapEditor({
-    content: props.modelValue ?? props.defaultValue ?? '',
+    content: valueContent(props.modelValue ?? props.defaultValue ?? ''),
     extensions: buildExtensions(),
     autofocus: props.autofocus ? 'end' : false,
-    coreExtensionOptions: {
-      clipboardTextSerializer: { blockSeparator: '\n' },
-    },
+    enableCoreExtensions: { clipboardTextSerializer: false },
     editorProps: {
       attributes: {
         class: 'tr-sender-editor',
@@ -70,9 +111,16 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
               if (isComposing.value || currentEditor.view.composing) return
 
               hasPendingModelValue.value = false
-              const externalValue = props.modelValue ?? ''
-              if (externalValue !== currentEditor.getText({ blockSeparator: '\n' })) {
-                currentEditor.commands.setContent(externalValue, { emitUpdate: false })
+              const externalValue =
+                props.modelValue ?? (formatChangedDuringComposition ? getTextFromParagraphs(currentEditor) : '')
+              const comparableValue = props.valueFormat === 'html' ? externalValue : normalizeLineEndings(externalValue)
+              const formatChanged = formatChangedDuringComposition
+              formatChangedDuringComposition = false
+              if (
+                (formatChanged && props.modelValue !== undefined) ||
+                comparableValue !== getTextFromParagraphs(currentEditor)
+              ) {
+                currentEditor.commands.setContent(valueContent(externalValue), { emitUpdate: false })
               }
             }, 0)
           }
@@ -94,7 +142,7 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
       },
     },
     onUpdate: (props) => {
-      const text = props.editor.getText({ blockSeparator: '\n' })
+      const text = getTextFromParagraphs(props.editor)
       emit('update:modelValue', text)
       emit('input', text)
     },
@@ -108,17 +156,21 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
 
   // 监听外部 modelValue 变化
   watch(
-    () => props.modelValue,
-    (newValue) => {
+    () => [props.modelValue, props.valueFormat] as const,
+    ([newValue, format], [, previousFormat]) => {
       const currentEditor = editor.value
       if (!currentEditor || currentEditor.isDestroyed) return
       if (isComposing.value || currentEditor.view.composing || pendingModelTimer !== undefined) {
         hasPendingModelValue.value = true
+        formatChangedDuringComposition ||= format !== previousFormat
         return
       }
 
-      if (newValue !== currentEditor.getText({ blockSeparator: '\n' })) {
-        currentEditor.commands.setContent(newValue ?? '', { emitUpdate: false })
+      const currentText = getTextFromParagraphs(currentEditor)
+      const value = newValue ?? (format !== previousFormat ? currentText : '')
+      const comparableValue = format === 'html' ? value : normalizeLineEndings(value)
+      if (comparableValue !== currentText || (format !== previousFormat && newValue !== undefined)) {
+        currentEditor.commands.setContent(valueContent(value), { emitUpdate: false })
       }
     },
   )

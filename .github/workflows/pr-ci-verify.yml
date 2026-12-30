@@ -25,6 +25,9 @@ jobs:
       - name: Test Kit types
         run: pnpm -F @opentiny/tiny-robot-kit test:types
 
+      - name: Test Web Component scripts
+        run: pnpm test:wc-scripts
+
       - name: Test CLI
         run: pnpm -F @opentiny/tiny-robot-cli test
 

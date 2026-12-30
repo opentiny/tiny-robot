@@ -9,6 +9,7 @@ interface Props {
   enterkeyhint?: 'enter' | 'done' | 'go' | 'next' | 'previous' | 'search' | 'send'
   extension?: 'template' | 'mention' | 'combined'
   defaultValue?: string
+  valueFormat?: 'html' | 'text'
   maxLength?: number
 }
 
@@ -77,6 +78,7 @@ const selectFieldMiddle = () => {
       ref="senderRef"
       data-testid="sender-root"
       v-model="modelValue"
+      :value-format="props.valueFormat"
       :mode="props.mode"
       :placeholder="currentPlaceholder"
       :autofocus="props.autofocus"

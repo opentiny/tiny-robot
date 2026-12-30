@@ -27,7 +27,10 @@ import {
   BasePluginContext as VueBasePluginContext,
 } from './types'
 
-export const useMessage = (options: UseMessageOptions): UseMessageReturn => {
+const createVueMessage = (
+  options: UseMessageOptions,
+  lifetime?: AbortSignal,
+): UseMessageReturn & { abortForDisposal(): Promise<void> } => {
   const {
     initialMessages = [],
     autoDispose = true,
@@ -40,6 +43,18 @@ export const useMessage = (options: UseMessageOptions): UseMessageReturn => {
   } = options
 
   const adapter = createVueMessageAdapter()
+  const mutate = adapter.mutate
+  adapter.mutate = (...args) => {
+    if (!lifetime?.aborted) mutate(...args)
+  }
+  lifetime?.addEventListener(
+    'abort',
+    () => {
+      // Cancelled hooks can retain mutable message references; detach the final public snapshot.
+      adapter.messages.value = adapter.getState().messages
+    },
+    { once: true },
+  )
 
   const resolveReactiveMessage = (message: ChatMessage) => {
     if (isReactive(message) && !isReadonly(message)) return message
@@ -294,8 +309,15 @@ export const useMessage = (options: UseMessageOptions): UseMessageReturn => {
           : undefined,
       ),
     abortRequest: engine.abort,
+    abortForDisposal: engine.abortForDisposal,
     dispatchCommand: engine.dispatchCommand,
     subscribe: engine.subscribe,
     dispose,
-  } as UseMessageReturn
+  } as UseMessageReturn & { abortForDisposal(): Promise<void> }
 }
+
+export const useMessage = (options: UseMessageOptions): UseMessageReturn => createVueMessage(options)
+
+/** Internal owner signal seals writes only after the conversation has completed disposal. */
+export const useOwnedMessage = (options: UseMessageOptions, lifetime: AbortSignal) =>
+  createVueMessage(options, lifetime)
