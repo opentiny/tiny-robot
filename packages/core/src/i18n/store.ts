@@ -8,12 +8,15 @@ import {
   resolveEffectiveDirection,
   warnOnce,
 } from './locale'
-import { cloneAndFreezeMessages, isLocalePack, lookupMessageInTree, patchMessages } from './messages'
+import { cloneAndFreezeMessages, isLocalePack, lookupMessageInTree, messagesEqual, patchMessages } from './messages'
 import type {
+  CreateI18nStoreOptions,
   DeriveLocaleViewOptions,
   Direction,
   FallbackMap,
+  I18nFormatOptions,
   I18nSnapshot,
+  I18nStore,
   LocaleMessages,
   LocalePack,
   MessageParams,
@@ -41,7 +44,30 @@ interface SnapshotMeta {
   readonly devWarnings: boolean
 }
 
+// Only the first compatible entry creates and consumes snapshots. Never publish the
+// WeakMap, a registration hook, or a metadata reader on the realm or the snapshot.
 const snapshotMeta = new WeakMap<I18nSnapshot, SnapshotMeta>()
+const runtimeKey = Symbol.for('@opentiny/tiny-robot-core/i18n/snapshot-runtime/v2')
+
+function getSnapshotRuntime() {
+  const local = Object.freeze({ createStore, createDefault, derive, appendFallback })
+  const existing = Object.getOwnPropertyDescriptor(globalThis, runtimeKey)?.value as typeof local | undefined
+  if (existing) {
+    return existing
+  }
+  if (Object.isExtensible(globalThis)) {
+    Object.defineProperty(globalThis, runtimeKey, { value: local })
+  }
+  return local
+}
+
+interface I18nStoreInternals {
+  disposed: boolean
+  activationGeneration: number
+  commitAsyncLocale: (generation: number, targetLocale: string, pack: LocalePack) => boolean
+}
+
+const storeInternalsMap = new WeakMap<I18nStore, I18nStoreInternals>()
 const fallbackPackMemo = new WeakMap<I18nSnapshot, WeakMap<LocalePack, I18nSnapshot>>()
 
 const DEFAULT_NOW = () => Date.now()
@@ -194,8 +220,10 @@ function getSnapshotMeta(snapshot: I18nSnapshot): SnapshotMeta {
   return meta
 }
 
+const runtime = getSnapshotRuntime()
+
 export function createDefaultLocaleView(builtInPack?: LocalePack): I18nSnapshot {
-  return createDefault(builtInPack)
+  return runtime.createDefault(builtInPack)
 }
 
 function createDefault(builtInPack?: LocalePack): I18nSnapshot {
@@ -224,7 +252,7 @@ export const DEFAULT_LOCALE_VIEW: I18nSnapshot = createDefaultLocaleView()
  * WeakMap-memoized so repeated calls with the same snapshot preserve Object.is reference stability.
  */
 export function withFallbackLocalePack(snapshot: I18nSnapshot, pack: LocalePack): I18nSnapshot {
-  return appendFallback(snapshot, pack)
+  return runtime.appendFallback(snapshot, pack)
 }
 
 function appendFallback(snapshot: I18nSnapshot, pack: LocalePack): I18nSnapshot {
@@ -264,6 +292,13 @@ function appendFallback(snapshot: I18nSnapshot, pack: LocalePack): I18nSnapshot 
   return wrapped
 }
 
+export function createI18nStore(options: CreateI18nStoreOptions = {}): I18nStore {
+  // Async activation remains local to the entry that returned the store.
+  const { store, internals } = runtime.createStore(options)
+  storeInternalsMap.set(store, internals)
+  return store
+}
+
 function cloneAndFreezeFallbackMap(base?: FallbackMap, extra?: FallbackMap): FallbackMap | undefined {
   if (!base && !extra) {
     return undefined
@@ -280,11 +315,377 @@ function cloneAndFreezeFallbackMap(base?: FallbackMap, extra?: FallbackMap): Fal
   return Object.freeze(next)
 }
 
+function createStore(options: CreateI18nStoreOptions) {
+  const devWarnings = options.devWarnings ?? isDevEnvironment()
+  const missingKeyBehavior: MissingKeyBehavior = options.missingKeyBehavior ?? 'key'
+  const fallbackRes = options.fallbackLocale
+    ? normalizeLocaleTag(options.fallbackLocale, { fallback: DEFAULT_LOCALE, devWarnings })
+    : { valid: true, baseLocale: DEFAULT_LOCALE, formatLocale: DEFAULT_LOCALE }
+  const fallbackLocale = fallbackRes.baseLocale
+  const fallbackMap = cloneAndFreezeFallbackMap(options.fallbackMap)
+  const builtInPacks = buildBuiltInPacksMap(options.defaultPacks)
+
+  const basePacks = new Map<string, LocaleMessages>()
+  const overrides = new Map<string, LocaleMessages>()
+
+  if (options.locales) {
+    for (const pack of options.locales) {
+      const norm = normalizeLocaleTag(pack.locale, { fallback: fallbackLocale, devWarnings })
+      if (norm.valid) {
+        basePacks.set(norm.baseLocale, cloneAndFreezeMessages(pack.messages))
+      }
+    }
+  }
+
+  let activeLocale = fallbackLocale
+  let activeFormatLocale = fallbackLocale
+  let hasExplicitLocale = false
+
+  if (options.locale !== undefined) {
+    if (isLocalePack(options.locale)) {
+      const norm = normalizeLocaleTag(options.locale.locale, { fallback: fallbackLocale, devWarnings })
+      if (norm.valid) {
+        basePacks.set(norm.baseLocale, cloneAndFreezeMessages(options.locale.messages))
+        activeLocale = norm.baseLocale
+        activeFormatLocale = norm.formatLocale
+        hasExplicitLocale = true
+      } else {
+        activeLocale = fallbackLocale
+        activeFormatLocale = fallbackLocale
+        hasExplicitLocale = false
+      }
+    } else {
+      const norm = normalizeLocaleTag(options.locale, { fallback: fallbackLocale, devWarnings })
+      if (norm.valid) {
+        activeLocale = norm.baseLocale
+        activeFormatLocale = norm.formatLocale
+        hasExplicitLocale = true
+      } else {
+        activeLocale = fallbackLocale
+        activeFormatLocale = fallbackLocale
+        hasExplicitLocale = false
+      }
+    }
+  }
+
+  if (options.messages) {
+    const initialOverrides = patchMessages(undefined, options.messages)
+    if (initialOverrides) {
+      overrides.set(activeLocale, initialOverrides)
+    }
+  }
+
+  const dir: Direction = options.dir ?? 'inherit'
+  let formatLocaleOverride: string | undefined = options.formats?.formatLocale
+    ? (() => {
+        const res = normalizeLocaleTag(options.formats.formatLocale, { fallback: activeFormatLocale, devWarnings })
+        return res.valid ? res.formatLocale : undefined
+      })()
+    : undefined
+  let timeZone: string | undefined = options.formats?.timeZone
+  let nowFn: () => number = options.formats?.now ?? DEFAULT_NOW
+
+  let currentTranslatorSnapshot: TranslatorSnapshot | undefined = options.translator?.getSnapshot()
+  let version = 1
+  const listeners = new Set<() => void>()
+
+  const buildSnapshot = (): I18nSnapshot => {
+    const scopeLayer: ScopeLayer = Object.freeze({
+      basePacks: freezeReadonlyMap(basePacks),
+      overrides: freezeReadonlyMap(overrides),
+      translator: currentTranslatorSnapshot,
+    })
+    return createSnapshot({
+      locale: activeLocale,
+      formatLocale: activeFormatLocale,
+      dir,
+      hasExplicitLocale,
+      version,
+      meta: {
+        scopes: Object.freeze([scopeLayer]),
+        builtInPacks,
+        fallbackLocale,
+        fallbackMap,
+        formatLocaleOverride,
+        timeZone,
+        now: nowFn,
+        missingKeyBehavior,
+        devWarnings,
+      },
+    })
+  }
+
+  let currentSnapshot: I18nSnapshot = buildSnapshot()
+
+  function publish(): void {
+    version += 1
+    currentSnapshot = buildSnapshot()
+    for (const listener of [...listeners]) {
+      if (listeners.has(listener)) {
+        listener()
+      }
+    }
+  }
+
+  const internals: I18nStoreInternals = {
+    disposed: false,
+    activationGeneration: 0,
+    commitAsyncLocale(generation, targetLocale, pack) {
+      if (internals.disposed || internals.activationGeneration !== generation) {
+        return false
+      }
+
+      const packNorm = normalizeLocaleTag(pack.locale, { fallback: fallbackLocale, devWarnings })
+      const targetNorm = normalizeLocaleTag(targetLocale, { fallback: fallbackLocale, devWarnings })
+      const cloned = packNorm.valid ? cloneAndFreezeMessages(pack.messages) : undefined
+
+      // Recheck lifetime and generation after reading/cloning host-owned pack before mutating state.
+      if (internals.disposed || internals.activationGeneration !== generation) {
+        return false
+      }
+
+      let changed = false
+      if (packNorm.valid && cloned) {
+        if (!messagesEqual(basePacks.get(packNorm.baseLocale), cloned)) {
+          basePacks.set(packNorm.baseLocale, cloned)
+          changed = true
+        }
+      }
+
+      const nextLocale = targetNorm.valid
+        ? targetNorm.baseLocale
+        : packNorm.valid
+          ? packNorm.baseLocale
+          : fallbackLocale
+      const nextFormatLocale = targetNorm.valid
+        ? targetNorm.formatLocale
+        : packNorm.valid
+          ? packNorm.formatLocale
+          : fallbackLocale
+      const nextExplicit = targetNorm.valid || packNorm.valid
+
+      if (
+        activeLocale !== nextLocale ||
+        activeFormatLocale !== nextFormatLocale ||
+        hasExplicitLocale !== nextExplicit
+      ) {
+        activeLocale = nextLocale
+        activeFormatLocale = nextFormatLocale
+        hasExplicitLocale = nextExplicit
+        changed = true
+      }
+
+      if (changed) {
+        publish()
+      }
+      return true
+    },
+  }
+
+  const syncTranslatorSnapshot = (): void => {
+    if (internals.disposed || !options.translator) {
+      return
+    }
+    const next = options.translator.getSnapshot()
+    if (
+      !Object.is(next, currentTranslatorSnapshot) &&
+      (next.version !== currentTranslatorSnapshot?.version ||
+        next.resolve !== currentTranslatorSnapshot?.resolve ||
+        next.locale !== currentTranslatorSnapshot?.locale)
+    ) {
+      currentTranslatorSnapshot = next
+      publish()
+    }
+  }
+
+  let unsubscribeTranslator: (() => void) | undefined
+  if (options.translator) {
+    let subscribingTranslator = true
+    const unsub = options.translator.subscribe(() => {
+      // Defer synchronous notifications until subscribe() returns so a throwing getSnapshot()
+      // is rolled back below after the unsubscribe handle is stored.
+      if (subscribingTranslator) {
+        return
+      }
+      syncTranslatorSnapshot()
+    })
+    subscribingTranslator = false
+    unsubscribeTranslator = unsub
+    try {
+      // Sync once after subscribe() so sources initializing silently during subscribe() are reflected immediately.
+      syncTranslatorSnapshot()
+    } catch (error) {
+      unsubscribeTranslator = undefined
+      unsub()
+      throw error
+    }
+  }
+
+  const store: I18nStore = {
+    getSnapshot() {
+      return currentSnapshot
+    },
+
+    subscribe(listener) {
+      if (internals.disposed) {
+        return () => undefined
+      }
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+
+    setLocale(localeOrPack) {
+      if (internals.disposed) {
+        return
+      }
+      // Every direct setLocale advances activationGeneration so any in-flight async load is superseded.
+      internals.activationGeneration += 1
+
+      let changed = false
+      let nextLocale = fallbackLocale
+      let nextFormatLocale = fallbackLocale
+      let nextExplicit = false
+
+      if (isLocalePack(localeOrPack)) {
+        const norm = normalizeLocaleTag(localeOrPack.locale, { fallback: fallbackLocale, devWarnings })
+        if (norm.valid) {
+          const cloned = cloneAndFreezeMessages(localeOrPack.messages)
+          if (!messagesEqual(basePacks.get(norm.baseLocale), cloned)) {
+            basePacks.set(norm.baseLocale, cloned)
+            changed = true
+          }
+          nextLocale = norm.baseLocale
+          nextFormatLocale = norm.formatLocale
+          nextExplicit = true
+        }
+      } else {
+        const norm = normalizeLocaleTag(localeOrPack, { fallback: fallbackLocale, devWarnings })
+        if (norm.valid) {
+          nextLocale = norm.baseLocale
+          nextFormatLocale = norm.formatLocale
+          nextExplicit = true
+        }
+      }
+
+      if (
+        activeLocale !== nextLocale ||
+        activeFormatLocale !== nextFormatLocale ||
+        hasExplicitLocale !== nextExplicit
+      ) {
+        activeLocale = nextLocale
+        activeFormatLocale = nextFormatLocale
+        hasExplicitLocale = nextExplicit
+        changed = true
+      }
+
+      if (changed) {
+        publish()
+      }
+    },
+
+    registerLocale(pack) {
+      if (internals.disposed) {
+        return
+      }
+      const norm = normalizeLocaleTag(pack.locale, { fallback: fallbackLocale, devWarnings })
+      if (!norm.valid) {
+        return
+      }
+      const cloned = cloneAndFreezeMessages(pack.messages)
+      if (messagesEqual(basePacks.get(norm.baseLocale), cloned)) {
+        return
+      }
+      basePacks.set(norm.baseLocale, cloned)
+      publish()
+    },
+
+    setMessages(locale, partialMessages) {
+      if (internals.disposed) {
+        return
+      }
+      const norm = normalizeLocaleTag(locale, { fallback: fallbackLocale, devWarnings })
+      if (!norm.valid) {
+        return
+      }
+      const existing = overrides.get(norm.baseLocale)
+      const next = patchMessages(existing, partialMessages)
+      if (messagesEqual(existing, next)) {
+        return
+      }
+      if (next) {
+        overrides.set(norm.baseLocale, next)
+      } else {
+        overrides.delete(norm.baseLocale)
+      }
+      publish()
+    },
+
+    clearMessages(locale) {
+      if (internals.disposed) {
+        return
+      }
+      if (locale === undefined) {
+        if (overrides.size === 0) {
+          return
+        }
+        overrides.clear()
+        publish()
+        return
+      }
+      const norm = normalizeLocaleTag(locale, { fallback: fallbackLocale, devWarnings })
+      if (!norm.valid || !overrides.has(norm.baseLocale)) {
+        return
+      }
+      overrides.delete(norm.baseLocale)
+      publish()
+    },
+
+    setFormats(nextFormats: I18nFormatOptions) {
+      if (internals.disposed) {
+        return
+      }
+      const nextFormatLocaleOverride =
+        nextFormats.formatLocale !== undefined
+          ? (() => {
+              const res = normalizeLocaleTag(nextFormats.formatLocale, { fallback: activeFormatLocale, devWarnings })
+              return res.valid ? res.formatLocale : undefined
+            })()
+          : undefined
+      const nextTimeZone = nextFormats.timeZone
+      const nextNow = nextFormats.now ?? DEFAULT_NOW
+
+      if (formatLocaleOverride === nextFormatLocaleOverride && timeZone === nextTimeZone && Object.is(nowFn, nextNow)) {
+        return
+      }
+
+      formatLocaleOverride = nextFormatLocaleOverride
+      timeZone = nextTimeZone
+      nowFn = nextNow
+      publish()
+    },
+
+    dispose() {
+      if (internals.disposed) {
+        return
+      }
+      internals.disposed = true
+      internals.activationGeneration += 1
+      unsubscribeTranslator?.()
+      unsubscribeTranslator = undefined
+      listeners.clear()
+    },
+  }
+
+  return { store, internals }
+}
+
 /**
  * Purely derives a nested scoped LocaleView from a parent snapshot without mutating the parent store (I18N-03).
  */
 export function deriveLocaleView(parentSnapshot: I18nSnapshot, override: DeriveLocaleViewOptions): I18nSnapshot {
-  return derive(parentSnapshot, override)
+  return runtime.derive(parentSnapshot, override)
 }
 
 function derive(parentSnapshot: I18nSnapshot, override: DeriveLocaleViewOptions): I18nSnapshot {
@@ -388,4 +789,31 @@ function derive(parentSnapshot: I18nSnapshot, override: DeriveLocaleViewOptions)
       devWarnings,
     },
   })
+}
+
+/**
+ * Race-safe asynchronous locale loader & atomic activator.
+ * - Captures the store's unified `activationGeneration` before invoking `loader()`.
+ * - Discards stale results if a newer `loadAndActivateLocale()` or direct `setLocale()` occurred, or if disposed.
+ * - Writes into the base locale packs layer so concurrent `setMessages()` overrides are never clobbered.
+ * - Rethrows loader failures while preserving the previous active locale.
+ */
+export async function loadAndActivateLocale(
+  store: I18nStore,
+  locale: string,
+  loader: () => Promise<LocalePack>,
+): Promise<boolean> {
+  const internals = storeInternalsMap.get(store)
+  if (!internals) {
+    throw new Error('[TinyRobot i18n] loadAndActivateLocale requires an I18nStore created by createI18nStore.')
+  }
+  if (internals.disposed) {
+    return false
+  }
+
+  internals.activationGeneration += 1
+  const generation = internals.activationGeneration
+
+  const pack = await loader()
+  return internals.commitAsyncLocale(generation, locale, pack)
 }
