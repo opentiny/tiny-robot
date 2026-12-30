@@ -594,6 +594,83 @@ describe('core dom utilities', () => {
     expect(descDocTarget.map.get('focusin')?.size).toBe(0)
     expect(descDocTarget.map.get('focusout')?.size).toBe(0)
     expect(descShadowTarget.map.get('focusin')?.size).toBe(0)
+
+    // Cross-realm nodes (e.g. created in parent window and moved into a same-origin iframe):
+    // `relatedTarget` is NOT `instanceof iframeDoc.defaultView.Node`, yet moving focus between
+    // two buttons inside the moved panel must keep `observeFocusInside` continuously `true`.
+    class ParentRealmNode {
+      nodeType = 1
+      nodeName = 'BUTTON'
+      constructor(private root: unknown) {}
+      getRootNode() {
+        return this.root
+      }
+    }
+    class IframeRealmNode {
+      nodeType = 1
+      nodeName = 'BUTTON'
+    }
+    const iframeDocTarget = createListenerTarget()
+    let iframeActive: unknown = null
+    const iframeDoc = {
+      get activeElement() {
+        return iframeActive
+      },
+      defaultView: { Node: IframeRealmNode },
+      addEventListener: iframeDocTarget.addEventListener,
+      removeEventListener: iframeDocTarget.removeEventListener,
+    } as unknown as Document
+    const movedBtnA = new ParentRealmNode(iframeDoc)
+    const movedBtnB = new ParentRealmNode(iframeDoc)
+    const movedOutsideBtn = new ParentRealmNode(iframeDoc)
+    const iframeOutsideBtn = new IframeRealmNode()
+    const throwingTarget = { nodeType: 1, nodeName: 'SPOOF' }
+    iframeActive = movedBtnA
+
+    const movedPanel = Object.assign(new ParentRealmNode(iframeDoc), {
+      ownerDocument: iframeDoc,
+      contains: (node: unknown) => {
+        if (node === throwingTarget) {
+          throw new TypeError("Failed to execute 'contains' on 'Node'")
+        }
+        return node === movedPanel || node === movedBtnA || node === movedBtnB
+      },
+    }) as unknown as HTMLElement
+
+    const crossRealmStates: boolean[] = []
+    const stopCrossRealm = observeFocusInside(movedPanel, iframeDoc, (inside) => crossRealmStates.push(inside))
+    expect(crossRealmStates).toEqual([true])
+
+    // Focus moves movedBtnA -> movedBtnB inside movedPanel (cross-realm relatedTarget): must NOT flash false.
+    iframeActive = movedBtnB
+    iframeDocTarget.dispatch('focusout', { relatedTarget: movedBtnB })
+    iframeDocTarget.dispatch('focusin', {})
+    expect(crossRealmStates).toEqual([true, true])
+
+    // Moving focus to a cross-realm node outside the panel reports false.
+    iframeActive = movedOutsideBtn
+    iframeDocTarget.dispatch('focusout', { relatedTarget: movedOutsideBtn })
+    expect(crossRealmStates).toEqual([true, true, false])
+
+    // Returning focus inside reports true; moving to an iframe-realm outside node reports false.
+    iframeActive = movedBtnA
+    iframeDocTarget.dispatch('focusin', {})
+    expect(crossRealmStates).toEqual([true, true, false, true])
+
+    iframeActive = iframeOutsideBtn
+    iframeDocTarget.dispatch('focusout', { relatedTarget: iframeOutsideBtn })
+    expect(crossRealmStates).toEqual([true, true, false, true, false])
+
+    // Returning focus inside then receiving a non-Node or throwing target safely reports false.
+    iframeActive = movedBtnA
+    iframeDocTarget.dispatch('focusin', {})
+    iframeActive = null
+    iframeDocTarget.dispatch('focusout', { relatedTarget: throwingTarget })
+    expect(crossRealmStates).toEqual([true, true, false, true, false, true, false])
+
+    stopCrossRealm()
+    expect(iframeDocTarget.map.get('focusin')?.size).toBe(0)
+    expect(iframeDocTarget.map.get('focusout')?.size).toBe(0)
   })
 
   it('createCloseFocusIntent enforces re-entrancy lock, rollback on noop, throw safety, async controlled close, and fallback consume', () => {

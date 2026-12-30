@@ -214,6 +214,13 @@ function createDerivationCache<TIcon>(): StoreDerivationCache<TIcon> {
   }
 }
 
+function shouldResetQueryOnSearchableChange(
+  prevSearchable: boolean | undefined,
+  nextSearchable: boolean | undefined,
+): boolean {
+  return Boolean(prevSearchable) !== Boolean(nextSearchable)
+}
+
 function deriveSnapshotWithCache<TIcon = unknown>(
   internal: ModelSelectorInternalState,
   config: ModelSelectorCoreConfig<TIcon>,
@@ -224,6 +231,7 @@ function deriveSnapshotWithCache<TIcon = unknown>(
   },
   cache: StoreDerivationCache<TIcon>,
   forceEpoch: number,
+  resetQueryForSearchableChange = false,
 ): ModelSelectorDerivedState<TIcon> {
   const models = config.models ?? EMPTY_MODELS
   const disabled = Boolean(config.disabled)
@@ -240,7 +248,9 @@ function deriveSnapshotWithCache<TIcon = unknown>(
   const { normalizedOptions, duplicateIds, optionById } = cache.l1(forceEpoch, models, config.unwrapIcon)
 
   // Layer 2: filter & group options only when normalizedOptions/query/searchable/filterMethod/forceEpoch changes.
-  const effectiveQuery = isOpen && searchable ? internal.query : ''
+  // Clear derived query immediately whenever closed, non-searchable, or toggling searchable so render-phase
+  // deriveSnapshot matches post-commit getSnapshot after silentConfigOnly sync (including false -> true).
+  const effectiveQuery = isOpen && searchable && !resetQueryForSearchableChange ? internal.query : ''
   const layer2 = cache.l2(forceEpoch, normalizedOptions, effectiveQuery, searchable, config.filterMethod)
   cache.lastL2 = layer2
   const { visibleOptions, groups, selectableOptions, visibleById, visibleByKey } = layer2
@@ -565,7 +575,10 @@ export function createModelSelectorStore<TIcon = unknown>(
       }
 
       // If searchable mode changes, clear query just like Vue's watch(searchable).
-      if (Boolean(prevConfig.searchable) !== Boolean(nextConfig.searchable) && internalState.query !== '') {
+      if (
+        shouldResetQueryOnSearchableChange(prevConfig.searchable, nextConfig.searchable) &&
+        internalState.query !== ''
+      ) {
         internalMutated = updateInternal({ query: '' }, false) || internalMutated
       }
 
@@ -798,7 +811,14 @@ export function createModelSelectorStore<TIcon = unknown>(
       if (!configOverride) {
         return getSnapshot()
       }
-      return deriveSnapshotWithCache(internalState, configOverride, flags, overrideCache, forceEpoch)
+      return deriveSnapshotWithCache(
+        internalState,
+        configOverride,
+        flags,
+        overrideCache,
+        forceEpoch,
+        shouldResetQueryOnSearchableChange(config.searchable, configOverride.searchable),
+      )
     },
     syncConfig,
     requestOpen: () => setOpen(true),

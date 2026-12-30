@@ -126,14 +126,43 @@ function getShadowRootHost(root: Node | null | undefined): Element | null {
   return (root as ShadowRoot).host ?? null
 }
 
+function isCrossRealmNode(target: EventTarget | null, doc: Document): target is Node {
+  if (!target || typeof target !== 'object') {
+    return false
+  }
+  const docNodeCtor = doc.defaultView?.Node
+  if (typeof docNodeCtor === 'function' && target instanceof docNodeCtor) {
+    return true
+  }
+  const globalNodeCtor = typeof Node !== 'undefined' ? Node : null
+  if (typeof globalNodeCtor === 'function' && target instanceof globalNodeCtor) {
+    return true
+  }
+  // A node created in another same-origin realm (e.g. parent window or sibling iframe) and adopted
+  // into `doc` updates its `ownerDocument` without changing its prototype chain, so `instanceof`
+  // against `doc.defaultView.Node` can be false even for a real DOM Node.
+  const candidate = target as { nodeType?: unknown; nodeName?: unknown; getRootNode?: unknown }
+  return (
+    typeof candidate.nodeType === 'number' &&
+    (typeof candidate.nodeName === 'string' || typeof candidate.getRootNode === 'function')
+  )
+}
+
+function safeContains(container: HTMLElement, target: Node): boolean {
+  try {
+    return container.contains(target)
+  } catch {
+    return false
+  }
+}
+
 function isNodeInsideElement(target: EventTarget | null, element: HTMLElement, doc: Document): boolean {
-  const NodeCtor = doc.defaultView?.Node ?? (typeof Node !== 'undefined' ? Node : null)
-  if (!NodeCtor || !(target instanceof NodeCtor)) {
+  if (!isCrossRealmNode(target, doc)) {
     return false
   }
   let current: Node | null = target
   while (current) {
-    if (element.contains(current)) {
+    if (safeContains(element, current)) {
       return true
     }
     current = getShadowRootHost(current.getRootNode?.())

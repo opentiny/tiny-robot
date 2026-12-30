@@ -42,3 +42,63 @@ for (const target of ['shadow', 'frame'] as const) {
     await expect(trigger).toBeFocused()
   })
 }
+
+test('observeFocusInside stays true across A -> B focus moves inside a panel moved to a same-origin iframe', async ({
+  mount,
+  page,
+}) => {
+  await mount(ModelSelectorFocusTarget)
+  const trigger = page.getByTestId('target-selector').getByRole('button')
+  const toggle = page.getByTestId('toggle-open')
+  await toggle.click()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+
+  const initialPanel = page.locator('.tr-model-selector__dropdown-wrapper')
+  await expect(initialPanel).toBeVisible()
+  await initialPanel.evaluate((el) => el.setAttribute('data-retained-panel', 'true'))
+
+  await page.getByTestId('target-frame').evaluate((el) => (el as HTMLElement).click())
+  const frameScope = page.frameLocator('[data-testid="target-frame-host"]')
+  const panel = frameScope.locator('[data-retained-panel="true"]')
+  await expect(panel).toHaveCount(1)
+
+  const first = panel.getByRole('button', { name: 'First focus target' })
+  const second = panel.getByRole('button', { name: 'Second focus target' })
+  const outside = frameScope.getByTestId('frame-outside-button')
+
+  // Verify the moved panel's children are genuinely cross-realm nodes (parent-realm prototypes
+  // adopted into the iframe document, so `instanceof iframeWindow.Node` is false).
+  const isIframeRealmNode = await second.evaluate(
+    (el) => el instanceof (el.ownerDocument.defaultView as Window & typeof globalThis).Node,
+  )
+  expect(isIframeRealmNode).toBe(false)
+
+  await first.focus()
+  await expect(first).toBeFocused()
+
+  await page.getByTestId('observe-frame-panel').evaluate((el) => (el as HTMLElement).click())
+  const log = page.getByTestId('focus-inside-log')
+  await expect(log).toHaveText('true')
+
+  // Focus moves A -> B -> A inside the moved panel: observeFocusInside must NEVER flash false.
+  await second.focus()
+  await expect(second).toBeFocused()
+  await expect(log).toHaveText('true,true')
+
+  await first.focus()
+  await expect(first).toBeFocused()
+  await expect(log).toHaveText('true,true,true')
+
+  // Moving focus outside the moved panel inside the iframe reports false.
+  await outside.focus()
+  await expect(outside).toBeFocused()
+  await expect(log).toHaveText('true,true,true,false')
+
+  // Moving focus back inside reports true (focusout relatedTarget inside + focusin) and blurring reports false.
+  await first.focus()
+  await expect(first).toBeFocused()
+  await expect(log).toHaveText('true,true,true,false,true,true')
+
+  await first.evaluate((el) => (el as HTMLElement).blur())
+  await expect(log).toHaveText('true,true,true,false,true,true,false')
+})

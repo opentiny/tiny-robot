@@ -287,6 +287,87 @@ describe('createModelSelectorStore — shared Core store contract', () => {
     })
   })
 
+  it('satisfies silentSyncConsistency when searchable toggles from false to true after setQuery', () => {
+    const baseConfig: ModelSelectorCoreConfig = {
+      models: SAMPLE_MODELS,
+      defaultValue: 'alpha',
+      defaultOpen: false,
+      searchable: false,
+    }
+
+    assertCoreStoreInvariants<ModelSelectorDerivedState, ModelSelectorStore, ModelSelectorCoreConfig>({
+      createUncontrolled: () => createModelSelectorStore(baseConfig),
+      triggerNoop: (store) => {
+        store.requestClose()
+      },
+      triggerChange: (store) => {
+        store.requestOpen()
+      },
+      triggerSecondChange: (store) => {
+        store.requestClose()
+      },
+      readValue: (snapshot) => ({
+        isOpen: snapshot.isOpen,
+        searchable: snapshot.searchable,
+        query: snapshot.query,
+        visibleIds: snapshot.visibleOptions.map((option) => option.id),
+      }),
+      sameConfig: baseConfig,
+      silentSyncConsistency: {
+        createStore: () => {
+          const store = createModelSelectorStore({
+            models: SAMPLE_MODELS,
+            value: 'alpha',
+            open: true,
+            searchable: false,
+          })
+          store.setQuery('Beta')
+          return store
+        },
+        nextConfig: {
+          models: SAMPLE_MODELS,
+          value: 'alpha',
+          open: true,
+          searchable: true,
+        },
+      },
+    })
+
+    // Explicitly verify render-phase deriveSnapshot resets stale query identically to post-commit getSnapshot
+    // on searchable false -> true, and still allows subsequent searches once committed.
+    const store = createModelSelectorStore({
+      models: SAMPLE_MODELS,
+      value: 'alpha',
+      open: true,
+      searchable: false,
+    })
+    store.setQuery('Beta')
+
+    const enabledSearchConfig: ModelSelectorCoreConfig = {
+      models: SAMPLE_MODELS,
+      value: 'alpha',
+      open: true,
+      searchable: true,
+    }
+    const preSyncDerived = store.deriveSnapshot(enabledSearchConfig)
+    expect(preSyncDerived.searchable).toBe(true)
+    expect(preSyncDerived.query).toBe('')
+    expect(preSyncDerived.visibleOptions.map((option) => option.id)).toEqual(['alpha', 'locked', 'beta'])
+
+    store.syncConfig(enabledSearchConfig, { silentConfigOnly: true })
+    const postSyncSnapshot = store.getSnapshot()
+    expect(postSyncSnapshot.searchable).toBe(true)
+    expect(postSyncSnapshot.query).toBe('')
+    expect(postSyncSnapshot.visibleOptions.map((option) => option.id)).toEqual(['alpha', 'locked', 'beta'])
+
+    // Subsequent searches while searchable remains true continue filtering normally.
+    store.setQuery('Beta')
+    expect(store.getSnapshot().query).toBe('Beta')
+    expect(store.getSnapshot().visibleOptions.map((option) => option.id)).toEqual(['beta'])
+    expect(store.deriveSnapshot(enabledSearchConfig).query).toBe('Beta')
+    expect(store.deriveSnapshot(enabledSearchConfig).visibleOptions.map((option) => option.id)).toEqual(['beta'])
+  })
+
   it('notifies snapshot subscribers before semantic callbacks and supports re-entrant commands', () => {
     const events: string[] = []
     const store: ModelSelectorStore = createModelSelectorStore({
