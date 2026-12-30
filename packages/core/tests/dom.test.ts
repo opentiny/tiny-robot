@@ -192,7 +192,9 @@ describe('core dom utilities', () => {
   })
 
   it('eventTargetsElement falls back to Node containment and resolveOverlayTarget handles invalid selectors', () => {
-    class FakeNode {}
+    class FakeNode {
+      nodeType = 1
+    }
     const insideTarget = new FakeNode()
     const outsideTarget = new FakeNode()
     const element = {
@@ -390,7 +392,9 @@ describe('core dom utilities', () => {
   })
 
   it('observeFocusInside pairs capture focusin/focusout, handles blank-area blur, open ShadowRoots, and idempotent cleanup', () => {
-    class FakeNode {}
+    class FakeNode {
+      nodeType = 1
+    }
 
     function createListenerTarget() {
       const map = new Map<string, Set<(event: Event) => void>>()
@@ -490,6 +494,7 @@ describe('core dom utilities', () => {
       shadowRoot: null as unknown,
     })
     const fakeShadowRoot = {
+      nodeType: 11,
       host: fakeShadowHost,
       get activeElement() {
         return shadowActive
@@ -559,6 +564,7 @@ describe('core dom utilities', () => {
       shadowRoot: null as unknown,
     })
     const descShadowRoot = {
+      nodeType: 11,
       host: descShadowHost,
       get activeElement() {
         return descActive
@@ -691,6 +697,87 @@ describe('core dom utilities', () => {
     stopCrossRealm()
     expect(iframeDocTarget.map.get('focusin')?.size).toBe(0)
     expect(iframeDocTarget.map.get('focusout')?.size).toBe(0)
+
+    // HTMLDocument named property (`<form name="host">` / `<img name="host">`):
+    // `document.host` points back to a light-DOM element whose `getRootNode()` is `document`.
+    // `observeFocusInside` must stop at Document (nodeType === 9) and never enter an infinite loop.
+    const namedDocTarget = createListenerTarget()
+    let namedRootReads = 0
+    const namedForm = Object.assign(new FakeNode(), {
+      getRootNode() {
+        namedRootReads += 1
+        if (namedRootReads > 5) {
+          throw new Error('Infinite loop traversing document.host')
+        }
+        return namedDoc
+      },
+    })
+    const namedBody = new FakeNode()
+    const namedOutsideBtn = Object.assign(new FakeNode(), { getRootNode: () => namedDoc })
+    const namedInsideBtn = Object.assign(new FakeNode(), { getRootNode: () => namedDoc })
+    let namedActive: unknown = namedInsideBtn
+    const namedDoc = {
+      nodeType: 9,
+      host: namedForm,
+      body: namedBody,
+      get activeElement() {
+        return namedActive
+      },
+      defaultView: { Node: FakeNode },
+      addEventListener: namedDocTarget.addEventListener,
+      removeEventListener: namedDocTarget.removeEventListener,
+    } as unknown as Document
+    const namedPanel = Object.assign(new FakeNode(), {
+      ownerDocument: namedDoc,
+      getRootNode: () => namedDoc,
+      contains: (node: unknown) => node === namedPanel || node === namedInsideBtn,
+    }) as unknown as HTMLElement
+
+    const namedEvents: Array<{ inside: boolean; movedToExternalTarget: boolean }> = []
+    let externalFocusCount = 0
+    const stopNamed = observeFocusInside(
+      namedPanel,
+      namedDoc,
+      (inside, detail) => {
+        namedEvents.push({ inside, movedToExternalTarget: detail.movedToExternalTarget })
+      },
+      { onExternalFocus: () => (externalFocusCount += 1) },
+    )
+    expect(namedRootReads).toBe(0)
+    expect(namedEvents).toEqual([{ inside: true, movedToExternalTarget: false }])
+    expect(externalFocusCount).toBe(0)
+
+    // Direct focus move from panel to an explicit external control reports movedToExternalTarget: true
+    // and deduplicates the matching focusin event for the same external target.
+    namedActive = namedOutsideBtn
+    namedDocTarget.dispatch('focusout', { relatedTarget: namedOutsideBtn })
+    namedDocTarget.dispatch('focusin', { target: namedOutsideBtn })
+    expect(namedRootReads).toBe(0)
+    expect(namedEvents).toEqual([
+      { inside: true, movedToExternalTarget: false },
+      { inside: false, movedToExternalTarget: true },
+    ])
+    expect(externalFocusCount).toBe(1)
+
+    // Returning inside then blurring to blank canvas (relatedTarget: null) reports movedToExternalTarget: false,
+    // and a subsequent focusin on an external button triggers onExternalFocus without emitting duplicate false.
+    namedActive = namedInsideBtn
+    namedDocTarget.dispatch('focusin', { target: namedInsideBtn })
+    namedActive = namedBody
+    namedDocTarget.dispatch('focusout', { relatedTarget: null })
+    namedActive = namedOutsideBtn
+    namedDocTarget.dispatch('focusin', { target: namedOutsideBtn })
+    expect(namedEvents).toEqual([
+      { inside: true, movedToExternalTarget: false },
+      { inside: false, movedToExternalTarget: true },
+      { inside: true, movedToExternalTarget: false },
+      { inside: false, movedToExternalTarget: false },
+    ])
+    expect(externalFocusCount).toBe(2)
+
+    stopNamed()
+    expect(namedDocTarget.map.get('focusin')?.size).toBe(0)
+    expect(namedDocTarget.map.get('focusout')?.size).toBe(0)
   })
 
   it('createCloseFocusIntent enforces re-entrancy lock, rollback on noop, throw safety, async controlled close, and fallback consume', () => {

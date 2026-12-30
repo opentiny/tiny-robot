@@ -119,12 +119,28 @@ export function observeMaxElementWidth(element: HTMLElement, onMaxWidthChange: (
   return () => observer.disconnect()
 }
 
+const ELEMENT_NODE = 1
+const DOCUMENT_FRAGMENT_NODE = 11
+
 function getShadowRootHost(root: Node | null | undefined): Element | null {
   if (!root || typeof root !== 'object') {
     return null
   }
   try {
-    return 'host' in root ? ((root as ShadowRoot).host ?? null) : null
+    // Only ShadowRoot (a DocumentFragment, nodeType === 11) has a true shadow host.
+    // Excluding Document (nodeType === 9) prevents HTMLDocument named properties such as
+    // `<form name="host">` or `<img name="host">` from being mistaken for a ShadowRoot host.
+    if (root.nodeType !== DOCUMENT_FRAGMENT_NODE) {
+      return null
+    }
+    const host = 'host' in root ? (root as ShadowRoot).host : null
+    if (!host || typeof host !== 'object' || host === root) {
+      return null
+    }
+    if (host.nodeType !== undefined && host.nodeType !== ELEMENT_NODE) {
+      return null
+    }
+    return host
   } catch {
     return null
   }
@@ -177,8 +193,10 @@ function isNodeInsideElement(target: EventTarget | null, element: HTMLElement, d
   if (!isCrossRealmNode(target, doc)) {
     return false
   }
+  const visited = new Set<Node>()
   let current: Node | null = target
-  while (current) {
+  while (current && !visited.has(current)) {
+    visited.add(current)
     if (safeContains(element, current)) {
       return true
     }
@@ -187,11 +205,23 @@ function isNodeInsideElement(target: EventTarget | null, element: HTMLElement, d
   return false
 }
 
+function isExplicitExternalTarget(target: EventTarget | null, element: HTMLElement, doc: Document): boolean {
+  if (!isCrossRealmNode(target, doc)) {
+    return false
+  }
+  if (target === doc || target === doc.body || target === doc.documentElement) {
+    return false
+  }
+  return !isNodeInsideElement(target, element, doc)
+}
+
 function collectAncestorShadowRoots(element: HTMLElement): { roots: EventTarget[]; hosts: Set<EventTarget> } {
   const roots: EventTarget[] = []
   const hosts = new Set<EventTarget>()
+  const visited = new Set<Node>()
   let root: Node | null = safeGetRootNode(element)
-  while (root) {
+  while (root && !visited.has(root)) {
+    visited.add(root)
     const host = getShadowRootHost(root)
     if (!host) {
       break
@@ -201,6 +231,23 @@ function collectAncestorShadowRoots(element: HTMLElement): { roots: EventTarget[
     root = safeGetRootNode(host)
   }
   return { roots, hosts }
+}
+
+export interface FocusInsideChangeDetail {
+  /**
+   * True when focus moved explicitly onto a focusable control outside the observed element
+   * (e.g. via Tab / Shift+Tab / programmatic focus), as opposed to initial sync, blank-area blur,
+   * or focus loss caused by unmounting the element.
+   */
+  readonly movedToExternalTarget: boolean
+}
+
+export interface ObserveFocusInsideOptions {
+  /**
+   * Invoked when focus moves explicitly onto a focusable control outside the observed element,
+   * including after a prior blank-area blur, without emitting duplicate `onChange(false)` calls.
+   */
+  onExternalFocus?: () => void
 }
 
 /**
@@ -214,34 +261,54 @@ function collectAncestorShadowRoots(element: HTMLElement): { roots: EventTarget[
 export function observeFocusInside(
   element: HTMLElement | null | undefined,
   ownerDoc: Document | null | undefined,
-  onChange: (inside: boolean) => void,
+  onChange: (inside: boolean, detail: FocusInsideChangeDetail) => void,
+  options?: ObserveFocusInsideOptions,
 ): () => void {
   if (!element) {
-    onChange(false)
+    onChange(false, { movedToExternalTarget: false })
     return () => undefined
   }
   const doc = ownerDoc ?? element.ownerDocument
   if (!doc) {
-    onChange(false)
+    onChange(false, { movedToExternalTarget: false })
     return () => undefined
   }
 
   const { roots: shadowRoots, hosts: ancestorShadowHosts } = collectAncestorShadowRoots(element)
   const observedDescendantShadowRoots = new Set<EventTarget>()
   let lastNotified: boolean | undefined
+  let lastNotifiedExternalTarget: EventTarget | null = null
   let lastHandledFocusInEvent: Event | null = null
 
-  const emit = (inside: boolean, forceEmitTrue = false) => {
-    if (inside && forceEmitTrue) {
+  const emit = (
+    inside: boolean,
+    meta: {
+      forceEmitTrue?: boolean
+      movedToExternalTarget?: boolean
+      externalTarget?: EventTarget | null
+    } = {},
+  ) => {
+    const movedToExternalTarget = !inside && Boolean(meta.movedToExternalTarget)
+    const externalTarget = movedToExternalTarget ? (meta.externalTarget ?? null) : null
+    if (inside && meta.forceEmitTrue) {
       lastNotified = true
-      onChange(true)
+      lastNotifiedExternalTarget = null
+      onChange(true, { movedToExternalTarget: false })
       return
     }
     if (lastNotified === inside) {
+      if (movedToExternalTarget && externalTarget !== null && externalTarget !== lastNotifiedExternalTarget) {
+        lastNotifiedExternalTarget = externalTarget
+        options?.onExternalFocus?.()
+      }
       return
     }
     lastNotified = inside
-    onChange(inside)
+    lastNotifiedExternalTarget = inside ? null : externalTarget
+    onChange(inside, { movedToExternalTarget })
+    if (movedToExternalTarget) {
+      options?.onExternalFocus?.()
+    }
   }
 
   const observeActiveDescendantShadowRoots = () => {
@@ -263,12 +330,16 @@ export function observeFocusInside(
     }
   }
 
-  const syncFocusInside = () => {
+  const syncFocusInside = (isInitial: boolean, event?: Event) => {
     const inside = isFocusInsideElement(element, doc)
     if (inside) {
       observeActiveDescendantShadowRoots()
+      emit(true, { forceEmitTrue: true })
+      return
     }
-    emit(inside, inside)
+    const externalTarget = isInitial ? null : (doc.activeElement ?? event?.target ?? null)
+    const movedToExternalTarget = !isInitial && isExplicitExternalTarget(externalTarget, element, doc)
+    emit(false, { movedToExternalTarget, externalTarget })
   }
 
   const handleFocusIn = (event: Event) => {
@@ -279,7 +350,7 @@ export function observeFocusInside(
       return
     }
     lastHandledFocusInEvent = event ?? null
-    syncFocusInside()
+    syncFocusInside(false, event)
   }
 
   const createFocusOutHandler = (isDocumentLevel: boolean) => (event: Event) => {
@@ -291,14 +362,15 @@ export function observeFocusInside(
       return
     }
     const inside = isNodeInsideElement(relatedTarget, element, doc)
-    emit(inside)
+    const movedToExternalTarget = !inside && isExplicitExternalTarget(relatedTarget, element, doc)
+    emit(inside, { movedToExternalTarget, externalTarget: relatedTarget })
   }
 
   const handleDocFocusOut = createFocusOutHandler(true)
   const handleShadowFocusOut = createFocusOutHandler(false)
 
   // Synchronize initial focus ownership immediately on attach.
-  syncFocusInside()
+  syncFocusInside(true)
 
   doc.addEventListener('focusin', handleFocusIn, true)
   doc.addEventListener('focusout', handleDocFocusOut, true)

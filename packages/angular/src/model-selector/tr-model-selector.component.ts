@@ -726,12 +726,17 @@ export class TrModelSelectorComponent implements OnInit {
     this.portalMountTarget = target
 
     const ownerDoc = rootEl.ownerDocument
-    this.stopFocusInListener = observeFocusInside(this.portalRootEl, ownerDoc, (inside) => {
-      this.focusInsideFloating = inside
-      if (inside) {
-        this.closeFocusIntent.clear()
-      }
-    })
+    this.stopFocusInListener = observeFocusInside(
+      this.portalRootEl,
+      ownerDoc,
+      (inside) => {
+        this.focusInsideFloating = inside
+        if (inside) {
+          this.closeFocusIntent.clear()
+        }
+      },
+      { onExternalFocus: () => this.closeFocusIntent.clear() },
+    )
 
     const panelEl = rootEl.querySelector<HTMLElement>('.tr-model-selector__panel')
     if (panelEl) {

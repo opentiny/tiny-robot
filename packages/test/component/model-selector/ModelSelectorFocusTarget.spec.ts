@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
 import ModelSelectorFocusTarget from './ModelSelectorFocusTarget.fixture.vue'
+import ModelSelectorNamedHost from './ModelSelectorNamedHost.fixture.vue'
 
 for (const target of ['shadow', 'frame'] as const) {
   test(`moving an open panel to a ${target} target rebinds focus tracking`, async ({ mount, page }) => {
@@ -101,4 +102,30 @@ test('observeFocusInside stays true across A -> B focus moves inside a panel mov
 
   await first.evaluate((el) => (el as HTMLElement).blur())
   await expect(log).toHaveText('true,true,true,false,true,true,false')
+})
+
+test('opening, moving focus out, and closing work when the page contains named host elements', async ({
+  mount,
+  page,
+}) => {
+  await mount(ModelSelectorNamedHost)
+
+  // Confirm Chromium exposes `<form name="host">` / `<img name="host">` via `document.host`.
+  const hasDocumentHost = await page.evaluate(() => Boolean((document as unknown as Record<string, unknown>).host))
+  expect(hasDocumentHost).toBe(true)
+
+  const trigger = page.getByTestId('named-host-selector').getByRole('button')
+  const outsideButton = page.getByTestId('named-host-outside-button')
+
+  await trigger.click()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  const listbox = page.getByRole('listbox')
+  await expect(listbox).toBeFocused()
+
+  await outsideButton.focus()
+  await expect(outsideButton).toBeFocused()
+
+  await outsideButton.click()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await expect(outsideButton).toBeFocused()
 })

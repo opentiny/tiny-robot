@@ -145,6 +145,66 @@ test.describe('ModelSelector Cross-Framework Contract (Vue 3 / React 18 / Angula
     await expect(trigger).not.toBeFocused()
   })
 
+  test('Rejected Escape followed by direct Shift+Tab to external control preserves external focus on parent close', async ({
+    page,
+  }) => {
+    await openScenario(page, 'model-selector')
+    const trigger = page.getByTestId('model-selector-controlled').getByRole('button')
+    const parentToggle = page.getByTestId('model-selector-controlled-open-btn')
+    const rejectToggle = page.getByTestId('model-selector-controlled-reject-toggle')
+
+    await rejectToggle.click()
+    await parentToggle.click()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+
+    const panel = await getPanel(page, 'model-selector-controlled')
+    const listbox = panel.getByRole('listbox', { name: 'Controlled model' })
+    await expect(listbox).toBeFocused()
+
+    // Parent rejects Escape: focus stays inside listbox while panel remains open.
+    await listbox.press('Escape')
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    await expect(listbox).toBeFocused()
+
+    // Directly Shift+Tab out of the panel onto an external focusable control.
+    await page.keyboard.press('Shift+Tab')
+    const movedOutsidePanel = await page.evaluate(() => {
+      const active = document.activeElement as HTMLElement | null
+      if (!active || active === document.body || active === document.documentElement) {
+        return false
+      }
+      const controlledRoot = document.querySelector('[data-testid="model-selector-controlled"]')
+      const openListbox = document.querySelector('[role="listbox"][aria-label="Controlled model"]')
+      if (controlledRoot?.contains(active) || openListbox?.contains(active)) {
+        return false
+      }
+      active.setAttribute('data-shift-tab-external-target', 'true')
+      return true
+    })
+    expect(movedOutsidePanel).toBe(true)
+
+    const externalControl = page.locator('[data-shift-tab-external-target="true"]')
+    await expect(externalControl).toBeFocused()
+
+    // Delayed parent close must NOT steal focus back from the external control to the trigger.
+    await parentToggle.evaluate((el) => (el as HTMLElement).click())
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(externalControl).toBeFocused()
+    await expect(trigger).not.toBeFocused()
+
+    // Accepted Escape close still restores focus to the trigger.
+    await rejectToggle.click()
+    await parentToggle.click()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    const reopenedPanel = await getPanel(page, 'model-selector-controlled')
+    const reopenedListbox = reopenedPanel.getByRole('listbox', { name: 'Controlled model' })
+    await expect(reopenedListbox).toBeFocused()
+
+    await reopenedListbox.press('Escape')
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(trigger).toBeFocused()
+  })
+
   test('3. Contextual dynamic renderers (header, item, empty, footer with setFeatureValue & close)', async ({
     page,
   }) => {

@@ -213,9 +213,14 @@ watch(
     if (!el) return
     // Teleport may move the same DOM node to a new root (or ownerDocument).
     // Rebind once the DOM move has completed so the observer tracks its actual ancestry.
-    const stop = observeFocusInside(el, el.ownerDocument, (inside) => {
-      if (inside) closeFocusIntent.clear()
-    })
+    const stop = observeFocusInside(
+      el,
+      el.ownerDocument,
+      (inside) => {
+        if (inside) closeFocusIntent.clear()
+      },
+      { onExternalFocus: () => closeFocusIntent.clear() },
+    )
     onCleanup(stop)
   },
   { flush: 'post' },
