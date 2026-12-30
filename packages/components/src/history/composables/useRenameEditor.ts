@@ -17,8 +17,8 @@ export interface UseRenameEditorReturn<T extends { title: string }> {
   handleEditCancel: () => void
   handleEditConfirm: () => void
   handleEditorKeydown: (event: KeyboardEvent) => void
-  handleCompositionStart: () => void
-  handleCompositionEnd: () => void
+  handleCompositionStart: (event: CompositionEvent) => void
+  handleCompositionEnd: (event: CompositionEvent) => void
 }
 
 export const useRenameEditor = <T extends { title: string }>({
@@ -40,10 +40,14 @@ export const useRenameEditor = <T extends { title: string }>({
   const editorCancelRefList = ref<HTMLButtonElement[] | null>(null)
   const editorCancelRef = computed(() => editorCancelRefList.value?.at(0))
   const editorValue = ref<string>('')
-  let isComposing = false
+  let composingTarget: EventTarget | null = null
+
+  const clearComposingTarget = () => {
+    composingTarget = null
+  }
 
   const handleEdit = (item: T) => {
-    isComposing = false
+    clearComposingTarget()
     editingTarget.value = item
     editorValue.value = item.title
     nextTick(() => {
@@ -56,7 +60,7 @@ export const useRenameEditor = <T extends { title: string }>({
   }
 
   const handleEditCancel = () => {
-    isComposing = false
+    clearComposingTarget()
     editingTarget.value = undefined
     editorValue.value = ''
   }
@@ -69,20 +73,38 @@ export const useRenameEditor = <T extends { title: string }>({
     handleEditCancel()
   }
 
-  const handleCompositionStart = () => {
-    isComposing = true
+  const handleCompositionStart = (event: CompositionEvent) => {
+    composingTarget = event.currentTarget ?? event.target
   }
 
-  const handleCompositionEnd = () => {
-    isComposing = false
+  const handleCompositionEnd = (event: CompositionEvent) => {
+    const target = event.currentTarget ?? event.target
+    if (composingTarget === target) {
+      clearComposingTarget()
+    }
   }
 
   const handleEditorKeydown = (event: KeyboardEvent) => {
+    const target = event.currentTarget ?? event.target
+    const isComposingTarget = composingTarget !== null && target === composingTarget
+    if (composingTarget !== null && target !== composingTarget) {
+      clearComposingTarget()
+    }
     // WebKit and synthetic events may expose only one of these composition signals.
-    if (isComposing || event.isComposing || event.keyCode === 229) return
+    if (isComposingTarget || event.isComposing || event.keyCode === 229) return
     if (event.key === 'Enter') handleEditConfirm()
     if (event.key === 'Escape') handleEditCancel()
   }
+
+  watch(
+    editorRef,
+    (editor) => {
+      if (composingTarget !== null && editor !== composingTarget) {
+        clearComposingTarget()
+      }
+    },
+    { flush: 'post' },
+  )
 
   watch(
     editingItem,
