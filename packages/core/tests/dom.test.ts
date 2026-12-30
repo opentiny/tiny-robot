@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  createCloseFocusIntent,
   createFloatingController,
   eventTargetsElement,
   getDeepActiveElement,
@@ -190,7 +191,9 @@ describe('core dom utilities', () => {
   })
 
   it('eventTargetsElement falls back to Node containment and resolveOverlayTarget handles invalid selectors', () => {
-    class FakeNode {}
+    class FakeNode {
+      nodeType = 1
+    }
     const insideTarget = new FakeNode()
     const outsideTarget = new FakeNode()
     const element = {
@@ -385,5 +388,64 @@ describe('core dom utilities', () => {
     const stopFallback = observeMaxElementWidth(fallbackPanel, (w) => fallbackWidths.push(w))
     expect(fallbackWidths).toEqual([150])
     expect(stopFallback()).toBeUndefined()
+  })
+
+  it('createCloseFocusIntent enforces re-entrancy lock, rollback on noop, throw safety, async controlled close, and fallback consume', () => {
+    const intent = createCloseFocusIntent()
+    expect(intent.getPending()).toBeNull()
+    expect(intent.isRequesting()).toBe(false)
+
+    // Closed overlay ignores close request
+    const closedExec = vi.fn(() => true)
+    expect(intent.requestClose(false, true, closedExec)).toBe(false)
+    expect(closedExec).not.toHaveBeenCalled()
+    expect(intent.getPending()).toBeNull()
+
+    // Rejected/no-op close rolls back previous intent
+    expect(intent.requestClose(true, true, () => false)).toBe(false)
+    expect(intent.getPending()).toBeNull()
+
+    // Successful close request records intent and blocks re-entrant calls on the same stack
+    let reentrantResult: boolean | undefined
+    let requestingDuringExec = false
+    const didClose = intent.requestClose(true, true, () => {
+      requestingDuringExec = intent.isRequesting()
+      reentrantResult = intent.requestClose(true, false, () => true)
+      return true
+    })
+    expect(didClose).toBe(true)
+    expect(requestingDuringExec).toBe(true)
+    expect(reentrantResult).toBe(false)
+    expect(intent.isRequesting()).toBe(false)
+    expect(intent.getPending()).toBe(true)
+
+    // Subsequent noop preserves previously recorded intent (async controlled close still pending)
+    expect(intent.requestClose(true, false, () => false)).toBe(false)
+    expect(intent.getPending()).toBe(true)
+
+    // Consuming on confirmed open -> closed returns explicit intent (even if fallback is false) and clears it
+    expect(intent.consume(false)).toBe(true)
+    expect(intent.getPending()).toBeNull()
+
+    // Consuming with no explicit intent falls back to focus-inside state
+    expect(intent.consume(true)).toBe(true)
+    expect(intent.consume(false)).toBe(false)
+
+    // Explicit false intent overrides fallbackFocusInside=true (e.g. outside click while panel had focus)
+    expect(intent.requestClose(true, false, () => true)).toBe(true)
+    expect(intent.consume(true)).toBe(false)
+
+    // Throwing callback unlocks isRequesting in finally while preserving recorded intent
+    expect(() =>
+      intent.requestClose(true, true, () => {
+        throw new Error('controlled close error')
+      }),
+    ).toThrow('controlled close error')
+    expect(intent.isRequesting()).toBe(false)
+    expect(intent.getPending()).toBe(true)
+
+    // clear() discards stale intent (e.g. panel reopened or focus returned inside)
+    intent.clear()
+    expect(intent.getPending()).toBeNull()
   })
 })
