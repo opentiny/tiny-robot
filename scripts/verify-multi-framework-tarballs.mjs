@@ -337,6 +337,23 @@ try {
   )
   console.log('[verify-tarballs] Core /sender/editor ESM/CJS runtime PASSED!')
 
+  const editorTypeProbe = `
+import { Editor } from '@tiptap/core'
+import { createSenderEditorExtensions } from '@opentiny/tiny-robot-core/sender/editor'
+
+const editor = new Editor({ extensions: createSenderEditorExtensions() })
+const undone: boolean = editor.commands.undo()
+const redone: boolean = editor.commands.redo()
+const characterCount: number = editor.storage.characterCount.characters()
+void [undone, redone, characterCount]
+`
+  for (const extension of ['mts', 'cts']) {
+    const probe = 'sender-editor.' + extension
+    fs.writeFileSync(path.join(reactAppDir, probe), editorTypeProbe)
+    run(process.execPath, [tsc, '--noEmit', '--strict', '--module', 'Node16', '--target', 'ES2022', probe], reactAppDir)
+  }
+  console.log('[verify-tarballs] Core /sender/editor Node16 ESM/CJS extension types PASSED!')
+
   copyPackage(reactNm, '@opentiny/tiny-robot-styles', unpacked.styles)
   copyPackage(reactNm, '@opentiny/tiny-robot-svgs', unpacked.svgs)
   copyPackage(reactNm, '@opentiny/tiny-robot-react', unpacked.react)
