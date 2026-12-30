@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { createBubbleStateUpdate } from '@opentiny/tiny-robot-core/bubble'
 import {
   IconArrowDown,
   IconCancelled,
@@ -144,16 +145,12 @@ const handleClick = () => {
 
   const toolCallId = toolCall.value?.id
   if (toolCallId) {
-    handleBubbleEvent({
-      name: 'state:update',
-      payload: {
-        key: 'toolCall',
-        value: {
-          ...props.message.state?.toolCall,
-          [toolCallId]: { ...state.value, open: open.value },
-        },
-      },
-    })
+    handleBubbleEvent(
+      createBubbleStateUpdate('toolCall', {
+        ...props.message.state?.toolCall,
+        [toolCallId]: { ...state.value, open: open.value },
+      }),
+    )
   }
 }
 </script>

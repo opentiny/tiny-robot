@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { IconArrowDown, IconAtom } from '@opentiny/tiny-robot-svgs'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { useBubbleContentRenderer, useBubbleEventFn, useOmitMessageFields } from '../composables'
+import { useBubbleContentRenderer, useBubbleStateChangeFn, useOmitMessageFields } from '../composables'
 import { BubbleContentRendererProps, ChatMessageContent } from '../index.type'
 
 defineOptions({
@@ -75,7 +75,7 @@ watch(
 
 watch(() => props.message.reasoning_content, scheduleDetailUpdate, { immediate: true })
 
-const handleBubbleEvent = useBubbleEventFn()
+const changeState = useBubbleStateChangeFn()
 
 const handleClick = () => {
   open.value = !open.value
@@ -83,13 +83,7 @@ const handleClick = () => {
     scheduleDetailUpdate()
   }
 
-  handleBubbleEvent({
-    name: 'state:update',
-    payload: {
-      key: 'open',
-      value: open.value,
-    },
-  })
+  changeState('open', open.value)
 }
 
 onBeforeUnmount(() => {

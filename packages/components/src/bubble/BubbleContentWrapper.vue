@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getBubbleStateChange } from '@opentiny/tiny-robot-core/bubble'
 import { computed, watchEffect } from 'vue'
 import Loading from './renderers/Loading.vue'
 import { setupBubbleEventFn, useBubbleContentRenderer, type createLoadingGroup } from './composables'
@@ -43,24 +44,8 @@ const handleBubbleEvent = (event: BubbleEvent) => {
     contentIndex: props.contentIndex,
   })
 
-  if (event.name === 'state:update') {
-    const payload = event.payload
-    if (
-      !payload ||
-      typeof payload !== 'object' ||
-      !('key' in payload) ||
-      typeof payload.key !== 'string' ||
-      !('value' in payload)
-    ) {
-      return
-    }
-
-    emit('state-change', {
-      key: payload.key,
-      value: payload.value,
-      contentIndex: props.contentIndex,
-    })
-  }
+  const change = getBubbleStateChange(event, props.contentIndex)
+  if (change) emit('state-change', change)
 }
 
 setupBubbleEventFn(handleBubbleEvent)
