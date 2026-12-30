@@ -120,10 +120,14 @@ export function observeMaxElementWidth(element: HTMLElement, onMaxWidthChange: (
 }
 
 function getShadowRootHost(root: Node | null | undefined): Element | null {
-  if (!root || typeof root !== 'object' || !('host' in root)) {
+  if (!root || typeof root !== 'object') {
     return null
   }
-  return (root as ShadowRoot).host ?? null
+  try {
+    return 'host' in root ? ((root as ShadowRoot).host ?? null) : null
+  } catch {
+    return null
+  }
 }
 
 function isCrossRealmNode(target: EventTarget | null, doc: Document): target is Node {
@@ -141,11 +145,15 @@ function isCrossRealmNode(target: EventTarget | null, doc: Document): target is 
   // A node created in another same-origin realm (e.g. parent window or sibling iframe) and adopted
   // into `doc` updates its `ownerDocument` without changing its prototype chain, so `instanceof`
   // against `doc.defaultView.Node` can be false even for a real DOM Node.
-  const candidate = target as { nodeType?: unknown; nodeName?: unknown; getRootNode?: unknown }
-  return (
-    typeof candidate.nodeType === 'number' &&
-    (typeof candidate.nodeName === 'string' || typeof candidate.getRootNode === 'function')
-  )
+  try {
+    const candidate = target as { nodeType?: unknown; nodeName?: unknown; getRootNode?: unknown }
+    return (
+      typeof candidate.nodeType === 'number' &&
+      (typeof candidate.nodeName === 'string' || typeof candidate.getRootNode === 'function')
+    )
+  } catch {
+    return false
+  }
 }
 
 function safeContains(container: HTMLElement, target: Node): boolean {
@@ -157,11 +165,9 @@ function safeContains(container: HTMLElement, target: Node): boolean {
 }
 
 function safeGetRootNode(node: Node): Node | null {
-  if (typeof node.getRootNode !== 'function') {
-    return null
-  }
   try {
-    return node.getRootNode()
+    const getRootNode = node.getRootNode
+    return typeof getRootNode === 'function' ? getRootNode.call(node) : null
   } catch {
     return null
   }

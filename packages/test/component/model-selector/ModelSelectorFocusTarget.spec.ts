@@ -8,7 +8,7 @@ for (const target of ['shadow', 'frame'] as const) {
     const toggle = page.getByTestId('toggle-open')
     await toggle.click()
     await expect(trigger).toHaveAttribute('aria-expanded', 'true')
-    const previousPanel = page.locator('.tr-model-selector__dropdown-wrapper')
+    const previousPanel = page.getByTestId('focus-panel-header')
     await expect(previousPanel).toBeVisible()
     await previousPanel.evaluate((el) => el.setAttribute('data-retained-panel', 'true'))
 
@@ -53,7 +53,7 @@ test('observeFocusInside stays true across A -> B focus moves inside a panel mov
   await toggle.click()
   await expect(trigger).toHaveAttribute('aria-expanded', 'true')
 
-  const initialPanel = page.locator('.tr-model-selector__dropdown-wrapper')
+  const initialPanel = page.getByTestId('focus-panel-header')
   await expect(initialPanel).toBeVisible()
   await initialPanel.evaluate((el) => el.setAttribute('data-retained-panel', 'true'))
 

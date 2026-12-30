@@ -675,6 +675,19 @@ describe('core dom utilities', () => {
     expect(() => iframeDocTarget.dispatch('focusout', { relatedTarget: nonCallableGetRootNodeTarget })).not.toThrow()
     expect(crossRealmStates).toEqual([true, true, false, true, false, true, false, true, false])
 
+    const throwingGetRootNodeGetterTarget = {
+      nodeType: 1,
+      nodeName: 'DIV',
+      get getRootNode() {
+        throw new Error('blocked cross-realm getRootNode getter')
+      },
+    }
+    iframeActive = movedBtnA
+    iframeDocTarget.dispatch('focusin', {})
+    iframeActive = null
+    expect(() => iframeDocTarget.dispatch('focusout', { relatedTarget: throwingGetRootNodeGetterTarget })).not.toThrow()
+    expect(crossRealmStates).toEqual([true, true, false, true, false, true, false, true, false, true, false])
+
     stopCrossRealm()
     expect(iframeDocTarget.map.get('focusin')?.size).toBe(0)
     expect(iframeDocTarget.map.get('focusout')?.size).toBe(0)

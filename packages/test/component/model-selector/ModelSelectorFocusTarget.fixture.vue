@@ -62,8 +62,10 @@ onUnmounted(() => {
     @update:open="closeRequests += 1"
   >
     <template #header>
-      <button type="button">First focus target</button>
-      <button type="button">Second focus target</button>
+      <div data-testid="focus-panel-header">
+        <button type="button">First focus target</button>
+        <button type="button">Second focus target</button>
+      </div>
     </template>
   </TrModelSelector>
 </template>
