@@ -241,6 +241,67 @@ for (const placement of [
   })
 }
 
+for (const userSelect of ['', 'auto', 'text', 'none'] as const) {
+  test(`bottom-end follows selected text inside user-select: none with child ${userSelect || 'unset'}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.locator('#mixed').evaluate((element, value) => {
+      element.innerHTML =
+        '云日志监控提供一站式日志采集<br><button style="-webkit-user-select:none;user-select:none"><span>接入日志</span></button>'
+      const label = element.querySelector('span')!
+      label.style.setProperty('-webkit-user-select', value)
+      label.style.userSelect = value
+    }, userSelect)
+    await select(page, '#mixed')
+    const { text, rangeText, line } = await page.locator('#mixed').evaluate((element) => {
+      const selection = window.getSelection()!
+      const text = selection.toString().trim()
+      // Engines differ on whether an explicit auto overrides the button's none.
+      const last = text.includes('接入日志') ? element.querySelector('span')! : element
+      const range = document.createRange()
+      range.selectNodeContents(last.firstChild!)
+      return { text, rangeText: selection.getRangeAt(0).toString(), line: range.getBoundingClientRect().toJSON() }
+    })
+    expect(rangeText).toContain('接入日志')
+    expect(text).toContain('云日志监控提供一站式日志采集')
+    if (userSelect === 'text') expect(text).toContain('接入日志')
+    if (!userSelect || userSelect === 'none') expect(text).not.toContain('接入日志')
+    const helpButton = page.getByRole('button', { name: '智能帮助', exact: true })
+    await expect(helpButton).toBeVisible()
+    const box = await helpButton.boundingBox()
+    expect(box!.x).toBeCloseTo(line.right, 0)
+    expect(box!.y - line.bottom).toBeCloseTo(8, 0)
+  })
+}
+
+test('bottom-end follows native selection in a user-select: all block with an unselectable last line', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const block = page.locator('#mixed')
+  await block.evaluate((element) => {
+    element.innerHTML =
+      '<span style="-webkit-user-select:all;user-select:all"><span>云日志监控</span><br>' +
+      '<span style="-webkit-user-select:none;user-select:none">接入日志</span></span>'
+  })
+  const firstLine = block.getByText('云日志监控', { exact: true })
+  await firstLine.click()
+  const text = await page.evaluate(() => window.getSelection()!.toString().trim())
+  expect(text).toContain('云日志监控')
+  const lastLine = text.includes('接入日志') ? block.getByText('接入日志', { exact: true }) : firstLine
+  const line = await lastLine.evaluate((element) => {
+    const range = document.createRange()
+    range.selectNodeContents(element.firstChild!)
+    return range.getBoundingClientRect().toJSON()
+  })
+  const helpButton = page.getByRole('button', { name: '智能帮助', exact: true })
+  await expect(helpButton).toBeVisible()
+  const box = await helpButton.boundingBox()
+  expect(box!.x).toBeCloseTo(line.right, 0)
+  expect(box!.y - line.bottom).toBeCloseTo(8, 0)
+})
+
 test('flipping bottom-end uses the first line right edge', async ({ page }) => {
   await prepareLines(page, 'bottom-end', true)
   await expect(page.locator(trigger)).toHaveAttribute('data-placement', 'top-end')

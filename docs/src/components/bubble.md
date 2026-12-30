@@ -174,7 +174,7 @@ BubbleList 支持多种分组策略。分组时，连续的 `hidden` 消息会�
 
 #### useAutoScroll
 
-`useAutoScroll` 用于在内容增长时自动跟随到底部，向上浏览时暂停跟随。分别传入滚动容器和承载全部内容的元素：
+`useAutoScroll` 用于在内容增长时自动跟随到底部。用户用滚轮、触摸、键盘或拖动滚动条向上滚动时立即停止跟随，滚回距底部 10px 以内时恢复。分别传入滚动容器和承载全部内容的元素：
 
 ```ts
 import { useAutoScroll } from '@opentiny/tiny-robot'
@@ -200,8 +200,8 @@ const { scrollToBottom, arrivedState } = useAutoScroll({
 | `contentRef`      | `MaybeComputedElementRef`   | —      | 滚动容器内承载全部内容的元素；其尺寸变化用于触发自动跟随。 |
 | `enabled`         | `MaybeRefOrGetter<boolean>` | `true` | 是否启用自动跟随，支持响应式切换。                         |
 | `scrollOnMount`   | `boolean`                   | `true` | 挂载时是否滚动到底部。                                     |
-| `scrollThrottle`  | `number`                    | `0`    | 滚动事件节流时间，单位为毫秒。                             |
-| `bottomThreshold` | `number`                    | `20`   | 判断是否接近底部的距离阈值，单位为像素。                   |
+| `scrollThrottle`  | `number`                    | `0`    | `arrivedState` 更新的节流时间，单位为毫秒；不影响跟随判断。 |
+| `bottomThreshold` | `number`                    | `20`   | 跟随期间允许的底部偏差，单位为像素；小于 10 时，恢复跟随的距离取该值。 |
 
 | 返回值           | 类型                                           | 说明                                    |
 | ---------------- | ---------------------------------------------- | --------------------------------------- |
@@ -398,6 +398,25 @@ defineProps<BubbleBoxRendererProps>()
 - Content 渲染器的 `find` 函数签名：`(message, content, contentIndex) => boolean`，`content` 为统一化后的 `ChatMessageContentItem`
 - 在 Content 渲染器中可使用 `useMessageContent(props)` 获取当前 `content` 和 `contentText`，以正确处理 `contentIndex` 与数组内容
 - 多根节点或复合渲染器应使用 `inheritAttrs: false`，并显式决定 `$attrs` 绑定到哪个节点；不要把同一份 attributes 复制到多个兄弟节点上，避免重复 `id`、ARIA 或测试选择器
+
+**避免重复执行昂贵计算**
+
+消息列表更新时，渲染器可能收到内容相同的新 `message` 对象。如果 Markdown 解析、代码高亮等昂贵计算直接依赖 `props.message`，一条消息的流式更新会让所有历史消息重新计算。应让这类计算只依赖实际使用的文本：
+
+```ts
+const { contentText } = useMessageContent(props)
+const html = computed(() => renderMarkdown(contentText.value))
+```
+
+`contentText` 仅在内容项的 `type` 为 `text` 时有值。对于其他类型的内容项，先用 `computed` 取出实际使用的字符串字段，再执行计算：
+
+```ts
+const { content } = useMessageContent(props)
+const schemaText = computed(() => String(content.value.schema ?? ''))
+const schema = computed(() => parseSchema(schemaText.value))
+```
+
+以上写法在 Vue 3.4 及以上版本中生效：`computed` 的结果不变时，不会触发依赖它的计算。Vue 3.3 仍会重复计算，应使用 `watch` 监听实际使用的字符串，并设置 `{ immediate: true }`：文本内容监听 `contentText`，上述 schema 示例监听 `schemaText`。在回调中执行昂贵计算，并将结果保存到 `ref`。
 
 ### 交互与状态管理
 

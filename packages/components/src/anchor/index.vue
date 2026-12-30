@@ -303,7 +303,7 @@ useResizeObserver(floating.resizeTargets, () => {
 watch(
   () => scrollContainer.value,
   () => {
-    active.clearPendingScroll()
+    active.releaseSelectionLock()
     scheduleMeasure()
   },
   { immediate: true },

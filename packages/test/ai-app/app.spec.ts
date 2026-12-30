@@ -445,6 +445,15 @@ test('宿主 Markdown 渲染助手正文，底部复制原文并可从复制失�
   // 原始 HTML 作为文本显示，不能变成可执行节点或危险链接。
   await expect(markdown).toContainText('<img src=x')
   await expect(markdown.locator('img, a[href^="javascript:"]')).toHaveCount(0)
+  // 自动保存完成时宿主会重建回复操作区，等本轮助手消息落盘后再验证复制反馈。
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const conversations = JSON.parse(localStorage.getItem('tiny-robot-ai-conversations') ?? '[]')
+        return conversations[0]?.messages?.at(-1)
+      }),
+    )
+    .toMatchObject({ role: 'assistant', metadata: { completedAt: expect.any(Number) } })
   const copy = chat.getByRole('button', { name: '复制回复', exact: true })
   await expect(copy).toBeVisible()
   await copy.click()

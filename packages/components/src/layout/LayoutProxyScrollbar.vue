@@ -10,6 +10,7 @@ import {
   type CSSProperties,
 } from 'vue'
 import { usePointerDrag } from './composables/usePointerDrag'
+import { USER_SCROLL_UP_EVENT } from '../shared/utils'
 import type { LayoutProxyScrollbarProps, LayoutScrollTarget } from './index.type'
 import { lockBodyDragInteraction } from './utils/domInteraction'
 import { clamp } from './utils/number'
@@ -27,6 +28,7 @@ interface ScrollMetrics {
 interface ThumbDragState {
   scrollTarget: HTMLElement
   startY: number
+  lastY: number
   startScrollTop: number
   releaseBodyInteraction: () => void
 }
@@ -67,6 +69,7 @@ const { isDragging: isDraggingThumb, cancel: cancelThumbDrag } = usePointerDrag<
     return {
       scrollTarget,
       startY: event.clientY,
+      lastY: event.clientY,
       startScrollTop: scrollTarget.scrollTop,
       releaseBodyInteraction: lockBodyDragInteraction(bodyEl, 'grabbing'),
     }
@@ -77,7 +80,13 @@ const { isDragging: isDraggingThumb, cancel: cancelThumbDrag } = usePointerDrag<
       return
     }
 
-    state.scrollTarget.scrollTop = resolveScrollTopFromThumbDrag(state, event.clientY, currentMetrics)
+    const nextScrollTop = resolveScrollTopFromThumbDrag(state, event.clientY, currentMetrics)
+    // 流式输出时 scrollTop 会自行增大，仅凭位置减小不能说明用户向上拖动
+    if (event.clientY < state.lastY && nextScrollTop < state.scrollTarget.scrollTop) {
+      state.scrollTarget.dispatchEvent(new CustomEvent(USER_SCROLL_UP_EVENT))
+    }
+    state.lastY = event.clientY
+    state.scrollTarget.scrollTop = nextScrollTop
     scheduleMetricsSync()
   },
   onEnd: (state) => {
