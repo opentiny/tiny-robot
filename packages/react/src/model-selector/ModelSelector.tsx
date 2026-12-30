@@ -588,7 +588,10 @@ export function ModelSelector(props: ModelSelectorProps) {
           closeFocusIntent.clear()
         }
       },
-      { onExternalFocus: () => closeFocusIntent.clear() },
+      {
+        onExternalFocus: () => closeFocusIntent.clear(),
+        externalDocs: [referenceRef.current?.ownerDocument],
+      },
     )
   }, [snapshot.isOpen, floatingEl, portalTarget, closeFocusIntent])
 

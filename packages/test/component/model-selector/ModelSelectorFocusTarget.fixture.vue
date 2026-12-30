@@ -4,13 +4,28 @@ import { observeFocusInside } from '@opentiny/tiny-robot-core/dom'
 import { onMounted, onUnmounted, shallowRef } from 'vue'
 
 const open = shallowRef(false)
+const acceptClose = shallowRef(false)
 const closeRequests = shallowRef(0)
 const shadowHost = shallowRef<HTMLElement | null>(null)
 const frame = shallowRef<HTMLIFrameElement | null>(null)
 const target = shallowRef<HTMLElement | undefined>(undefined)
 const focusInsideLog = shallowRef<boolean[]>([])
+const lightProbePanel = shallowRef<HTMLElement | null>(null)
+const shadowProbeHost = shallowRef<HTMLElement | null>(null)
+const lightExternalFocusCount = shallowRef(0)
+const lightTransitions = shallowRef<boolean[]>([])
+const shadowExternalFocusCount = shallowRef(0)
 let shadowTarget: HTMLElement
 let stopObservingPanel: (() => void) | undefined
+let stopLightProbe: (() => void) | undefined
+let stopShadowProbe: (() => void) | undefined
+
+function handleOpenUpdate(nextOpen: boolean) {
+  closeRequests.value += 1
+  if (acceptClose.value) {
+    open.value = nextOpen
+  }
+}
 
 function startObservingFramePanel() {
   stopObservingPanel?.()
@@ -36,21 +51,71 @@ onMounted(() => {
     outsideButton.textContent = 'Frame outside target'
     frameDoc.body.appendChild(outsideButton)
   }
+
+  if (lightProbePanel.value) {
+    stopLightProbe = observeFocusInside(
+      lightProbePanel.value,
+      document,
+      (inside) => {
+        lightTransitions.value = [...lightTransitions.value, inside]
+      },
+      {
+        onExternalFocus: () => {
+          lightExternalFocusCount.value += 1
+        },
+      },
+    )
+  }
+
+  if (shadowProbeHost.value) {
+    const probeRoot = shadowProbeHost.value.attachShadow({ mode: 'open' })
+    const probePanel = document.createElement('div')
+    const insideBtn = document.createElement('button')
+    insideBtn.type = 'button'
+    insideBtn.dataset.testid = 'shadow-probe-inside'
+    insideBtn.textContent = 'Shadow probe inside'
+    probePanel.appendChild(insideBtn)
+    const siblingBtn = document.createElement('button')
+    siblingBtn.type = 'button'
+    siblingBtn.dataset.testid = 'shadow-probe-outside'
+    siblingBtn.textContent = 'Shadow probe outside'
+    probeRoot.append(probePanel, siblingBtn)
+    stopShadowProbe = observeFocusInside(probePanel, document, () => undefined, {
+      onExternalFocus: () => {
+        shadowExternalFocusCount.value += 1
+      },
+    })
+  }
 })
 
 onUnmounted(() => {
   stopObservingPanel?.()
   stopObservingPanel = undefined
+  stopLightProbe?.()
+  stopLightProbe = undefined
+  stopShadowProbe?.()
+  stopShadowProbe = undefined
 })
 </script>
 
 <template>
   <button data-testid="toggle-open" @click="open = !open">Toggle open</button>
+  <button data-testid="toggle-accept-close" @click="acceptClose = !acceptClose">Accept close: {{ acceptClose }}</button>
   <button data-testid="target-shadow" @click="target = shadowTarget">Move to shadow root</button>
   <button data-testid="target-frame" @click="target = frame?.contentDocument?.body">Move to frame</button>
   <button data-testid="observe-frame-panel" @click="startObservingFramePanel">Observe frame panel</button>
+  <button data-testid="reset-shadow-probe" @click="shadowExternalFocusCount = 0">Reset shadow probe</button>
+  <button type="button" data-testid="parent-outside-button">Parent outside button</button>
   <output data-testid="close-requests">{{ closeRequests }}</output>
   <output data-testid="focus-inside-log">{{ focusInsideLog.join(',') }}</output>
+  <output data-testid="light-external-count">{{ lightExternalFocusCount }}</output>
+  <output data-testid="light-transitions">{{ lightTransitions.join(',') }}</output>
+  <output data-testid="shadow-external-count">{{ shadowExternalFocusCount }}</output>
+  <div ref="lightProbePanel" data-testid="light-probe-panel">
+    <button type="button" data-testid="light-probe-inside">Light probe inside</button>
+  </div>
+  <button type="button" data-testid="light-probe-outside">Light probe outside</button>
+  <div ref="shadowProbeHost" data-testid="shadow-probe-host"></div>
   <div ref="shadowHost" data-testid="shadow-host"></div>
   <iframe ref="frame" title="Overlay target" data-testid="target-frame-host"></iframe>
   <TrModelSelector
@@ -59,7 +124,7 @@ onUnmounted(() => {
     default-value="alpha"
     :open="open"
     :append-to="target"
-    @update:open="closeRequests += 1"
+    @update:open="handleOpenUpdate"
   >
     <template #header>
       <div data-testid="focus-panel-header">

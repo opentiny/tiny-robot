@@ -767,17 +767,87 @@ describe('core dom utilities', () => {
     namedDocTarget.dispatch('focusout', { relatedTarget: null })
     namedActive = namedOutsideBtn
     namedDocTarget.dispatch('focusin', { target: namedOutsideBtn })
+    // Blurring that same external button to blank canvas then focusing it again must notify onExternalFocus again.
+    namedActive = namedBody
+    namedDocTarget.dispatch('focusout', { relatedTarget: null })
+    namedActive = namedOutsideBtn
+    namedDocTarget.dispatch('focusin', { target: namedOutsideBtn })
     expect(namedEvents).toEqual([
       { inside: true, movedToExternalTarget: false },
       { inside: false, movedToExternalTarget: true },
       { inside: true, movedToExternalTarget: false },
       { inside: false, movedToExternalTarget: false },
     ])
-    expect(externalFocusCount).toBe(2)
+    expect(externalFocusCount).toBe(3)
 
     stopNamed()
     expect(namedDocTarget.map.get('focusin')?.size).toBe(0)
     expect(namedDocTarget.map.get('focusout')?.size).toBe(0)
+
+    // Cross-document externalDocs: focusing an explicit button in the trigger's parent document
+    // triggers onExternalFocus while focusing the iframe host element itself is ignored.
+    const parentDocTarget = createListenerTarget()
+    const childDocTarget = createListenerTarget()
+    const parentBody = new FakeNode()
+    const parentButton = Object.assign(new FakeNode(), { getRootNode: () => parentDoc })
+    let parentActive: unknown = null
+    const parentDoc = {
+      nodeType: 9,
+      body: parentBody,
+      get activeElement() {
+        return parentActive
+      },
+      defaultView: { Node: FakeNode },
+      addEventListener: parentDocTarget.addEventListener,
+      removeEventListener: parentDocTarget.removeEventListener,
+    } as unknown as Document
+    const frameElement = Object.assign(new FakeNode(), {
+      ownerDocument: parentDoc,
+      getRootNode: () => parentDoc,
+    })
+    const childInside = Object.assign(new FakeNode(), { getRootNode: () => childDoc })
+    let childActive: unknown = childInside
+    const childDoc = {
+      nodeType: 9,
+      body: new FakeNode(),
+      get activeElement() {
+        return childActive
+      },
+      defaultView: { Node: FakeNode, frameElement },
+      addEventListener: childDocTarget.addEventListener,
+      removeEventListener: childDocTarget.removeEventListener,
+    } as unknown as Document
+    const childPanel = Object.assign(new FakeNode(), {
+      ownerDocument: childDoc,
+      getRootNode: () => childDoc,
+      contains: (node: unknown) => node === childPanel || node === childInside,
+    }) as unknown as HTMLElement
+
+    let crossDocExternalCalls = 0
+    const stopCrossDoc = observeFocusInside(childPanel, childDoc, () => undefined, {
+      onExternalFocus: () => {
+        crossDocExternalCalls += 1
+      },
+      externalDocs: [parentDoc, childDoc],
+    })
+    expect(parentDocTarget.map.get('focusin')?.size).toBe(1)
+
+    // Focusing the iframe element itself in parentDoc must NOT trigger onExternalFocus.
+    parentActive = frameElement
+    parentDocTarget.dispatch('focusin', { target: frameElement })
+    expect(crossDocExternalCalls).toBe(0)
+
+    // Moving focus to a parent-document button triggers onExternalFocus.
+    childActive = null
+    childDocTarget.dispatch('focusout', { relatedTarget: null })
+    parentActive = parentButton
+    parentDocTarget.dispatch('focusin', { target: parentButton })
+    expect(crossDocExternalCalls).toBe(1)
+
+    stopCrossDoc()
+    expect(parentDocTarget.map.get('focusin')?.size).toBe(0)
+    expect(childDocTarget.map.get('focusin')?.size).toBe(0)
+    expect(childDocTarget.map.get('focusout')?.size).toBe(0)
   })
 
   it('createCloseFocusIntent enforces re-entrancy lock, rollback on noop, throw safety, async controlled close, and fallback consume', () => {

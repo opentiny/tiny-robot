@@ -735,7 +735,10 @@ export class TrModelSelectorComponent implements OnInit {
           this.closeFocusIntent.clear()
         }
       },
-      { onExternalFocus: () => this.closeFocusIntent.clear() },
+      {
+        onExternalFocus: () => this.closeFocusIntent.clear(),
+        externalDocs: [referenceEl.ownerDocument],
+      },
     )
 
     const panelEl = rootEl.querySelector<HTMLElement>('.tr-model-selector__panel')

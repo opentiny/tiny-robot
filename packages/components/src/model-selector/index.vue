@@ -219,7 +219,10 @@ watch(
       (inside) => {
         if (inside) closeFocusIntent.clear()
       },
-      { onExternalFocus: () => closeFocusIntent.clear() },
+      {
+        onExternalFocus: () => closeFocusIntent.clear(),
+        externalDocs: [referenceEl.value?.ownerDocument],
+      },
     )
     onCleanup(stop)
   },
