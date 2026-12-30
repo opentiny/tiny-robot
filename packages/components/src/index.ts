@@ -4,6 +4,9 @@ import './styles/components/index.css'
 import type { App } from 'vue'
 import Attachments from './attachments'
 import { Bubble, BubbleList, BubbleProvider } from './bubble'
+import ConfigProvider from './config-provider'
+import { provideTinyRobotConfigOnApp } from './config-provider/plugin'
+import type { TinyRobotConfigOptions } from './config-provider/index.type'
 import Container from './container'
 import Anchor from './anchor'
 import DragOverlay from './drag-overlay'
@@ -43,6 +46,7 @@ export * from './mcp'
 // ============================================
 export * from './attachments/index.type'
 export * from './bubble/index.type'
+export * from './config-provider/index.type'
 export * from './container/index.type'
 export * from './anchor/index.type'
 export * from './drag-overlay/index.type'
@@ -92,6 +96,15 @@ export {
   useToolCall,
 } from './bubble'
 export { useTheme } from './theme-provider/useTheme'
+export {
+  LOCALE_CONTEXT_KEY,
+  composeLocalePacks,
+  createI18nStore,
+  createTinyRobotConfig,
+  deriveLocaleView,
+  loadAndActivateLocale,
+  useLocale,
+} from './config-provider'
 export { useSenderContext } from './sender'
 export { vDropzone } from './drag-overlay/directives/vDropzone'
 export { useAutoScroll, useTouchDevice } from './shared/composables'
@@ -102,6 +115,7 @@ const components = [
   Bubble,
   BubbleList,
   BubbleProvider,
+  ConfigProvider,
   Container,
   Anchor,
   DragOverlay,
@@ -133,9 +147,11 @@ const components = [
 ]
 
 export default {
-  install<T>(app: App<T>) {
+  install<T>(app: App<T>, options?: TinyRobotConfigOptions) {
     components.forEach((component) => {
-      const name = component.name!.replace(/^Tiny/, '').replace(/^Tr/, '')
+      const rawName = component?.name
+      if (!rawName) return
+      const name = rawName.replace(/^Tiny/, '').replace(/^Tr/, '')
       app.component(`Tr${name}`, component)
     })
     app.component('TrActionButton', ActionButton)
@@ -145,6 +161,9 @@ export default {
     app.component('TrVoiceButton', VoiceButton)
     app.component('TrWordCounter', WordCounter)
     app.component('TrDefaultActionButtons', DefaultActionButtons)
+    if (options) {
+      provideTinyRobotConfigOnApp(app, options)
+    }
   },
 }
 
@@ -157,6 +176,8 @@ export {
   BubbleList as TrBubbleList,
   BubbleProvider,
   BubbleProvider as TrBubbleProvider,
+  ConfigProvider,
+  ConfigProvider as TrConfigProvider,
   Container,
   Container as TrContainer,
   Anchor,
