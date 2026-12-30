@@ -500,9 +500,25 @@ function createStore(options: CreateI18nStoreOptions) {
 
   let unsubscribeTranslator: (() => void) | undefined
   if (options.translator) {
-    unsubscribeTranslator = options.translator.subscribe(syncTranslatorSnapshot)
-    // Sync once after subscribe() so sources initializing silently during subscribe() are reflected immediately.
-    syncTranslatorSnapshot()
+    let subscribingTranslator = true
+    const unsub = options.translator.subscribe(() => {
+      // Defer synchronous notifications until subscribe() returns so a throwing getSnapshot()
+      // is rolled back below after the unsubscribe handle is stored.
+      if (subscribingTranslator) {
+        return
+      }
+      syncTranslatorSnapshot()
+    })
+    subscribingTranslator = false
+    unsubscribeTranslator = unsub
+    try {
+      // Sync once after subscribe() so sources initializing silently during subscribe() are reflected immediately.
+      syncTranslatorSnapshot()
+    } catch (error) {
+      unsubscribeTranslator = undefined
+      unsub()
+      throw error
+    }
   }
 
   const store: I18nStore = {

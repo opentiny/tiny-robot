@@ -31,6 +31,12 @@ export function provideTinyRobotConfigOnApp<T>(app: App<T>, options: TinyRobotCo
     let unsubscribe: (() => void) | null = null
     let cleaned = false
 
+    const releaseSubscription = () => {
+      const unsub = unsubscribe
+      unsubscribe = null
+      unsub?.()
+    }
+
     const subscribe = () => {
       if (cleaned || unsubscribe) return
       let subscribing = true
@@ -46,7 +52,7 @@ export function provideTinyRobotConfigOnApp<T>(app: App<T>, options: TinyRobotCo
         // Read after subscribe() succeeds so sources initializing state during subscribe() are reflected.
         snapshotRef.value = source.getSnapshot()
       } catch (error) {
-        cleanup()
+        releaseSubscription()
         throw error
       }
     }
@@ -54,8 +60,7 @@ export function provideTinyRobotConfigOnApp<T>(app: App<T>, options: TinyRobotCo
     const cleanup = () => {
       if (cleaned) return
       cleaned = true
-      unsubscribe?.()
-      unsubscribe = null
+      releaseSubscription()
     }
 
     const viewRef = computed<I18nSnapshot>(() => {
@@ -75,7 +80,8 @@ export function provideTinyRobotConfigOnApp<T>(app: App<T>, options: TinyRobotCo
           subscribe()
           return originalMount.apply(app, args)
         } catch (error) {
-          cleanup()
+          // Roll back only this failed mount attempt so retrying mount on the same app can still subscribe.
+          releaseSubscription()
           throw error
         }
       }

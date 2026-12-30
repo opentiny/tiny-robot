@@ -195,6 +195,46 @@ onMounted(async () => {
     mountThrew = true
   }
 
+  // Retrying mount after a failed first subscribe() still subscribes reactively and cleans up on unmount
+  const retryStore = createI18nStore({
+    locale: 'zh-CN',
+    locales: [sampleZhCN, { locale: 'fr-FR', messages: { sample: { placeholder: 'Choisir un modèle' } } }],
+  })
+  let retryAttempts = 0
+  let retryListeners = 0
+  let firstRetryThrew = false
+  const retrySource: I18nSource = {
+    getSnapshot: () => retryStore.getSnapshot(),
+    subscribe: (listener) => {
+      retryAttempts += 1
+      if (retryAttempts === 1) {
+        throw new Error('first subscribe failed')
+      }
+      retryListeners += 1
+      const unsub = retryStore.subscribe(listener)
+      return () => {
+        retryListeners -= 1
+        unsub()
+      }
+    },
+  }
+  const retryHost = document.createElement('div')
+  const retryApp = createApp({ render: () => h(LocaleProbe) })
+  retryApp.use(createTinyRobotConfig({ i18n: retrySource }))
+  try {
+    retryApp.mount(retryHost)
+  } catch {
+    firstRetryThrew = true
+  }
+  const retryListenersAfterFail = retryListeners
+  retryApp.mount(retryHost)
+  retryStore.setLocale('fr-FR')
+  await nextTick()
+  const retryUpdatedText = retryHost.querySelector('.probe-placeholder')?.textContent?.trim() ?? ''
+  retryApp.unmount()
+  const retryListenersAfterUnmount = retryListeners
+  retryStore.dispose()
+
   pluginLifecycleReport.value = JSON.stringify({
     rootUnmounted,
     unmountThrew,
@@ -203,6 +243,10 @@ onMounted(async () => {
     normalUnsubCalls,
     mountThrew,
     failedMountListeners,
+    firstRetryThrew,
+    retryListenersAfterFail,
+    retryUpdatedText,
+    retryListenersAfterUnmount,
   })
 })
 

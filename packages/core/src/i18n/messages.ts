@@ -191,6 +191,15 @@ export function lookupMessageInTree(tree: LocaleMessages | undefined, key: strin
       return undefined
     }
     const record = current as Record<string, unknown>
+    if (i > 0) {
+      const remaining = segments.slice(i).join('.')
+      if (Object.prototype.hasOwnProperty.call(record, remaining)) {
+        const directNested = record[remaining]
+        if (isRuntimeMessage(directNested)) {
+          return directNested
+        }
+      }
+    }
     const segment = segments[i]
     if (!Object.prototype.hasOwnProperty.call(record, segment)) {
       return undefined
@@ -202,23 +211,8 @@ export function lookupMessageInTree(tree: LocaleMessages | undefined, key: strin
 }
 
 interface LeafLocation {
-  readonly chain: readonly { record: Record<string, RuntimeMessage | Record<string, unknown>>; key: string }[]
-}
-
-function removeLeafLocation(location: LeafLocation): void {
-  for (let i = location.chain.length - 1; i >= 0; i -= 1) {
-    const { record, key } = location.chain[i]
-    if (i === location.chain.length - 1) {
-      delete record[key]
-    } else {
-      const child = record[key]
-      if (child && !isRuntimeMessage(child) && Object.keys(child).length === 0) {
-        delete record[key]
-      } else {
-        break
-      }
-    }
-  }
+  readonly record: Record<string, RuntimeMessage | Record<string, unknown>>
+  readonly key: string
 }
 
 function mergeComposedTree(
@@ -228,7 +222,6 @@ function mergeComposedTree(
   dev: boolean,
   prefix: string,
   leafLocations: Map<string, LeafLocation>,
-  ancestors: readonly { record: Record<string, RuntimeMessage | Record<string, unknown>>; key: string }[],
 ): void {
   for (const [key, value] of Object.entries(source)) {
     const path = prefix ? `${prefix}.${key}` : key
@@ -252,30 +245,27 @@ function mergeComposedTree(
           dev,
           path,
           leafLocations,
-          [...ancestors, { record: target, key }],
         )
         continue
       }
     } else if (existingLeafLocation) {
       // Cross-representation collision (e.g. flat `'ui.title'` vs nested `{ ui: { title } }`).
+      // Only remove the shadowed leaf here; empty ancestor objects are pruned after all merges complete.
       const message = `[TinyRobot i18n] Duplicate locale key "${path}" while composing locale "${locale}".`
       if (dev) {
         throw new Error(message)
       }
       warnOnce(`compose-dup:${locale}:${path}`, message, true)
-      removeLeafLocation(existingLeafLocation)
+      delete existingLeafLocation.record[existingLeafLocation.key]
       leafLocations.delete(path)
     }
 
     if (isLeafValue) {
       target[key] = cloneAndFreezeMessageValue(value)
-      leafLocations.set(path, { chain: [...ancestors, { record: target, key }] })
+      leafLocations.set(path, { record: target, key })
     } else if (isPlainObject(value)) {
       const nested: Record<string, RuntimeMessage | Record<string, unknown>> = Object.create(null)
-      mergeComposedTree(nested, value as LocaleMessages, locale, dev, path, leafLocations, [
-        ...ancestors,
-        { record: target, key },
-      ])
+      mergeComposedTree(nested, value as LocaleMessages, locale, dev, path, leafLocations)
       if (Object.keys(nested).length > 0) {
         target[key] = nested
       }
@@ -283,10 +273,15 @@ function mergeComposedTree(
   }
 }
 
-function deepFreezeRecord(obj: Record<string, RuntimeMessage | Record<string, unknown>>): LocaleMessages {
+function pruneEmptyAndFreeze(obj: Record<string, RuntimeMessage | Record<string, unknown>>): LocaleMessages {
   for (const [key, value] of Object.entries(obj)) {
     if (!isRuntimeMessage(value) && isPlainObject(value)) {
-      obj[key] = deepFreezeRecord(value as Record<string, RuntimeMessage | Record<string, unknown>>)
+      const frozenChild = pruneEmptyAndFreeze(value as Record<string, RuntimeMessage | Record<string, unknown>>)
+      if (Object.keys(frozenChild).length === 0) {
+        delete obj[key]
+      } else {
+        obj[key] = frozenChild
+      }
     }
   }
   return Object.freeze(obj) as LocaleMessages
@@ -312,10 +307,10 @@ export function composeLocalePacks<TMessages extends LocaleMessages = LocaleMess
     if (!pack || !isPlainObject(pack.messages)) {
       continue
     }
-    mergeComposedTree(merged, pack.messages, effectiveLocale, dev, '', leafLocations, [])
+    mergeComposedTree(merged, pack.messages, effectiveLocale, dev, '', leafLocations)
   }
 
-  const frozenMessages = deepFreezeRecord(merged) as TMessages
+  const frozenMessages = pruneEmptyAndFreeze(merged) as TMessages
   const pack: LocalePack<TMessages> =
     options?.dir !== undefined
       ? { locale: effectiveLocale, messages: frozenMessages, dir: options.dir }

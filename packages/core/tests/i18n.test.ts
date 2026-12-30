@@ -654,6 +654,31 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
     expect(syncStore.getSnapshot().t('ui.title')).toBe('Title v2')
     expect(syncStore.getSnapshot().version).toBe(initial.version)
     syncStore.dispose()
+
+    // Failing post-subscribe getSnapshot() rolls back the translator subscription with 0 active listeners
+    let failingListeners = 0
+    let snapReads = 0
+    const failingTranslator: TranslatorSource = {
+      getSnapshot: () => {
+        snapReads += 1
+        if (snapReads >= 2) {
+          throw new Error('translator snapshot failed after subscribe')
+        }
+        return snapV1
+      },
+      subscribe(listener) {
+        failingListeners += 1
+        // Synchronous notify before unsub is stored must not bypass rollback
+        listener()
+        return () => {
+          failingListeners -= 1
+        }
+      },
+    }
+    expect(() => createI18nStore({ locale: 'en-US', translator: failingTranslator })).toThrow(
+      'translator snapshot failed after subscribe',
+    )
+    expect(failingListeners).toBe(0)
   })
 
   it('aborts async commit when pack.messages getter re-entrantly calls setLocale or dispose', async () => {
@@ -765,6 +790,25 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
     store3.dispose()
 
     expect(warnSpy).toHaveBeenCalledTimes(1)
+
+    // Shared namespace with nested dotted collision must preserve sibling keys regardless of property order
+    const baseNested: LocalePack = { locale: 'en-US', messages: { ui: { title: { short: 'A' } } } }
+    const dottedFirst: LocalePack = {
+      locale: 'en-US',
+      messages: { ui: { 'title.short': 'B', cancel: 'Cancel' } },
+    }
+    const cancelFirst: LocalePack = {
+      locale: 'en-US',
+      messages: { ui: { cancel: 'Cancel', 'title.short': 'B' } },
+    }
+
+    for (const secondPack of [dottedFirst, cancelFirst]) {
+      const mergedProd = composeLocalePacks('en-US', [baseNested, secondPack], { dev: false })
+      const storeProd = createI18nStore({ locale: mergedProd })
+      expect(storeProd.getSnapshot().t('ui.cancel')).toBe('Cancel')
+      expect(storeProd.getSnapshot().t('ui.title.short')).toBe('B')
+      storeProd.dispose()
+    }
   })
 
   it('handles async loadAndActivateLocale races (helper/helper, helper/direct-setLocale, helper/concurrent-setMessages, failure, dispose)', async () => {

@@ -73,7 +73,7 @@ test('supports nested ConfigProvider overrides, messages-only no-lang, external 
     'Select model',
   )
 
-  // Plugin unmount still runs root onUnmounted & clears DOM if unsubscribe throws, and failed mount cleans up listeners
+  // Plugin unmount still runs root onUnmounted & clears DOM if unsubscribe throws, and failed mount cleans up & allows retry
   await expect(component.getByTestId('i18n-plugin-lifecycle')).toHaveText(
     JSON.stringify({
       rootUnmounted: true,
@@ -83,6 +83,10 @@ test('supports nested ConfigProvider overrides, messages-only no-lang, external 
       normalUnsubCalls: 1,
       mountThrew: true,
       failedMountListeners: 0,
+      firstRetryThrew: true,
+      retryListenersAfterFail: 0,
+      retryUpdatedText: 'Choisir un modèle',
+      retryListenersAfterUnmount: 0,
     }),
   )
 })
