@@ -35,6 +35,7 @@ export function createFloatingController(options: FloatingControllerOptions): ()
   let active = true
   let positionRequest = 0
   let cleanupAutoUpdate: (() => void) | undefined
+  let dirObserver: MutationObserver | undefined
   const ownerDocument = reference.ownerDocument
 
   const handlePointerDown = (event: PointerEvent) => {
@@ -109,12 +110,49 @@ export function createFloatingController(options: FloatingControllerOptions): ()
     void updatePosition()
   })
 
+  // Floating UI's default autoUpdate does not observe `dir` attribute changes,
+  // yet logical placements (e.g. `bottom-start`) depend on direction.
+  // Observe `floating`, `reference`, and their ancestor chains so any `dir` change
+  // recomputes position in-place without resetting `isPositioned` (preserving focus and animations).
+  const MutationObserverCtor = ownerDocument.defaultView?.MutationObserver
+  if (MutationObserverCtor) {
+    dirObserver = new MutationObserverCtor(() => {
+      if (active) {
+        void updatePosition()
+      }
+    })
+    const observedTargets = new Set<Element>()
+    const collectAncestors = (start: Element | null) => {
+      let current: Element | null = start
+      while (current && !observedTargets.has(current)) {
+        observedTargets.add(current)
+        if (current.parentElement) {
+          current = current.parentElement
+          continue
+        }
+        const rootNode = typeof current.getRootNode === 'function' ? current.getRootNode() : null
+        const host = rootNode && 'host' in rootNode ? (rootNode as ShadowRoot).host : null
+        current = host ?? null
+      }
+    }
+    collectAncestors(floating)
+    collectAncestors(reference)
+    if (ownerDocument.documentElement) {
+      observedTargets.add(ownerDocument.documentElement)
+    }
+    for (const target of observedTargets) {
+      dirObserver.observe(target, { attributes: true, attributeFilter: ['dir'] })
+    }
+  }
+
   return () => {
     if (!active) {
       return
     }
     active = false
     positionRequest += 1
+    dirObserver?.disconnect()
+    dirObserver = undefined
     cleanupAutoUpdate?.()
     cleanupAutoUpdate = undefined
     ownerDocument.removeEventListener('pointerdown', handlePointerDown, true)
