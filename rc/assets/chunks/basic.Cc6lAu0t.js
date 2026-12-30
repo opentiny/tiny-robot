@@ -1,0 +1,1 @@
+import{ac as e}from"./theme.EBbKbZp3.js";import{N as a,aL as s,v as c,J as o,bk as t,bR as r}from"./framework.V2e55FFV.js";const n={class:"form-container"},_=a({__name:"basic",setup(p){return(d,i)=>(s(),c("div",n,[o(t(e))]))}}),l=r(_,[["__scopeId","data-v-d15cc8d6"]]);export{l as default};
