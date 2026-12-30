@@ -3,8 +3,10 @@
  */
 
 import type { Editor } from '@tiptap/core'
-import type { MentionItem, MentionStructuredItem } from './types'
+import type { MentionItem, MentionStructuredItem } from '../types'
 import { EXTENSION_NAMES, NODE_TYPE_NAMES, USER_API_TYPES } from '../constants'
+
+import { ZERO_WIDTH_CHAR } from '../constants'
 
 const edgeWhitespace = /[^\S\r\n]/
 
@@ -61,7 +63,7 @@ export function getTextWithMentions(editor: Editor): string {
       text += `${char}${node.attrs.label as string}`
     } else if (node.type.name === NODE_TYPE_NAMES.TEXT) {
       // 文本节点：直接添加文本
-      text += node.text || ''
+      text += node.text.replaceAll(ZERO_WIDTH_CHAR, '') || ''
     }
   })
 
@@ -115,7 +117,7 @@ export function getMentionStructuredData(editor: Editor): MentionStructuredItem[
         })
       } else if (node.type.name === NODE_TYPE_NAMES.TEXT) {
         // 文本节点
-        const text = node.text || ''
+        const text = (node.text || '').replaceAll(ZERO_WIDTH_CHAR, '')
         if (text) {
           // 合并连续的文本节点
           const lastItem = items[items.length - 1]

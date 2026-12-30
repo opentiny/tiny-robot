@@ -19,12 +19,13 @@ const files = shallowRef<Attachment[]>([])
 const events = shallowRef<string[]>([])
 const templateItems = shallowRef<TemplateItem[]>([])
 const structured = new URLSearchParams(location.search).get('structured')
-const extensions =
-  structured === 'mention'
+const extensions = [
+  ...(structured === 'mention' || structured === 'mixed'
     ? [TrSender.mention([{ id: 'ada', label: 'Ada', value: 'engineer' }])]
-    : structured === 'template'
-      ? [TrSender.template(templateItems)]
-      : []
+    : []),
+  ...(structured === 'template' || structured === 'mixed' ? [TrSender.template(templateItems)] : []),
+  ...(structured === 'suggestion' ? [TrSender.suggestion([{ content: 'Java' }])] : []),
+]
 
 function record(instance: 'A' | 'B', event: string, ...args: unknown[]) {
   // Attachment removal can mutate the emitted list, so capture the receipt at emission.
@@ -79,10 +80,13 @@ function applyTemplate() {
         @input="record('A', 'input', $event)"
       >
         <template #header><TrAttachments v-model:items="files" variant="card" /></template>
-        <template #actions-inline="{ hasContent, loading: busy, insert, focus }">
+        <template #actions-inline="{ hasContent, loading: busy, insert, focus, editor }">
           <output data-testid="inline-state">{{ hasContent }}|{{ busy }}</output>
           <button type="button" @click="insert('插入')">Insert A</button>
           <button type="button" @click="focus">Focus A</button>
+          <button v-if="structured === 'mixed'" type="button" @click="editor?.commands.focusFirstTemplate()">
+            Focus template A
+          </button>
           <SubmitButton role="button" :aria-label="busy ? 'Cancel request A' : 'Submit A'" />
         </template>
         <template #footer="{ hasContent, replace }">

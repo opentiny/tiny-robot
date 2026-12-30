@@ -4,9 +4,9 @@
 
 import { Extension } from '@tiptap/core'
 import { watch, isRef, type WatchStopHandle } from 'vue'
-import { createSuggestionPlugin, SuggestionPluginKey } from './plugin'
+import { createSuggestionPlugin } from './plugin'
 import type { SuggestionOptions } from './types'
-import { EXTENSION_NAMES } from '../constants'
+import { EXTENSION_NAMES, SuggestionPluginKey } from '@opentiny/tiny-robot-core/sender/editor'
 import './index.less'
 
 /**

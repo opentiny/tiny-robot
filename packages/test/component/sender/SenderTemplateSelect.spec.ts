@@ -8,6 +8,17 @@ const dropdown = (page: import('@playwright/test').Page) => page.locator('.templ
 const options = (page: import('@playwright/test').Page) => page.locator('.template-select__option')
 
 test.describe('Sender TemplateSelect', () => {
+  test('updates a plain array template only through the host command', async ({ mount }) => {
+    const component = await mount(SenderExtensionsFixture, {
+      props: { kind: 'template', templateScenario: 'two-selects', plainTemplateItems: true },
+    })
+    await expect(triggers(component)).toHaveCount(0)
+    await component.getByTestId('set-template-mixed').click()
+    await expect(triggers(component)).toHaveCount(1)
+    await component.getByTestId('set-template-empty').click()
+    await expect(triggers(component)).toHaveCount(0)
+  })
+
   test('COMPACT-SELECT-TOGGLE opens without submitting and closes via trigger', async ({ mount, page }) => {
     const component = await mount(SenderExtensionsFixture, {
       props: { kind: 'template', templateScenario: 'two-selects' },
@@ -70,6 +81,17 @@ test.describe('Sender TemplateSelect', () => {
     await trigger.press('Enter')
     await expect(dropdown(page)).toHaveCount(0)
     await expect(trigger.locator('.template-select__text')).toHaveText('选择一')
+  })
+
+  test('leaves Tab to browser focus navigation when the template select is closed', async ({ mount }) => {
+    const component = await mount(SenderExtensionsFixture, {
+      props: { kind: 'template', templateScenario: 'two-selects' },
+    })
+    const editor = component.getByTestId('sender-root').locator('[contenteditable="true"]')
+
+    await editor.press('Shift+Tab')
+    await expect(editor).not.toBeFocused()
+    await expect(component.getByTestId('submit-count')).toHaveText('0')
   })
 
   test('SELECT-11 removes the whole node with Backspace from its right boundary', async ({ mount }) => {

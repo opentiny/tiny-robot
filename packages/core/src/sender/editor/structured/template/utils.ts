@@ -3,16 +3,8 @@
  */
 
 import type { Editor } from '@tiptap/core'
-import type { TemplateItem } from '../../index.type'
-import type { StructuredDataItem } from '../../types/base'
-import { NODE_TYPE_NAMES, USER_API_TYPES } from '../constants'
-
-/**
- * 零宽字符常量
- * Unicode: U+200B (Zero Width Space)
- * HTML Entity: &#8203;
- */
-export const ZERO_WIDTH_CHAR = '\u200B'
+import type { TemplateItem, StructuredDataItem } from '../types'
+import { NODE_TYPE_NAMES, USER_API_TYPES, ZERO_WIDTH_CHAR } from '../constants'
 
 /**
  * 获取包含 template 的完整文本

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, toRaw } from 'vue'
 import { IconAssociate } from '@opentiny/tiny-robot-svgs'
-import { processHighlights } from './utils/highlight'
+import { processHighlights } from '@opentiny/tiny-robot-core/sender/editor'
 import type { SenderSuggestionItem } from './types'
 
 /**

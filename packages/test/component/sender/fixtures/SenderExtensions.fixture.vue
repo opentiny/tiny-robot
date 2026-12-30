@@ -9,7 +9,7 @@ import {
   type StructuredData,
   type TemplateItem,
 } from '@opentiny/tiny-robot'
-import { SuggestionPluginKey } from '../../../../components/src/sender/extensions/suggestion/plugin'
+import { SuggestionPluginKey } from '@opentiny/tiny-robot-core/sender/editor'
 
 type ExtensionKind = 'mention' | 'suggestion' | 'template'
 type TemplateScenario =
@@ -25,7 +25,9 @@ type TemplateScenario =
 
 interface Props {
   kind: ExtensionKind
+  mode?: 'single' | 'multiple'
   templateScenario?: TemplateScenario
+  plainTemplateItems?: boolean
   appendTarget?:
     | 'body'
     | 'explicit-body'
@@ -221,7 +223,10 @@ const suggestionExtension = Sender.Suggestion.configure({
   onSelect: props.suggestionMode === 'no-fill' ? () => false : undefined,
 })
 
-const templateExtension = Sender.Template.configure({ items: templateItems, appendTo })
+const templateExtension = Sender.Template.configure({
+  items: props.plainTemplateItems ? templateItems.value : templateItems,
+  appendTo,
+})
 
 const extensions = computed(() => {
   if (props.kind === 'mention') return [mentionExtension]
@@ -365,6 +370,7 @@ const prepareMentionEnd = () => {
 
 const updateTemplate = (scenario: TemplateScenario) => {
   templateItems.value = resolveTemplateItems(scenario)
+  if (props.plainTemplateItems) getEditor()?.commands.setTemplateData(templateItems.value)
 }
 
 const updateMentionItems = () => {
@@ -650,6 +656,7 @@ onBeforeUnmount(() => {
         ref="senderRef"
         data-testid="sender-root"
         v-model="modelValue"
+        :mode="props.mode"
         :extensions="extensions"
         @update:model-value="handleUpdate"
         @submit="handleSubmit"

@@ -11,6 +11,7 @@ const vueBaselineSpecs = [
   '**/action-group.e2e.spec.ts',
   '**/feedback.e2e.spec.ts',
   '**/sender.e2e.spec.ts',
+  '**/sender-structured.e2e.spec.ts',
   '**/action-button.e2e.spec.ts',
   '**/submit-button.e2e.spec.ts',
   '**/clear-button.e2e.spec.ts',

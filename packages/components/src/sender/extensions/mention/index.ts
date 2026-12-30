@@ -10,10 +10,7 @@ import type { MentionItem, MentionOptions } from './types'
 
 // ===== 导出扩展类和工具 =====
 export { Mention } from './extension'
-export { MentionPluginKey } from './plugin'
-export { mentionCommands } from './commands'
 export * from './types'
-export * from './utils'
 
 // ===== 便捷函数 =====
 

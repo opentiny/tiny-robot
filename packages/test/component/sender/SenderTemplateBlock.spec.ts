@@ -88,6 +88,29 @@ test.describe('Sender TemplateBlock', () => {
     await expect(blocks(component).first()).toHaveText('张三粘贴')
   })
 
+  test('preserves field text and identity across multiline selection paste, undo and redo', async ({ mount }) => {
+    const component = await mount(SenderExtensionsFixture, {
+      props: { kind: 'template', templateScenario: 'simple', mode: 'multiple' },
+    })
+    const editor = component.getByTestId('sender-root').locator('[contenteditable="true"]')
+    const readField = async () => {
+      const doc = JSON.parse((await component.getByTestId('node-summary').textContent())!)
+      const field = doc.content[0].content.find((node: { type: string }) => node.type === 'templateBlock')
+      return { id: field.attrs.id, text: field.content[0].text }
+    }
+    const { id } = await readField()
+    expect(id).toBeTruthy()
+    await component.getByTestId('focus-first-template').click()
+    await editor.pressSequentially('x')
+    await editor.press('Shift+ArrowLeft')
+    await dispatchPaste(editor, '初行\n末行')
+    await expect.poll(readField).toEqual({ id, text: '张三初行\n末行' })
+    await editor.press('ControlOrMeta+Z')
+    await expect.poll(readField).toEqual({ id, text: '张三x' })
+    await editor.press('ControlOrMeta+Shift+Z')
+    await expect.poll(readField).toEqual({ id, text: '张三初行\n末行' })
+  })
+
   test('TEMPLATE-07 follows each legal Backspace transition across continuous blocks', async ({ mount }) => {
     const component = await mount(SenderExtensionsFixture, {
       props: { kind: 'template', templateScenario: 'multiple' },

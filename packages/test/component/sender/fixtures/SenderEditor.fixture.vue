@@ -22,6 +22,7 @@ const props = withDefaults(defineProps<Props>(), {
 const modelValue = ref(props.defaultValue ?? '')
 const inputValue = ref('')
 const submitted = ref('')
+const submitArgCount = ref(0)
 const content = ref('')
 const extensions = [
   ...(['template', 'combined'].includes(props.extension ?? '') ? [Sender.Template.configure({ items: [] })] : []),
@@ -43,7 +44,9 @@ const handleInput = (value: string) => {
   inputValue.value = value
 }
 
-const handleSubmit = (text: string, data?: unknown) => {
+const handleSubmit = (...args: [text: string, data?: unknown, extra?: unknown]) => {
+  const [text, data] = args
+  submitArgCount.value = args.length
   submitCount.value += 1
   submitted.value = JSON.stringify({ text, data })
 }
@@ -64,6 +67,7 @@ const selectFieldMiddle = () => {
   <main>
     <output data-testid="input-count">{{ inputCount }}</output>
     <output data-testid="submit-count">{{ submitCount }}</output>
+    <output data-testid="submit-arg-count">{{ submitArgCount }}</output>
     <output data-testid="model-value">{{ modelValue }}</output>
     <output data-testid="selected-text">{{ selectedText }}</output>
     <output data-testid="input-value">{{ inputValue }}</output>

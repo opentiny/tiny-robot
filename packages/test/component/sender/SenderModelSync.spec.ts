@@ -142,19 +142,24 @@ test.describe('Sender model synchronization after composition', () => {
     await expect(component.locator('.tiptap')).toHaveText('external')
   })
 
-  test('clears a mention-only document when modelValue becomes undefined without echoing events', async ({ mount }) => {
-    const component = await mount(SenderModelSyncFixture, { props: { withMention: true } })
-    const editor = component.locator('[contenteditable="true"]')
-    const mention = editor.getByText('@Model Sync User', { exact: true })
-    await expect(mention).toBeVisible()
+  for (const value of [undefined, '']) {
+    test(`clears a mention-only document when modelValue becomes ${JSON.stringify(value) ?? value} without echoing events`, async ({
+      mount,
+    }) => {
+      const component = await mount(SenderModelSyncFixture, { props: { withMention: true } })
+      const editor = component.locator('[contenteditable="true"]')
+      const mention = editor.getByText('@Model Sync User', { exact: true })
+      await expect(mention).toBeVisible()
 
-    await component.getByTestId('clear-model-to-undefined').click()
+      if (value === undefined) await component.getByTestId('clear-model-to-undefined').click()
+      else await setModel(component, value)
 
-    await expect(mention).toHaveCount(0)
-    await expect(editor).toBeEmpty()
-    await expect(component.getByTestId('update-count')).toHaveText('0')
-    await expect(component.getByTestId('input-count')).toHaveText('0')
-    await editor.press('Enter')
-    await expect(component.getByTestId('submit-count')).toHaveText('0')
-  })
+      await expect(mention).toHaveCount(0)
+      await expect(editor).toBeEmpty()
+      await expect(component.getByTestId('update-count')).toHaveText('0')
+      await expect(component.getByTestId('input-count')).toHaveText('0')
+      await editor.press('Enter')
+      await expect(component.getByTestId('submit-count')).toHaveText('0')
+    })
+  }
 })

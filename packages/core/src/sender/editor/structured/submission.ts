@@ -1,0 +1,38 @@
+import { EXTENSION_NAMES } from './constants'
+import type { Editor } from '@tiptap/core'
+import type { EditorState } from '@tiptap/pm/state'
+import { getMentionStructuredData, getTextWithMentions } from './mention/utils'
+import { getCombinedStructuredData, getTemplateStructuredData, getTextFromStructuredData } from './template/utils'
+import { MentionPluginKey } from './mention/plugin'
+import { SuggestionPluginKey } from './suggestion/plugin'
+import { TemplateSelectDropdownPluginKey } from './template/select/plugins'
+import type { StructuredDataItem } from './types'
+
+export function getSenderSubmission(editor: Editor): { text: string; structuredData?: StructuredDataItem[] } {
+  const extensions = editor.extensionManager.extensions
+  const template = extensions.some((extension) => extension.name === EXTENSION_NAMES.TEMPLATE)
+  const mention = extensions.find((extension) => extension.name === EXTENSION_NAMES.MENTION)
+  let items: StructuredDataItem[] = []
+  let text = ''
+  // Template（模板场景）
+  if (template) {
+    items = mention ? getCombinedStructuredData(editor) : getTemplateStructuredData(editor)
+    text = getTextFromStructuredData(items, mention?.options.char || '@')
+  }
+  // Mention（提及场景）
+  else if (mention) {
+    items = getMentionStructuredData(editor)
+    text = getTextWithMentions(editor)
+  }
+  // 如果没有扩展，使用默认的纯文本
+  if (!template && !mention) text = editor.getText({ blockSeparator: '\n' })
+  return { text, structuredData: items.length ? items : undefined }
+}
+export function isSenderStructuredPopupActive(state: EditorState): boolean {
+  // 防御性检查：确保插件存在且状态激活
+  return Boolean(
+    MentionPluginKey.getState(state)?.active ||
+    SuggestionPluginKey.getState(state)?.active ||
+    TemplateSelectDropdownPluginKey.getState(state)?.isOpen,
+  )
+}

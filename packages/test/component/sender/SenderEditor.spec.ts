@@ -221,18 +221,27 @@ test.describe('Sender editor behavior', () => {
         defaultValue: `<p><span data-mention data-id="user-1" data-label="张三" data-value="user-123">#张三</span>👨‍👩‍👧‍👦</p><p></p><p><span data-template data-id="field-1" data-content="é">é</span><span data-template-select data-id="select-1" data-value="x" data-options='[{"label":"X","value":"x"}]'></span></p>`,
       },
     })
-    await component.getByTestId('submit').click()
-    await expect(component.getByTestId('submitted')).toHaveText(
-      JSON.stringify({
-        text: '#张三👨‍👩‍👧‍👦\n\néx',
-        data: [
-          { type: 'mention', content: '张三', value: 'user-123' },
-          { type: 'text', content: '👨‍👩‍👧‍👦\n\n' },
-          { type: 'block', content: 'é' },
-          { type: 'select', content: 'x' },
-        ],
-      }),
-    )
+    const expected = JSON.stringify({
+      text: '#张三👨‍👩‍👧‍👦\n\néx',
+      data: [
+        { type: 'mention', content: '张三', value: 'user-123' },
+        { type: 'text', content: '👨‍👩‍👧‍👦\n\n' },
+        { type: 'block', content: 'é' },
+        { type: 'select', content: 'x' },
+      ],
+    })
+    const sender = component.getByTestId('sender-root')
+    const submit = [
+      () => component.getByTestId('submit').click(),
+      () => sender.locator('[contenteditable="true"]').press('Enter'),
+      () => sender.locator('.tr-sender-submit-button').click(),
+    ]
+    for (const [index, send] of submit.entries()) {
+      await send()
+      await expect(component.getByTestId('submit-count')).toHaveText(String(index + 1))
+      await expect(component.getByTestId('submit-arg-count')).toHaveText('2')
+      await expect(component.getByTestId('submitted')).toHaveText(expected)
+    }
     await expect(component.getByTestId('sender-word-counter')).toHaveText('5/6')
   })
 

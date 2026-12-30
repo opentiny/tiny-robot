@@ -72,6 +72,29 @@ test.describe('Sender instance isolation', () => {
     await expect(component.getByTestId('clear-b')).toHaveText('0')
   })
 
+  test('updates Ref options and closes the replaced menu on its own Sender', async ({ mount, page }) => {
+    const component = await mount(SenderMultiInstanceFixture, { props: { scenario: 'extension' } })
+    const senderA = component.getByTestId('sender-a')
+    const senderB = component.getByTestId('sender-b')
+    const menu = page.locator('.template-select__dropdown')
+
+    await senderA.getByText('选择 A', { exact: true }).click()
+    await expect(menu.getByText('第一项', { exact: true })).toBeVisible()
+    await component.getByTestId('update-options-a').evaluate((button) => (button as HTMLButtonElement).click())
+    await expect(menu).toHaveCount(0)
+
+    await senderA.getByText('选择 A', { exact: true }).click()
+    await expect(menu.getByText('A 新选项', { exact: true })).toBeVisible()
+    await menu.getByText('A 新选项', { exact: true }).click()
+    await senderB.getByText('选择', { exact: true }).click()
+    await expect(menu.getByText('A 新选项', { exact: true })).toHaveCount(0)
+    await menu.getByText('第二项', { exact: true }).click()
+    await senderA.locator('[contenteditable="true"]').press('Enter')
+    await senderB.locator('[contenteditable="true"]').press('Enter')
+    await expect(component.getByTestId('last-submit-a')).toContainText('new-a')
+    await expect(component.getByTestId('last-submit-b')).toContainText('second')
+  })
+
   test('ISOLATION-06 removes an unmounted Sender floating layer and keeps the other mounted', async ({
     mount,
     page,

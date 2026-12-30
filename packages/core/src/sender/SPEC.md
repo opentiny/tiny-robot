@@ -41,7 +41,7 @@ Vue header、prefix 为静态插槽，input-prefix 仅用于多行。content 提
 
 编辑器、附件注册和浮层按实例隔离。卸载清理编辑器、待同步状态和打开的浮层。重挂读入最新宿主值。结构化提交按文档顺序返回节点，mention 返回标签与关联值，模板 select 返回选中 value。提交节点不附带内部 ID。
 
-Vue 从编辑器读取正文和 Mention 状态，再调用 Core 纯规则。普通文本段落以单换行分隔。Context 保持响应式，鼠标、程序化提交和键盘提交在调用时重新读取文档并校验资格。Vue 负责结构化序列化和外部载荷组装。
+Vue 从编辑器读取正文和 Mention 状态，再调用 Core 纯规则。普通文本段落以单换行分隔。Context 保持响应式，鼠标、程序化提交和键盘提交在调用时重新读取文档并校验资格。Core 从同一文档读取正文和有序结构化数据，合并相邻文本并去除零宽字符。Vue 组装外部载荷。
 
 提交资格检查在禁用或加载时跳过编辑器读取，有非空白正文时跳过 Mention 遍历，仅在启用长度限制时统计字数。
 
@@ -53,6 +53,8 @@ Vue 从编辑器读取正文和 Mention 状态，再调用 Core 纯规则。普�
 基础扩展工厂、IME 判定及纯文本粘贴处理通过 `@opentiny/tiny-robot-core/sender/editor` 提供 ESM、CJS 及对应声明。根入口和 `/sender` 可在无 DOM 或 Tiptap 的环境消费。Vue 负责实例生命周期、响应式占位符及模型同步，用户扩展追加在基础扩展之后。
 
 存在非空纯文本时优先使用纯文本，CRLF 和 CR 归一为 LF。单行模式用空格替换换行，多行模式保留首尾及连续空段落。模板块内保留文本换行及节点身份。多行粘贴独立于前序输入撤销，保留撤销和重做的选区语义。读取、复制、模型回写和普通文本提交均以一个 LF 分隔段落。
+
+Mention、Suggestion 和 Template 的编辑逻辑与每个 Editor 的插件状态由 Core 的 `@opentiny/tiny-robot-core/sender/editor` 提供。Vue 保留 NodeView、候选浮层和响应式配置。普通数组模板由宿主显式调用 `editor.commands.setTemplateData(items)`，Vue Ref 模板自动同步。模板 block 和 select 的零宽补位事务保留 `TEMPLATE_ZERO_WIDTH_REPAIR` metadata。
 
 ## 7. Verification & References
 

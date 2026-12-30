@@ -4,10 +4,18 @@
 
 import { ref, watch, onBeforeUnmount, nextTick, toRef } from 'vue'
 import { useEditor as useTiptapEditor } from '@tiptap/vue-3'
-import { createSenderEditorExtensions, handleSenderPlainTextPaste } from '@opentiny/tiny-robot-core/sender/editor'
+import {
+  createSenderEditorExtensions,
+  getMentions,
+  handleSenderPlainTextPaste,
+  NODE_TYPE_NAMES,
+} from '@opentiny/tiny-robot-core/sender/editor'
 import type { SenderEmits, UseEditorReturn } from '../index.type'
 import type { SenderPropsWithDefaults } from '../index.vue'
-import { NODE_TYPE_NAMES } from '../extensions/constants'
+
+function isSameModel(editor: NonNullable<UseEditorReturn['editor']['value']>, value: string | undefined) {
+  return value === editor.getText({ blockSeparator: '\n' }) && (value !== '' || getMentions(editor).length === 0)
+}
 
 /**
  * 编辑器 Hook
@@ -70,9 +78,9 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
               if (isComposing.value || currentEditor.view.composing) return
 
               hasPendingModelValue.value = false
-              const externalValue = props.modelValue ?? ''
-              if (externalValue !== currentEditor.getText({ blockSeparator: '\n' })) {
-                currentEditor.commands.setContent(externalValue, { emitUpdate: false })
+              const externalValue = props.modelValue
+              if (!isSameModel(currentEditor, externalValue)) {
+                currentEditor.commands.setContent(externalValue ?? '', { emitUpdate: false })
               }
             }, 0)
           }
@@ -117,7 +125,7 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
         return
       }
 
-      if (newValue !== currentEditor.getText({ blockSeparator: '\n' })) {
+      if (!isSameModel(currentEditor, newValue)) {
         currentEditor.commands.setContent(newValue ?? '', { emitUpdate: false })
       }
     },

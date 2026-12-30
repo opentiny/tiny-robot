@@ -577,7 +577,7 @@ try {
   }
   const editorSpecifier = '@opentiny/tiny-robot-core/sender/editor'
   const assertEditor =
-    "if (!editor.createSenderEditorExtensions().some(({ name }) => name === 'senderImeGuard') || typeof editor.handleSenderPlainTextPaste !== 'function' || editor.isImeKeyEvent({ isComposing: true }) !== true || editor.hasCompositionTransaction([])) throw new Error('Core Sender editor exports mismatch');"
+    "if (!editor.createSenderEditorExtensions().some(({ name }) => name === 'senderImeGuard') || typeof editor.handleSenderPlainTextPaste !== 'function' || editor.isImeKeyEvent({ isComposing: true }) !== true || editor.hasCompositionTransaction([]) || editor.BaseMention.name !== 'mention' || editor.BaseTemplate.name !== 'template' || typeof editor.getSenderSubmission !== 'function') throw new Error('Core Sender editor exports mismatch');"
   run(process.execPath, ['-e', "const editor = require('" + editorSpecifier + "'); " + assertEditor], reactAppDir)
   run(
     process.execPath,
@@ -588,13 +588,20 @@ try {
 
   const editorTypeProbe = `
 import { Editor } from '@tiptap/core'
-import { createSenderEditorExtensions } from '@opentiny/tiny-robot-core/sender/editor'
+import { BaseMention, BaseTemplate, createSenderEditorExtensions, getSenderSubmission, type StructuredDataItem } from '@opentiny/tiny-robot-core/sender/editor'
 
-const editor = new Editor({ extensions: createSenderEditorExtensions() })
+const editor = new Editor({ extensions: createSenderEditorExtensions({ extensions: [BaseMention, BaseTemplate] }) })
 const undone: boolean = editor.commands.undo()
 const redone: boolean = editor.commands.redo()
 const characterCount: number = editor.storage.characterCount.characters()
-void [undone, redone, characterCount]
+const mention: boolean = editor.commands.insertMention({ label: 'Ada', value: 'ada' })
+const deleted: boolean = editor.commands.deleteMention('ada')
+const template: boolean = editor.commands.setTemplateData([{ type: 'block', content: 'draft' }])
+const block: boolean = editor.commands.insertTemplate({ content: 'draft' })
+const select: boolean = editor.commands.insertTemplateSelect({ value: 'one' })
+const focused: boolean = editor.commands.focusFirstTemplate()
+const data: StructuredDataItem[] | undefined = getSenderSubmission(editor).structuredData
+void [undone, redone, characterCount, mention, deleted, template, block, select, focused, data]
 `
   for (const extension of ['mts', 'cts']) {
     const probe = 'sender-editor.' + extension

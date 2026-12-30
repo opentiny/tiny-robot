@@ -6,8 +6,7 @@
  * - 处理模式切换逻辑
  */
 
-import { isKey } from '../extensions/utils'
-import { isImeKeyEvent } from '@opentiny/tiny-robot-core/sender/editor'
+import { isImeKeyEvent, isKey } from '@opentiny/tiny-robot-core/sender/editor'
 import type { UseKeyboardShortcutsParams, UseKeyboardShortcutsReturn } from '../index.type'
 
 /**

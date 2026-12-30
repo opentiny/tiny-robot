@@ -4,11 +4,14 @@ import { NodeViewWrapper } from '@tiptap/vue-3'
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { computePosition, flip, shift, offset, autoUpdate } from '@floating-ui/dom'
 import { IconArrowDown } from '@opentiny/tiny-robot-svgs'
-import { TemplateSelectDropdownPluginKey } from './plugins'
+
 import type { SelectOption, TemplateOptions } from '../types'
-import { closeAllDropdowns, setupClickOutside } from './dropdown-manager'
+import { setupClickOutside } from './dropdown-manager'
 import { useTeleportTarget } from '../../../../shared/composables'
-import { isImeKeyEvent } from '@opentiny/tiny-robot-core/sender/editor'
+import {
+  getTemplateSelectKeyboardAction,
+  TemplateSelectDropdownPluginKey,
+} from '@opentiny/tiny-robot-core/sender/editor'
 
 interface NodeAttrs {
   id: string
@@ -65,14 +68,16 @@ const toggleDropdown = () => {
   }
 }
 
+/**
+ * 打开下拉菜单
+ */
 const openDropdown = async () => {
   // 关闭其他下拉菜单（单例模式）
-  closeAllDropdowns()
-
   showDropdown.value = true
 
   // 更新 ProseMirror 插件状态
   if (props.editor?.view) {
+    // 关闭之前打开的下拉菜单
     const view = props.editor.view
     const tr = view.state.tr
     tr.setMeta(TemplateSelectDropdownPluginKey, {
@@ -99,12 +104,15 @@ const openDropdown = async () => {
   }
 }
 
-const closeDropdown = async () => {
+/**
+ * 关闭下拉菜单
+ */
+const closeDropdown = () => {
   showDropdown.value = false
   highlightedIndex.value = -1
 
   // 更新 ProseMirror 插件状态
-  if (props.editor?.view) {
+  if (!props.editor.isDestroyed && getCurrentOpenDropdown() === props.node.attrs.id) {
     const view = props.editor.view
     const tr = view.state.tr
     tr.setMeta(TemplateSelectDropdownPluginKey, {
@@ -124,6 +132,15 @@ const closeDropdown = async () => {
     cleanupAutoUpdate()
     cleanupAutoUpdate = null
   }
+}
+
+/**
+ * 获取当前打开的下拉菜单 ID
+ */
+const getCurrentOpenDropdown = () => TemplateSelectDropdownPluginKey.getState(props.editor.state)?.selectId
+
+const syncDropdown = () => {
+  if (showDropdown.value && getCurrentOpenDropdown() !== props.node.attrs.id) closeDropdown()
 }
 
 const selectOption = (option: SelectOption) => {
@@ -162,52 +179,20 @@ const updatePosition = () => {
 
 const handleKeyDown = (event: KeyboardEvent) => {
   if (!showDropdown.value) return
-  if (isImeKeyEvent(event, props.editor.view)) return
-
-  switch (event.key) {
-    case 'ArrowUp':
-      event.preventDefault()
-      navigateUp()
-      break
-    case 'ArrowDown':
-      event.preventDefault()
-      navigateDown()
-      break
-    case 'Enter':
-      event.preventDefault()
-      selectHighlightedOption()
-      break
-    case 'Escape':
-      event.preventDefault()
-      closeDropdown()
-      break
-  }
-}
-
-const navigateUp = () => {
-  if (highlightedIndex.value === -1) {
-    // 如果没有高亮，从最后一个开始
-    highlightedIndex.value = props.node.attrs.options.length - 1
-  } else if (highlightedIndex.value <= 0) {
-    // 循环到最后一个
-    highlightedIndex.value = props.node.attrs.options.length - 1
+  const targetEditor = event.composedPath().find((target) => target instanceof Element && target.matches('.tiptap'))
+  if (targetEditor && targetEditor !== props.editor.view.dom) return
+  const options = props.node.attrs.options
+  const action = getTemplateSelectKeyboardAction(props.editor.view, event, highlightedIndex.value, options.length)
+  if (action === undefined) return
+  event.preventDefault()
+  if (typeof action === 'number') {
+    highlightedIndex.value = action
+    scrollToHighlighted()
+  } else if (action === 'select') {
+    selectOption(options[highlightedIndex.value])
   } else {
-    highlightedIndex.value -= 1
+    closeDropdown()
   }
-  scrollToHighlighted()
-}
-
-const navigateDown = () => {
-  if (highlightedIndex.value === -1) {
-    // 如果没有高亮，从第一个开始
-    highlightedIndex.value = 0
-  } else if (highlightedIndex.value >= props.node.attrs.options.length - 1) {
-    // 循环到第一个
-    highlightedIndex.value = 0
-  } else {
-    highlightedIndex.value += 1
-  }
-  scrollToHighlighted()
 }
 
 const scrollToHighlighted = () => {
@@ -224,23 +209,15 @@ const scrollToHighlighted = () => {
   })
 }
 
-const selectHighlightedOption = () => {
-  // 只有当有高亮选项时才选择
-  if (highlightedIndex.value >= 0 && highlightedIndex.value < props.node.attrs.options.length) {
-    selectOption(props.node.attrs.options[highlightedIndex.value])
-  } else {
-    // 如果没有高亮选项，关闭下拉菜单
-    closeDropdown()
-  }
-}
-
 // 生命周期
 onMounted(() => {
   document.addEventListener('keydown', handleKeyDown)
+  props.editor.on('transaction', syncDropdown)
 })
 
 onUnmounted(() => {
   document.removeEventListener('keydown', handleKeyDown)
+  props.editor.off('transaction', syncDropdown)
   if (cleanupClickOutside) {
     cleanupClickOutside()
   }

@@ -6,10 +6,9 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import type { Node as PMNode } from '@tiptap/pm/model'
-import { ZERO_WIDTH_CHAR } from '../utils'
-import { NODE_TYPE_NAMES, PLUGIN_KEY_NAMES, TEMPLATE_ZERO_WIDTH_REPAIR } from '../../constants'
-import { isAnyKey, isKey } from '../../utils'
-import { hasCompositionTransaction, isImeKeyEvent } from '@opentiny/tiny-robot-core/sender/editor'
+import { NODE_TYPE_NAMES, PLUGIN_KEY_NAMES, TEMPLATE_ZERO_WIDTH_REPAIR, ZERO_WIDTH_CHAR } from '../../constants'
+import { isKey } from '../../utils/keyboard'
+import { hasCompositionTransaction, isImeKeyEvent } from '../../../ime'
 
 /**
  * Template Select 下拉菜单状态
@@ -33,6 +32,8 @@ export const TemplateSelectDropdownPluginKey = new PluginKey<TemplateSelectDropd
 )
 
 /**
+ * 下拉菜单管理器（单例模式）
+ * 单例范围为 Editor。
  * 下拉菜单状态管理插件
  * 用于在 ProseMirror 插件状态中跟踪下拉菜单的打开/关闭状态
  */
@@ -40,6 +41,7 @@ export function selectDropdownStatePlugin() {
   return new Plugin({
     key: TemplateSelectDropdownPluginKey,
 
+    // 全局状态：当前打开的下拉菜单 ID
     state: {
       init(): TemplateSelectDropdownState {
         return {
@@ -53,6 +55,7 @@ export function selectDropdownStatePlugin() {
 
         if (meta) {
           if (meta.type === 'open') {
+            // 关闭之前打开的下拉菜单
             return {
               isOpen: true,
               selectId: meta.selectId,
@@ -60,6 +63,7 @@ export function selectDropdownStatePlugin() {
           }
 
           if (meta.type === 'close') {
+            // 关闭所有下拉菜单
             return {
               isOpen: false,
               selectId: null,
@@ -67,7 +71,13 @@ export function selectDropdownStatePlugin() {
           }
         }
 
-        return state
+        if (!state.isOpen || !tr.docChanged) return state
+        let found = false
+        tr.doc.descendants((node) => {
+          if (node.type.name === NODE_TYPE_NAMES.TEMPLATE_SELECT && node.attrs.id === state.selectId) found = true
+          return !found
+        })
+        return found ? state : { isOpen: false, selectId: null }
       },
     },
   })
@@ -119,6 +129,31 @@ export function selectZeroWidthPlugin() {
 /**
  * 键盘导航插件
  */
+export function getTemplateSelectKeyboardAction(
+  view: EditorView,
+  event: KeyboardEvent,
+  index: number,
+  count: number,
+): number | 'select' | 'close' | undefined {
+  if (isImeKeyEvent(event, view)) return
+  switch (event.key) {
+    case 'ArrowUp':
+      // 如果没有高亮，从最后一个开始
+      // 循环到最后一个
+      return index <= 0 ? count - 1 : index - 1
+    case 'ArrowDown':
+      // 如果没有高亮，从第一个开始
+      // 循环到第一个
+      return index >= count - 1 ? 0 : index + 1
+    case 'Enter':
+      // 只有当有高亮选项时才选择
+      // 如果没有高亮选项，关闭下拉菜单
+      return index >= 0 && index < count ? 'select' : 'close'
+    case 'Escape':
+      return 'close'
+  }
+}
+
 export function selectKeyboardPlugin() {
   return new Plugin({
     key: new PluginKey(PLUGIN_KEY_NAMES.TEMPLATE_SELECT_KEYBOARD),
@@ -134,7 +169,7 @@ export function selectKeyboardPlugin() {
         // 如果有下拉菜单打开，拦截键盘事件让 Vue 组件处理
         const dropdownState = TemplateSelectDropdownPluginKey.getState(view.state)
         if (dropdownState?.isOpen) {
-          if (isAnyKey(event, ['ENTER', 'ARROW_UP', 'ARROW_DOWN', 'ESCAPE'])) {
+          if (getTemplateSelectKeyboardAction(view, event, -1, 0) !== undefined) {
             // 返回 true 表示"已处理"，阻止事件继续传播到 useSenderCore
             return true
           }

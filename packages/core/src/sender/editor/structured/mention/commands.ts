@@ -3,8 +3,8 @@
  */
 
 import type { Editor } from '@tiptap/core'
-import { generateId } from '../utils'
-import type { MentionAttrs } from './types'
+import { generateId } from '../utils/id-generator'
+import type { MentionAttrs } from '../types'
 import { NODE_TYPE_NAMES } from '../constants'
 
 /**

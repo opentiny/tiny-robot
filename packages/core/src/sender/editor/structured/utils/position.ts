@@ -55,7 +55,19 @@ export function findTextRange(
   }
 
   // 计算绝对位置范围
-  const from = $from.start() + lastCharIndex
+  // Inline container boundaries occupy document positions without contributing
+  // characters to textBetween. Resolve the matched text offset back to the node.
+  let textOffset = 0
+  let from = $from.start()
+  $from.parent.nodesBetween(0, $from.parentOffset, (node, pos) => {
+    if (!node.isText && !node.isLeaf) return true
+    const length = node.isText ? Math.min(node.text!.length, $from.parentOffset - pos) : 1
+    if (lastCharIndex >= textOffset && lastCharIndex < textOffset + length) {
+      from = $from.start() + pos + lastCharIndex - textOffset
+    }
+    textOffset += length
+    return false
+  })
   const to = $from.pos
 
   return {

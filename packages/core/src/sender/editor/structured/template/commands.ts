@@ -4,8 +4,8 @@
 
 import type { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
-import { generateId } from '../utils'
-import type { TemplateItem, TemplateAttrs, TemplateSelectAttrs } from './types'
+import { generateId } from '../utils/id-generator'
+import type { TemplateItem, TemplateAttrs, TemplateSelectAttrs } from '../types'
 import { NODE_TYPE_NAMES, USER_API_TYPES } from '../constants'
 
 // ProseMirror Node 类型
@@ -123,10 +123,10 @@ export const templateCommands = {
   focusFirstTemplate:
     () =>
     ({ editor }: { editor: Editor }) => {
-      const blocks = getAllTemplates(editor)
-
       // 使用 setTimeout 确保在文档更新后执行
       setTimeout(() => {
+        if (editor.isDestroyed) return
+        const blocks = getAllTemplates(editor)
         const { state, view } = editor
         const tr = state.tr
 

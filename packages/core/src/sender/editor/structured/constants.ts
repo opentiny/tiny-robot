@@ -98,3 +98,10 @@ export const KEYBOARD_KEYS = {
   /** 空格键 */
   SPACE: ' ',
 } as const
+
+/**
+ * 零宽字符常量
+ * Unicode: U+200B (Zero Width Space)
+ * HTML Entity: &#8203;
+ */
+export const ZERO_WIDTH_CHAR = '\u200B'
