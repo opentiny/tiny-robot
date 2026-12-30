@@ -6,6 +6,7 @@ export {
   TrAnchorMarkerDirective,
   TrAnchorSearchDirective,
 } from './anchor/anchor-templates'
+export * from './config-provider'
 export * from './model-selector'
 export { TrAttachmentsComponent } from './attachments/attachments.component'
 export type { AttachmentIcon, AttachmentMouseEvent, FileTypeMatcher } from './attachments/attachments.component'

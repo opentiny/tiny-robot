@@ -269,6 +269,38 @@ test('checkPackageSubpathExports enforces ESM/CJS export parity with src/*/index
   }
   assert.deepEqual(checkPackageSubpathExports(validPkg, ['dom'], 'packages/core'), [])
 
+  const nestedLocalePkg = {
+    exports: {
+      ...validPkg.exports,
+      './locales/en-US': {
+        import: { types: './dist/locales/en-US/index.d.ts', default: './dist/locales/en-US/index.js' },
+        require: { types: './dist/locales/en-US/index.d.cts', default: './dist/locales/en-US/index.cjs' },
+      },
+      './locales/en-US/model-selector': {
+        import: {
+          types: './dist/locales/en-US/model-selector.d.ts',
+          default: './dist/locales/en-US/model-selector.js',
+        },
+        require: {
+          types: './dist/locales/en-US/model-selector.d.cts',
+          default: './dist/locales/en-US/model-selector.cjs',
+        },
+      },
+    },
+  }
+  assert.deepEqual(
+    checkPackageSubpathExports(
+      nestedLocalePkg,
+      [
+        { subpath: 'dom', distBase: 'dom/index' },
+        { subpath: 'locales/en-US', distBase: 'locales/en-US/index' },
+        { subpath: 'locales/en-US/model-selector', distBase: 'locales/en-US/model-selector' },
+      ],
+      'packages/core',
+    ),
+    [],
+  )
+
   const brokenPkg = {
     exports: {
       '.': {
@@ -508,11 +540,7 @@ test('checkVisualSpecContent enforces visual harness usage and blocks unauthoriz
     })
   `
   assert.deepEqual(
-    checkVisualSpecContent(
-      safeTernaryOverride,
-      'packages/test/visual/specs/sender.visual.spec.ts',
-      populatedRegistry,
-    ),
+    checkVisualSpecContent(safeTernaryOverride, 'packages/test/visual/specs/sender.visual.spec.ts', populatedRegistry),
     [],
   )
 

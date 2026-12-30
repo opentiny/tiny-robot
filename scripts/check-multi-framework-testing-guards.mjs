@@ -368,7 +368,13 @@ export function parseRegisteredVisualExceptions(markdown) {
     if (!issueCell || issueCell === 'Tracking Issue' || issueCell === '—' || issueCell === '-') continue
     const slashIdx = rawScenario.indexOf('/')
     const component = (slashIdx === -1 ? rawScenario : rawScenario.slice(0, slashIdx)).trim().toLowerCase()
-    const scenarioName = slashIdx === -1 ? null : rawScenario.slice(slashIdx + 1).trim().toLowerCase() || null
+    const scenarioName =
+      slashIdx === -1
+        ? null
+        : rawScenario
+            .slice(slashIdx + 1)
+            .trim()
+            .toLowerCase() || null
     const entries = registered.get(issueCell) ?? []
     entries.push({
       scenario: rawScenario.toLowerCase(),
@@ -932,8 +938,7 @@ export function checkVisualSpecContent(content, fileLabel, registeredExceptions 
 
   const collectOverrides = (node) => {
     if (ts.isPropertyAssignment(node)) {
-      const propName =
-        ts.isIdentifier(node.name) || ts.isStringLiteral(node.name) ? node.name.text : null
+      const propName = ts.isIdentifier(node.name) || ts.isStringLiteral(node.name) ? node.name.text : null
       if (propName && VISUAL_OVERRIDE_PROPS.has(propName)) {
         overrideNodes.push({ propNode: node, propName })
       }
@@ -982,7 +987,6 @@ export function checkVisualSpecContent(content, fileLabel, registeredExceptions 
 
   return violations
 }
-
 
 /**
  * Checks a workspace file's imports for boundary and public-entry rules.
@@ -1040,16 +1044,20 @@ export function checkPackageSubpathExports(pkgJson, srcSubpaths, pkgLabel) {
   const violations = []
   const exportsMap = pkgJson.exports ?? {}
 
-  const checkEntry = (key, distPrefix) => {
+  const normalizedEntries = srcSubpaths.map((item) =>
+    typeof item === 'string' ? { subpath: item, distBase: `${item}/index` } : item,
+  )
+
+  const checkEntry = (key, distBase) => {
     const entry = exportsMap[key]
     if (!entry || typeof entry !== 'object') {
       violations.push(`${pkgLabel}: package.json exports missing subpath "${key}"`)
       return
     }
-    const expectedImportJs = `./dist/${distPrefix}index.js`
-    const expectedImportDts = `./dist/${distPrefix}index.d.ts`
-    const expectedRequireCjs = `./dist/${distPrefix}index.cjs`
-    const expectedRequireDcts = `./dist/${distPrefix}index.d.cts`
+    const expectedImportJs = `./dist/${distBase}.js`
+    const expectedImportDts = `./dist/${distBase}.d.ts`
+    const expectedRequireCjs = `./dist/${distBase}.cjs`
+    const expectedRequireDcts = `./dist/${distBase}.d.cts`
     if (entry.import?.default !== expectedImportJs || entry.import?.types !== expectedImportDts) {
       violations.push(
         `${pkgLabel}: exports["${key}"].import must map to { types: "${expectedImportDts}", default: "${expectedImportJs}" }`,
@@ -1062,10 +1070,10 @@ export function checkPackageSubpathExports(pkgJson, srcSubpaths, pkgLabel) {
     }
   }
 
-  checkEntry('.', '')
-  const subpathSet = new Set(srcSubpaths)
-  for (const name of srcSubpaths) {
-    checkEntry(`./${name}`, `${name}/`)
+  checkEntry('.', 'index')
+  const subpathSet = new Set(normalizedEntries.map((item) => item.subpath))
+  for (const { subpath, distBase } of normalizedEntries) {
+    checkEntry(`./${subpath}`, distBase)
   }
 
   for (const key of Object.keys(exportsMap)) {
@@ -1073,7 +1081,7 @@ export function checkPackageSubpathExports(pkgJson, srcSubpaths, pkgLabel) {
     if (!key.startsWith('./')) continue
     const subpathName = key.slice(2)
     if (!subpathSet.has(subpathName)) {
-      violations.push(`${pkgLabel}: package.json exports["${key}"] has no matching src/${subpathName}/index.ts entry`)
+      violations.push(`${pkgLabel}: package.json exports["${key}"] has no matching src entry for "${subpathName}"`)
     }
   }
 
@@ -1082,10 +1090,37 @@ export function checkPackageSubpathExports(pkgJson, srcSubpaths, pkgLabel) {
 
 function discoverSubpaths(srcDir) {
   if (!existsSync(srcDir)) return []
-  return readdirSync(srcDir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && existsSync(resolve(srcDir, entry.name, 'index.ts')))
-    .map((entry) => entry.name)
-    .sort()
+  const entries = []
+  for (const entry of readdirSync(srcDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    if (entry.name === 'locales') {
+      const localesDir = resolve(srcDir, 'locales')
+      for (const langDir of readdirSync(localesDir, { withFileTypes: true })) {
+        if (!langDir.isDirectory()) continue
+        const langPath = resolve(localesDir, langDir.name)
+        for (const file of readdirSync(langPath, { withFileTypes: true })) {
+          if (!file.isFile() || !file.name.endsWith('.ts') || file.name.endsWith('.d.ts')) continue
+          const stem = file.name.slice(0, -3)
+          if (stem === 'index') {
+            entries.push({
+              subpath: `locales/${langDir.name}`,
+              distBase: `locales/${langDir.name}/index`,
+            })
+          } else {
+            entries.push({
+              subpath: `locales/${langDir.name}/${stem}`,
+              distBase: `locales/${langDir.name}/${stem}`,
+            })
+          }
+        }
+      }
+      continue
+    }
+    if (existsSync(resolve(srcDir, entry.name, 'index.ts'))) {
+      entries.push({ subpath: entry.name, distBase: `${entry.name}/index` })
+    }
+  }
+  return entries.sort((a, b) => a.subpath.localeCompare(b.subpath))
 }
 
 export function runMultiFrameworkGuards(rootDir = defaultRootDir) {
