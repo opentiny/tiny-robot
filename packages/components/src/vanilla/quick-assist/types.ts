@@ -1,3 +1,5 @@
+import type { VanillaI18nSource } from '../locale/types'
+
 /** A placement preference. start/end extend outward from the selected line's left/right edge. */
 export type QuickAssistPlacement = 'top' | 'bottom' | 'auto' | 'top-start' | 'top-end' | 'bottom-start' | 'bottom-end'
 
@@ -253,6 +255,8 @@ export interface QuickAssistMessages {
 export interface QuickAssistOptions {
   root?: Document
   enabled?: boolean
+  /** Optional instance-level i18n source (takes highest priority and isolates from Document-level locale). */
+  i18n?: VanillaI18nSource
   adapter: AIAdapter
   include?: string[]
   exclude?: string[]

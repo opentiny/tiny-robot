@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "allowImportingTsExtensions": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "declarationDir": "./dist/vanilla/locales",
+    "rootDir": "./src/vanilla/locales"
+  },
+  "include": ["src/vanilla/locales/**/*.ts"]
+}

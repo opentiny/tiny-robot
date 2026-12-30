@@ -1,4 +1,6 @@
-import { DEFAULT_INPUT, DEFAULT_MESSAGES, DEFAULT_SELECTION } from '../defaults'
+import { DEFAULT_INPUT, DEFAULT_SELECTION } from '../defaults'
+import { bindVanillaLocale, VANILLA_DEFAULT_LOCALE_VIEW, wrapVanillaLocaleView } from '../../locale/service'
+import type { VanillaLocaleView } from '../../locale/types'
 import { QuickAssistStageError } from './errors'
 import { copyContext, snapshotContextData } from '../context/value'
 import { createContextModule } from '../context'
@@ -10,10 +12,12 @@ import { createQuickAssistUI } from '../ui'
 import type {
   QuickAssistActivation,
   QuickAssistContextModule,
+  QuickAssistExplicitTextOptions,
   QuickAssistRecommendationModule,
   QuickAssistSelectionModule,
   QuickAssistSession,
   QuickAssistUI,
+  ResolvedQuickAssistCopy,
   ResolvedQuickAssistOptions,
 } from './types'
 import type {
@@ -37,10 +41,41 @@ function currentDocument(options: QuickAssistOptions): Document {
   return root
 }
 
+function resolveQuickAssistCopy(
+  explicit: QuickAssistExplicitTextOptions,
+  rawView: VanillaLocaleView,
+): ResolvedQuickAssistCopy {
+  const view = wrapVanillaLocaleView(rawView)
+  return {
+    triggerLabel: explicit.triggerLabel ?? view.t('quickAssist.triggerLabel'),
+    inputPlaceholder: explicit.inputPlaceholder ?? view.t('quickAssist.inputPlaceholder'),
+    inputAriaLabel: explicit.inputAriaLabel ?? view.t('quickAssist.inputAriaLabel'),
+    submitLabel: explicit.submitLabel ?? view.t('quickAssist.submitLabel'),
+    maxLengthExceededMessage: explicit.maxLengthExceededMessage ?? view.t('quickAssist.maxLengthExceededMessage'),
+    maxTextLengthExceededMessage:
+      explicit.maxTextLengthExceededMessage ?? view.t('quickAssist.maxTextLengthExceededMessage'),
+    suggestionsAriaLabel: view.t('quickAssist.suggestionsAriaLabel'),
+    loading: explicit.loading ?? view.t('quickAssist.loading'),
+    empty: explicit.empty ?? view.t('quickAssist.empty'),
+    error: explicit.error ?? view.t('quickAssist.error'),
+    domLang: view.domLang,
+    domDir: view.domDir,
+  }
+}
+
 function normalizeOptions(input: QuickAssistOptions): ResolvedQuickAssistOptions {
   if (!input || typeof input !== 'object') throw new Error('QuickAssist options must be an object')
   if (!input.adapter || typeof input.adapter.submit !== 'function') {
     throw new Error('QuickAssist requires an adapter with a submit function')
+  }
+  if (
+    input.i18n !== undefined &&
+    (!input.i18n ||
+      typeof input.i18n !== 'object' ||
+      typeof input.i18n.getSnapshot !== 'function' ||
+      typeof input.i18n.subscribe !== 'function')
+  ) {
+    throw new Error('QuickAssist i18n must be a valid I18nSource')
   }
   if (input.validateSuggestion !== undefined && typeof input.validateSuggestion !== 'function') {
     throw new Error('QuickAssist validateSuggestion must be a function')
@@ -53,10 +88,10 @@ function normalizeOptions(input: QuickAssistOptions): ResolvedQuickAssistOptions
     maxRows: input.input?.maxRows ?? DEFAULT_INPUT.maxRows,
     maxLength: input.input?.maxLength ?? undefined,
     autoFill: input.input?.autoFill ?? DEFAULT_INPUT.autoFill,
-    placeholder: input.input?.placeholder ?? DEFAULT_INPUT.placeholder,
-    ariaLabel: input.input?.ariaLabel ?? DEFAULT_INPUT.ariaLabel,
-    submitLabel: input.input?.submitLabel ?? DEFAULT_INPUT.submitLabel,
-    maxLengthExceededMessage: input.input?.maxLengthExceededMessage ?? DEFAULT_INPUT.maxLengthExceededMessage,
+    placeholder: input.input?.placeholder,
+    ariaLabel: input.input?.ariaLabel,
+    submitLabel: input.input?.submitLabel,
+    maxLengthExceededMessage: input.input?.maxLengthExceededMessage,
   }
   if (!Number.isInteger(inputOptions.maxRows) || inputOptions.maxRows <= 0) {
     throw new Error('QuickAssist input.maxRows must be a positive integer')
@@ -102,7 +137,17 @@ function normalizeOptions(input: QuickAssistOptions): ResolvedQuickAssistOptions
   if (!Number.isInteger(nearbyMaxLength) || nearbyMaxLength <= 0) {
     throw new Error('QuickAssist nearbyContext.maxLength must be a positive integer')
   }
-  const messages = { ...DEFAULT_MESSAGES, ...(input.messages ?? {}) }
+  const explicitText: QuickAssistExplicitTextOptions = {
+    triggerLabel: triggerInput.label,
+    inputPlaceholder: inputOptions.placeholder,
+    inputAriaLabel: inputOptions.ariaLabel,
+    submitLabel: inputOptions.submitLabel,
+    maxLengthExceededMessage: inputOptions.maxLengthExceededMessage,
+    maxTextLengthExceededMessage: selectionInput.maxTextLengthExceededMessage,
+    loading: input.messages?.loading,
+    empty: input.messages?.empty,
+    error: input.messages?.error,
+  }
   return {
     ...input,
     root: currentDocument(input),
@@ -110,17 +155,17 @@ function normalizeOptions(input: QuickAssistOptions): ResolvedQuickAssistOptions
     include: [...(input.include ?? [])],
     exclude: [...(input.exclude ?? [])],
     maxSuggestions,
+    explicitText,
     input: inputOptions,
     selection: {
       forwardOnly,
       maxTextLength,
-      maxTextLengthExceededMessage:
-        selectionInput.maxTextLengthExceededMessage ?? DEFAULT_SELECTION.maxTextLengthExceededMessage,
+      maxTextLengthExceededMessage: selectionInput.maxTextLengthExceededMessage,
       validate: selectionInput.validate,
       validateActivation: selectionInput.validateActivation,
     },
     trigger: {
-      label: triggerInput.label ?? '智能帮助',
+      label: triggerInput.label,
       showDelay,
       offset,
       placement: triggerInput.placement ?? 'bottom-end',
@@ -129,7 +174,7 @@ function normalizeOptions(input: QuickAssistOptions): ResolvedQuickAssistOptions
       maxLength: nearbyMaxLength,
       blockSelectors: [...(nearbyInput.blockSelectors ?? [])],
     },
-    messages,
+    messages: input.messages ? { ...input.messages } : undefined,
   }
 }
 
@@ -159,9 +204,10 @@ function normalizeActivation(activation: QuickAssistActivation): QuickAssistActi
 
 /** Framework-free QuickAssist orchestration and lifecycle. */
 export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstance {
+  let rawOptions: QuickAssistOptions = { ...input }
   let resolved: ResolvedQuickAssistOptions
   try {
-    resolved = normalizeOptions(input)
+    resolved = normalizeOptions(rawOptions)
   } catch (error) {
     try {
       input?.onEvent?.({ type: 'error', sessionId: 0, stage: 'config', error: asError(error) })
@@ -179,6 +225,9 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
   let pointerDown = false
   let anchorCleanup: (() => void) | undefined
   let invalidationCleanup: (() => void) | undefined
+  let releaseLocaleSubscription: (() => void) | undefined
+  let currentLocaleView: VanillaLocaleView = VANILLA_DEFAULT_LOCALE_VIEW
+  let currentCopy: ResolvedQuickAssistCopy = resolveQuickAssistCopy(resolved.explicitText, currentLocaleView)
   const manualOwner = {}
   interface SourceRegistration {
     source: QuickAssistSelectionSource
@@ -806,7 +855,7 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
     resolved.root.defaultView?.removeEventListener('hashchange', onRoute)
   }
 
-  const createModules = (configuration: ResolvedQuickAssistOptions) => {
+  const createModules = (configuration: ResolvedQuickAssistOptions, initialCopy: ResolvedQuickAssistCopy) => {
     let nextSelection: QuickAssistSelectionModule | undefined
     let nextUI: QuickAssistUI | undefined
     try {
@@ -849,6 +898,7 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
         selection: configuration.selection,
         messages: configuration.messages,
         triggerLabel: configuration.trigger.label,
+        localeCopy: initialCopy,
         onCallbackError: (sessionId, error) => emitError(sessionId, 'callback', error),
       })
       return {
@@ -864,6 +914,83 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
     }
   }
 
+  const applyLocaleView = (nextView: VanillaLocaleView): void => {
+    if (destroyed) return
+    currentLocaleView = nextView
+    currentCopy = resolveQuickAssistCopy(resolved.explicitText, currentLocaleView)
+    ui?.updateLocale(currentCopy)
+    session?.refreshPosition?.()
+  }
+
+  interface StagedLocaleSubscription {
+    getLatestView: () => VanillaLocaleView
+    activate: () => void
+    release: () => void
+  }
+
+  const subscribeLocaleSource = (configuration: ResolvedQuickAssistOptions): StagedLocaleSubscription => {
+    let active = false
+    let released = false
+    let latestView: VanillaLocaleView
+
+    if (configuration.i18n) {
+      const source = configuration.i18n
+      let subscribing = true
+      const unsubscribe = source.subscribe(() => {
+        // Ignore synchronous notifications until subscribe() returns so a throwing getSnapshot()
+        // is caught below after `unsubscribe` is assigned and cannot leak the listener.
+        if (released || subscribing) return
+        const nextView = wrapVanillaLocaleView(source.getSnapshot())
+        latestView = nextView
+        if (active) {
+          applyLocaleView(nextView)
+        }
+      })
+      subscribing = false
+      try {
+        // Read after subscribe() succeeds so sources initializing during subscribe() are reflected.
+        latestView = wrapVanillaLocaleView(source.getSnapshot())
+      } catch (error) {
+        released = true
+        unsubscribe()
+        throw error
+      }
+      return {
+        getLatestView: () => latestView,
+        activate: () => {
+          active = true
+        },
+        release: () => {
+          if (released) return
+          released = true
+          active = false
+          unsubscribe()
+        },
+      }
+    }
+
+    const bound = bindVanillaLocale(configuration.root, (nextView) => {
+      if (released) return
+      latestView = nextView
+      if (active) {
+        applyLocaleView(nextView)
+      }
+    })
+    latestView = bound.view
+    return {
+      getLatestView: () => latestView,
+      activate: () => {
+        active = true
+      },
+      release: () => {
+        if (released) return
+        released = true
+        active = false
+        bound.release()
+      },
+    }
+  }
+
   const installModules = (modules: ReturnType<typeof createModules>): void => {
     selectionModule = modules.selection
     contextModule = modules.context
@@ -876,8 +1003,22 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
   }
 
   try {
-    installModules(createModules(resolved))
+    const initialLocale = subscribeLocaleSource(resolved)
+    releaseLocaleSubscription = initialLocale.release
+    currentLocaleView = initialLocale.getLatestView()
+    currentCopy = resolveQuickAssistCopy(resolved.explicitText, currentLocaleView)
+    const initialModules = createModules(resolved, currentCopy)
+    const latestInitialView = initialLocale.getLatestView()
+    if (latestInitialView !== currentLocaleView) {
+      currentLocaleView = latestInitialView
+      currentCopy = resolveQuickAssistCopy(resolved.explicitText, currentLocaleView)
+      initialModules.ui.updateLocale(currentCopy)
+    }
+    installModules(initialModules)
+    initialLocale.activate()
   } catch (error) {
+    releaseLocaleSubscription?.()
+    releaseLocaleSubscription = undefined
     emitError(0, 'config', error)
     throw error
   }
@@ -904,51 +1045,83 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
   const destroy = (): void => {
     if (destroyed) return
     destroyed = true
-    for (const entry of sources) unmountSource(entry)
-    sources.clear()
-    closeSession('destroy')
-    enabled = false
-    detachGlobalListeners()
-    unsubscribeSelection?.()
-    unsubscribeSelectionClear?.()
-    selectionModule.destroy?.()
-    ui.destroy()
+    const releaseLocale = releaseLocaleSubscription
+    releaseLocaleSubscription = undefined
+    try {
+      releaseLocale?.()
+    } finally {
+      for (const entry of sources) unmountSource(entry)
+      sources.clear()
+      closeSession('destroy')
+      enabled = false
+      detachGlobalListeners()
+      unsubscribeSelection?.()
+      unsubscribeSelectionClear?.()
+      selectionModule.destroy?.()
+      ui.destroy()
+    }
   }
   const updateOptions = (partial: Partial<QuickAssistOptions>): void => {
     if (destroyed) return
+    const startingVersion = optionsVersion
     // Public contract: supplied nested groups replace the previous group.
-    const merged = { ...resolved, ...partial } as QuickAssistOptions
+    const merged = { ...rawOptions, ...partial } as QuickAssistOptions
     let nextResolved: ResolvedQuickAssistOptions
+    let nextLocale: StagedLocaleSubscription | undefined
     let nextModules: ReturnType<typeof createModules>
+    const discardCandidate = (): void => {
+      nextLocale?.release()
+      nextModules?.selection.destroy?.()
+      nextModules?.ui.destroy()
+    }
     try {
       const nextRoot = currentDocument(merged)
       if (nextRoot !== resolved.root) {
         throw new Error('QuickAssist root cannot change in updateOptions; destroy and create a new instance')
       }
       nextResolved = normalizeOptions(merged)
-      nextModules = createModules(nextResolved)
+      const localeChanged = nextResolved.i18n !== resolved.i18n
+      if (localeChanged) {
+        nextLocale = subscribeLocaleSource(nextResolved)
+      }
+      const nextView = nextLocale ? nextLocale.getLatestView() : currentLocaleView
+      const nextCopy = resolveQuickAssistCopy(nextResolved.explicitText, nextView)
+      nextModules = createModules(nextResolved, nextCopy)
     } catch (error) {
+      nextLocale?.release()
       emitError(session?.id ?? 0, 'config', error)
       throw error
     }
-    const startingVersion = optionsVersion
+    if (destroyed || optionsVersion !== startingVersion) {
+      discardCandidate()
+      return
+    }
     closeSession('update')
     const shouldEnable = partial.enabled === undefined ? enabled : nextResolved.enabled
     if (destroyed || optionsVersion !== startingVersion) {
-      nextModules.selection.destroy?.()
-      nextModules.ui.destroy()
+      discardCandidate()
       return
     }
     if (enabled) disable()
     unsubscribeSelection?.()
     selectionModule.destroy?.()
     ui.destroy()
+    const prevRelease = nextLocale ? releaseLocaleSubscription : undefined
+    if (nextLocale) {
+      releaseLocaleSubscription = nextLocale.release
+      currentLocaleView = nextLocale.getLatestView()
+    }
     enabled = false
+    rawOptions = merged
     resolved = nextResolved
+    currentCopy = resolveQuickAssistCopy(resolved.explicitText, currentLocaleView)
+    nextModules.ui.updateLocale(currentCopy)
     optionsVersion += 1
     installModules(nextModules)
+    nextLocale?.activate()
     if (shouldEnable) enable()
     else enabled = false
+    prevRelease?.()
   }
 
   if (resolved.enabled) enable()

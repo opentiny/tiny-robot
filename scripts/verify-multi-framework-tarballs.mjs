@@ -189,13 +189,27 @@ try {
   }
   assert(corePkg.exports['./locales/zh-CN'], 'core ./locales/zh-CN export missing')
   assert(corePkg.exports['./locales/en-US'], 'core ./locales/en-US export missing')
-  // Verify standalone locale bundle stays small and does not bundle the full i18n store
-  const coreEnEsm = fs.readFileSync(path.join(unpacked.core, corePkg.exports['./locales/en-US'].import.default), 'utf8')
-  assert(!coreEnEsm.includes('createI18nStore'), 'core locale pack must not bundle createI18nStore')
+  assert(corePkg.exports['./locales/en-US/model-selector'], 'core ./locales/en-US/model-selector export missing')
+  // Verify standalone single-component locale bundle stays small and does not bundle the full i18n store
+  const coreMsEnEsm = fs.readFileSync(
+    path.join(unpacked.core, corePkg.exports['./locales/en-US/model-selector'].import.default),
+    'utf8',
+  )
+  assert(!coreMsEnEsm.includes('createI18nStore'), 'core single-component locale pack must not bundle createI18nStore')
 
   // 1b. Vue (@opentiny/tiny-robot) ESM + .d.ts checks, pure-data locale subpaths, and non-zh-CN default exclusion
   const vuePkg = readPkg('components')
-  for (const subpath of ['.', './locales/zh-CN', './locales/en-US']) {
+  for (const subpath of [
+    '.',
+    './locales/zh-CN',
+    './locales/zh-CN/model-selector',
+    './locales/en-US',
+    './locales/en-US/model-selector',
+    './vanilla/locales/zh-CN',
+    './vanilla/locales/zh-CN/quick-assist',
+    './vanilla/locales/en-US',
+    './vanilla/locales/en-US/quick-assist',
+  ]) {
     const entry = vuePkg.exports?.[subpath]
     assert(entry && typeof entry === 'object', `components: export "${subpath}" missing`)
     assert(
@@ -214,7 +228,18 @@ try {
       )
     }
   }
-  for (const rel of ['dist/index.js', 'dist/config-provider/index.js']) {
+  assert(
+    fs.existsSync(path.join(unpacked.components, 'dist/vanilla/locales/en-US.global.js')),
+    'components: dist/vanilla/locales/en-US.global.js missing',
+  )
+  for (const rel of [
+    'dist/index.js',
+    'dist/model-selector/index.js',
+    'dist/config-provider/index.js',
+    'dist/vanilla/index.js',
+    'dist/vanilla/vanilla.umd.js',
+    'dist/vanilla/vanilla.global.js',
+  ]) {
     const abs = path.join(unpacked.components, rel)
     assert(fs.existsSync(abs), `components: ${rel} missing`)
     assertNoNonZhBuiltinStrings(abs, `components (${rel})`, unpacked.components)
@@ -458,7 +483,7 @@ try {
     process.execPath,
     [
       '-e',
-      `${assertNoDom} const core = require('@opentiny/tiny-robot-core'); const i18n = require('@opentiny/tiny-robot-core/i18n'); const enUS = require('@opentiny/tiny-robot-core/locales/en-US'); if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root CJS missing createModelSelectorStore'); const store = i18n.createI18nStore({ locale: enUS.default ?? enUS.enUS, messages: { sample: { label: 'Hello' } } }); if (store.getSnapshot().locale !== 'en-US' || store.getSnapshot().t('sample.label') !== 'Hello') throw new Error('Core CJS i18n mismatch'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root CJS store snapshot mismatch');
+      `${assertNoDom} const core = require('@opentiny/tiny-robot-core'); const i18n = require('@opentiny/tiny-robot-core/i18n'); const enUS = require('@opentiny/tiny-robot-core/locales/en-US'); const msEn = require('@opentiny/tiny-robot-core/locales/en-US/model-selector'); if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root CJS missing createModelSelectorStore'); const store = i18n.createI18nStore({ locale: enUS.default ?? enUS.enUS }); if (store.getSnapshot().t('modelSelector.placeholder') !== 'Select model') throw new Error('Core CJS i18n mismatch'); if ((msEn.default ?? msEn.modelSelectorEnUS).messages.modelSelector.emptyText !== 'No available models') throw new Error('Core CJS locale subpath mismatch'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root CJS store snapshot mismatch');
        const bubble = require('@opentiny/tiny-robot-core/bubble'); ${assertBubble}
        const sender = require('@opentiny/tiny-robot-core/sender'); ${assertSenderRules}`,
     ],
@@ -469,7 +494,7 @@ try {
     [
       '--input-type=module',
       '-e',
-      `${assertNoDom} const core = await import('@opentiny/tiny-robot-core'); const i18n = await import('@opentiny/tiny-robot-core/i18n'); const enUS = (await import('@opentiny/tiny-robot-core/locales/en-US')).default; const vueEnUS = (await import('@opentiny/tiny-robot/locales/en-US')).default; if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root ESM missing createModelSelectorStore'); const store = i18n.createI18nStore({ locale: enUS, messages: { sample: { label: 'Hello' } } }); if (store.getSnapshot().locale !== 'en-US' || store.getSnapshot().t('sample.label') !== 'Hello') throw new Error('Core ESM i18n mismatch'); if (vueEnUS.locale !== 'en-US') throw new Error('Vue ESM locale subpath mismatch without vue'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root ESM store snapshot mismatch');
+      `${assertNoDom} const core = await import('@opentiny/tiny-robot-core'); const i18n = await import('@opentiny/tiny-robot-core/i18n'); const enUS = (await import('@opentiny/tiny-robot-core/locales/en-US')).default; const vueEnUS = (await import('@opentiny/tiny-robot/locales/en-US')).default; const vueMsEn = (await import('@opentiny/tiny-robot/locales/en-US/model-selector')).default; if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root ESM missing createModelSelectorStore'); const store = i18n.createI18nStore({ locale: enUS }); if (store.getSnapshot().t('modelSelector.placeholder') !== 'Select model') throw new Error('Core ESM i18n mismatch'); if (vueEnUS.messages.modelSelector.placeholder !== 'Select model' || vueMsEn.messages.modelSelector.emptyText !== 'No available models') throw new Error('Vue ESM locale subpath mismatch without vue'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root ESM store snapshot mismatch');
        const bubble = await import('@opentiny/tiny-robot-core/bubble'); ${assertBubble}
        const sender = await import('@opentiny/tiny-robot-core/sender'); ${assertSenderRules}`,
     ],
@@ -753,8 +778,7 @@ export const check = [
         "const { Attachments } = await import('@opentiny/tiny-robot-react/attachments');",
         "function OverlayProbe() { const ref = useDropzone({ onDraggingChange() {}, onDrop() {}, onError() {} }); return React.createElement('div', { ref }, React.createElement(DragOverlay, { isDragging: true, overlayTitle: 'Drop files' })); }",
         'const overlayHtml = renderToString(React.createElement(OverlayProbe));',
-        "function I18nProbe() { const loc = reactCfg.useLocale(); return React.createElement('div', { lang: loc.domLang, dir: loc.domDir }, loc.locale + ':' + loc.t('sample.label')); }",
-        "const i18nHtml = renderToString(React.createElement(reactCfg.ConfigProvider, { locale: enUS, messages: { sample: { label: 'Hello SSR' } } }, React.createElement(I18nProbe)));",
+        'const i18nHtml = renderToString(React.createElement(reactCfg.ConfigProvider, { locale: enUS }, React.createElement(reactMs.TrModelSelector, { models: [] })));',
         'globalThis.File = undefined;',
         "const attachments = renderToString(React.createElement(Attachments, { items: [{ url: '/report.pdf' }] }));",
         "if (!attachments.includes('report.pdf') || !attachments.includes('data-file-type=\"pdf\"')) throw new Error('Attachments SSR rendering failed');",
@@ -764,7 +788,7 @@ export const check = [
         'if (!/<svg[^>]*aria-label="Deepseek"/.test(svg)) throw new Error(\'React SVG SSR label missing: \' + svg);',
         "if (!/<button[^>]*aria-label=\"Deepseek\"/.test(html) || !html.includes('<svg')) throw new Error('React IconButton SSR failed: ' + html);",
         "if (!msHtml.includes('Alpha SSR') || !msHtml.includes('aria-haspopup=\"listbox\"')) throw new Error('React ModelSelector SSR failed: ' + msHtml);",
-        "if (!i18nHtml.includes('en-US:Hello SSR') || !i18nHtml.includes('lang=\"en-US\"') || i18nHtml.includes('dir=')) throw new Error('React ConfigProvider SSR failed: ' + i18nHtml);",
+        "if (!i18nHtml.includes('Select model') || !i18nHtml.includes('lang=\"en-US\"') || i18nHtml.includes('dir=')) throw new Error('React ConfigProvider SSR failed: ' + i18nHtml);",
       ].join(' '),
     ],
     reactAppDir,

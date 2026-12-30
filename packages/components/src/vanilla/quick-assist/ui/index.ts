@@ -9,7 +9,7 @@ import type {
   QuickAssistSelectionOptions,
   Suggestion,
 } from '../types'
-import type { QuickAssistSession } from '../core/types'
+import type { QuickAssistSession, ResolvedQuickAssistCopy } from '../core/types'
 import { positionElement } from '../positioning'
 import { bindVanillaTheme } from '../../theme/service'
 import { createInputScrollbar } from './scrollbar'
@@ -23,6 +23,7 @@ export interface QuickAssistUIOptions {
   attrs?: QuickAssistAttrs
   messages?: QuickAssistMessages
   triggerLabel?: string
+  localeCopy?: ResolvedQuickAssistCopy
   onCallbackError?: (sessionId: number, error: unknown) => void
 }
 
@@ -35,6 +36,7 @@ export interface QuickAssistUIController {
     onClose(): void
   }): HTMLElement
   update(input: { suggestions?: Suggestion[]; loading?: boolean; error?: boolean; submittingDisabled?: boolean }): void
+  updateLocale(copy: ResolvedQuickAssistCopy): void
   contains(node: Node | null): boolean
   close(): void
   destroy(): void
@@ -115,14 +117,34 @@ function getDocumentBody(root: Document): HTMLElement {
 export function createQuickAssistUI(options: QuickAssistUIOptions): QuickAssistUIController {
   const { root } = options
   const attrs = options.attrs ?? {}
-  const inputOptions = { ...DEFAULT_INPUT, ...(options.input ?? {}) }
-  const messages = { ...DEFAULT_MESSAGES, ...(options.messages ?? {}) }
-  const triggerLabel = options.triggerLabel ?? '智能帮助'
+  let copy: ResolvedQuickAssistCopy = options.localeCopy ?? {
+    triggerLabel: options.triggerLabel ?? '智能帮助',
+    inputPlaceholder: options.input?.placeholder ?? DEFAULT_INPUT.placeholder,
+    inputAriaLabel: options.input?.ariaLabel ?? DEFAULT_INPUT.ariaLabel,
+    submitLabel: options.input?.submitLabel ?? DEFAULT_INPUT.submitLabel,
+    maxLengthExceededMessage: options.input?.maxLengthExceededMessage ?? DEFAULT_INPUT.maxLengthExceededMessage,
+    maxTextLengthExceededMessage:
+      options.selection?.maxTextLengthExceededMessage ?? DEFAULT_SELECTION.maxTextLengthExceededMessage,
+    suggestionsAriaLabel: '推荐问题',
+    loading: options.messages?.loading ?? DEFAULT_MESSAGES.loading,
+    empty: options.messages?.empty ?? DEFAULT_MESSAGES.empty,
+    error: options.messages?.error ?? DEFAULT_MESSAGES.error,
+    domLang: undefined,
+    domDir: undefined,
+  }
   let host: HTMLDivElement | null = null
   let releaseTheme: (() => void) | undefined
   let visible: HTMLElement | null = null
+  let triggerButton: HTMLButtonElement | null = null
+  let triggerLabelNode: HTMLSpanElement | null = null
+  let selectionTooltipPrefixNode: Text | null = null
+  let selectionTooltipId: string | undefined
+  let repositionTriggerTooltip: (() => void) | undefined
+  let popoverEl: HTMLDivElement | null = null
+  let labelEl: HTMLLabelElement | null = null
   let input: HTMLTextAreaElement | null = null
   let submit: HTMLButtonElement | null = null
+  let limitTooltipEl: HTMLSpanElement | null = null
   let suggestionList: HTMLDivElement | null = null
   let status: HTMLDivElement | null = null
   let activeSession: QuickAssistSession | null = null
@@ -132,14 +154,24 @@ export function createQuickAssistUI(options: QuickAssistUIOptions): QuickAssistU
   let destroyed = false
   let releaseLayout: (() => void) | undefined
   let syncInput: (() => void) | undefined
+  let refreshSubmitLocale: (() => void) | undefined
   let releaseSelectionHighlight: (() => void) | undefined
+
+  const applyHostLocaleAttributes = (): void => {
+    if (!host) return
+    if (copy.domLang !== undefined) host.setAttribute('lang', copy.domLang)
+    else host.removeAttribute('lang')
+    if (copy.domDir !== undefined) host.setAttribute('dir', copy.domDir)
+    else host.removeAttribute('dir')
+    setSafeAttributes(host, attrs.root)
+  }
 
   const ensureHost = (): HTMLDivElement => {
     if (host) return host
     host = root.createElement('div')
     host.className = 'tr-quick-assist'
     host.setAttribute('data-tr-quick-assist', '')
-    setSafeAttributes(host, attrs.root)
+    applyHostLocaleAttributes()
     releaseTheme = bindVanillaTheme(host, root)
     getDocumentBody(root).append(host)
     return host
@@ -149,14 +181,23 @@ export function createQuickAssistUI(options: QuickAssistUIOptions): QuickAssistU
     releaseLayout?.()
     releaseLayout = undefined
     syncInput = undefined
+    refreshSubmitLocale = undefined
+    repositionTriggerTooltip = undefined
     releaseSelectionHighlight?.()
     releaseSelectionHighlight = undefined
     if (!host) return
     const hadFocus = !!root.activeElement && host.contains(root.activeElement)
     if (visible) visible.remove()
     visible = null
+    triggerButton = null
+    triggerLabelNode = null
+    selectionTooltipPrefixNode = null
+    selectionTooltipId = undefined
+    popoverEl = null
+    labelEl = null
     input = null
     submit = null
+    limitTooltipEl = null
     suggestionList = null
     status = null
     activeSession = null
@@ -168,6 +209,27 @@ export function createQuickAssistUI(options: QuickAssistUIOptions): QuickAssistU
     host = null
   }
 
+  const syncStatusText = (): void => {
+    if (!status) return
+    if (state.loading) {
+      status.hidden = false
+      status.dataset.state = 'loading'
+      status.textContent = copy.loading
+    } else if (state.error && !state.suggestions.length) {
+      status.hidden = false
+      status.dataset.state = 'error'
+      status.textContent = copy.error
+    } else if (!state.suggestions.length) {
+      status.hidden = false
+      status.dataset.state = 'empty'
+      status.textContent = copy.empty
+    } else {
+      status.hidden = true
+      status.dataset.state = ''
+      status.replaceChildren()
+    }
+  }
+
   const renderSuggestions = (): void => {
     const generation = ++renderGeneration
     if (!suggestionList || !status) return
@@ -175,20 +237,7 @@ export function createQuickAssistUI(options: QuickAssistUIOptions): QuickAssistU
     status.replaceChildren()
     status.hidden = true
     status.dataset.state = ''
-
-    if (state.loading) {
-      status.hidden = false
-      status.dataset.state = 'loading'
-      status.textContent = messages.loading
-    } else if (state.error && !state.suggestions.length) {
-      status.hidden = false
-      status.dataset.state = 'error'
-      status.textContent = messages.error
-    } else if (!state.suggestions.length) {
-      status.hidden = false
-      status.dataset.state = 'empty'
-      status.textContent = messages.empty
-    }
+    syncStatusText()
 
     const renderingList = suggestionList
     for (const suggestion of state.suggestions) {
@@ -232,14 +281,16 @@ export function createQuickAssistUI(options: QuickAssistUIOptions): QuickAssistU
       const button = root.createElement('button')
       button.type = 'button'
       button.className = 'tr-quick-assist__trigger'
-      button.setAttribute('aria-label', triggerLabel)
-      button.title = triggerLabel
+      button.setAttribute('aria-label', copy.triggerLabel)
+      button.title = copy.triggerLabel
       button.dataset.source = activation.source
       const label = root.createElement('span')
       label.className = 'tr-quick-assist__trigger-label'
-      label.textContent = triggerLabel
+      label.textContent = copy.triggerLabel
       button.append(makeSparkle(root), label)
       setSafeAttributes(button, attrs.trigger)
+      triggerButton = button
+      triggerLabelNode = label
       // Keep the browser selection intact until click opens the composer.
       // Focusing this button on pointerdown can collapse Selection first.
       button.addEventListener('pointerdown', (event) => event.preventDefault())
@@ -260,13 +311,14 @@ export function createQuickAssistUI(options: QuickAssistUIOptions): QuickAssistU
         const tooltip = root.createElement('span')
         tooltip.className = 'tr-quick-assist__selection-tooltip'
         tooltip.id = `tr-quick-assist-selection-limit-${++sparkleId}`
+        selectionTooltipId = tooltip.id
         tooltip.setAttribute('role', 'tooltip')
         const count = root.createElement('span')
         count.className = 'tr-quick-assist__selection-count'
         count.textContent = String(length)
-        const message =
-          options.selection?.maxTextLengthExceededMessage ?? DEFAULT_SELECTION.maxTextLengthExceededMessage
-        tooltip.append(root.createTextNode(`${message} `), count, root.createTextNode(`/${maxLength}`))
+        const prefixNode = root.createTextNode(`${copy.maxTextLengthExceededMessage} `)
+        selectionTooltipPrefixNode = prefixNode
+        tooltip.append(prefixNode, count, root.createTextNode(`/${maxLength}`))
         button.setAttribute('aria-describedby', tooltip.id)
         // aria-disabled keeps the entry in the tab order for its explanation.
         // Stop all click paths, including synthetic clicks and keyboard activation.
@@ -282,6 +334,7 @@ export function createQuickAssistUI(options: QuickAssistUIOptions): QuickAssistU
           positionElement({ element: tooltip, anchor: button.getBoundingClientRect(), placement: 'top', offset: 2 })
         }
         positionTriggerTooltip = updateTooltip
+        repositionTriggerTooltip = updateTooltip
         const observer = root.defaultView?.MutationObserver
           ? new root.defaultView.MutationObserver(updateTooltip)
           : undefined
@@ -330,8 +383,9 @@ export function createQuickAssistUI(options: QuickAssistUIOptions): QuickAssistU
       popover.className = 'tr-quick-assist__popover'
       popover.setAttribute('role', 'dialog')
       popover.setAttribute('aria-modal', 'false')
-      popover.setAttribute('aria-label', triggerLabel)
+      popover.setAttribute('aria-label', copy.triggerLabel)
       setSafeAttributes(popover, attrs.popover)
+      popoverEl = popover
 
       const form = root.createElement('form')
       form.className = 'tr-quick-assist__composer'
@@ -341,14 +395,15 @@ export function createQuickAssistUI(options: QuickAssistUIOptions): QuickAssistU
       const label = root.createElement('label')
       label.className = 'tr-quick-assist__label'
       label.htmlFor = inputId
-      label.textContent = inputOptions.ariaLabel
+      label.textContent = copy.inputAriaLabel
+      labelEl = label
       input = root.createElement('textarea')
       input.className = 'tr-quick-assist__input'
       input.id = inputId
       input.rows = 1
       input.value = session.inputValue
-      input.placeholder = inputOptions.placeholder
-      input.setAttribute('aria-label', inputOptions.ariaLabel)
+      input.placeholder = copy.inputPlaceholder
+      input.setAttribute('aria-label', copy.inputAriaLabel)
       input.setAttribute('autocomplete', 'off')
       input.setAttribute('spellcheck', 'true')
       setSafeAttributes(input, attrs.input)
@@ -356,12 +411,19 @@ export function createQuickAssistUI(options: QuickAssistUIOptions): QuickAssistU
       submit = root.createElement('button')
       submit.type = 'submit'
       submit.className = 'tr-quick-assist__submit'
-      submit.setAttribute('aria-label', inputOptions.submitLabel)
-      submit.title = inputOptions.submitLabel
+      submit.setAttribute('aria-label', copy.submitLabel)
+      submit.title = copy.submitLabel
       submit.append(makeArrow(root))
       setSafeAttributes(submit, attrs.submit)
 
-      const submitTitle = submit.title
+      let effectiveSubmitTitle = submit.title
+      refreshSubmitLocale = () => {
+        if (!submit) return
+        submit.setAttribute('aria-label', copy.submitLabel)
+        submit.title = copy.submitLabel
+        setSafeAttributes(submit, attrs.submit)
+        effectiveSubmitTitle = submit.title
+      }
       const counter = root.createElement('span')
       counter.className = 'tr-quick-assist__counter'
       counter.hidden = options.input?.maxLength == null
@@ -373,8 +435,9 @@ export function createQuickAssistUI(options: QuickAssistUIOptions): QuickAssistU
       tooltip.className = 'tr-quick-assist__limit-tooltip'
       tooltip.id = `tr-quick-assist-limit-${session.id}`
       tooltip.setAttribute('role', 'tooltip')
-      tooltip.textContent = inputOptions.maxLengthExceededMessage
+      tooltip.textContent = copy.maxLengthExceededMessage
       tooltip.hidden = true
+      limitTooltipEl = tooltip
       submitWrapper.append(submit)
       let composing = false
       const syncSubmit = () => {
@@ -385,7 +448,7 @@ export function createQuickAssistUI(options: QuickAssistUIOptions): QuickAssistU
         count.textContent = String(length)
         count.classList.toggle('tr-quick-assist__count--invalid', tooLong)
         input.setAttribute('aria-invalid', String(tooLong))
-        submit.title = tooLong ? '' : submitTitle
+        submit.title = tooLong ? '' : effectiveSubmitTitle
         submitWrapper.classList.toggle('tr-quick-assist__submit-wrapper--invalid', tooLong)
         submitWrapper.tabIndex = tooLong ? 0 : -1
         if (tooLong) submitWrapper.setAttribute('aria-describedby', tooltip.id)
@@ -426,7 +489,7 @@ export function createQuickAssistUI(options: QuickAssistUIOptions): QuickAssistU
       suggestionList = root.createElement('div')
       suggestionList.className = 'tr-quick-assist__suggestions'
       suggestionList.setAttribute('role', 'group')
-      suggestionList.setAttribute('aria-label', '推荐问题')
+      suggestionList.setAttribute('aria-label', copy.suggestionsAriaLabel)
       status = root.createElement('div')
       status.className = 'tr-quick-assist__status'
       status.setAttribute('role', 'status')
@@ -554,6 +617,50 @@ export function createQuickAssistUI(options: QuickAssistUIOptions): QuickAssistU
       if (update.submittingDisabled !== undefined) state.submittingDisabled = update.submittingDisabled
       renderSuggestions()
       syncInput?.()
+    },
+
+    updateLocale(nextCopy: ResolvedQuickAssistCopy): void {
+      if (destroyed) return
+      copy = nextCopy
+      applyHostLocaleAttributes()
+
+      if (triggerButton && visible === triggerButton) {
+        const isInvalid = triggerButton.classList.contains('tr-quick-assist__trigger--invalid')
+        if (triggerLabelNode) triggerLabelNode.textContent = copy.triggerLabel
+        triggerButton.setAttribute('aria-label', copy.triggerLabel)
+        if (!isInvalid) {
+          triggerButton.title = copy.triggerLabel
+        }
+        setSafeAttributes(triggerButton, attrs.trigger)
+        if (isInvalid) {
+          triggerButton.setAttribute('aria-disabled', 'true')
+          triggerButton.removeAttribute('title')
+          if (selectionTooltipId) {
+            triggerButton.setAttribute('aria-describedby', selectionTooltipId)
+          }
+        }
+        if (selectionTooltipPrefixNode) {
+          selectionTooltipPrefixNode.data = `${copy.maxTextLengthExceededMessage} `
+          repositionTriggerTooltip?.()
+        }
+        return
+      }
+
+      if (popoverEl && visible === popoverEl) {
+        popoverEl.setAttribute('aria-label', copy.triggerLabel)
+        setSafeAttributes(popoverEl, attrs.popover)
+        if (labelEl) labelEl.textContent = copy.inputAriaLabel
+        if (input) {
+          input.placeholder = copy.inputPlaceholder
+          input.setAttribute('aria-label', copy.inputAriaLabel)
+          setSafeAttributes(input, attrs.input)
+        }
+        refreshSubmitLocale?.()
+        if (limitTooltipEl) limitTooltipEl.textContent = copy.maxLengthExceededMessage
+        if (suggestionList) suggestionList.setAttribute('aria-label', copy.suggestionsAriaLabel)
+        syncStatusText()
+        syncInput?.()
+      }
     },
 
     contains(node: Node | null): boolean {

@@ -1,3 +1,4 @@
+import type { VanillaResolvedDirection } from '../../locale/types'
 import type {
   AIRequest,
   QuickAssistContext,
@@ -31,22 +32,55 @@ export interface QuickAssistSession {
   submitStarted: boolean
 }
 
+export interface QuickAssistExplicitTextOptions {
+  readonly triggerLabel?: string
+  readonly inputPlaceholder?: string
+  readonly inputAriaLabel?: string
+  readonly submitLabel?: string
+  readonly maxLengthExceededMessage?: string
+  readonly maxTextLengthExceededMessage?: string
+  readonly loading?: string
+  readonly empty?: string
+  readonly error?: string
+}
+
+export interface ResolvedQuickAssistCopy {
+  readonly triggerLabel: string
+  readonly inputPlaceholder: string
+  readonly inputAriaLabel: string
+  readonly submitLabel: string
+  readonly maxLengthExceededMessage: string
+  readonly maxTextLengthExceededMessage: string
+  readonly suggestionsAriaLabel: string
+  readonly loading: string
+  readonly empty: string
+  readonly error: string
+  readonly domLang: string | undefined
+  readonly domDir: VanillaResolvedDirection | undefined
+}
+
 export interface ResolvedQuickAssistOptions extends QuickAssistOptions {
   root: Document
   enabled: boolean
   include: string[]
   exclude: string[]
   maxSuggestions: number
+  explicitText: QuickAssistExplicitTextOptions
   selection: {
     forwardOnly: boolean
     maxTextLength: number | null
-    maxTextLengthExceededMessage: string
+    maxTextLengthExceededMessage?: string
     validate?: NonNullable<QuickAssistOptions['selection']>['validate']
     validateActivation?: NonNullable<QuickAssistOptions['selection']>['validateActivation']
   }
-  trigger: Required<NonNullable<QuickAssistOptions['trigger']>>
+  trigger: {
+    label?: string
+    showDelay: number
+    offset: number
+    placement: QuickAssistPlacement
+  }
   nearbyContext: Required<NonNullable<QuickAssistOptions['nearbyContext']>>
-  messages: Required<NonNullable<QuickAssistOptions['messages']>>
+  messages: QuickAssistOptions['messages']
 }
 
 export interface QuickAssistSelectionModule {
@@ -92,6 +126,7 @@ export interface QuickAssistUI {
     error?: boolean
     submittingDisabled?: boolean
   }) => void
+  updateLocale: (copy: ResolvedQuickAssistCopy) => void
   close: () => void
   destroy: () => void
   contains: (node: Node | null) => boolean

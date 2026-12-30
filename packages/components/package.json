@@ -61,6 +61,22 @@
       "types": "./dist/vanilla/index.d.ts",
       "default": "./dist/vanilla/index.js"
     },
+    "./vanilla/locales/zh-CN": {
+      "types": "./dist/vanilla/locales/zh-CN/index.d.ts",
+      "default": "./dist/vanilla/locales/zh-CN/index.js"
+    },
+    "./vanilla/locales/zh-CN/quick-assist": {
+      "types": "./dist/vanilla/locales/zh-CN/quick-assist.d.ts",
+      "default": "./dist/vanilla/locales/zh-CN/quick-assist.js"
+    },
+    "./vanilla/locales/en-US": {
+      "types": "./dist/vanilla/locales/en-US/index.d.ts",
+      "default": "./dist/vanilla/locales/en-US/index.js"
+    },
+    "./vanilla/locales/en-US/quick-assist": {
+      "types": "./dist/vanilla/locales/en-US/quick-assist.d.ts",
+      "default": "./dist/vanilla/locales/en-US/quick-assist.js"
+    },
     "./vanilla/style.css": "./dist/vanilla/style.css",
     "./dist/*": "./dist/*",
     "./package.json": "./package.json"
@@ -82,6 +98,18 @@
       "vanilla": [
         "dist/vanilla/index.d.ts"
       ],
+      "vanilla/locales/zh-CN": [
+        "dist/vanilla/locales/zh-CN/index.d.ts"
+      ],
+      "vanilla/locales/zh-CN/*": [
+        "dist/vanilla/locales/zh-CN/*.d.ts"
+      ],
+      "vanilla/locales/en-US": [
+        "dist/vanilla/locales/en-US/index.d.ts"
+      ],
+      "vanilla/locales/en-US/*": [
+        "dist/vanilla/locales/en-US/*.d.ts"
+      ],
       "vanilla/*": [
         "dist/vanilla/*"
       ],
@@ -102,7 +130,7 @@
     "build": "vue-tsc && vite build && tsc -p tsconfig.locales.json && npm run build:vanilla",
     "generate:vanilla-theme": "node scripts/vanilla-theme.mjs",
     "test:vanilla-theme": "node scripts/vanilla-theme.mjs --check && node --test scripts/vanilla-theme.test.mjs",
-    "build:vanilla": "vite build --config vite.vanilla.config.ts && tsc -p tsconfig.vanilla.json && api-extractor run --local --config api-extractor.vanilla.json && vite build --config vite.vanilla-umd.config.ts",
+    "build:vanilla": "vite build --config vite.vanilla.config.ts && tsc -p tsconfig.vanilla.json && api-extractor run --local --config api-extractor.vanilla.json && vite build --config vite.vanilla-umd.config.ts && tsc -p tsconfig.vanilla-locales.json && node scripts/build-vanilla-locales.mjs",
     "type-check:vanilla": "tsc --noEmit -p tsconfig.vanilla.json",
     "type-check": "vue-tsc --noEmit"
   },

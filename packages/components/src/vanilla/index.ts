@@ -2,3 +2,4 @@
 export * from './quick-assist/index'
 export * from './trace/index'
 export * from './theme'
+export * from './locale'
