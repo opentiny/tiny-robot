@@ -216,7 +216,7 @@ export function lookupMessageInTree(tree: LocaleMessages | undefined, key: strin
     return undefined
   }
 
-  // Exact key match first (supports flat dotted keys if explicitly provided).
+  // Exact key match first (supports flat dotted keys at any level).
   if (Object.prototype.hasOwnProperty.call(tree, key)) {
     const direct = tree[key]
     if (isRuntimeMessage(direct)) {
@@ -228,35 +228,51 @@ export function lookupMessageInTree(tree: LocaleMessages | undefined, key: strin
     return undefined
   }
 
-  const segments = key.split('.')
-  let current: unknown = tree
-  for (let i = 0; i < segments.length; i += 1) {
-    if (!current || typeof current !== 'object' || isRuntimeMessage(current)) {
-      return undefined
-    }
-    const record = current as Record<string, unknown>
-    if (i > 0) {
-      const remaining = segments.slice(i).join('.')
-      if (Object.prototype.hasOwnProperty.call(record, remaining)) {
-        const directNested = record[remaining]
-        if (isRuntimeMessage(directNested)) {
-          return directNested
+  // Try every dot split so nested objects with dotted keys (e.g. `{ 'ui.title': { short: 'B' } }`)
+  // as well as single-segment nested trees (`{ ui: { title: { short: 'B' } } }`) are all addressable.
+  let dotIndex = key.indexOf('.')
+  while (dotIndex !== -1) {
+    const head = key.slice(0, dotIndex)
+    if (Object.prototype.hasOwnProperty.call(tree, head)) {
+      const child = tree[head]
+      if (child && !isRuntimeMessage(child) && isPlainObject(child)) {
+        const found = lookupMessageInTree(child as LocaleMessages, key.slice(dotIndex + 1))
+        if (found !== undefined) {
+          return found
         }
       }
     }
-    const segment = segments[i]
-    if (!Object.prototype.hasOwnProperty.call(record, segment)) {
-      return undefined
-    }
-    current = record[segment]
+    dotIndex = key.indexOf('.', dotIndex + 1)
   }
 
-  return isRuntimeMessage(current) ? current : undefined
+  return undefined
 }
 
 interface LeafLocation {
   readonly record: Record<string, RuntimeMessage | Record<string, unknown>>
   readonly key: string
+}
+
+function invalidateSubtreeLeafLocations(
+  subtree: Record<string, RuntimeMessage | Record<string, unknown>>,
+  prefix: string,
+  leafLocations: Map<string, LeafLocation>,
+): void {
+  for (const [k, v] of Object.entries(subtree)) {
+    const childPath = `${prefix}.${k}`
+    if (isRuntimeMessage(v)) {
+      const loc = leafLocations.get(childPath)
+      if (loc && loc.record === subtree && loc.key === k) {
+        leafLocations.delete(childPath)
+      }
+    } else if (isPlainObject(v)) {
+      invalidateSubtreeLeafLocations(
+        v as Record<string, RuntimeMessage | Record<string, unknown>>,
+        childPath,
+        leafLocations,
+      )
+    }
+  }
 }
 
 function mergeComposedTree(
@@ -296,13 +312,12 @@ function mergeComposedTree(
         // Previous leaf is being replaced by a nested subtree; invalidate the stale leaf entry.
         leafLocations.delete(path)
       } else if (isLeafValue && !isRuntimeMessage(existing) && isPlainObject(existing)) {
-        // Previous subtree is being replaced by a leaf; invalidate indexed descendants under it.
-        const descendantPrefix = `${path}.`
-        for (const indexedPath of [...leafLocations.keys()]) {
-          if (indexedPath.startsWith(descendantPrefix)) {
-            leafLocations.delete(indexedPath)
-          }
-        }
+        // Only invalidate leaf indices that actually reside inside the replaced subtree.
+        invalidateSubtreeLeafLocations(
+          existing as Record<string, RuntimeMessage | Record<string, unknown>>,
+          path,
+          leafLocations,
+        )
       }
     } else if (existingLeafLocation) {
       const currentAtLocation = existingLeafLocation.record[existingLeafLocation.key]

@@ -274,6 +274,36 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
     crossStore.setMessages('en-US', { ui: { 'title.short': undefined } })
     expect(crossStore.getSnapshot().t('ui.title.short')).toBe('base')
     expect(crossStore.getSnapshot().t('ui.sibling')).toBe('S')
+    // Parameterized check across all dotted/nested segment groupings for ui.title.short
+    const groupings: Array<{
+      readonly label: string
+      readonly make: (val: string | undefined) => Record<string, unknown>
+    }> = [
+      { label: 'full-nested', make: (val) => ({ ui: { title: { short: val } } }) },
+      { label: 'full-flat', make: (val) => ({ 'ui.title.short': val }) },
+      { label: 'dotted-prefix', make: (val) => ({ 'ui.title': { short: val } }) },
+      { label: 'dotted-suffix', make: (val) => ({ ui: { 'title.short': val } }) },
+    ]
+    for (const first of groupings) {
+      for (const second of groupings) {
+        crossStore.clearMessages()
+        crossStore.setMessages('en-US', first.make('A') as Parameters<typeof crossStore.setMessages>[1])
+        expect(crossStore.getSnapshot().hasMessage('ui.title.short'), `${first.label}->${second.label} init`).toBe(true)
+        expect(crossStore.getSnapshot().t('ui.title.short')).toBe('A')
+
+        crossStore.setMessages('en-US', second.make('B') as Parameters<typeof crossStore.setMessages>[1])
+        expect(crossStore.getSnapshot().hasMessage('ui.title.short'), `${first.label}->${second.label} update`).toBe(
+          true,
+        )
+        expect(crossStore.getSnapshot().t('ui.title.short')).toBe('B')
+
+        crossStore.setMessages('en-US', second.make('') as Parameters<typeof crossStore.setMessages>[1])
+        expect(crossStore.getSnapshot().t('ui.title.short')).toBe('')
+
+        crossStore.setMessages('en-US', second.make(undefined) as Parameters<typeof crossStore.setMessages>[1])
+        expect(crossStore.getSnapshot().t('ui.title.short')).toBe('base')
+      }
+    }
     crossStore.dispose()
   })
 
@@ -856,6 +886,21 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
       expect(storeComposed.getSnapshot().t('ui.title.short')).toBe('B')
       expect(storeComposed.getSnapshot().t('ui.title.long')).toBe('Long B')
       storeComposed.dispose()
+    }
+
+    // Replacing a nested subtree with a leaf must NOT invalidate an unrelated root-level flat key's leaf index
+    const q1: LocalePack = { locale: 'en-US', messages: { 'ui.title.short': 'old', ui: { title: { long: 'Long' } } } }
+    const q2: LocalePack = { locale: 'en-US', messages: { ui: { title: 'Title' } } }
+    const q3: LocalePack = { locale: 'en-US', messages: { ui: { title: { short: 'new' } } } }
+
+    const qAllAtOnce = composeLocalePacks('en-US', [q1, q2, q3], { dev: false })
+    const qTwoStage = composeLocalePacks('en-US', [composeLocalePacks('en-US', [q1, q2], { dev: false }), q3], {
+      dev: false,
+    })
+    for (const composed of [qAllAtOnce, qTwoStage]) {
+      const storeQ = createI18nStore({ locale: composed })
+      expect(storeQ.getSnapshot().t('ui.title.short')).toBe('new')
+      storeQ.dispose()
     }
   })
 
