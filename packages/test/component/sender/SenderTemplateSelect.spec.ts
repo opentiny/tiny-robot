@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
 import SenderExtensionsFixture from './fixtures/SenderExtensions.fixture.vue'
+import SenderEditorFixture from './fixtures/SenderEditor.fixture.vue'
 
 const triggers = (component: { locator: (selector: string) => import('@playwright/test').Locator }) =>
   component.locator('.template-select__trigger')
@@ -8,6 +9,41 @@ const dropdown = (page: import('@playwright/test').Page) => page.locator('.templ
 const options = (page: import('@playwright/test').Page) => page.locator('.template-select__option')
 
 test.describe('Sender TemplateSelect', () => {
+  for (const attrs of [' data-id="shared"', '']) {
+    test(`tracks each opened select ${attrs ? 'with duplicate IDs' : 'without IDs'}`, async ({ mount, page }) => {
+      const component = await mount(SenderEditorFixture, {
+        props: {
+          extension: 'template',
+          defaultValue: `<p><span data-template-select${attrs} data-placeholder="First" data-options='[{"label":"Alpha","value":"a"}]'></span> / <span data-template-select${attrs} data-placeholder="Second" data-options='[{"label":"Beta","value":"b"}]'></span></p>`,
+        },
+      })
+      const editor = component.getByTestId('sender-root').locator('[contenteditable="true"]')
+      const alpha = page.getByText('Alpha', { exact: true })
+      const beta = page.getByText('Beta', { exact: true })
+      await editor.getByText('First', { exact: true }).dispatchEvent('mousedown')
+      await expect(alpha).toBeVisible()
+      await editor.getByText('Second', { exact: true }).dispatchEvent('mousedown')
+      await expect(alpha).toHaveCount(0)
+      await expect(beta).toBeVisible()
+      await component.getByTestId('placeholder-input').press('Enter')
+      await expect(beta).toBeVisible()
+      await editor.press('ArrowDown')
+      await editor.press('Enter')
+      await expect(beta).toHaveCount(1)
+      await expect(editor.getByText('First', { exact: true })).toBeVisible()
+      await expect(editor.getByText('Beta', { exact: true })).toBeVisible()
+      await expect(component.getByTestId('submit-count')).toHaveText('0')
+
+      await editor.getByText('Beta', { exact: true }).dispatchEvent('mousedown')
+      await expect(beta).toHaveCount(2)
+      await editor.press('End')
+      await editor.press('Backspace')
+      await expect(beta).toHaveCount(0)
+      await editor.press('Enter')
+      await expect(component.getByTestId('submit-count')).toHaveText('1')
+    })
+  }
+
   test('updates a plain array template only through the host command', async ({ mount }) => {
     const component = await mount(SenderExtensionsFixture, {
       props: { kind: 'template', templateScenario: 'two-selects', plainTemplateItems: true },

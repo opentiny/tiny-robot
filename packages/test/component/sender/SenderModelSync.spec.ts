@@ -142,6 +142,60 @@ test.describe('Sender model synchronization after composition', () => {
     await expect(component.locator('.tiptap')).toHaveText('external')
   })
 
+  for (const duringPendingSync of [false, true]) {
+    test(`preserves a mention on empty v-model echo${duringPendingSync ? ' during pending IME sync' : ''}`, async ({
+      mount,
+      page,
+    }) => {
+      const component = await mount(SenderModelSyncFixture, { props: { withMention: true } })
+      const editor = component.locator('[contenteditable="true"]')
+      const mention = editor.getByText('@Model Sync User', { exact: true })
+      await expect(mention).toBeVisible()
+      await setModel(component, '')
+      await editor.pressSequentially('@Model')
+      await editor.press('Enter')
+      await expect(mention).toBeVisible()
+      await expect(component.getByTestId('model')).toHaveValue(' ')
+      await expect(component.getByTestId('editor-selection')).toHaveText('3')
+      const updates = Number(await component.getByTestId('update-count').textContent())
+      const inputs = Number(await component.getByTestId('input-count').textContent())
+
+      if (duringPendingSync) {
+        await editor.dispatchEvent('compositionstart')
+        await setModel(component, 'external')
+        await endComposition(editor)
+      }
+      await editor.press('Backspace')
+      await page.clock.runFor(30)
+
+      await expect(component.getByTestId('model')).toHaveValue('')
+      await expect(mention).toBeVisible()
+      await expect(component.getByTestId('editor-selection')).toHaveText('2')
+      await expect(component.getByTestId('update-count')).toHaveText(String(updates + 1))
+      await expect(component.getByTestId('input-count')).toHaveText(String(inputs + 1))
+      await editor.press('Enter')
+      await expect(component.getByTestId('submit-count')).toHaveText('1')
+    })
+  }
+
+  test('silently clears a mention-only document after IME synchronization', async ({ mount, page }) => {
+    const component = await mount(SenderModelSyncFixture, { props: { withMention: true } })
+    const editor = component.locator('[contenteditable="true"]')
+    const mention = editor.getByText('@Model Sync User', { exact: true })
+    await expect(mention).toBeVisible()
+
+    await editor.dispatchEvent('compositionstart')
+    await setModel(component, '')
+    await expect(mention).toBeVisible()
+    await endComposition(editor)
+    await page.clock.runFor(30)
+
+    await expect(mention).toHaveCount(0)
+    await expect(editor).toBeEmpty()
+    await expect(component.getByTestId('update-count')).toHaveText('0')
+    await expect(component.getByTestId('input-count')).toHaveText('0')
+  })
+
   for (const value of [undefined, '']) {
     test(`clears a mention-only document when modelValue becomes ${JSON.stringify(value) ?? value} without echoing events`, async ({
       mount,

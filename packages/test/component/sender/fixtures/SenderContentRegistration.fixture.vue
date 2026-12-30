@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { defineComponent, h, onBeforeUnmount, ref, watch, type PropType } from 'vue'
+import { Node } from '@tiptap/vue-3'
 import { TrAttachments as Attachments, TrSender as Sender, useSenderContentRegistration } from '@opentiny/tiny-robot'
 import type { Attachment, AttachmentListProps, SenderSubmitExtra, StructuredData } from '@opentiny/tiny-robot'
+
+const props = defineProps<{ tokenWith?: 'mention' | 'template' }>()
 
 type PayloadMode = 'empty-string' | 'string' | 'array-empty' | 'array' | 'object-empty' | 'object' | 'zero' | 'number'
 
@@ -65,7 +68,19 @@ const RegistrationConsumer = defineComponent({
   },
 })
 
-const value = ref('')
+const token = Node.create({
+  name: 'token',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  parseHTML: () => [{ tag: 'span[data-token]' }],
+  renderHTML: () => ['span', { 'data-token': '' }],
+  renderText: () => '[token]',
+})
+const extensions = props.tokenWith
+  ? [token, props.tokenWith === 'mention' ? Sender.mention([]) : Sender.Template.configure({ items: [] })]
+  : []
+const value = ref(props.tokenWith ? '<p><span data-token></span></p>' : '')
 const hasExternalContent = ref(false)
 const registrationA = ref(true)
 const registrationB = ref(false)
@@ -148,6 +163,7 @@ const removeAttachment = () => {
       mode="multiple"
       clearable
       :has-external-content="hasExternalContent"
+      :extensions="extensions"
       @submit="handleSubmit"
     >
       <template #header>

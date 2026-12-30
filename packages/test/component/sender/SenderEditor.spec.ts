@@ -234,7 +234,7 @@ test.describe('Sender editor behavior', () => {
     const submit = [
       () => component.getByTestId('submit').click(),
       () => sender.locator('[contenteditable="true"]').press('Enter'),
-      () => sender.locator('.tr-sender-submit-button').click(),
+      () => sender.getByTestId('sender-submit-button').click(),
     ]
     for (const [index, send] of submit.entries()) {
       await send()

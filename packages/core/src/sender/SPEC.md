@@ -31,7 +31,7 @@ decisions: [DEC-0004, DEC-0006]
 
 enter、ctrlEnter、shiftEnter 选择提交键。编辑器处于组合态、事件的 isComposing 为 true 或 keyCode 为 229 时，跳过编辑器快捷键并保留输入法原生行为。组合结束后，下一次合法提交读取当前文档。快捷键与换行矩阵见 SenderKeyboard。浮层打开时，选项交互优先于普通提交。
 
-组合期间延迟应用外部值，结束后等待最终输入及父组件回写，只应用最新值（含空串）。外部同步静默执行，等值回写保留选区，再次组合延迟尚未应用的同步。
+组合期间延迟应用外部值，结束后等待最终输入及父组件回写，只应用最新值（含空串）。外部同步静默执行，等值回写保留选区，再次组合延迟尚未应用的同步。同轮回写空串时保留剩余 Mention，宿主将模型主动更新为空串或 undefined 时清空编辑器。
 
 ## 5. Slots & Contextual Renderers
 
@@ -55,6 +55,12 @@ Vue 从编辑器读取正文和 Mention 状态，再调用 Core 纯规则。普�
 存在非空纯文本时优先使用纯文本，CRLF 和 CR 归一为 LF。单行模式用空格替换换行，多行模式保留首尾及连续空段落。模板块内保留文本换行及节点身份。多行粘贴独立于前序输入撤销，保留撤销和重做的选区语义。读取、复制、模型回写和普通文本提交均以一个 LF 分隔段落。
 
 Mention、Suggestion 和 Template 的编辑逻辑与每个 Editor 的插件状态由 Core 的 `@opentiny/tiny-robot-core/sender/editor` 提供。Vue 保留 NodeView、候选浮层和响应式配置。普通数组模板由宿主显式调用 `editor.commands.setTemplateData(items)`，Vue Ref 模板自动同步。模板 block 和 select 的零宽补位事务保留 `TEMPLATE_ZERO_WIDTH_REPAIR` metadata。
+
+紧贴 Mention 尾随空格按 Backspace 时先删除空格，紧贴 Mention 按 Backspace 时恢复触发字符。
+
+结构化提交正文为空时，回退到编辑器文本，保留自定义节点的 `renderText` 输出。
+
+每个 Editor 同时打开一个模板 select 下拉。节点通过事务映射后的位置区分，文档 ID 重复或缺省时同样适用。删除打开的节点会关闭下拉并释放按键。
 
 ## 7. Verification & References
 

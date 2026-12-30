@@ -141,6 +141,20 @@ export function createMentionSuggestionPlugin(options: MentionPluginOptions): Pl
         if (isImeKeyEvent(event, view)) return false
         const state = MentionPluginKey.getState(view.state)
         const { $from } = view.state.selection
+        // 浏览器可能将末尾空格和相邻的不可编辑节点一起删除。
+        if (
+          event.key === 'Backspace' &&
+          !event.altKey &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          view.state.selection.empty &&
+          $from.nodeBefore?.text === ' ' &&
+          $from.doc.resolve($from.pos - 1).nodeBefore?.type.name === 'mention'
+        ) {
+          event.preventDefault()
+          view.dispatch(view.state.tr.delete($from.pos - 1, $from.pos).scrollIntoView())
+          return true
+        }
         // 处理 Backspace：检测是否在 mention 节点右侧
         // 检查光标前面是否是 mention 节点
         if (event.key === 'Backspace' && view.state.selection.empty && $from.nodeBefore?.type.name === 'mention') {

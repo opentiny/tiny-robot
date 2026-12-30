@@ -14,7 +14,6 @@ import {
 } from '@opentiny/tiny-robot-core/sender/editor'
 
 interface NodeAttrs {
-  id: string
   placeholder: string
   options: SelectOption[]
   value?: string
@@ -25,6 +24,7 @@ interface Props {
     attrs: NodeAttrs
   }
   updateAttributes: (attrs: Record<string, unknown>) => void
+  getPos: () => number | undefined
   editor: Editor
   extension: {
     options: Pick<TemplateOptions, 'appendTo'>
@@ -72,6 +72,8 @@ const toggleDropdown = () => {
  * 打开下拉菜单
  */
 const openDropdown = async () => {
+  const selectPos = props.getPos()
+  if (selectPos === undefined) return
   // 关闭其他下拉菜单（单例模式）
   showDropdown.value = true
 
@@ -82,9 +84,10 @@ const openDropdown = async () => {
     const tr = view.state.tr
     tr.setMeta(TemplateSelectDropdownPluginKey, {
       type: 'open',
-      selectId: props.node.attrs.id,
+      selectPos,
     })
     view.dispatch(tr)
+    view.focus()
   }
 
   // 设置高亮索引：如果有选中值，高亮对应选项；否则不高亮任何选项
@@ -112,7 +115,7 @@ const closeDropdown = () => {
   highlightedIndex.value = -1
 
   // 更新 ProseMirror 插件状态
-  if (!props.editor.isDestroyed && getCurrentOpenDropdown() === props.node.attrs.id) {
+  if (!props.editor.isDestroyed && isCurrentDropdown()) {
     const view = props.editor.view
     const tr = view.state.tr
     tr.setMeta(TemplateSelectDropdownPluginKey, {
@@ -137,10 +140,13 @@ const closeDropdown = () => {
 /**
  * 获取当前打开的下拉菜单 ID
  */
-const getCurrentOpenDropdown = () => TemplateSelectDropdownPluginKey.getState(props.editor.state)?.selectId
+const isCurrentDropdown = () => {
+  const position = props.getPos()
+  return position !== undefined && TemplateSelectDropdownPluginKey.getState(props.editor.state)?.selectPos === position
+}
 
 const syncDropdown = () => {
-  if (showDropdown.value && getCurrentOpenDropdown() !== props.node.attrs.id) closeDropdown()
+  if (showDropdown.value && !isCurrentDropdown()) closeDropdown()
 }
 
 const selectOption = (option: SelectOption) => {
@@ -178,9 +184,11 @@ const updatePosition = () => {
 }
 
 const handleKeyDown = (event: KeyboardEvent) => {
-  if (!showDropdown.value) return
-  const targetEditor = event.composedPath().find((target) => target instanceof Element && target.matches('.tiptap'))
-  if (targetEditor && targetEditor !== props.editor.view.dom) return
+  if (!showDropdown.value || !isCurrentDropdown()) return
+  const path = event.composedPath()
+  const targetEditor = path.find((target) => target instanceof Element && target.matches('.tiptap'))
+  if (targetEditor ? targetEditor !== props.editor.view.dom : !dropdownRef.value || !path.includes(dropdownRef.value))
+    return
   const options = props.node.attrs.options
   const action = getTemplateSelectKeyboardAction(props.editor.view, event, highlightedIndex.value, options.length)
   if (action === undefined) return

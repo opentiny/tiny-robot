@@ -372,7 +372,7 @@ describe('shared template document maintenance', () => {
     const editor = new Editor({ extensions: createSenderEditorExtensions({ extensions: [BaseTemplate] }) })
     editors.push(editor)
     editor.commands.insertTemplateSelect({ id: 'one' })
-    editor.view.dispatch(editor.state.tr.setMeta(TemplateSelectDropdownPluginKey, { type: 'open', selectId: 'one' }))
+    editor.view.dispatch(editor.state.tr.setMeta(TemplateSelectDropdownPluginKey, { type: 'open', selectPos: 1 }))
     const action = (key: string, index: number, isComposing = false) =>
       getTemplateSelectKeyboardAction(editor.view, new KeyboardEvent('keydown', { key, isComposing }), index, 2)
     expect(action('ArrowUp', -1)).toBe(1)
@@ -392,6 +392,35 @@ describe('shared template document maintenance', () => {
       expect(event.defaultPrevented).toBe(true)
     }
     editor.commands.clearContent()
-    expect(TemplateSelectDropdownPluginKey.getState(editor.state)).toEqual({ isOpen: false, selectId: null })
+    expect(TemplateSelectDropdownPluginKey.getState(editor.state)).toEqual({ isOpen: false, selectPos: null })
+  })
+
+  it.each(['duplicate', null])('maps the open select with data-id %s by position', (id) => {
+    const editor = new Editor({
+      extensions: createSenderEditorExtensions({ extensions: [BaseTemplate] }),
+      content: {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { ...select, attrs: { ...select.attrs, id } },
+              text(' '),
+              { ...select, attrs: { ...select.attrs, id } },
+            ],
+          },
+        ],
+      },
+    })
+    editors.push(editor)
+    const key = TemplateSelectDropdownPluginKey
+    const view = editor.view
+    view.dispatch(view.state.tr.setMeta(key, { type: 'open', selectPos: 3 }))
+    view.dispatch(view.state.tr.insertText('x', 3))
+    expect(key.getState(view.state)).toEqual({ isOpen: true, selectPos: 4 })
+    view.dispatch(view.state.tr.delete(1, 2))
+    expect(key.getState(view.state)).toEqual({ isOpen: true, selectPos: 3 })
+    view.dispatch(view.state.tr.delete(3, 4))
+    expect(key.getState(view.state)).toEqual({ isOpen: false, selectPos: null })
   })
 })

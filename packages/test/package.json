@@ -35,7 +35,6 @@
   "devDependencies": {
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",
-    "@opentiny/tiny-robot-core": "workspace:*",
     "@playwright/experimental-ct-vue": "1.62.0",
     "@playwright/test": "1.62.0",
     "@tiptap/pm": "3.17.1",

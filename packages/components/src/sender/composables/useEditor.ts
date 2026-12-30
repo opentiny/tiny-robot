@@ -32,6 +32,7 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
   const isComposing = ref(false)
   const hasPendingModelValue = ref(false)
   let pendingModelTimer: ReturnType<typeof setTimeout> | undefined
+  let emittedModel: { text: string } | undefined
 
   // 将 placeholder 转换为响应式引用
   const placeholderRef = toRef(props, 'placeholder')
@@ -76,6 +77,7 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
               const currentEditor = editor.value
               if (!currentEditor || currentEditor.isDestroyed) return
               if (isComposing.value || currentEditor.view.composing) return
+              if (!hasPendingModelValue.value) return
 
               hasPendingModelValue.value = false
               const externalValue = props.modelValue
@@ -103,8 +105,14 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
     },
     onUpdate: (props) => {
       const text = props.editor.getText({ blockSeparator: '\n' })
+      const update = { text }
+      emittedModel = update
       emit('update:modelValue', text)
       emit('input', text)
+      // 只在本轮 Vue 回写内识别编辑器发出的值，避免屏蔽之后的宿主清空。
+      nextTick(() => {
+        if (emittedModel === update) emittedModel = undefined
+      })
     },
     onFocus: (props) => {
       emit('focus', props.event as FocusEvent)
@@ -120,6 +128,10 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
     (newValue) => {
       const currentEditor = editor.value
       if (!currentEditor || currentEditor.isDestroyed) return
+      if (emittedModel && newValue === emittedModel.text) {
+        hasPendingModelValue.value = false
+        return
+      }
       if (isComposing.value || currentEditor.view.composing || pendingModelTimer !== undefined) {
         hasPendingModelValue.value = true
         return

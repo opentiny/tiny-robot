@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
-import { Editor } from '@tiptap/core'
+import { Editor, findChildren, Node } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import {
   BaseMention,
@@ -21,6 +21,26 @@ import {
 import { BaseSuggestion } from '../src/sender/editor/structured/suggestion/extension'
 
 describe('shared Sender structured editor', () => {
+  it.each([BaseMention, BaseTemplate])('falls back to editor text with $name enabled', (extension) => {
+    const token = Node.create({
+      name: 'token',
+      group: 'inline',
+      inline: true,
+      atom: true,
+      renderText: () => '[token]',
+      renderHTML: () => ['span'],
+    })
+    const editor = new Editor({
+      extensions: createSenderEditorExtensions({ extensions: [extension, token] }),
+      content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'token' }] }] },
+    })
+    try {
+      expect(getSenderSubmission(editor)).toEqual({ text: '[token]', structuredData: undefined })
+    } finally {
+      editor.destroy()
+    }
+  })
+
   it('serializes mention, block and select in document order without internal ids or zero-width characters', () => {
     const editor = new Editor({ extensions: createSenderEditorExtensions({ extensions: [BaseMention, BaseTemplate] }) })
     try {
@@ -176,9 +196,14 @@ describe('shared Sender structured editor', () => {
       expect(MentionPluginKey.getState(editor.state)?.selectedIndex).toBe(1)
       expect(key('Tab')).toBe(true)
       expect(getSenderSubmission(editor).text).toBe('Hi ::Delia')
-      editor.commands.setTextSelection(editor.state.selection.from - 1)
+      const afterSpace = editor.state.selection.from
+      expect(key('Backspace', true)).toBe(false)
       expect(key('Backspace')).toBe(true)
-      expect(editor.getText()).toBe('Hi :: ')
+      expect(editor.getText()).toBe('Hi ')
+      expect(editor.state.selection.from).toBe(afterSpace - 1)
+      expect(getSenderSubmission(editor).text).toBe('Hi ::Delia')
+      expect(key('Backspace')).toBe(true)
+      expect(editor.getText()).toBe('Hi ::')
       expect(editor.state.selection.from).toBe(6)
       expect(key('Escape')).toBe(true)
       expect(isSenderStructuredPopupActive(editor.state)).toBe(false)
@@ -255,7 +280,10 @@ describe('shared Sender structured editor', () => {
         { type: 'block', content: 'notes' },
         { type: 'select', content: '', options: [{ label: 'Fast', value: 'fast' }], value: 'fast' },
       ])
-      editor.view.dispatch(editor.state.tr.setMeta(TemplateSelectDropdownPluginKey, { type: 'open', selectId: 'a' }))
+      const [select] = findChildren(editor.state.doc, (node) => node.type.name === 'templateSelect')
+      editor.view.dispatch(
+        editor.state.tr.setMeta(TemplateSelectDropdownPluginKey, { type: 'open', selectPos: select.pos }),
+      )
       expect(isSenderStructuredPopupActive(editor.state)).toBe(true)
       expect(getSenderSubmission(editor).structuredData).toEqual([
         { type: 'text', content: 'Use ' },

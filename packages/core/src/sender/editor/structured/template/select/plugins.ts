@@ -21,7 +21,7 @@ interface TemplateSelectDropdownState {
   /**
    * 当前打开的下拉菜单 ID
    */
-  selectId: string | null
+  selectPos: number | null
 }
 
 /**
@@ -42,11 +42,12 @@ export function selectDropdownStatePlugin() {
     key: TemplateSelectDropdownPluginKey,
 
     // 全局状态：当前打开的下拉菜单 ID
+    // 使用事务映射后的节点位置作为标识，文档 data-id 可重复或缺省。
     state: {
       init(): TemplateSelectDropdownState {
         return {
           isOpen: false,
-          selectId: null,
+          selectPos: null,
         }
       },
 
@@ -58,7 +59,7 @@ export function selectDropdownStatePlugin() {
             // 关闭之前打开的下拉菜单
             return {
               isOpen: true,
-              selectId: meta.selectId,
+              selectPos: meta.selectPos,
             }
           }
 
@@ -66,18 +67,17 @@ export function selectDropdownStatePlugin() {
             // 关闭所有下拉菜单
             return {
               isOpen: false,
-              selectId: null,
+              selectPos: null,
             }
           }
         }
 
-        if (!state.isOpen || !tr.docChanged) return state
-        let found = false
-        tr.doc.descendants((node) => {
-          if (node.type.name === NODE_TYPE_NAMES.TEMPLATE_SELECT && node.attrs.id === state.selectId) found = true
-          return !found
-        })
-        return found ? state : { isOpen: false, selectId: null }
+        if (state.selectPos === null || !tr.docChanged) return state
+        const mapped = tr.mapping.mapResult(state.selectPos, 1)
+        if (mapped.deleted || tr.doc.nodeAt(mapped.pos)?.type.name !== NODE_TYPE_NAMES.TEMPLATE_SELECT) {
+          return { isOpen: false, selectPos: null }
+        }
+        return mapped.pos === state.selectPos ? state : { isOpen: true, selectPos: mapped.pos }
       },
     },
   })

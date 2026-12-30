@@ -25,7 +25,8 @@ export function getSenderSubmission(editor: Editor): { text: string; structuredD
     text = getTextWithMentions(editor)
   }
   // 如果没有扩展，使用默认的纯文本
-  if (!template && !mention) text = editor.getText({ blockSeparator: '\n' })
+  // 结构化序列化为空时，也保留自定义节点的 renderText 输出。
+  if (!text) text = editor.getText({ blockSeparator: '\n' })
   return { text, structuredData: items.length ? items : undefined }
 }
 export function isSenderStructuredPopupActive(state: EditorState): boolean {
