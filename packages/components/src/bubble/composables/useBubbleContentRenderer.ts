@@ -1,3 +1,4 @@
+import { resolveBubbleContentRenderer, firstBubbleLoadingIndex } from '@opentiny/tiny-robot-core/bubble'
 import type { Component, ComputedRef, MaybeRefOrGetter } from 'vue'
 import { computed, inject, provide, shallowReactive, toValue } from 'vue'
 import {
@@ -18,7 +19,7 @@ import { useContentResolver } from './useContentResolver'
 export function setupBubbleContentRenderer(renderers: {
   contentRendererMatches?: MaybeRefOrGetter<Array<BubbleContentRendererMatch>>
   contentAttributes?: MaybeRefOrGetter<BubbleContentAttributesConfig | undefined>
-  fallbackContentRenderer?: MaybeRefOrGetter<Component>
+  fallbackContentRenderer?: MaybeRefOrGetter<Component | undefined>
 }): void {
   const { contentRendererMatches, contentAttributes, fallbackContentRenderer } = renderers
   if (contentRendererMatches) {
@@ -58,48 +59,25 @@ export function useBubbleContentRenderer(
   const propFallbackContentRenderer = inject(BUBBLE_CONTENT_PROP_FALLBACK_RENDERER_KEY, undefined)
   const contentResolver = useContentResolver()
 
-  return computed(() => {
-    const msg = toValue(message)
-    const resolvedContent = contentResolver(msg)
-    const content = Array.isArray(resolvedContent)
-      ? (resolvedContent.at(contentIndex ?? 0) ?? { type: 'text', text: '' })
-      : { type: 'text', text: resolvedContent || '' }
-    const resolvedProviderAttributes = (() => {
-      const attrs = toValue(contentAttributes)
-      if (!attrs) {
-        return undefined
-      }
-      return typeof attrs === 'function' ? attrs(msg, content, contentIndex) : attrs
-    })()
-    const match = toValue(contentRendererMatches).find((match) =>
-      match.find(msg, content, contentIndex, { resolvedMessageContent: resolvedContent }),
-    )
-    if (match) {
-      return {
-        renderer: match.renderer,
-        attributes: {
-          ...resolvedProviderAttributes,
-          ...match.attributes,
-        },
-      }
-    }
-
-    // Priority: prop-level > provider-level > default
-    return {
-      renderer:
-        toValue(propFallbackContentRenderer) || toValue(fallbackContentRenderer) || defaultFallbackContentRenderer,
-      attributes: resolvedProviderAttributes,
-    }
-  })
+  return computed(() =>
+    resolveBubbleContentRenderer(toValue(message), contentIndex, {
+      resolveContent: contentResolver,
+      matches: toValue(contentRendererMatches),
+      attributes: toValue(contentAttributes),
+      get propFallback() {
+        return toValue(propFallbackContentRenderer) || undefined
+      },
+      get providerFallback() {
+        return toValue(fallbackContentRenderer) || undefined
+      },
+      defaultFallback: defaultFallbackContentRenderer,
+    }),
+  )
 }
 
 // 每条多项加载消息独立收集实际命中 Loading 的索引，按内容顺序选取第一个。
 export function createLoadingGroup() {
   const indexes = shallowReactive(new Set<number>())
-  const first = computed(() => {
-    let min = Infinity
-    for (const index of indexes) min = Math.min(min, index)
-    return min
-  })
+  const first = computed(() => firstBubbleLoadingIndex(indexes))
   return { indexes, first }
 }

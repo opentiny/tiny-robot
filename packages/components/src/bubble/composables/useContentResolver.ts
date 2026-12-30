@@ -1,5 +1,5 @@
 import { inject, MaybeRefOrGetter, provide, toValue } from 'vue'
-import { resolveBubbleMessageContent } from './useAskUser'
+import { resolveBubbleMessageContent } from '@opentiny/tiny-robot-core/bubble'
 import type { BubbleMessage, BubbleProps } from '../index.type'
 
 const BUBBLE_CONTENT_RESOLVER_KEY = Symbol('BUBBLE_CONTENT_RESOLVER_KEY')
