@@ -297,6 +297,7 @@ test('checkPackageSubpathExports enforces ESM/CJS export parity with src/*/index
       nestedLocalePkg,
       [
         { subpath: 'dom', distBase: 'dom/index' },
+        { subpath: 'sender/editor', distBase: 'sender/editor/index' },
         { subpath: 'locales/en-US', distBase: 'locales/en-US/index' },
         { subpath: 'locales/en-US/model-selector', distBase: 'locales/en-US/model-selector' },
       ],
