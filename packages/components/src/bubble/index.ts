@@ -46,6 +46,6 @@ export {
   useOmitMessageFields,
   useToolCall,
 } from './composables'
-export { BubbleRendererMatchPriority } from './constants'
+export { BubbleRendererMatchPriority } from '@opentiny/tiny-robot-core/bubble'
 export { BubbleRenderers } from './renderers/allRenderers'
 export { getBubbleMessageGroups } from './messageGroups'
