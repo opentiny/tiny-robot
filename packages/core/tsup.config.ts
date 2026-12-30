@@ -28,9 +28,16 @@ function discoverEntries(): string[] {
   return entries.sort()
 }
 
+const entries = discoverEntries()
+
 export default defineConfig({
-  entry: discoverEntries(),
+  entry: [...entries, 'src/sender/editor/index.ts'],
   format: ['esm', 'cjs'],
-  dts: true,
+  dts: {
+    entry: {
+      ...Object.fromEntries(entries.map((entry) => [entry.slice(4, -3), entry])),
+      'sender/editor/index': 'src/sender/editor/public.d.ts',
+    },
+  },
   clean: true,
 })

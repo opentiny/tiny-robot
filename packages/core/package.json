@@ -58,6 +58,16 @@
         "default": "./dist/sender/index.cjs"
       }
     },
+    "./sender/editor": {
+      "import": {
+        "types": "./dist/sender/editor/index.d.ts",
+        "default": "./dist/sender/editor/index.js"
+      },
+      "require": {
+        "types": "./dist/sender/editor/index.d.cts",
+        "default": "./dist/sender/editor/index.cjs"
+      }
+    },
     "./dom": {
       "import": {
         "types": "./dist/dom/index.d.ts",
@@ -98,16 +108,6 @@
         "default": "./dist/locales/zh-CN/index.cjs"
       }
     },
-    "./locales/zh-CN/model-selector": {
-      "import": {
-        "types": "./dist/locales/zh-CN/model-selector.d.ts",
-        "default": "./dist/locales/zh-CN/model-selector.js"
-      },
-      "require": {
-        "types": "./dist/locales/zh-CN/model-selector.d.cts",
-        "default": "./dist/locales/zh-CN/model-selector.cjs"
-      }
-    },
     "./locales/en-US": {
       "import": {
         "types": "./dist/locales/en-US/index.d.ts",
@@ -116,16 +116,6 @@
       "require": {
         "types": "./dist/locales/en-US/index.d.cts",
         "default": "./dist/locales/en-US/index.cjs"
-      }
-    },
-    "./locales/en-US/model-selector": {
-      "import": {
-        "types": "./dist/locales/en-US/model-selector.d.ts",
-        "default": "./dist/locales/en-US/model-selector.js"
-      },
-      "require": {
-        "types": "./dist/locales/en-US/model-selector.d.cts",
-        "default": "./dist/locales/en-US/model-selector.cjs"
       }
     },
     "./model-selector": {
@@ -172,6 +162,15 @@
   },
   "dependencies": {
     "@floating-ui/dom": "^1.6.0",
+    "@tiptap/core": "3.17.1",
+    "@tiptap/extension-character-count": "3.17.1",
+    "@tiptap/extension-document": "3.17.1",
+    "@tiptap/extension-history": "3.17.1",
+    "@tiptap/extension-paragraph": "3.17.1",
+    "@tiptap/extension-placeholder": "3.17.1",
+    "@tiptap/extension-text": "3.17.1",
+    "@tiptap/extensions": "3.17.1",
+    "@tiptap/pm": "3.17.1",
     "unicode-segmenter": "^0.14.5"
   },
   "devDependencies": {

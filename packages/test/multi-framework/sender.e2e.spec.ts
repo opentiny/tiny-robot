@@ -7,11 +7,11 @@ function sender(page: Page, instance: 'A' | 'B') {
   return { region, editor: region.locator('[contenteditable="true"]') }
 }
 
-async function receipts(page: Page) {
+async function receipts(page: Page, includeInput = false) {
   const events: { instance: string; event: string; args: unknown[] }[] = JSON.parse(
-    await page.getByTestId('sender-events').innerText(),
+    (await page.getByTestId('sender-events').textContent()) ?? '[]',
   )
-  return events.filter(({ event }) => event !== 'input')
+  return includeInput ? events : events.filter(({ event }) => event !== 'input')
 }
 
 const submit = (instance: string, text: string, data: unknown = null) => ({
@@ -150,5 +150,55 @@ test('SE-05 submits the selected template value in node order', async ({ page })
         { type: 'text', content: ' with ' },
         { type: 'select', content: 'fast' },
       ]),
+    ])
+})
+
+test('SE-06 applies an external draft silently after composition and submits it once', async ({ page }) => {
+  await openScenario(page, 'sender')
+  const { editor } = sender(page, 'A')
+  const second = sender(page, 'B').editor
+  await second.fill('独立草稿')
+  await editor.focus()
+  await dispatchCompositionEvent(editor, 'compositionstart', '')
+  await page.getByRole('button', { name: 'Set A draft' }).dispatchEvent('click')
+  await pressComposingKey(editor, 'Enter')
+  await expect(editor).toBeEmpty()
+  await expect.poll(() => receipts(page, true)).toEqual([])
+  await dispatchCompositionEvent(editor, 'compositionend', '')
+  await expect(editor).toHaveText('最新草稿')
+  await editor.press('Enter')
+  await expect.poll(() => receipts(page, true)).toEqual([submit('A', '最新草稿')])
+  await expect(second).toHaveText('独立草稿')
+})
+
+test('SE-07 preserves plain text and blank paragraphs across a mode switch', async ({ page }) => {
+  await openScenario(page, 'sender')
+  const { editor } = sender(page, 'A')
+  const paste = () =>
+    editor.evaluate((element) => {
+      const clipboardData = new DataTransfer()
+      clipboardData.setData('text/plain', '\r\nfirst\r\n\rsecond\n')
+      clipboardData.setData('text/html', '<p>ignored HTML</p>')
+      element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+    })
+
+  await page.getByRole('button', { name: 'Use multiple' }).click()
+  await editor.focus()
+  await paste()
+  await expect(editor.locator(':scope > p')).toHaveText(['', 'first', '', 'second', ''])
+  await page.getByRole('button', { name: 'Use single' }).click()
+  await editor.press('Enter')
+  const multiline = '\nfirst\n\nsecond\n'
+  const single = ' first  second '
+  await editor.press('ControlOrMeta+A')
+  await paste()
+  await editor.press('Enter')
+  await expect
+    .poll(() => receipts(page, true))
+    .toEqual([
+      { instance: 'A', event: 'input', args: [multiline] },
+      submit('A', multiline),
+      { instance: 'A', event: 'input', args: [single] },
+      submit('A', single),
     ])
 })

@@ -104,6 +104,107 @@ test.describe('ModelSelector Cross-Framework Contract (Vue 3 / React 18 / Angula
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
   })
 
+  test('Rejected close followed by nested ShadowRoot focus and blur does not steal focus on parent close', async ({
+    page,
+  }) => {
+    await openScenario(page, 'model-selector')
+    const trigger = page.getByTestId('model-selector-controlled').getByRole('button')
+    const parentToggle = page.getByTestId('model-selector-controlled-open-btn')
+    await page.getByTestId('model-selector-controlled-reject-toggle').click()
+    await parentToggle.click()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    const panel = await getPanel(page, 'model-selector-controlled')
+    await panel.evaluate((el) => {
+      const outer = document.createElement('div')
+      el.appendChild(outer)
+      const inner = document.createElement('div')
+      outer.attachShadow({ mode: 'open' }).appendChild(inner)
+      const root = inner.attachShadow({ mode: 'open' })
+      for (const label of ['Nested first', 'Nested second']) {
+        const button = document.createElement('button')
+        button.textContent = label
+        root.appendChild(button)
+      }
+    })
+    const first = panel.getByRole('button', { name: 'Nested first' })
+    const second = panel.getByRole('button', { name: 'Nested second' })
+    await first.focus()
+    await expect(first).toBeFocused()
+
+    // The parent rejects Escape: a focus-restoration intent must not outlive a later intra-root focus shift.
+    await first.press('Escape')
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    await second.focus()
+    await expect(second).toBeFocused()
+    await second.evaluate((el) => (el as HTMLElement).blur())
+    await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true)
+
+    // Emulate a delayed parent-driven close without a new pointer event resetting the intent.
+    await parentToggle.evaluate((el) => (el as HTMLElement).click())
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(trigger).not.toBeFocused()
+  })
+
+  test('Rejected Escape followed by direct Shift+Tab to external control preserves external focus on parent close', async ({
+    page,
+  }) => {
+    await openScenario(page, 'model-selector')
+    const trigger = page.getByTestId('model-selector-controlled').getByRole('button')
+    const parentToggle = page.getByTestId('model-selector-controlled-open-btn')
+    const rejectToggle = page.getByTestId('model-selector-controlled-reject-toggle')
+
+    await rejectToggle.click()
+    await parentToggle.click()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+
+    const panel = await getPanel(page, 'model-selector-controlled')
+    const listbox = panel.getByRole('listbox', { name: 'Controlled model' })
+    await expect(listbox).toBeFocused()
+
+    // Parent rejects Escape: focus stays inside listbox while panel remains open.
+    await listbox.press('Escape')
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    await expect(listbox).toBeFocused()
+
+    // Directly Shift+Tab out of the panel onto an external focusable control.
+    await page.keyboard.press('Shift+Tab')
+    const movedOutsidePanel = await page.evaluate(() => {
+      const active = document.activeElement as HTMLElement | null
+      if (!active || active === document.body || active === document.documentElement) {
+        return false
+      }
+      const controlledRoot = document.querySelector('[data-testid="model-selector-controlled"]')
+      const openListbox = document.querySelector('[role="listbox"][aria-label="Controlled model"]')
+      if (controlledRoot?.contains(active) || openListbox?.contains(active)) {
+        return false
+      }
+      active.setAttribute('data-shift-tab-external-target', 'true')
+      return true
+    })
+    expect(movedOutsidePanel).toBe(true)
+
+    const externalControl = page.locator('[data-shift-tab-external-target="true"]')
+    await expect(externalControl).toBeFocused()
+
+    // Delayed parent close must NOT steal focus back from the external control to the trigger.
+    await parentToggle.evaluate((el) => (el as HTMLElement).click())
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(externalControl).toBeFocused()
+    await expect(trigger).not.toBeFocused()
+
+    // Accepted Escape close still restores focus to the trigger.
+    await rejectToggle.click()
+    await parentToggle.click()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    const reopenedPanel = await getPanel(page, 'model-selector-controlled')
+    const reopenedListbox = reopenedPanel.getByRole('listbox', { name: 'Controlled model' })
+    await expect(reopenedListbox).toBeFocused()
+
+    await reopenedListbox.press('Escape')
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(trigger).toBeFocused()
+  })
+
   test('3. Contextual dynamic renderers (header, item, empty, footer with setFeatureValue & close)', async ({
     page,
   }) => {
@@ -370,94 +471,5 @@ test.describe('ModelSelector Cross-Framework Contract (Vue 3 / React 18 / Angula
     })
 
     expect(probe).toEqual({ animationStarts: 0, hiddenTransitions: 0 })
-  })
-
-  test('8. i18n locale switching, open-state preservation, and DOM lang/dir sync across root & floating overlay', async ({
-    page,
-  }) => {
-    await openScenario(page, 'model-selector')
-
-    // 1. Unconfigured path: default zh-CN with zero DOM lang/dir attributes on root & floating overlay
-    const unconfiguredTrigger = page.getByTestId('model-selector-i18n-unconfigured').getByRole('button')
-    const unconfiguredRoot = unconfiguredTrigger.locator('xpath=ancestor::div[1]')
-    await expect(unconfiguredTrigger).toContainText('选择模型')
-    expect(await unconfiguredRoot.getAttribute('lang')).toBeNull()
-    expect(await unconfiguredRoot.getAttribute('dir')).toBeNull()
-
-    await unconfiguredTrigger.click()
-    const unconfiguredListboxId = await unconfiguredTrigger.getAttribute('aria-controls')
-    expect(unconfiguredListboxId).toBeTruthy()
-    const unconfiguredOverlay = page.locator(`[id="${unconfiguredListboxId}"]`).locator('xpath=../../..')
-    expect(await unconfiguredOverlay.getAttribute('lang')).toBeNull()
-    expect(await unconfiguredOverlay.getAttribute('dir')).toBeNull()
-    await expect(unconfiguredOverlay.getByRole('combobox')).toHaveAttribute('placeholder', '搜索模型')
-    await unconfiguredOverlay.getByRole('combobox').fill('no-such-model')
-    await expect(unconfiguredOverlay.getByRole('status')).toHaveText('暂无可用模型')
-    await unconfiguredOverlay.getByRole('combobox').press('Escape')
-
-    // 2. Scoped ConfigProvider: initial zh-CN with dir="inherit" writes lang="zh-CN" and omits dir
-    const dynamicTrigger = page.getByTestId('model-selector-i18n-dynamic').getByRole('button')
-    const dynamicRoot = dynamicTrigger.locator('xpath=ancestor::div[1]')
-    await expect(dynamicTrigger).toContainText('选择模型')
-    await expect(dynamicRoot).toHaveAttribute('lang', 'zh-CN')
-    expect(await dynamicRoot.getAttribute('dir')).toBeNull()
-
-    // Open dropdown, enter query, and keep focus on search combobox
-    await dynamicTrigger.click()
-    const dynamicListboxId = await dynamicTrigger.getAttribute('aria-controls')
-    expect(dynamicListboxId).toBeTruthy()
-    const dynamicOverlay = page.locator(`[id="${dynamicListboxId}"]`).locator('xpath=../../..')
-    const search = dynamicOverlay.getByRole('combobox')
-    const listbox = dynamicOverlay.getByRole('listbox')
-
-    await expect(dynamicOverlay).toHaveAttribute('lang', 'zh-CN')
-    expect(await dynamicOverlay.getAttribute('dir')).toBeNull()
-    await expect(search).toBeFocused()
-    await search.fill('nonexistent-query')
-    await expect(dynamicOverlay.getByRole('status')).toHaveText('暂无可用模型')
-
-    // Switch locale to en-US while open -> preserves open state, query, and focus; updates all texts & lang
-    await page.getByTestId('model-selector-i18n-toggle-locale').dispatchEvent('click')
-    await expect(dynamicTrigger).toHaveAttribute('aria-expanded', 'true')
-    await expect(dynamicTrigger).toContainText('Select model')
-    await expect(dynamicRoot).toHaveAttribute('lang', 'en-US')
-    await expect(dynamicOverlay).toHaveAttribute('lang', 'en-US')
-    await expect(dynamicRoot).not.toHaveAttribute('dir')
-    await expect(dynamicOverlay).not.toHaveAttribute('dir')
-    await expect(search).toBeFocused()
-    await expect(search).toHaveValue('nonexistent-query')
-    await expect(search).toHaveAttribute('placeholder', 'Search models')
-    await expect(search).toHaveAttribute('aria-label', 'Search models')
-    await expect(listbox).toHaveAttribute('aria-label', 'Select model')
-    await expect(dynamicOverlay.getByRole('status')).toHaveText('No available models')
-
-    // Switch dir to rtl while open -> syncs dir="rtl", recomputes open-panel horizontal placement, and preserves focus
-    const ltrBox = await dynamicOverlay.boundingBox()
-    expect(ltrBox).toBeTruthy()
-    await page.getByTestId('model-selector-i18n-toggle-dir').dispatchEvent('click')
-    await expect(dynamicRoot).toHaveAttribute('dir', 'rtl')
-    await expect(dynamicOverlay).toHaveAttribute('dir', 'rtl')
-    await expect(search).toBeFocused()
-    await expect
-      .poll(async () => {
-        const rtlBox = await dynamicOverlay.boundingBox()
-        return rtlBox ? Math.abs(rtlBox.x - ltrBox!.x) > 1 : false
-      })
-      .toBe(true)
-
-    // Switch dir back to inherit -> removes dir attribute, restores LTR placement, and preserves focus
-    await page.getByTestId('model-selector-i18n-toggle-dir').dispatchEvent('click')
-    await expect(dynamicRoot).not.toHaveAttribute('dir')
-    await expect(dynamicOverlay).not.toHaveAttribute('dir')
-    await expect(search).toBeFocused()
-    await expect
-      .poll(async () => {
-        const restoredBox = await dynamicOverlay.boundingBox()
-        return restoredBox ? Math.abs(restoredBox.x - ltrBox!.x) <= 1 : false
-      })
-      .toBe(true)
-
-    await search.press('Escape')
-    await expect(dynamicTrigger).toHaveAttribute('aria-expanded', 'false')
   })
 })

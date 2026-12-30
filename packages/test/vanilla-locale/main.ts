@@ -14,11 +14,31 @@ import type {
   VanillaLocalePack,
 } from '@opentiny/tiny-robot/vanilla'
 
+function trackedStore(store: VanillaI18nStore, hooks: { subscribe?(): void; unsubscribe?(): void }) {
+  const listeners = new Set<() => void>()
+  return {
+    store,
+    count: () => listeners.size,
+    getSnapshot: () => store.getSnapshot(),
+    subscribe(listener: () => void) {
+      const stop = store.subscribe(listener)
+      listeners.add(listener)
+      hooks.subscribe?.()
+      return () => {
+        stop()
+        listeners.delete(listener)
+        hooks.unsubscribe?.()
+      }
+    },
+  }
+}
+
 declare global {
   interface Window {
     TinyRobotVanillaLocales?: Record<string, VanillaLocalePack>
     localeFixture: {
       configure(config: VanillaLocaleConfig, root?: Document): () => void
+      trackedStore: typeof trackedStore
       createStore: typeof esm.createI18nStore
       createCoreStore: typeof createCoreI18nStore
       create(options?: Partial<QuickAssistOptions>): QuickAssistInstance
@@ -71,6 +91,7 @@ async function main() {
   const instances: QuickAssistInstance[] = []
 
   window.localeFixture = {
+    trackedStore,
     configure: runtime.configureVanillaLocale,
     createStore: runtime.createI18nStore as () => VanillaI18nStore,
     createCoreStore: createCoreI18nStore,

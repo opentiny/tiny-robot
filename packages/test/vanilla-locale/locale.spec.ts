@@ -381,6 +381,302 @@ for (const entry of ['esm', 'umd'] as const) {
       })
     })
 
+    test('discards a staged observer when subscribe destroys the last consumer', async ({ page }) => {
+      const result = await page.evaluate(() => {
+        const { configure, create, createStore, trackedStore } = window.localeFixture
+        const a = trackedStore(createStore(), {})
+        configure({ i18n: a })
+        const qa = create()
+        const b = trackedStore(createStore(), { subscribe: () => qa.destroy() })
+        const stop = configure({ i18n: b })
+        const empty = [a.count(), b.count()]
+        const next = create()
+        const rebound = b.count()
+        next.destroy()
+        stop()
+        return { empty, rebound, final: b.count() }
+      })
+      expect(result).toEqual({ empty: [0, 0], rebound: 1, final: 0 })
+    })
+
+    test('keeps the nested configuration and only its cleanup handle live during subscribe', async ({ page }) => {
+      const result = await page.evaluate(() => {
+        const { configure, create, createStore, trackedStore, enUS } = window.localeFixture
+        const qa = create()
+        qa.activate({ anchor: document.getElementById('anchor-a')!, text: 'hello', open: 'trigger' })
+        const c = trackedStore(createStore({ locale: enUS }), {})
+        let stopC: () => void
+        const b = trackedStore(createStore(), {
+          subscribe: () => {
+            stopC = configure({ i18n: c })
+          },
+        })
+        const stopB = configure({ i18n: b })
+        const counts = [b.count(), c.count()]
+        stopB()
+        const label = document.querySelector('[data-tr-quick-assist] button')?.getAttribute('aria-label')
+        stopC!()
+        qa.destroy()
+        return { counts, label, final: [b.count(), c.count()] }
+      })
+      expect(result).toEqual({ counts: [0, 1], label: 'AI Quick Assist', final: [0, 0] })
+    })
+
+    test('preserves a replacement observer bound during last-consumer cleanup', async ({ page }) => {
+      const result = await page.evaluate(() => {
+        const { configure, create, createStore, trackedStore } = window.localeFixture
+        let next: ReturnType<typeof create> | undefined
+        const a = trackedStore(createStore(), {
+          unsubscribe: () => {
+            next ??= create()
+          },
+        })
+        const stop = configure({ i18n: a })
+        create().destroy()
+        const rebound = a.count()
+        next?.destroy()
+        stop()
+        return [rebound, a.count()]
+      })
+      expect(result).toEqual([1, 0])
+    })
+
+    test('isolates a throwing unsubscribe from publication, cleanup and destroy', async ({ page }) => {
+      const result = await page.evaluate(() => {
+        const { configure, create, createStore, trackedStore, enUS } = window.localeFixture
+        const hooks = {
+          unsubscribe() {
+            throw new Error('cleanup failed')
+          },
+        }
+        const a = trackedStore(createStore(), hooks)
+        const b = trackedStore(createStore({ locale: enUS }), hooks)
+        const stopA = configure({ i18n: a })
+        const input = { anchor: document.getElementById('anchor-a')!, text: 'hello', open: 'trigger' as const }
+        const qa = create()
+        qa.activate(input)
+        const stopB = configure({ i18n: b })
+        stopA()
+        const label = () => document.querySelector('[data-tr-quick-assist] button')?.getAttribute('aria-label')
+        const switched = label()
+        stopB()
+        const reset = label()
+        qa.destroy()
+        configure({ i18n: a })
+        create().destroy()
+        return { switched, reset, final: [a.count(), b.count()] }
+      })
+      expect(result).toEqual({ switched: 'AI Quick Assist', reset: '智能帮助', final: [0, 0] })
+    })
+
+    for (const rollback of [false, true]) {
+      test(`keeps Escape and outside dismissal when deactivate calls enable (rollback=${rollback})`, async ({
+        page,
+      }) => {
+        const result = await page.evaluate((rollback) => {
+          const { create, createStore, trackedStore, enUS } = window.localeFixture
+          const a = trackedStore(createStore(), {})
+          const b = trackedStore(createStore({ locale: enUS }), {})
+          const qa = create({ i18n: a })
+          let once = true
+          qa.registerSource({
+            name: 'reentrant',
+            activate() {},
+            deactivate() {
+              if (!once) return
+              once = false
+              qa.enable()
+              if (rollback) {
+                b.store.setMessages('en-US', {
+                  quickAssist: {
+                    triggerLabel() {
+                      throw new Error('deactivation failure')
+                    },
+                  },
+                })
+              }
+            },
+          })
+          let failure = ''
+          try {
+            qa.updateOptions({ i18n: b })
+          } catch (error) {
+            failure = String(error)
+          }
+          return { failure, counts: [a.count(), b.count()] }
+        }, rollback)
+        expect(result).toEqual(
+          rollback ? { failure: 'Error: deactivation failure', counts: [1, 0] } : { failure: '', counts: [0, 1] },
+        )
+        const trigger = page.getByRole('button')
+        const show = async () => {
+          await page.evaluate(() => {
+            const [qa] = window.localeFixture.instances
+            qa.close()
+            qa.activate({ anchor: document.getElementById('anchor-a')!, text: 'hello', open: 'trigger' })
+          })
+          await expect(trigger).toHaveText(rollback ? '智能帮助' : 'AI Quick Assist')
+        }
+        await show()
+        await page.keyboard.press('Escape')
+        expect.soft(await trigger.count()).toBe(0)
+        await show()
+        await page.locator('#anchor-b').click()
+        expect.soft(await trigger.count()).toBe(0)
+        await page.evaluate(() => window.localeFixture.instances[0].destroy())
+      })
+    }
+
+    test('rejects a Document translation atomically and respects explicit labels', async ({ page }) => {
+      const result = await page.evaluate(() => {
+        const { create, configure, createStore, trackedStore } = window.localeFixture
+        const a = trackedStore(createStore({ messages: { quickAssist: { triggerLabel: 'A' } } }), {})
+        const b = trackedStore(createStore({ dir: 'rtl' }), {})
+        let calls = 0
+        b.store.setMessages('zh-CN', {
+          quickAssist: {
+            triggerLabel() {
+              calls++
+              throw new Error('bad translation')
+            },
+          },
+        })
+        const clearA = configure({ i18n: a })
+        const input = { anchor: document.getElementById('anchor-a')!, text: 'hello', open: 'trigger' as const }
+        const masked = create({ trigger: { label: 'custom' } })
+        const qa = create()
+        masked.activate(input)
+        qa.activate(input)
+        const counts = () => [a.count(), b.count()]
+        const labels = () =>
+          Array.from(document.querySelectorAll('[data-tr-quick-assist] button'), (el) => el.getAttribute('aria-label'))
+        let failure = ''
+        try {
+          configure({ i18n: b })
+        } catch (error) {
+          failure = String(error)
+        }
+        const rejected = {
+          counts: counts(),
+          labels: labels(),
+          rtl: document.querySelectorAll('[data-tr-quick-assist][dir="rtl"]').length,
+        }
+        a.store.setMessages('zh-CN', { quickAssist: { triggerLabel: 'A2' } })
+        let next: ReturnType<typeof create>
+        try {
+          next = create()
+          next.activate(input)
+        } catch (error) {
+          return { failure, rejected, updated: labels(), creationError: String(error) }
+        }
+        const updated = labels()
+        clearA()
+        const cleared = { counts: counts(), labels: labels() }
+        qa.destroy()
+        next.destroy()
+        const clearB = configure({ i18n: b })
+        const accepted = { counts: counts(), labels: labels(), calls }
+        masked.destroy()
+        clearB()
+        return { failure, rejected, updated, cleared, accepted, final: counts() }
+      })
+      expect(result).toEqual({
+        failure: 'Error: bad translation',
+        rejected: { counts: [1, 0], labels: ['custom', 'A'], rtl: 0 },
+        updated: ['custom', 'A2', 'A2'],
+        cleared: { counts: [0, 0], labels: ['custom', '智能帮助', '智能帮助'] },
+        accepted: { counts: [0, 1], labels: ['custom'], calls: 1 },
+        final: [0, 0],
+      })
+    })
+
+    for (const phase of ['subscribe', 'unsubscribe'] as const) {
+      test(`keeps a nested consumer live after the first binding snapshot fails (${phase})`, async ({ page }) => {
+        const result = await page.evaluate((phase) => {
+          const { create, configure, createStore, trackedStore } = window.localeFixture
+          let nested: ReturnType<typeof create> | undefined
+          let firstRead = true
+          const mount = () => {
+            if (nested) return
+            nested = create()
+            nested.activate({ anchor: document.getElementById('anchor-a')!, text: 'hello', open: 'trigger' })
+          }
+          const c = trackedStore(createStore({ messages: { quickAssist: { triggerLabel: 'C' } } }), {
+            [phase]: mount,
+          })
+          const stop = configure({
+            i18n: {
+              subscribe: c.subscribe,
+              getSnapshot() {
+                if (!c.count() || !firstRead) return c.getSnapshot()
+                firstRead = false
+                throw new Error('first read failed')
+              },
+            },
+          })
+          let failure = ''
+          try {
+            create()
+          } catch (error) {
+            failure = String(error)
+          }
+          c.store.setMessages('zh-CN', { quickAssist: { triggerLabel: 'C2' } })
+          const live = c.count()
+          const label = document.querySelector('[data-tr-quick-assist] button')?.getAttribute('aria-label')
+          nested?.destroy()
+          const remaining = c.count()
+          stop()
+          return { failure, live, label, remaining }
+        }, phase)
+        expect(result).toEqual({ failure: 'Error: first read failed', live: 1, label: 'C2', remaining: 0 })
+      })
+    }
+
+    test('rolls back a candidate whose translation fails after close', async ({ page }) => {
+      const result = await page.evaluate(() => {
+        const { create, createStore, trackedStore, enUS } = window.localeFixture
+        const a = trackedStore(createStore({ locales: [enUS] }), {})
+        const b = trackedStore(createStore({ locale: enUS }), {})
+        const qa = create({
+          i18n: a,
+          onEvent(event) {
+            if (event.type === 'close' && event.reason === 'update') {
+              b.store.setMessages('en-US', {
+                quickAssist: {
+                  triggerLabel: () => {
+                    throw new Error('bad translation')
+                  },
+                },
+              })
+            }
+          },
+        })
+        const input = { anchor: document.getElementById('anchor-a')!, text: 'hello', open: 'trigger' as const }
+        qa.activate(input)
+        let failure = ''
+        try {
+          qa.updateOptions({ i18n: b })
+        } catch (error) {
+          failure = String(error)
+        }
+        const counts = [a.count(), b.count()]
+        qa.activate(input)
+        const label = () => document.querySelector('[data-tr-quick-assist] button')?.getAttribute('aria-label')
+        const restored = label()
+        a.store.setLocale('en-US')
+        const updated = label()
+        qa.destroy()
+        return { failure, counts, restored, updated, final: [a.count(), b.count()] }
+      })
+      expect(result).toEqual({
+        failure: 'Error: bad translation',
+        counts: [1, 0],
+        restored: '智能帮助',
+        updated: 'AI Quick Assist',
+        final: [0, 0],
+      })
+    })
+
     test('handles transactional locale failures, lazy subscribe snapshots, candidate updateOptions rollback, close-callback locale change, and invalid-trigger attrs', async ({
       page,
     }) => {

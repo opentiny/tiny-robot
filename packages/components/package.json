@@ -45,17 +45,9 @@
       "types": "./dist/locales/zh-CN/index.d.ts",
       "default": "./dist/locales/zh-CN/index.js"
     },
-    "./locales/zh-CN/model-selector": {
-      "types": "./dist/locales/zh-CN/model-selector.d.ts",
-      "default": "./dist/locales/zh-CN/model-selector.js"
-    },
     "./locales/en-US": {
       "types": "./dist/locales/en-US/index.d.ts",
       "default": "./dist/locales/en-US/index.js"
-    },
-    "./locales/en-US/model-selector": {
-      "types": "./dist/locales/en-US/model-selector.d.ts",
-      "default": "./dist/locales/en-US/model-selector.js"
     },
     "./vanilla": {
       "types": "./dist/vanilla/index.d.ts",
@@ -155,9 +147,7 @@
     "@tiptap/extension-document": "3.17.1",
     "@tiptap/extension-paragraph": "3.17.1",
     "@tiptap/extension-text": "3.17.1",
-    "@tiptap/extension-history": "3.17.1",
-    "@tiptap/extension-placeholder": "3.17.1",
-    "@tiptap/extension-character-count": "3.17.1"
+    "@tiptap/extension-history": "3.17.1"
   },
   "devDependencies": {
     "@microsoft/api-extractor": "^7.52.3",

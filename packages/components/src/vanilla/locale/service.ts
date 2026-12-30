@@ -98,12 +98,15 @@ type NormalizedVanillaLocaleConfig =
   | { readonly mode: 'document'; readonly config: VanillaLocaleDocumentConfig }
   | { readonly mode: 'external'; readonly config: VanillaLocaleExternalConfig }
 
+// Resolve fallible translations for all consumers before committing any UI changes.
+type PrepareLocale = (view: VanillaLocaleView) => () => void
+
 interface DocumentLocaleState {
   config: NormalizedVanillaLocaleConfig | null
   configGeneration: number
   publishGeneration: number
   currentView: VanillaLocaleView
-  consumers: Set<(view: VanillaLocaleView) => void>
+  consumers: Set<PrepareLocale>
   stop?: () => void
 }
 
@@ -244,21 +247,41 @@ function computeView(root: Document, normalized: NormalizedVanillaLocaleConfig |
   })
 }
 
-function publishView(state: DocumentLocaleState, nextView: VanillaLocaleView): void {
-  const publication = ++state.publishGeneration
-  state.currentView = nextView
-  for (const consumer of [...state.consumers]) {
-    if (state.publishGeneration !== publication) {
-      return
-    }
-    if (state.consumers.has(consumer)) {
-      consumer(nextView)
+function prepareView(state: DocumentLocaleState, nextView: VanillaLocaleView): () => void {
+  const updates = new Map<PrepareLocale, () => void>()
+  for (const consumer of state.consumers) {
+    updates.set(consumer, consumer(nextView))
+  }
+  return () => {
+    const publication = ++state.publishGeneration
+    state.currentView = nextView
+    for (const [consumer, update] of updates) {
+      if (state.publishGeneration !== publication) return
+      if (state.consumers.has(consumer)) update()
     }
   }
 }
 
+// A host unsubscribe can throw or synchronously bind another consumer.
+function stopObservation(stop?: () => void): void {
+  try {
+    stop?.()
+  } catch (error) {
+    console.warn('[TinyRobot i18n] Failed to stop Document locale observation', error)
+  }
+}
+
+function removeConsumer(state: DocumentLocaleState, listener: PrepareLocale): void {
+  state.consumers.delete(listener)
+  if (!state.consumers.size) {
+    const stop = state.stop
+    state.stop = undefined
+    stopObservation(stop)
+  }
+}
+
 interface StagedObservation {
-  readonly view: VanillaLocaleView
+  readonly refresh: () => void
   readonly stop: (() => void) | undefined
   readonly commit: () => void
 }
@@ -273,10 +296,14 @@ function stageObservation(
   let stop: (() => void) | undefined
 
   const refresh = () => {
-    if (!committed || stopped) {
+    if (!committed || stopped || state.config !== targetConfig) {
       return
     }
-    publishView(state, computeView(root, state.config))
+    const publication = state.publishGeneration
+    const view = computeView(root, targetConfig)
+    if (stopped || publication !== state.publishGeneration) return
+    const publish = prepareView(state, view)
+    if (!stopped && publication === state.publishGeneration) publish()
   }
 
   try {
@@ -301,16 +328,15 @@ function stageObservation(
       }
     }
 
-    const initialView = computeView(root, targetConfig)
     return {
-      view: initialView,
+      refresh,
       stop,
       commit: () => {
         committed = true
       },
     }
   } catch (error) {
-    stop?.()
+    stopObservation(stop)
     throw error
   }
 }
@@ -319,32 +345,51 @@ function applyConfiguration(
   root: Document,
   state: DocumentLocaleState,
   nextConfig: NormalizedVanillaLocaleConfig | null,
-  nextGeneration?: number,
 ): void {
-  const prevStop = state.stop
-
+  // Only successful commits advance the generation. A failed nested attempt leaves its parent valid.
+  const generation = state.configGeneration
   if (!state.consumers.size) {
-    const nextView = computeView(root, nextConfig)
-    if (nextGeneration !== undefined) {
-      state.configGeneration = nextGeneration
+    const view = computeView(root, nextConfig)
+    if (generation !== state.configGeneration) return
+    // getSnapshot() can create a first consumer. In that case stage a live subscription below.
+    if (!state.consumers.size) {
+      state.configGeneration++
+      state.config = nextConfig
+      state.currentView = view
+      return
     }
-    state.config = nextConfig
-    state.stop = undefined
-    prevStop?.()
-    state.currentView = nextView
-    return
   }
 
   const staged = stageObservation(root, state, nextConfig)
-  if (nextGeneration !== undefined) {
-    state.configGeneration = nextGeneration
+  let publish: () => void
+  try {
+    const view = computeView(root, nextConfig)
+    if (generation !== state.configGeneration) {
+      stopObservation(staged.stop)
+      return
+    }
+    publish = prepareView(state, view)
+  } catch (error) {
+    stopObservation(staged.stop)
+    throw error
   }
+  if (generation !== state.configGeneration) {
+    stopObservation(staged.stop)
+    return
+  }
+  const prevStop = state.stop
+  const observing = state.consumers.size > 0
+  state.configGeneration++
   state.config = nextConfig
-  state.stop = staged.stop
-  state.currentView = staged.view
-  staged.commit()
-  prevStop?.()
-  publishView(state, state.currentView)
+  state.stop = observing ? staged.stop : undefined
+  if (observing) staged.commit()
+  try {
+    publish()
+  } finally {
+    // A host cleanup may create a new consumer or install a newer configuration.
+    if (!observing) stopObservation(staged.stop)
+    stopObservation(prevStop)
+  }
 }
 
 /**
@@ -356,15 +401,14 @@ export function configureVanillaLocale(config: VanillaLocaleConfig, root?: Docum
   const doc = getDocument(root)
   const normalized = normalizeVanillaLocaleConfig(config)
   const state = getOrCreateState(doc)
-  const generation = state.configGeneration + 1
-  applyConfiguration(doc, state, normalized, generation)
+  applyConfiguration(doc, state, normalized)
 
   let cleaned = false
   return () => {
     if (cleaned) return
     cleaned = true
-    // Stale cleanup handle must never clobber a newer configuration.
-    if (state.configGeneration !== generation) return
+    // Normalization creates a unique token even when callers reuse the same config object.
+    if (state.config !== normalized) return
     applyConfiguration(doc, state, null)
   }
 }
@@ -375,7 +419,7 @@ export function configureVanillaLocale(config: VanillaLocaleConfig, root?: Docum
  */
 export function bindVanillaLocale(
   root: Document,
-  listener: (view: VanillaLocaleView) => void,
+  listener: PrepareLocale,
 ): { readonly view: VanillaLocaleView; readonly release: () => void } {
   const state = getOrCreateState(root)
   const wasEmpty = state.consumers.size === 0
@@ -383,18 +427,19 @@ export function bindVanillaLocale(
 
   if (wasEmpty) {
     try {
+      const generation = state.configGeneration
       const staged = stageObservation(root, state, state.config)
-      const prevStop = state.stop
-      state.stop = staged.stop
-      state.currentView = staged.view
-      staged.commit()
-      prevStop?.()
-    } catch (error) {
-      state.consumers.delete(listener)
-      if (!state.consumers.size) {
-        state.stop?.()
-        state.stop = undefined
+      if (generation !== state.configGeneration) {
+        stopObservation(staged.stop)
+      } else {
+        // The configuration already owns this subscription. If the first read throws,
+        // remove only this consumer and leave any reentrant consumers subscribed.
+        state.stop = staged.stop
+        staged.commit()
+        staged.refresh()
       }
+    } catch (error) {
+      removeConsumer(state, listener)
       throw error
     }
   }
@@ -407,11 +452,7 @@ export function bindVanillaLocale(
     release: () => {
       if (released) return
       released = true
-      state.consumers.delete(listener)
-      if (!state.consumers.size) {
-        state.stop?.()
-        state.stop = undefined
-      }
+      removeConsumer(state, listener)
     },
   }
 }

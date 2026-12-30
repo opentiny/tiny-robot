@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
 import type { Locator } from '@playwright/test'
+import { maxScrollDisplacement } from '../../playwright/scroll-position'
 import ChatRenderContext from './ChatRenderContext.fixture.vue'
 import ChatRendererScroll from './ChatRendererScroll.fixture.vue'
 import ChatAnchor from './ChatAnchor.fixture.vue'
@@ -458,6 +459,62 @@ for (const actualBottom of [true, false]) {
     await settle(root)
     if (actualBottom) await atBottom(root)
     else await expect(root).toHaveJSProperty('scrollTop', before)
+  })
+}
+
+test('a rapid round trip between scroll roots leaves the intermediate viewport untouched', async ({ mount }) => {
+  const host = await mount(ChatRendererScroll)
+  const first = host.getByTestId('first-root')
+  const second = host.getByTestId('second-root')
+  await atBottom(first)
+  const visited = await host.evaluate(async (el) => {
+    const button = el.querySelector<HTMLElement>('[data-testid="switch-root"]')!
+    const intermediate = el.querySelector<HTMLElement>('[data-testid="second-root"]')!
+    button.click()
+    // Commit the Teleport and its pending scroll before switching back in the same frame.
+    await Promise.resolve()
+    await Promise.resolve()
+    const hasMessages = !!intermediate.querySelector('[data-testid="expand"]')
+    button.click()
+    return hasMessages
+  })
+  expect(visited).toBe(true)
+  await expect(first.getByTestId('expand')).toBeAttached()
+  expect(await maxScrollDisplacement(second, 0)).toBe(0)
+  await host.getByTestId('grow').click()
+  await atBottom(first)
+})
+
+for (const mode of ['explicit', 'css'] as const) {
+  test(`changing roots stops an in-flight smooth command on the previous viewport (${mode})`, async ({ mount }) => {
+    const host = await mount(ChatRendererScroll)
+    const first = host.getByTestId('first-root')
+    const second = host.getByTestId('second-root')
+    await atBottom(first)
+    await first.evaluate((el) => (el.scrollTop = 0))
+    await settle(first)
+    const position = await host.evaluate((el, mode) => {
+      const viewport = el.querySelector<HTMLElement>('[data-testid="first-root"]')!
+      if (mode === 'css') viewport.style.scrollBehavior = 'smooth'
+      return new Promise<number>((resolve) => {
+        viewport.addEventListener(
+          'scroll',
+          () => {
+            const top = viewport.scrollTop
+            el.querySelector<HTMLElement>('[data-testid="switch-root"]')!.click()
+            // A command queued before Vue commits the switch still belongs to the old root.
+            if (mode === 'explicit') el.querySelector<HTMLElement>('[data-testid="bottom"]')!.click()
+            resolve(top)
+          },
+          { once: true },
+        )
+        const action = mode === 'css' ? 'bottom' : 'smooth'
+        el.querySelector<HTMLElement>(`[data-testid="${action}"]`)!.click()
+      })
+    }, mode)
+    expect(position).toBeGreaterThan(0)
+    await atBottom(second)
+    expect(await maxScrollDisplacement(first, position)).toBe(0)
   })
 }
 

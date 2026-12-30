@@ -13,13 +13,26 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tiny-robot-mf-tarballs-'))
 const tsc = path.join(rootDir, 'packages/react/node_modules/typescript/bin/tsc')
 const angularCompilerDir = path.join(rootDir, 'packages/angular/node_modules/@angular/compiler-cli')
 
-function run(cmd, args, cwd) {
+function run(cmd, args, cwd, envOverride) {
   const options = {
     cwd,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
+    ...(envOverride ? { env: { ...process.env, ...envOverride } } : {}),
   }
   return execFileSync(...packageManagerCommand(cmd, args, options)).trim()
+}
+
+function collectBundleFiles(dir, files = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name)
+    if (entry.isDirectory()) {
+      collectBundleFiles(fullPath, files)
+    } else if (entry.name.endsWith('.js') || entry.name.endsWith('.cjs')) {
+      files.push(fullPath)
+    }
+  }
+  return files
 }
 
 function pack(dir) {
@@ -171,6 +184,7 @@ try {
   assert(coreRootExport, 'core root export missing')
   assert(corePkg.exports['./attachments'], 'core attachments export missing')
   assert(corePkg.exports['./sender'], 'core sender export missing')
+  assert(corePkg.exports['./sender/editor'], 'core sender editor export missing')
   assert(corePkg.dependencies?.['unicode-segmenter'], 'core must declare unicode-segmenter as a runtime dependency')
   assert(coreI18nExport, 'core ./i18n export missing')
   for (const [label, exp] of [
@@ -189,27 +203,13 @@ try {
   }
   assert(corePkg.exports['./locales/zh-CN'], 'core ./locales/zh-CN export missing')
   assert(corePkg.exports['./locales/en-US'], 'core ./locales/en-US export missing')
-  assert(corePkg.exports['./locales/en-US/model-selector'], 'core ./locales/en-US/model-selector export missing')
-  // Verify standalone single-component locale bundle stays small and does not bundle the full i18n store
-  const coreMsEnEsm = fs.readFileSync(
-    path.join(unpacked.core, corePkg.exports['./locales/en-US/model-selector'].import.default),
-    'utf8',
-  )
-  assert(!coreMsEnEsm.includes('createI18nStore'), 'core single-component locale pack must not bundle createI18nStore')
+  // Verify standalone locale bundle stays small and does not bundle the full i18n store
+  const coreEnEsm = fs.readFileSync(path.join(unpacked.core, corePkg.exports['./locales/en-US'].import.default), 'utf8')
+  assert(!coreEnEsm.includes('createI18nStore'), 'core locale pack must not bundle createI18nStore')
 
   // 1b. Vue (@opentiny/tiny-robot) ESM + .d.ts checks, pure-data locale subpaths, and non-zh-CN default exclusion
   const vuePkg = readPkg('components')
-  for (const subpath of [
-    '.',
-    './locales/zh-CN',
-    './locales/zh-CN/model-selector',
-    './locales/en-US',
-    './locales/en-US/model-selector',
-    './vanilla/locales/zh-CN',
-    './vanilla/locales/zh-CN/quick-assist',
-    './vanilla/locales/en-US',
-    './vanilla/locales/en-US/quick-assist',
-  ]) {
+  for (const subpath of ['.', './locales/zh-CN', './locales/en-US']) {
     const entry = vuePkg.exports?.[subpath]
     assert(entry && typeof entry === 'object', `components: export "${subpath}" missing`)
     assert(
@@ -228,21 +228,25 @@ try {
       )
     }
   }
-  assert(
-    fs.existsSync(path.join(unpacked.components, 'dist/vanilla/locales/en-US.global.js')),
-    'components: dist/vanilla/locales/en-US.global.js missing',
-  )
-  for (const rel of [
-    'dist/index.js',
-    'dist/model-selector/index.js',
-    'dist/config-provider/index.js',
-    'dist/vanilla/index.js',
-    'dist/vanilla/vanilla.umd.js',
-    'dist/vanilla/vanilla.global.js',
-  ]) {
+  for (const rel of ['dist/index.js', 'dist/config-provider/index.js']) {
     const abs = path.join(unpacked.components, rel)
     assert(fs.existsSync(abs), `components: ${rel} missing`)
     assertNoNonZhBuiltinStrings(abs, `components (${rel})`, unpacked.components)
+  }
+
+  // Vanilla locale entry points are published separately from Vue.
+  for (const lang of ['zh-CN', 'en-US']) {
+    for (const suffix of ['', '/quick-assist']) {
+      const subpath = `./vanilla/locales/${lang}${suffix}`
+      const entry = vuePkg.exports[subpath]
+      for (const key of ['default', 'types']) {
+        assert(entry?.[key] && fs.existsSync(path.join(unpacked.components, entry[key])), `${subpath} missing ${key}`)
+      }
+    }
+  }
+  assert(fs.existsSync(path.join(unpacked.components, 'dist/vanilla/locales/en-US.global.js')), 'Missing global locale')
+  for (const file of ['index.js', 'vanilla.umd.js', 'vanilla.global.js']) {
+    assertNoNonZhBuiltinStrings(path.join(unpacked.components, 'dist/vanilla', file), file, unpacked.components)
   }
 
   // 2. Styles checks (data-driven across all CSS exports + full CSS token, scoping, and contrast contract)
@@ -324,6 +328,21 @@ try {
   const reactSpecifiers = verifyDualFormatExports('@opentiny/tiny-robot-react', reactPkg, unpacked.react, {
     forbidVue: true,
   })
+  const reactBundleFiles = collectBundleFiles(path.join(unpacked.react, 'dist'))
+  assert(reactBundleFiles.length > 0, 'react dist must contain JS/CJS bundle files')
+  let foundStandardNodeEnvGuard = false
+  for (const file of reactBundleFiles) {
+    const text = fs.readFileSync(file, 'utf8')
+    const rel = path.relative(unpacked.react, file)
+    assert(!/\bglobalThis\.process\b/.test(text), `react: ${rel} must not use globalThis.process`)
+    if (/process\.env\.NODE_ENV\s*!==\s*['"]production['"]/.test(text)) {
+      foundStandardNodeEnvGuard = true
+    }
+  }
+  assert(
+    foundStandardNodeEnvGuard,
+    'react dist must preserve bundler-replaceable process.env.NODE_ENV !== "production" guard',
+  )
   assert(reactPkg.exports['./attachments'], 'React attachments export missing')
   for (const subpath of ['.', './config-provider', './model-selector']) {
     const entry = reactPkg.exports[subpath]
@@ -433,6 +452,15 @@ try {
     }),
   )
   run(process.execPath, [tsc, '-p', 'tsconfig.headless.json'], reactAppDir)
+  for (const extension of ['mts', 'cts']) {
+    const probe = 'headless.' + extension
+    fs.copyFileSync(path.join(reactAppDir, 'headless.ts'), path.join(reactAppDir, probe))
+    run(
+      process.execPath,
+      [tsc, '--noEmit', '--strict', '--module', 'Node16', '--target', 'ES2022', '--lib', 'ES2022', probe],
+      reactAppDir,
+    )
+  }
   copyPackage(reactNm, '@opentiny/tiny-robot', unpacked.components)
   // Load root, /i18n, and explicit locale packs in Node BEFORE making DOM dependencies available (and without vue).
   const assertNoDom =
@@ -483,7 +511,7 @@ try {
     process.execPath,
     [
       '-e',
-      `${assertNoDom} const core = require('@opentiny/tiny-robot-core'); const i18n = require('@opentiny/tiny-robot-core/i18n'); const enUS = require('@opentiny/tiny-robot-core/locales/en-US'); const msEn = require('@opentiny/tiny-robot-core/locales/en-US/model-selector'); if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root CJS missing createModelSelectorStore'); const store = i18n.createI18nStore({ locale: enUS.default ?? enUS.enUS }); if (store.getSnapshot().t('modelSelector.placeholder') !== 'Select model') throw new Error('Core CJS i18n mismatch'); if ((msEn.default ?? msEn.modelSelectorEnUS).messages.modelSelector.emptyText !== 'No available models') throw new Error('Core CJS locale subpath mismatch'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root CJS store snapshot mismatch');
+      `${assertNoDom} const core = require('@opentiny/tiny-robot-core'); const i18n = require('@opentiny/tiny-robot-core/i18n'); const enUS = require('@opentiny/tiny-robot-core/locales/en-US'); if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root CJS missing createModelSelectorStore'); const store = i18n.createI18nStore({ locale: enUS.default ?? enUS.enUS, messages: { sample: { label: 'Hello' } } }); if (store.getSnapshot().locale !== 'en-US' || store.getSnapshot().t('sample.label') !== 'Hello') throw new Error('Core CJS i18n mismatch'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root CJS store snapshot mismatch');
        const bubble = require('@opentiny/tiny-robot-core/bubble'); ${assertBubble}
        const sender = require('@opentiny/tiny-robot-core/sender'); ${assertSenderRules}`,
     ],
@@ -494,7 +522,7 @@ try {
     [
       '--input-type=module',
       '-e',
-      `${assertNoDom} const core = await import('@opentiny/tiny-robot-core'); const i18n = await import('@opentiny/tiny-robot-core/i18n'); const enUS = (await import('@opentiny/tiny-robot-core/locales/en-US')).default; const vueEnUS = (await import('@opentiny/tiny-robot/locales/en-US')).default; const vueMsEn = (await import('@opentiny/tiny-robot/locales/en-US/model-selector')).default; if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root ESM missing createModelSelectorStore'); const store = i18n.createI18nStore({ locale: enUS }); if (store.getSnapshot().t('modelSelector.placeholder') !== 'Select model') throw new Error('Core ESM i18n mismatch'); if (vueEnUS.messages.modelSelector.placeholder !== 'Select model' || vueMsEn.messages.modelSelector.emptyText !== 'No available models') throw new Error('Vue ESM locale subpath mismatch without vue'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root ESM store snapshot mismatch');
+      `${assertNoDom} const core = await import('@opentiny/tiny-robot-core'); const i18n = await import('@opentiny/tiny-robot-core/i18n'); const enUS = (await import('@opentiny/tiny-robot-core/locales/en-US')).default; const vueEnUS = (await import('@opentiny/tiny-robot/locales/en-US')).default; if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root ESM missing createModelSelectorStore'); const store = i18n.createI18nStore({ locale: enUS, messages: { sample: { label: 'Hello' } } }); if (store.getSnapshot().locale !== 'en-US' || store.getSnapshot().t('sample.label') !== 'Hello') throw new Error('Core ESM i18n mismatch'); if (vueEnUS.locale !== 'en-US') throw new Error('Vue ESM locale subpath mismatch without vue'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root ESM store snapshot mismatch');
        const bubble = await import('@opentiny/tiny-robot-core/bubble'); ${assertBubble}
        const sender = await import('@opentiny/tiny-robot-core/sender'); ${assertSenderRules}`,
     ],
@@ -557,6 +585,38 @@ try {
   )
   // Remove Vue package before React consumer checks so React isolation remains strictly vue-free.
   fs.rmSync(path.join(reactNm, '@opentiny/tiny-robot'), { recursive: true, force: true })
+  console.log('[verify-tarballs] Core root, /i18n, and /sender compile and run without DOM or Tiptap (ESM/CJS) PASSED!')
+
+  for (const name of Object.keys(corePkg.dependencies).filter((name) => name.startsWith('@tiptap/'))) {
+    linkPackage(reactNm, name, path.join(rootDir, 'packages/core/node_modules', name))
+  }
+  const editorSpecifier = '@opentiny/tiny-robot-core/sender/editor'
+  const assertEditor =
+    "if (!editor.createSenderEditorExtensions().some(({ name }) => name === 'senderImeGuard') || typeof editor.handleSenderPlainTextPaste !== 'function' || editor.isImeKeyEvent({ isComposing: true }) !== true || editor.hasCompositionTransaction([])) throw new Error('Core Sender editor exports mismatch');"
+  run(process.execPath, ['-e', "const editor = require('" + editorSpecifier + "'); " + assertEditor], reactAppDir)
+  run(
+    process.execPath,
+    ['--input-type=module', '-e', "const editor = await import('" + editorSpecifier + "'); " + assertEditor],
+    reactAppDir,
+  )
+  console.log('[verify-tarballs] Core /sender/editor ESM/CJS runtime PASSED!')
+
+  const editorTypeProbe = `
+import { Editor } from '@tiptap/core'
+import { createSenderEditorExtensions } from '@opentiny/tiny-robot-core/sender/editor'
+
+const editor = new Editor({ extensions: createSenderEditorExtensions() })
+const undone: boolean = editor.commands.undo()
+const redone: boolean = editor.commands.redo()
+const characterCount: number = editor.storage.characterCount.characters()
+void [undone, redone, characterCount]
+`
+  for (const extension of ['mts', 'cts']) {
+    const probe = 'sender-editor.' + extension
+    fs.writeFileSync(path.join(reactAppDir, probe), editorTypeProbe)
+    run(process.execPath, [tsc, '--noEmit', '--strict', '--module', 'Node16', '--target', 'ES2022', probe], reactAppDir)
+  }
+  console.log('[verify-tarballs] Core /sender/editor Node16 ESM/CJS extension types PASSED!')
   copyPackage(reactNm, '@opentiny/tiny-robot-styles', unpacked.styles)
   copyPackage(reactNm, '@opentiny/tiny-robot-svgs', unpacked.svgs)
   copyPackage(reactNm, '@opentiny/tiny-robot-react', unpacked.react)
@@ -659,7 +719,15 @@ import { createModelSelectorStore as createRootModelSelectorStore, getBubbleMess
 import { createBubbleMessageKeyResolver, resolveBubbleMessageContent, resolveBubbleContentRenderer, getBubbleStateChange } from '@opentiny/tiny-robot-core/bubble'
 import { canSubmitSender, type SenderSubmissionInput } from '@opentiny/tiny-robot-core'
 import * as sender from '@opentiny/tiny-robot-core/sender'
-import { createFloatingController, resolveOverlayTarget } from '@opentiny/tiny-robot-core/dom'
+import { createSenderEditorExtensions, handleSenderPlainTextPaste, hasCompositionTransaction, isImeKeyEvent, type SenderEditorExtensionOptions } from '@opentiny/tiny-robot-core/sender/editor'
+import {
+  bindCopyCleanup,
+  createAutoScrollController,
+  createCloseFocusIntent,
+  createFloatingController,
+  observeFocusInside,
+  resolveOverlayTarget,
+} from '@opentiny/tiny-robot-core/dom'
 import { createModelSelectorStore } from '@opentiny/tiny-robot-core/model-selector'
 import { Anchor, TrModelSelector, useIsomorphicLayoutEffect } from '@opentiny/tiny-robot-react'
 import { ModelSelector } from '@opentiny/tiny-robot-react/model-selector'
@@ -668,11 +736,24 @@ import { Anchor as AnchorSubpath } from '@opentiny/tiny-robot-react/anchor'
 import { IconDeepseek as ReactIcon } from '@opentiny/tiny-robot-svgs/react'
 import { IconDeepseek as RawIcon } from '@opentiny/tiny-robot-svgs/raw'
 
+export function bindTranscript(root: HTMLElement, content: HTMLElement) {
+  const controller = createAutoScrollController()
+  controller.setElements(root, content)
+  const scrolling: Promise<void> = controller.scrollToBottom('smooth')
+  const unbind: () => void = bindCopyCleanup(root)
+  controller.pause()
+  controller.destroy()
+  unbind()
+  return scrolling
+}
+
 export type SenderInputs = [
   SenderSubmissionInput, sender.SenderSubmissionInput, sender.SenderContentInput, sender.SenderClearButtonInput,
   sender.SenderDefaultActionsInput, sender.SenderSubmitButtonInput, sender.SenderWordCounterInput,
 ]
+const editorOptions: SenderEditorExtensionOptions = { placeholder: () => 'Write here' }
 export const check = [
+  createSenderEditorExtensions(editorOptions), handleSenderPlainTextPaste, hasCompositionTransaction, isImeKeyEvent,
   canSubmitSender, sender.canSubmitSender, sender.countGraphemes, sender.getSenderClearButtonState,
   sender.getSenderDefaultActionsState, sender.getSenderSubmitButtonState, sender.hasSenderContent,
   sender.hasSenderEditorContent, sender.isSenderOverLimit, sender.shouldShowSenderWordCounter,
@@ -685,6 +766,8 @@ export const check = [
   getBubbleStateChange,
   resolveOverlayTarget,
   createFloatingController,
+  observeFocusInside,
+  createCloseFocusIntent,
   createModelSelectorStore,
   TrModelSelector,
   ModelSelector,
@@ -704,8 +787,10 @@ export const check = [
   )
 
   const assertDisjointCoreExports = [
-    'const overlappingExports = Object.keys(coreDom).filter((name) => Object.hasOwn(coreRoot, name));',
-    "if (overlappingExports.length > 0) throw new Error('Core root and /dom share exports: ' + overlappingExports.join(', '));",
+    'const overlappingExports = Object.keys(coreDom).filter((name) => Object.hasOwn(coreRoot, name) || Object.hasOwn(coreBubble, name));',
+    "if (overlappingExports.length > 0) throw new Error('Headless Core entries and /dom share exports: ' + overlappingExports.join(', '));",
+    "if (typeof coreDom.bindCopyCleanup !== 'function') throw new Error('Missing copy cleanup binding');",
+    'coreDom.createAutoScrollController().destroy();',
   ].join(' ')
 
   // 6a-runtime. Real Node CJS require() & No-DOM ESM import() + React SSR renderToString smoke
@@ -714,6 +799,7 @@ export const check = [
     [
       '-e',
       [
+        assertNoDom,
         "const { createRequire } = require('node:module');",
         "const req = createRequire(process.cwd() + '/package.json');",
         `for (const spec of ${JSON.stringify(allDualSpecifiers)}) {`,
@@ -725,6 +811,7 @@ export const check = [
         "if (typeof req('@opentiny/tiny-robot-react/anchor').Anchor !== 'function') throw new Error('CJS Anchor export missing');",
         "const coreRoot = req('@opentiny/tiny-robot-core');",
         "const coreDom = req('@opentiny/tiny-robot-core/dom');",
+        "const coreBubble = req('@opentiny/tiny-robot-core/bubble');",
         assertDisjointCoreExports,
         "if (typeof coreRoot.processFiles !== 'function' || typeof coreDom.bindDropzone !== 'function') throw new Error('CJS DragOverlay Core exports missing');",
         "const reactPkg = req('@opentiny/tiny-robot-react');",
@@ -732,6 +819,8 @@ export const check = [
         "if (reactPkg.ThemeProvider !== themeSubpath.ThemeProvider || reactPkg.useTheme !== themeSubpath.useTheme) throw new Error('CJS ThemeProvider entries must share context');",
         "const svgsRaw = req('@opentiny/tiny-robot-svgs/raw');",
         "if (typeof coreDom.resolveOverlayTarget !== 'function') throw new Error('CJS resolveOverlayTarget missing');",
+        "if (typeof coreDom.observeFocusInside !== 'function') throw new Error('CJS observeFocusInside missing');",
+        "if (typeof coreDom.createCloseFocusIntent !== 'function') throw new Error('CJS createCloseFocusIntent missing');",
         "if (typeof reactPkg.useIsomorphicLayoutEffect !== 'function') throw new Error('CJS useIsomorphicLayoutEffect missing');",
         "if (typeof reactPkg.Attachments !== 'function' || typeof req('@opentiny/tiny-robot-react/attachments').Attachments !== 'function') throw new Error('CJS Attachments missing');",
         "if (svgsRaw.IconDeepseek[Symbol.for('@opentiny/tiny-robot-svgs/raw-icon')] !== true) throw new Error('CJS raw SVG brand missing');",
@@ -755,6 +844,7 @@ export const check = [
         '}',
         "const coreRoot = await import('@opentiny/tiny-robot-core');",
         "const coreDom = await import('@opentiny/tiny-robot-core/dom');",
+        "const coreBubble = await import('@opentiny/tiny-robot-core/bubble');",
         assertDisjointCoreExports,
         "const reactMs = await import('@opentiny/tiny-robot-react/model-selector');",
         "const reactCfg = await import('@opentiny/tiny-robot-react/config-provider');",
@@ -762,6 +852,8 @@ export const check = [
         "const svgsReact = await import('@opentiny/tiny-robot-svgs/react');",
         "const svgsRaw = await import('@opentiny/tiny-robot-svgs/raw');",
         "if (coreDom.resolveOverlayTarget(null) !== null) throw new Error('SSR resolveOverlayTarget(null) must return null without DOM');",
+        "if (typeof coreDom.observeFocusInside !== 'function') throw new Error('ESM observeFocusInside missing');",
+        "if (typeof coreDom.createCloseFocusIntent !== 'function') throw new Error('ESM createCloseFocusIntent missing');",
         "if (svgsRaw.IconDeepseek[Symbol.for('@opentiny/tiny-robot-svgs/raw-icon')] !== true) throw new Error('ESM raw SVG brand missing');",
         "const ssrErrors = []; const origError = console.error; console.error = (...a) => ssrErrors.push(a.join(' '));",
         "const { IconButton, ThemeProvider, useTheme } = await import('@opentiny/tiny-robot-react');",
@@ -778,7 +870,8 @@ export const check = [
         "const { Attachments } = await import('@opentiny/tiny-robot-react/attachments');",
         "function OverlayProbe() { const ref = useDropzone({ onDraggingChange() {}, onDrop() {}, onError() {} }); return React.createElement('div', { ref }, React.createElement(DragOverlay, { isDragging: true, overlayTitle: 'Drop files' })); }",
         'const overlayHtml = renderToString(React.createElement(OverlayProbe));',
-        'const i18nHtml = renderToString(React.createElement(reactCfg.ConfigProvider, { locale: enUS }, React.createElement(reactMs.TrModelSelector, { models: [] })));',
+        "function I18nProbe() { const loc = reactCfg.useLocale(); return React.createElement('div', { lang: loc.domLang, dir: loc.domDir }, loc.locale + ':' + loc.t('sample.label')); }",
+        "const i18nHtml = renderToString(React.createElement(reactCfg.ConfigProvider, { locale: enUS, messages: { sample: { label: 'Hello SSR' } } }, React.createElement(I18nProbe)));",
         'globalThis.File = undefined;',
         "const attachments = renderToString(React.createElement(Attachments, { items: [{ url: '/report.pdf' }] }));",
         "if (!attachments.includes('report.pdf') || !attachments.includes('data-file-type=\"pdf\"')) throw new Error('Attachments SSR rendering failed');",
@@ -788,12 +881,106 @@ export const check = [
         'if (!/<svg[^>]*aria-label="Deepseek"/.test(svg)) throw new Error(\'React SVG SSR label missing: \' + svg);',
         "if (!/<button[^>]*aria-label=\"Deepseek\"/.test(html) || !html.includes('<svg')) throw new Error('React IconButton SSR failed: ' + html);",
         "if (!msHtml.includes('Alpha SSR') || !msHtml.includes('aria-haspopup=\"listbox\"')) throw new Error('React ModelSelector SSR failed: ' + msHtml);",
-        "if (!i18nHtml.includes('Select model') || !i18nHtml.includes('lang=\"en-US\"') || i18nHtml.includes('dir=')) throw new Error('React ConfigProvider SSR failed: ' + i18nHtml);",
+        "if (!i18nHtml.includes('en-US:Hello SSR') || !i18nHtml.includes('lang=\"en-US\"') || i18nHtml.includes('dir=')) throw new Error('React ConfigProvider SSR failed: ' + i18nHtml);",
       ].join(' '),
     ],
     reactAppDir,
   )
-  console.log('[verify-tarballs] Isolated React + Core + SVGs CJS/ESM + No-DOM SSR renderToString smoke PASSED!')
+
+  // 6a-dev-guard. Three-state React devWarnings proof on unpacked tarball:
+  // (1) development control proves duplicate-ID warning path executes;
+  // (2) NODE_ENV=production silences devWarnings;
+  // (3) process-free VM sandbox simulates pure browser without globalThis.process and emits zero devWarnings.
+  run(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      [
+        "const React = (await import('react')).default;",
+        "const { renderToString } = await import('react-dom/server');",
+        "const reactMs = await import('@opentiny/tiny-robot-react/model-selector');",
+        "const warns = []; const origWarn = console.warn; console.warn = (...a) => warns.push(a.join(' '));",
+        "renderToString(React.createElement(reactMs.TrModelSelector, { models: [{ id: 'dup', label: 'Dup A' }, { id: 'dup', label: 'Dup B' }], defaultValue: 'dup' }));",
+        'console.warn = origWarn;',
+        "if (!warns.some((w) => w.includes('model IDs must be unique'))) throw new Error('Expected development devWarnings for duplicate IDs, got: ' + warns.join(' | '));",
+      ].join(' '),
+    ],
+    reactAppDir,
+    { NODE_ENV: 'development' },
+  )
+  run(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      [
+        "const React = (await import('react')).default;",
+        "const { renderToString } = await import('react-dom/server');",
+        "const reactMs = await import('@opentiny/tiny-robot-react/model-selector');",
+        "const warns = []; const origWarn = console.warn; console.warn = (...a) => warns.push(a.join(' '));",
+        "const html = renderToString(React.createElement(reactMs.TrModelSelector, { models: [{ id: 'dup', label: 'Dup A' }, { id: 'dup', label: 'Dup B' }], defaultValue: 'dup' }));",
+        'console.warn = origWarn;',
+        "if (warns.length > 0) throw new Error('NODE_ENV=production must not emit devWarnings: ' + warns.join(' | '));",
+        "if (!html.includes('Dup A')) throw new Error('Production SSR render failed: ' + html);",
+      ].join(' '),
+    ],
+    reactAppDir,
+    { NODE_ENV: 'production' },
+  )
+  run(
+    process.execPath,
+    [
+      '-e',
+      [
+        "const fs = require('node:fs');",
+        "const vm = require('node:vm');",
+        "const { createRequire } = require('node:module');",
+        "const req = createRequire(process.cwd() + '/package.json');",
+        "const React = req('react');",
+        "const { renderToString } = req('react-dom/server');",
+        "const entryPath = req.resolve('@opentiny/tiny-robot-react/model-selector');",
+        'const warnings = [];',
+        'const errors = [];',
+        'const origWarn = console.warn;',
+        'const origError = console.error;',
+        'const sandboxConsole = { ...console, warn: (...a) => warnings.push(a.join(" ")), error: (...a) => errors.push(a.join(" ")) };',
+        'const sandbox = { console: sandboxConsole, Object, Array, Set, Map, Symbol, WeakMap, WeakSet, Promise, Error, TypeError, RangeError, RegExp, Math, JSON, Number, String, Boolean };',
+        'sandbox.globalThis = sandbox;',
+        'const context = vm.createContext(sandbox);',
+        'if (vm.runInContext(\'typeof process !== "undefined" || "process" in globalThis\', context)) throw new Error(\'VM sandbox leaked process\');',
+        'const moduleCache = new Map();',
+        // tsup splits entrypoints: run every relative chunk in the same process-free VM,
+        // not Node's normal require, which would accidentally expose process to the chunk.
+        'function loadBundle(filename) {',
+        '  if (moduleCache.has(filename)) return moduleCache.get(filename).exports;',
+        '  const mod = { exports: {} }; moduleCache.set(filename, mod);',
+        '  const localRequire = createRequire(filename);',
+        '  const requireBundle = (id) => id.startsWith(".") ? loadBundle(localRequire.resolve(id)) : localRequire(id);',
+        '  const wrapper = vm.runInContext("(function(module, exports, require) {\\n" + fs.readFileSync(filename, "utf8") + "\\n})", context, { filename });',
+        '  wrapper(mod, mod.exports, requireBundle); return mod.exports;',
+        '}',
+        'const TrModelSelector = loadBundle(entryPath).TrModelSelector;',
+        "if (typeof TrModelSelector !== 'function') throw new Error('Process-free VM failed to export TrModelSelector');",
+        'console.warn = (...a) => warnings.push(a.join(" "));',
+        'console.error = (...a) => errors.push(a.join(" "));',
+        'let html = "";',
+        'try {',
+        "  html = renderToString(React.createElement(TrModelSelector, { models: [{ id: 'dup', label: 'Browser A' }, { id: 'dup', label: 'Browser B' }], defaultValue: 'dup' }));",
+        '} finally {',
+        '  console.warn = origWarn;',
+        '  console.error = origError;',
+        '}',
+        "if (errors.length > 0) throw new Error('Process-free browser simulation emitted console.error: ' + errors.join(' | '));",
+        "if (warnings.length > 0) throw new Error('Process-free browser simulation must not emit devWarnings: ' + warnings.join(' | '));",
+        "if (!html.includes('Browser A') || !html.includes('aria-haspopup=\"listbox\"')) throw new Error('Process-free browser render failed: ' + html);",
+      ].join(' '),
+    ],
+    reactAppDir,
+  )
+  console.log(
+    '[verify-tarballs] Isolated React + Core + SVGs CJS/ESM + No-DOM SSR + process-free devWarnings guard PASSED!',
+  )
 
   // 6b. Isolated Angular consumer (NO vue anywhere in its node_modules!)
   const ngAppDir = path.join(tmpDir, 'consumer-angular-no-vue')

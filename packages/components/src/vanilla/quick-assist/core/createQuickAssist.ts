@@ -218,6 +218,7 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
   }
   let destroyed = false
   let enabled = false
+  let disablingVersion: number | undefined
   let nextSessionId = 0
   let session: QuickAssistSession | null = null
   let triggerElement: HTMLElement | null = null
@@ -920,12 +921,16 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
     }
   }
 
-  const applyLocaleView = (nextView: VanillaLocaleView): void => {
-    if (destroyed) return
-    currentLocaleView = nextView
-    currentCopy = resolveQuickAssistCopy(resolved.explicitText, currentLocaleView)
-    ui?.updateLocale(currentCopy)
-    session?.refreshPosition?.()
+  const prepareLocaleView = (nextView: VanillaLocaleView): (() => void) => {
+    const version = optionsVersion
+    const copy = resolveQuickAssistCopy(resolved.explicitText, nextView)
+    return () => {
+      if (destroyed || optionsVersion !== version || activeLocaleSubscription?.getLatestView() !== nextView) return
+      currentLocaleView = nextView
+      currentCopy = copy
+      ui?.updateLocale(currentCopy)
+      session?.refreshPosition?.()
+    }
   }
 
   const subscribeLocaleSource = (configuration: ResolvedQuickAssistOptions): StagedLocaleSubscription => {
@@ -940,10 +945,12 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
         // Ignore synchronous notifications until subscribe() returns so a throwing getSnapshot()
         // is caught below after `unsubscribe` is assigned and cannot leak the listener.
         if (released || subscribing) return
+        const previousView = latestView
         const nextView = wrapVanillaLocaleView(source.getSnapshot())
+        if (released || latestView !== previousView) return
         latestView = nextView
         if (active) {
-          applyLocaleView(nextView)
+          prepareLocaleView(nextView)()
         }
       })
       subscribing = false
@@ -973,10 +980,11 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
     }
 
     const bound = bindVanillaLocale(configuration.root, (nextView) => {
-      if (released) return
-      latestView = nextView
-      if (active) {
-        applyLocaleView(nextView)
+      const apply = active ? prepareLocaleView(nextView) : undefined
+      return () => {
+        if (released) return
+        latestView = nextView
+        if (active) apply?.()
       }
     })
     latestView = bound.view
@@ -1030,7 +1038,7 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
   }
 
   const enable = (): void => {
-    if (destroyed || enabled) return
+    if (destroyed || enabled || disablingVersion === optionsVersion) return
     enabled = true
     selectionModule.enable()
     attachGlobalListeners()
@@ -1038,12 +1046,16 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
   }
   const disable = (): void => {
     if (destroyed || !enabled) return
+    const version = optionsVersion
     enabled = false
-    for (const entry of sources) unmountSource(entry)
-    closeSession('disable')
     pointerDown = false
     selectionModule.disable()
     detachGlobalListeners()
+    for (const entry of sources) {
+      unmountSource(entry)
+      if (destroyed || enabled || optionsVersion !== version) return
+    }
+    closeSession('disable')
   }
   const close = (): void => {
     if (!destroyed) closeSession('manual')
@@ -1075,10 +1087,14 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
     let nextResolved: ResolvedQuickAssistOptions
     let nextLocale: StagedLocaleSubscription | undefined
     let nextModules: ReturnType<typeof createModules>
+    const stale = () => destroyed || optionsVersion !== startingVersion
     const discardCandidate = (): void => {
-      nextLocale?.release()
-      nextModules?.selection.destroy?.()
-      nextModules?.ui.destroy()
+      try {
+        nextLocale?.release()
+      } finally {
+        nextModules?.selection.destroy?.()
+        nextModules?.ui.destroy()
+      }
     }
     try {
       const nextRoot = currentDocument(merged)
@@ -1098,41 +1114,56 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
       emitError(session?.id ?? 0, 'config', error)
       throw error
     }
-    if (destroyed || optionsVersion !== startingVersion) {
-      discardCandidate()
-      return
-    }
+    if (stale()) return discardCandidate()
     closeSession('update')
-    const shouldEnable = partial.enabled === undefined ? enabled : nextResolved.enabled
-    if (destroyed || optionsVersion !== startingVersion) {
-      discardCandidate()
-      return
+    if (stale()) return discardCandidate()
+    const wasEnabled = enabled
+    const shouldEnable = partial.enabled === undefined ? wasEnabled : nextResolved.enabled
+    if (enabled) {
+      // A source can call enable() from deactivate(). Only enable the surviving modules
+      // after the swap or rollback, once teardown has finished detaching listeners.
+      disablingVersion = startingVersion
+      try {
+        disable()
+      } finally {
+        disablingVersion = undefined
+      }
     }
-    if (enabled) disable()
-    if (destroyed || optionsVersion !== startingVersion) {
-      discardCandidate()
-      return
-    }
-    unsubscribeSelection?.()
-    selectionModule.destroy?.()
-    ui.destroy()
-    const prevLocale = nextLocale ? activeLocaleSubscription : undefined
-    if (nextLocale) {
-      // Stop old-source delivery ownership at commit before enabling replacement sources,
-      // while deferring external unsubscribe until the replacement is live.
-      prevLocale?.deactivate()
-      activeLocaleSubscription = nextLocale
-      currentLocaleView = nextLocale.getLatestView()
-    }
-    enabled = false
-    rawOptions = merged
-    resolved = nextResolved
-    currentCopy = resolveQuickAssistCopy(resolved.explicitText, currentLocaleView)
-    nextModules.ui.updateLocale(currentCopy)
-    optionsVersion += 1
-    installModules(nextModules)
-    nextLocale?.activate()
+    if (stale()) return discardCandidate()
+
+    // Both close and source deactivation can synchronously change the candidate dictionary.
+    // Finish all translation work while the old modules and subscription can still be restored.
+    const latestView = nextLocale ? nextLocale.getLatestView() : currentLocaleView
+    let nextCopy: ResolvedQuickAssistCopy
     try {
+      nextCopy = resolveQuickAssistCopy(nextResolved.explicitText, latestView)
+      nextModules.ui.updateLocale(nextCopy)
+    } catch (error) {
+      try {
+        discardCandidate()
+      } finally {
+        if (!stale() && wasEnabled) enable()
+      }
+      emitError(0, 'config', error)
+      throw error
+    }
+    if (stale()) return discardCandidate()
+
+    const prevLocale = nextLocale ? activeLocaleSubscription : undefined
+    prevLocale?.deactivate()
+    if (nextLocale) activeLocaleSubscription = nextLocale
+    try {
+      unsubscribeSelection?.()
+      unsubscribeSelectionClear?.()
+      selectionModule.destroy?.()
+      ui.destroy()
+      rawOptions = merged
+      resolved = nextResolved
+      currentLocaleView = latestView
+      currentCopy = nextCopy
+      optionsVersion += 1
+      installModules(nextModules)
+      nextLocale?.activate()
       if (shouldEnable) enable()
       else enabled = false
     } finally {

@@ -29,7 +29,9 @@ decisions: [DEC-0004, DEC-0006]
 
 ## 4. Interaction, Keyboard & IME
 
-enter、ctrlEnter、shiftEnter 选择提交键。组合态 Enter 不提交。快捷键与换行矩阵见 SenderKeyboard。浮层打开时，选项交互优先于普通提交。
+enter、ctrlEnter、shiftEnter 选择提交键。编辑器处于组合态、事件的 isComposing 为 true 或 keyCode 为 229 时，跳过编辑器快捷键并保留输入法原生行为。组合结束后，下一次合法提交读取当前文档。快捷键与换行矩阵见 SenderKeyboard。浮层打开时，选项交互优先于普通提交。
+
+组合期间延迟应用外部值，结束后等待最终输入及父组件回写，只应用最新值（含空串）。外部同步静默执行，等值回写保留选区，再次组合延迟尚未应用的同步。
 
 ## 5. Slots & Contextual Renderers
 
@@ -48,6 +50,10 @@ Vue 从编辑器读取正文和 Mention 状态，再调用 Core 纯规则。普�
 - `isSenderOverLimit` 在上限为真值且计数 `>` 上限时返回 true。`canSubmitSender` 要求存在有效内容，Sender 未禁用、未加载、提交动作未禁用，且上限为假值或计数 `<=` 上限。`undefined` 和 `0` 不限制提交，`Infinity` 允许任意有限计数。
 - 这些函数通过 `@opentiny/tiny-robot-core` 和 `@opentiny/tiny-robot-core/sender` 公开。
 
+基础扩展工厂、IME 判定及纯文本粘贴处理通过 `@opentiny/tiny-robot-core/sender/editor` 提供 ESM、CJS 及对应声明。根入口和 `/sender` 可在无 DOM 或 Tiptap 的环境消费。Vue 负责实例生命周期、响应式占位符及模型同步，用户扩展追加在基础扩展之后。
+
+存在非空纯文本时优先使用纯文本，CRLF 和 CR 归一为 LF。单行模式用空格替换换行，多行模式保留首尾及连续空段落。模板块内保留文本换行及节点身份。多行粘贴独立于前序输入撤销，保留撤销和重做的选区语义。读取、复制、模型回写和普通文本提交均以一个 LF 分隔段落。
+
 ## 7. Verification & References
 
 | ID    | 前提、操作与结果                                               | 证据                                                                                                          |
@@ -57,5 +63,7 @@ Vue 从编辑器读取正文和 Mention 状态，再调用 Core 纯规则。普�
 | SE-03 | A 挂载附件后空正文提交，B 无附件载荷，移除后 A 不可空提交      | sender.e2e、SenderExternalContent、attachments-submit                                                         |
 | SE-04 | A 打开提及浮层后卸载，B 保留并提交原稿，重挂 A 使用最新宿主值  | sender.e2e、SenderIsolation、SenderTemplateSelect、FloatingSenderOverlay、smoke/navigation                    |
 | SE-05 | 单行与多行插槽状态、编辑命令、真实提及与模板选项产生有序回执   | sender.e2e、SenderSlots、SenderLayoutRegression、SenderMentionTemplate、SenderTemplateBlock、SenderSuggestion |
+| SE-06 | 组合中写入外部值，结束后静默同步，普通 Enter 仅提交一次        | sender.e2e、SenderModelSync、sender-editor 单测                                                               |
+| SE-07 | 多行粘贴保留空段，切换单行后原稿仍可提交，新粘贴使用空格       | sender.e2e、SenderEditor、sender-editor 单测                                                                  |
 
 Core `sender` 单测验证内容、长度、提交资格及原生和回退分段。`SenderCore` CT 验证设置内容后立即提交的三种资格变化。共享 Vue `sender.e2e` 与应用 `basic-submit`、`ime-submit`、`attachments-submit` 验收提交及载荷。

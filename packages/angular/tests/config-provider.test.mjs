@@ -5,14 +5,31 @@ import '@angular/compiler'
 import { Component, getPlatform, provideZonelessChangeDetection, signal } from '@angular/core'
 import { bootstrapApplication } from '@angular/platform-browser'
 import { createI18nStore } from '@opentiny/tiny-robot-core/i18n'
-import enUS from '@opentiny/tiny-robot-core/locales/en-US'
-import zhCN from '@opentiny/tiny-robot-core/locales/zh-CN'
 import {
   TrConfigDirective,
-  TrModelSelectorComponent,
   injectLocale,
   provideTinyRobotConfig,
 } from '../dist/fesm2022/opentiny-tiny-robot-angular.mjs'
+
+const sampleZhCN = Object.freeze({
+  locale: 'zh-CN',
+  messages: Object.freeze({
+    sample: Object.freeze({
+      placeholder: '选择模型',
+      searchPlaceholder: '搜索模型',
+    }),
+  }),
+})
+
+const sampleEnUS = Object.freeze({
+  locale: 'en-US',
+  messages: Object.freeze({
+    sample: Object.freeze({
+      placeholder: 'Select model',
+      searchPlaceholder: 'Search models',
+    }),
+  }),
+})
 
 function setupDom(html = '<!doctype html><html><body><app-host></app-host></body></html>') {
   const dom = new JSDOM(html, { url: 'http://localhost/' })
@@ -29,29 +46,41 @@ function setupDom(html = '<!doctype html><html><body><app-host></app-host></body
   return dom
 }
 
-const MODELS = [
-  { id: 'alpha', label: 'Alpha model', description: 'Fast model' },
-  { id: 'beta', label: 'Beta model', description: 'Reasoning model' },
-]
+class LocaleConsumerComponent {
+  locale = injectLocale()
+}
+Component({
+  selector: 'app-locale-consumer',
+  template: `
+    <div
+      class="locale-probe"
+      [attr.lang]="locale().domLang ?? null"
+      [attr.dir]="locale().domDir ?? null"
+    >
+      <span class="probe-locale">{{ locale().locale }}</span>
+      <span class="probe-placeholder">{{ locale().t('sample.placeholder') }}</span>
+      <span class="probe-search">{{ locale().t('sample.searchPlaceholder') }}</span>
+    </div>
+  `,
+})(LocaleConsumerComponent)
 
-test('defaults to zh-CN without writing DOM lang/dir, and updates immediately under Zoneless when locale/dir changes while open', async () => {
+test('defaults to zh-CN without writing DOM lang/dir, and updates immediately under Zoneless when locale/dir changes', async () => {
   const dom = setupDom()
 
   class HostComponent {
-    models = MODELS
     locale = signal('zh-CN')
     dir = signal('inherit')
-    locales = [zhCN, enUS]
+    locales = [sampleZhCN, sampleEnUS]
   }
   Component({
     selector: 'app-host',
-    imports: [TrConfigDirective, TrModelSelectorComponent],
+    imports: [TrConfigDirective, LocaleConsumerComponent],
     template: `
-      <div data-testid="default-selector">
-        <tr-model-selector [models]="models" [searchable]="true" />
+      <div data-testid="default-scope">
+        <app-locale-consumer />
       </div>
-      <div [trConfig]="{ locale: locale(), locales: locales, dir: dir() }" data-testid="dynamic-selector">
-        <tr-model-selector [models]="models" [searchable]="true" />
+      <div [trConfig]="{ locale: locale(), locales: locales, dir: dir() }" data-testid="dynamic-scope">
+        <app-locale-consumer />
       </div>
     `,
   })(HostComponent)
@@ -64,54 +93,32 @@ test('defaults to zh-CN without writing DOM lang/dir, and updates immediately un
     await appRef.whenStable()
 
     // 1. Default unconfigured path: zh-CN, zero lang/dir attributes
-    const defaultRoot = dom.window.document.querySelector('[data-testid="default-selector"] .tr-model-selector')
-    const defaultTrigger = defaultRoot.querySelector('button')
-    assert.equal(defaultTrigger.getAttribute('aria-label'), '选择模型')
-    assert.equal(defaultRoot.getAttribute('lang'), null)
-    assert.equal(defaultRoot.getAttribute('dir'), null)
+    const defaultProbe = dom.window.document.querySelector('[data-testid="default-scope"] .locale-probe')
+    assert.equal(defaultProbe.querySelector('.probe-locale').textContent.trim(), 'zh-CN')
+    assert.equal(defaultProbe.getAttribute('lang'), null)
+    assert.equal(defaultProbe.getAttribute('dir'), null)
 
     // 2. Dynamic [trConfig] with dir="inherit" omits dir attribute
-    const dynamicRoot = dom.window.document.querySelector('[data-testid="dynamic-selector"] .tr-model-selector')
-    const dynamicTrigger = dynamicRoot.querySelector('button')
-    assert.equal(dynamicTrigger.getAttribute('aria-label'), '选择模型')
-    assert.equal(dynamicRoot.getAttribute('lang'), 'zh-CN')
-    assert.equal(dynamicRoot.getAttribute('dir'), null)
+    const dynamicProbe = dom.window.document.querySelector('[data-testid="dynamic-scope"] .locale-probe')
+    assert.equal(dynamicProbe.querySelector('.probe-placeholder').textContent.trim(), '选择模型')
+    assert.equal(dynamicProbe.getAttribute('lang'), 'zh-CN')
+    assert.equal(dynamicProbe.getAttribute('dir'), null)
 
-    // Open dropdown and type non-matching query
-    dynamicTrigger.click()
-    await appRef.whenStable()
-    const wrapper = dom.window.document.querySelector('.tr-model-selector__dropdown-wrapper')
-    assert.ok(wrapper)
-    assert.equal(wrapper.getAttribute('lang'), 'zh-CN')
-    assert.equal(wrapper.getAttribute('dir'), null)
-
-    const searchInput = wrapper.querySelector('[data-model-selector-search-input]')
-    searchInput.value = 'no-match'
-    searchInput.dispatchEvent(new dom.window.Event('input'))
-    await appRef.whenStable()
-    assert.equal(wrapper.querySelector('[role="status"]').textContent.trim(), '暂无可用模型')
-
-    // Switch locale and dir dynamically under Zoneless while open
+    // Switch locale and dir dynamically under Zoneless
     const host = appRef.components[0].instance
     host.locale.set('en-US')
     host.dir.set('rtl')
     await appRef.whenStable()
 
-    assert.equal(dynamicTrigger.getAttribute('aria-expanded'), 'true')
-    assert.equal(dynamicTrigger.getAttribute('aria-label'), 'Select model')
-    assert.equal(dynamicRoot.getAttribute('lang'), 'en-US')
-    assert.equal(dynamicRoot.getAttribute('dir'), 'rtl')
-    assert.equal(wrapper.getAttribute('lang'), 'en-US')
-    assert.equal(wrapper.getAttribute('dir'), 'rtl')
-    assert.equal(searchInput.value, 'no-match')
-    assert.equal(searchInput.getAttribute('placeholder'), 'Search models')
-    assert.equal(wrapper.querySelector('[role="status"]').textContent.trim(), 'No available models')
+    assert.equal(dynamicProbe.querySelector('.probe-placeholder').textContent.trim(), 'Select model')
+    assert.equal(dynamicProbe.querySelector('.probe-search').textContent.trim(), 'Search models')
+    assert.equal(dynamicProbe.getAttribute('lang'), 'en-US')
+    assert.equal(dynamicProbe.getAttribute('dir'), 'rtl')
 
     // Switch dir back to 'inherit' removes DOM dir attribute
     host.dir.set('inherit')
     await appRef.whenStable()
-    assert.equal(dynamicRoot.getAttribute('dir'), null)
-    assert.equal(wrapper.getAttribute('dir'), null)
+    assert.equal(dynamicProbe.getAttribute('dir'), null)
   } finally {
     appRef?.destroy()
     getPlatform()?.destroy()
@@ -119,9 +126,9 @@ test('defaults to zh-CN without writing DOM lang/dir, and updates immediately un
   }
 })
 
-test('supports provideTinyRobotConfig, nested [trConfig], dual-instance isolation, explicit empty strings, and read-only injectLocale()', async () => {
+test('supports provideTinyRobotConfig, nested [trConfig], dual-instance isolation, and read-only injectLocale()', async () => {
   const dom = setupDom()
-  const externalStore = createI18nStore({ locale: 'en-US', locales: [zhCN, enUS] })
+  const externalStore = createI18nStore({ locale: 'en-US', locales: [sampleZhCN, sampleEnUS] })
   let observedLocaleApi = null
 
   class ProbeComponent {
@@ -136,30 +143,26 @@ test('supports provideTinyRobotConfig, nested [trConfig], dual-instance isolatio
   })(ProbeComponent)
 
   class HostComponent {
-    models = MODELS
     store = externalStore
     mountExternal = signal(true)
   }
   Component({
     selector: 'app-host',
-    imports: [ProbeComponent, TrConfigDirective, TrModelSelectorComponent],
+    imports: [ProbeComponent, TrConfigDirective, LocaleConsumerComponent],
     template: `
       <app-probe />
       <div data-testid="root-scoped">
-        <tr-model-selector [models]="models" [searchable]="true" />
+        <app-locale-consumer />
       </div>
-      <div [trConfig]="{ messages: { modelSelector: { placeholder: 'Nested Override' } } }" data-testid="nested-override">
-        <tr-model-selector [models]="models" [searchable]="true" />
+      <div [trConfig]="{ messages: { sample: { placeholder: 'Nested Override' } } }" data-testid="nested-override">
+        <app-locale-consumer />
       </div>
       <div [trConfig]="{ locale: 'zh-CN' }" data-testid="nested-locked">
-        <tr-model-selector [models]="models" [searchable]="true" />
-      </div>
-      <div data-testid="empty-string">
-        <tr-model-selector [models]="[]" placeholder="" searchPlaceholder="" emptyText="" [searchable]="true" />
+        <app-locale-consumer />
       </div>
       @if (mountExternal()) {
         <div [trConfig]="{ i18n: store }" data-testid="external-scoped">
-          <tr-model-selector [models]="models" />
+          <app-locale-consumer />
         </div>
       }
     `,
@@ -168,7 +171,10 @@ test('supports provideTinyRobotConfig, nested [trConfig], dual-instance isolatio
   let appRef
   try {
     appRef = await bootstrapApplication(HostComponent, {
-      providers: [provideZonelessChangeDetection(), provideTinyRobotConfig({ locale: 'en-US', locales: [zhCN, enUS] })],
+      providers: [
+        provideZonelessChangeDetection(),
+        provideTinyRobotConfig({ locale: 'en-US', locales: [sampleZhCN, sampleEnUS] }),
+      ],
     })
     await appRef.whenStable()
 
@@ -180,47 +186,37 @@ test('supports provideTinyRobotConfig, nested [trConfig], dual-instance isolatio
 
     // Root provideTinyRobotConfig applies en-US
     assert.equal(
-      dom.window.document.querySelector('[data-testid="root-scoped"] button').getAttribute('aria-label'),
+      dom.window.document.querySelector('[data-testid="root-scoped"] .probe-placeholder').textContent.trim(),
       'Select model',
     )
 
     // Nested messages-only inherits en-US while overriding placeholder
-    const nestedTrigger = dom.window.document.querySelector('[data-testid="nested-override"] button')
-    assert.equal(nestedTrigger.getAttribute('aria-label'), 'Nested Override')
-    nestedTrigger.click()
-    await appRef.whenStable()
     assert.equal(
-      dom.window.document.querySelector('[data-model-selector-search-input]').getAttribute('placeholder'),
+      dom.window.document.querySelector('[data-testid="nested-override"] .probe-placeholder').textContent.trim(),
+      'Nested Override',
+    )
+    assert.equal(
+      dom.window.document.querySelector('[data-testid="nested-override"] .probe-search').textContent.trim(),
       'Search models',
     )
-    nestedTrigger.click()
-    await appRef.whenStable()
 
     // Nested locked zh-CN stays zh-CN inside en-US parent (dual-instance isolation)
     assert.equal(
-      dom.window.document.querySelector('[data-testid="nested-locked"] button').getAttribute('aria-label'),
+      dom.window.document.querySelector('[data-testid="nested-locked"] .probe-placeholder').textContent.trim(),
       '选择模型',
     )
 
-    // Explicit empty strings preserved
-    const emptyTrigger = dom.window.document.querySelector('[data-testid="empty-string"] button')
-    assert.equal(emptyTrigger.getAttribute('aria-label'), '')
-    emptyTrigger.click()
-    await appRef.whenStable()
-    assert.equal(
-      dom.window.document.querySelector('[data-model-selector-search-input]').getAttribute('placeholder'),
-      '',
-    )
-    assert.equal(dom.window.document.querySelector('[role="status"]').textContent.trim(), '')
-    emptyTrigger.click()
-    await appRef.whenStable()
-
     // External I18nSource updates reactively and is NOT disposed when directive unmounts
-    const extTrigger = dom.window.document.querySelector('[data-testid="external-scoped"] button')
-    assert.equal(extTrigger.getAttribute('aria-label'), 'Select model')
+    assert.equal(
+      dom.window.document.querySelector('[data-testid="external-scoped"] .probe-placeholder').textContent.trim(),
+      'Select model',
+    )
     externalStore.setLocale('zh-CN')
     await appRef.whenStable()
-    assert.equal(extTrigger.getAttribute('aria-label'), '选择模型')
+    assert.equal(
+      dom.window.document.querySelector('[data-testid="external-scoped"] .probe-placeholder').textContent.trim(),
+      '选择模型',
+    )
 
     appRef.components[0].instance.mountExternal.set(false)
     await appRef.whenStable()
@@ -236,7 +232,7 @@ test('supports provideTinyRobotConfig, nested [trConfig], dual-instance isolatio
 
 test('provideTinyRobotConfig handles synchronously notifying and lazy-initializing I18nSource in both static and factory forms without NG0600', async () => {
   const createSyncNotifyingSource = (initialLocale, onSubscribeLocale) => {
-    const inner = createI18nStore({ locale: initialLocale, locales: [zhCN, enUS] })
+    const inner = createI18nStore({ locale: initialLocale, locales: [sampleZhCN, sampleEnUS] })
     return {
       inner,
       source: {
@@ -266,7 +262,7 @@ test('provideTinyRobotConfig handles synchronously notifying and lazy-initializi
     }
     Component({
       selector: 'app-host',
-      template: `<span data-testid="factory-locale">{{ locale().locale }}|{{ locale().t('modelSelector.placeholder') }}</span>`,
+      template: `<span data-testid="factory-locale">{{ locale().locale }}|{{ locale().t('sample.placeholder') }}</span>`,
     })(ProbeComponent)
 
     let appRef
@@ -300,7 +296,7 @@ test('provideTinyRobotConfig handles synchronously notifying and lazy-initializi
   // 2. Static form with source that mutates locale inside subscribe() BEFORE registering listener
   {
     const dom = setupDom()
-    const inner = createI18nStore({ locale: 'zh-CN', locales: [zhCN, enUS] })
+    const inner = createI18nStore({ locale: 'zh-CN', locales: [sampleZhCN, sampleEnUS] })
     const lazyInitSource = {
       getSnapshot: () => inner.getSnapshot(),
       subscribe: (listener) => {
@@ -316,7 +312,7 @@ test('provideTinyRobotConfig handles synchronously notifying and lazy-initializi
     }
     Component({
       selector: 'app-host',
-      template: `<span data-testid="static-locale">{{ locale().locale }}|{{ locale().t('modelSelector.placeholder') }}</span>`,
+      template: `<span data-testid="static-locale">{{ locale().locale }}|{{ locale().t('sample.placeholder') }}</span>`,
     })(StaticProbeComponent)
 
     let appRef
@@ -340,7 +336,7 @@ test('provideTinyRobotConfig handles synchronously notifying and lazy-initializi
   //    AND intervening mutation between a cached view read and the subscribing effect across
   //    static provider, factory source switch, and [trConfig] directive.
   const createSilentLazySource = (initialLocale, onSubscribeLocale) => {
-    const inner = createI18nStore({ locale: initialLocale, locales: [zhCN, enUS] })
+    const inner = createI18nStore({ locale: initialLocale, locales: [sampleZhCN, sampleEnUS] })
     return {
       inner,
       source: {
@@ -387,8 +383,8 @@ test('provideTinyRobotConfig handles synchronously notifying and lazy-initializi
   //     and B mutates before effect runs -> unconditional invalidation refreshes both views!
   {
     const dom = setupDom()
-    const sourceA = createI18nStore({ locale: 'zh-CN', locales: [zhCN, enUS] })
-    const sourceB = createI18nStore({ locale: 'en-US', locales: [zhCN, enUS] })
+    const sourceA = createI18nStore({ locale: 'zh-CN', locales: [sampleZhCN, sampleEnUS] })
+    const sourceB = createI18nStore({ locale: 'en-US', locales: [sampleZhCN, sampleEnUS] })
     const directiveB = createSilentLazySource('en-US', 'zh-CN')
     const activeFactorySource = signal(sourceA)
 

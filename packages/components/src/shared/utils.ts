@@ -27,4 +27,4 @@ export function useGlobalPointer() {
 }
 
 /** 滚动容器上的内部事件：组件代替用户使容器上滚前派发，useAutoScroll 据此停止跟随 */
-export const USER_SCROLL_UP_EVENT = 'tr-user-scroll-up'
+export { USER_SCROLL_UP_EVENT } from '@opentiny/tiny-robot-core/dom'

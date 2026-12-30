@@ -20,8 +20,9 @@ import {
   viewChild,
 } from '@angular/core'
 import {
+  createCloseFocusIntent,
   createFloatingController,
-  isFocusInsideElement,
+  observeFocusInside,
   observeLayoutMode,
   resolveOverlayTarget,
   type Placement,
@@ -53,7 +54,6 @@ import {
   IconSearch,
   type RawSvgIconDescriptor,
 } from '@opentiny/tiny-robot-svgs/raw'
-import { injectLocale } from '../config-provider/inject-locale'
 import { TrSvgIconDirective, isRawSvgIconDescriptor } from '../svg-icon/tr-svg-icon.directive'
 import {
   TrModelSelectorEmptyDirective,
@@ -85,7 +85,7 @@ let nextAngularInstanceId = 0
     style: 'display: contents',
   },
   template: `
-    <div [class]="rootClassName()" [attr.lang]="locale().domLang ?? null" [attr.dir]="locale().domDir ?? null">
+    <div [class]="rootClassName()">
       <span #referenceEl class="tr-model-selector__anchor">
         <button
           type="button"
@@ -136,12 +136,7 @@ let nextAngularInstanceId = 0
     </div>
 
     <ng-template #dropdownTemplate>
-      <div
-        class="tr-model-selector__dropdown-wrapper"
-        [class.is-positioned]="isPositioned()"
-        [attr.lang]="locale().domLang ?? null"
-        [attr.dir]="locale().domDir ?? null"
-      >
+      <div class="tr-model-selector__dropdown-wrapper" [class.is-positioned]="isPositioned()">
         <div class="tr-model-selector__dropdown-surface">
           <div
             [class]="panelClassName()"
@@ -168,8 +163,8 @@ let nextAngularInstanceId = 0
                   data-model-selector-search-input
                   role="combobox"
                   [value]="snapshot().query"
-                  [placeholder]="effectiveSearchPlaceholder()"
-                  [attr.aria-label]="effectiveSearchPlaceholder()"
+                  [placeholder]="searchPlaceholder()"
+                  [attr.aria-label]="searchPlaceholder()"
                   [attr.aria-controls]="listboxId"
                   [attr.aria-activedescendant]="activeDescendantId()"
                   aria-autocomplete="list"
@@ -194,7 +189,7 @@ let nextAngularInstanceId = 0
                     aria-hidden="true"
                     focusable="false"
                   ></svg>
-                  <span>{{ effectiveEmptyText() }}</span>
+                  <span>{{ emptyText() }}</span>
                 }
               </div>
             }
@@ -205,7 +200,7 @@ let nextAngularInstanceId = 0
               [class.is-empty]="snapshot().isEmpty"
               role="listbox"
               tabindex="-1"
-              [attr.aria-label]="effectivePlaceholder()"
+              [attr.aria-label]="placeholder()"
               [attr.aria-activedescendant]="searchable() ? null : activeDescendantId()"
               (keydown)="onListboxKeydown($event)"
             >
@@ -358,7 +353,6 @@ let nextAngularInstanceId = 0
 export class TrModelSelectorComponent implements OnInit {
   private readonly vcr = inject(ViewContainerRef)
   private readonly destroyRef = inject(DestroyRef)
-  readonly locale = injectLocale()
 
   // Signal Inputs
   readonly models = input<readonly AngularModelSelectorOption[]>([])
@@ -374,9 +368,9 @@ export class TrModelSelectorComponent implements OnInit {
   readonly closeOnSelect = input<boolean>(MODEL_SELECTOR_DEFAULTS.closeOnSelect)
   readonly disabled = input<boolean>(MODEL_SELECTOR_DEFAULTS.disabled)
   readonly searchable = input<boolean>(MODEL_SELECTOR_DEFAULTS.searchable)
-  readonly placeholder = input<string | undefined>(undefined)
-  readonly searchPlaceholder = input<string | undefined>(undefined)
-  readonly emptyText = input<string | undefined>(undefined)
+  readonly placeholder = input<string>(MODEL_SELECTOR_DEFAULTS.placeholder)
+  readonly searchPlaceholder = input<string>(MODEL_SELECTOR_DEFAULTS.searchPlaceholder)
+  readonly emptyText = input<string>(MODEL_SELECTOR_DEFAULTS.emptyText)
   readonly filterMethod = input<AngularModelSelectorFilterMethod | undefined>(undefined)
   readonly variant = input<ModelSelectorVariant>(MODEL_SELECTOR_DEFAULTS.variant)
   readonly size = input<ModelSelectorSize>(MODEL_SELECTOR_DEFAULTS.size)
@@ -430,20 +424,13 @@ export class TrModelSelectorComponent implements OnInit {
   private stopMinWidth: (() => void) | null = null
   private stopFocusInListener: (() => void) | null = null
   private stopLayoutModeObserver: (() => void) | null = null
-  private pendingFocusRestore: boolean | null = null
-  private isRequestingClose = false
+  private readonly closeFocusIntent = createCloseFocusIntent()
   private focusInsideFloating = false
   private prevOpen = false
   private prevSearchable: boolean | null = null
   private needsInitialFocus = false
   private pendingFocusFrame: { window: Window; id: number } | null = null
   private skipScrollForKey: string | null = null
-
-  readonly effectivePlaceholder = computed(() => this.placeholder() ?? this.locale().t('modelSelector.placeholder'))
-  readonly effectiveSearchPlaceholder = computed(
-    () => this.searchPlaceholder() ?? this.locale().t('modelSelector.searchPlaceholder'),
-  )
-  readonly effectiveEmptyText = computed(() => this.emptyText() ?? this.locale().t('modelSelector.emptyText'))
 
   private readonly coreConfig = computed<ModelSelectorCoreConfig<AngularModelSelectorIcon>>(() => ({
     models: this.models(),
@@ -459,9 +446,9 @@ export class TrModelSelectorComponent implements OnInit {
     closeOnSelect: this.closeOnSelect(),
     disabled: this.disabled(),
     searchable: this.searchable(),
-    placeholder: this.effectivePlaceholder(),
-    searchPlaceholder: this.effectiveSearchPlaceholder(),
-    emptyText: this.effectiveEmptyText(),
+    placeholder: this.placeholder(),
+    searchPlaceholder: this.searchPlaceholder(),
+    emptyText: this.emptyText(),
     filterMethod: this.filterMethod(),
     renderTriggerText: this.renderTriggerText(),
     devWarnings: isDevMode(),
@@ -598,19 +585,18 @@ export class TrModelSelectorComponent implements OnInit {
         this.prevOpen = isOpen
 
         if (!isOpen) {
-          const shouldRestoreFocus = this.pendingFocusRestore ?? this.focusInsideFloating
-          this.pendingFocusRestore = null
+          const shouldRestoreFocus = wasOpen ? this.closeFocusIntent.consume(this.focusInsideFloating) : false
           this.focusInsideFloating = false
           this.unmountPortal()
 
-          if (wasOpen && shouldRestoreFocus) {
+          if (shouldRestoreFocus) {
             queueMicrotask(() => focusTriggerInRoot(this.referenceElRef()?.nativeElement))
           }
           return
         }
 
         if (!wasOpen) {
-          this.pendingFocusRestore = null
+          this.closeFocusIntent.clear()
         }
 
         if (!referenceEl || !dropdownTpl) {
@@ -696,9 +682,9 @@ export class TrModelSelectorComponent implements OnInit {
       closeOnSelect: this.closeOnSelect(),
       disabled: this.disabled(),
       searchable: this.searchable(),
-      placeholder: this.effectivePlaceholder(),
-      searchPlaceholder: this.effectiveSearchPlaceholder(),
-      emptyText: this.effectiveEmptyText(),
+      placeholder: this.placeholder(),
+      searchPlaceholder: this.searchPlaceholder(),
+      emptyText: this.emptyText(),
       filterMethod: this.filterMethod(),
       renderTriggerText: this.renderTriggerText(),
       devWarnings: isDevMode(),
@@ -739,32 +725,21 @@ export class TrModelSelectorComponent implements OnInit {
     this.portalRootEl = rootEl
     this.portalMountTarget = target
 
-    const ownerDoc = referenceEl.ownerDocument
-    const updateFocusInside = () => {
-      const inside = isFocusInsideElement(this.portalRootEl, ownerDoc)
-      this.focusInsideFloating = inside
-      if (inside) {
-        this.pendingFocusRestore = null
-      }
-    }
-    const handleFocusOut = (event: FocusEvent) => {
-      if (!this.portalRootEl) {
-        this.focusInsideFloating = false
-        return
-      }
-      const nextTarget = event.relatedTarget
-      const NodeCtor = ownerDoc.defaultView?.Node
-      this.focusInsideFloating = Boolean(
-        NodeCtor && nextTarget instanceof NodeCtor && this.portalRootEl.contains(nextTarget),
-      )
-    }
-    updateFocusInside()
-    ownerDoc.addEventListener('focusin', updateFocusInside, true)
-    ownerDoc.addEventListener('focusout', handleFocusOut, true)
-    this.stopFocusInListener = () => {
-      ownerDoc.removeEventListener('focusin', updateFocusInside, true)
-      ownerDoc.removeEventListener('focusout', handleFocusOut, true)
-    }
+    const ownerDoc = rootEl.ownerDocument
+    this.stopFocusInListener = observeFocusInside(
+      this.portalRootEl,
+      ownerDoc,
+      (inside) => {
+        this.focusInsideFloating = inside
+        if (inside) {
+          this.closeFocusIntent.clear()
+        }
+      },
+      {
+        onExternalFocus: () => this.closeFocusIntent.clear(),
+        externalDocs: [referenceEl.ownerDocument],
+      },
+    )
 
     const panelEl = rootEl.querySelector<HTMLElement>('.tr-model-selector__panel')
     if (panelEl) {
@@ -864,21 +839,7 @@ export class TrModelSelectorComponent implements OnInit {
 
   requestClose(restoreFocus: boolean): void {
     const store = this.ensureStore()
-    if (!this.snapshot().isOpen || this.isRequestingClose) {
-      return
-    }
-
-    const previousIntent = this.pendingFocusRestore
-    this.pendingFocusRestore = restoreFocus
-    this.isRequestingClose = true
-    try {
-      const didRequest = store.requestClose()
-      if (!didRequest) {
-        this.pendingFocusRestore = previousIntent
-      }
-    } finally {
-      this.isRequestingClose = false
-    }
+    this.closeFocusIntent.requestClose(this.snapshot().isOpen, restoreFocus, () => store.requestClose())
   }
 
   onTriggerClick(): void {

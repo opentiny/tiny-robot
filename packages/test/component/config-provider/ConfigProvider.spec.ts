@@ -1,4 +1,7 @@
+import { createI18nStore, type I18nSource } from '@opentiny/tiny-robot-core/i18n'
 import { expect, test } from '@playwright/experimental-ct-vue'
+import { createSSRApp, defineComponent, h } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 import ConfigProviderFixture from './ConfigProvider.fixture.vue'
 
 test('default no-provider resolves zh-CN with zero DOM lang/dir attributes', async ({ mount }) => {
@@ -69,4 +72,77 @@ test('supports nested ConfigProvider overrides, messages-only no-lang, external 
   await expect(component.getByTestId('i18n-plugin-lazy-subscribe').locator('.probe-placeholder')).toHaveText(
     'Select model',
   )
+
+  // Plugin unmount still runs root onUnmounted & clears DOM if unsubscribe throws, and failed mount cleans up & allows retry
+  await expect(component.getByTestId('i18n-plugin-lifecycle')).toHaveText(
+    JSON.stringify({
+      rootUnmounted: true,
+      unmountThrew: true,
+      throwingUnsubCalls: 1,
+      containerCleared: true,
+      normalUnsubCalls: 1,
+      mountThrew: true,
+      failedMountListeners: 0,
+      firstRetryThrew: true,
+      retryListenersAfterFail: 0,
+      retryUpdatedText: 'Choisir un modèle',
+      retryListenersAfterUnmount: 0,
+    }),
+  )
+})
+
+test('does not leak external I18nSource listeners across repeated SSR renderToString in component and plugin modes', async () => {
+  const { TrConfigProvider, createTinyRobotConfig, useLocale } = (await import(
+    '@opentiny/tiny-robot/dist/config-provider/index.js' as string
+  )) as typeof import('@opentiny/tiny-robot')
+
+  let activeListeners = 0
+  const inner = createI18nStore({
+    locale: 'en-US',
+    messages: { sample: { label: 'SSR OK' } },
+  })
+  const trackedSource: I18nSource = {
+    getSnapshot: () => inner.getSnapshot(),
+    subscribe(listener) {
+      activeListeners += 1
+      const unsubscribe = inner.subscribe(listener)
+      return () => {
+        activeListeners -= 1
+        unsubscribe()
+      }
+    },
+  }
+
+  const SsrProbe = defineComponent({
+    name: 'SsrProbe',
+    setup() {
+      const locale = useLocale()
+      return () => h('span', { lang: locale.domLang.value, dir: locale.domDir.value }, locale.t('sample.label'))
+    },
+  })
+
+  try {
+    for (let i = 0; i < 3; i += 1) {
+      const componentApp = createSSRApp({
+        render: () => h(TrConfigProvider, { i18n: trackedSource }, { default: () => h(SsrProbe) }),
+      })
+      const componentHtml = await renderToString(componentApp)
+      expect(componentHtml).toContain('lang="en-US"')
+      expect(componentHtml).toContain('SSR OK')
+      expect(componentHtml).not.toContain('dir=')
+
+      const pluginApp = createSSRApp({
+        render: () => h(SsrProbe),
+      })
+      pluginApp.use(createTinyRobotConfig({ i18n: trackedSource }))
+      const pluginHtml = await renderToString(pluginApp)
+      expect(pluginHtml).toContain('lang="en-US"')
+      expect(pluginHtml).toContain('SSR OK')
+      expect(pluginHtml).not.toContain('dir=')
+    }
+
+    expect(activeListeners).toBe(0)
+  } finally {
+    inner.dispose()
+  }
 })

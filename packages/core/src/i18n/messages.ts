@@ -121,9 +121,80 @@ export function messagesEqual(a: LocaleMessages | undefined, b: LocaleMessages |
   return true
 }
 
+function cloneToMutableTree(
+  tree: LocaleMessages | undefined,
+): Record<string, RuntimeMessage | Record<string, unknown>> {
+  const result: Record<string, RuntimeMessage | Record<string, unknown>> = Object.create(null)
+  if (!tree) {
+    return result
+  }
+  for (const [key, value] of Object.entries(tree)) {
+    if (isRuntimeMessage(value)) {
+      result[key] = value
+    } else if (isPlainObject(value)) {
+      result[key] = cloneToMutableTree(value as LocaleMessages)
+    }
+  }
+  return result
+}
+
+function removeLeafByPath(record: Record<string, RuntimeMessage | Record<string, unknown>>, path: string): void {
+  if (Object.prototype.hasOwnProperty.call(record, path) && isRuntimeMessage(record[path])) {
+    delete record[path]
+  }
+  if (!path.includes('.')) {
+    return
+  }
+  let dotIndex = path.indexOf('.')
+  while (dotIndex !== -1) {
+    const head = path.slice(0, dotIndex)
+    const tail = path.slice(dotIndex + 1)
+    if (Object.prototype.hasOwnProperty.call(record, head)) {
+      const child = record[head]
+      if (child && !isRuntimeMessage(child) && isPlainObject(child)) {
+        removeLeafByPath(child as Record<string, RuntimeMessage | Record<string, unknown>>, tail)
+      }
+    }
+    dotIndex = path.indexOf('.', dotIndex + 1)
+  }
+}
+
+function applyMessagePatch(
+  root: Record<string, RuntimeMessage | Record<string, unknown>>,
+  target: Record<string, RuntimeMessage | Record<string, unknown>>,
+  patch: LocaleMessageOverrides,
+  prefix: string,
+): void {
+  for (const [key, nextVal] of Object.entries(patch)) {
+    const path = prefix ? `${prefix}.${key}` : key
+    if (nextVal === undefined) {
+      if (Object.prototype.hasOwnProperty.call(target, key)) {
+        delete target[key]
+      }
+      removeLeafByPath(root, path)
+      continue
+    }
+    if (isRuntimeMessage(nextVal)) {
+      removeLeafByPath(root, path)
+      target[key] = cloneAndFreezeMessageValue(nextVal)
+      continue
+    }
+    if (isPlainObject(nextVal)) {
+      const existing = target[key]
+      const child: Record<string, RuntimeMessage | Record<string, unknown>> =
+        existing && !isRuntimeMessage(existing) && isPlainObject(existing)
+          ? (existing as Record<string, RuntimeMessage | Record<string, unknown>>)
+          : Object.create(null)
+      target[key] = child
+      applyMessagePatch(root, child, nextVal, path)
+    }
+  }
+}
+
 /**
  * Leaf-level deep patch for overrides:
  * - merges nested plain objects without wiping untouched sibling namespaces/keys
+ * - updates/deletes leaves consistently across flat dotted and nested representations
  * - deletes a leaf when its patched value is `undefined` and prunes empty parent records
  * - returns `undefined` when the resulting tree is completely empty
  */
@@ -131,40 +202,13 @@ export function patchMessages(
   base: LocaleMessages | undefined,
   patch: LocaleMessageOverrides,
 ): LocaleMessages | undefined {
-  const result: Record<string, RuntimeMessage | LocaleMessages> = Object.create(null)
-
-  if (base) {
-    for (const [key, value] of Object.entries(base)) {
-      result[key] = value
-    }
-  }
-
-  for (const [key, nextVal] of Object.entries(patch)) {
-    if (nextVal === undefined) {
-      delete result[key]
-      continue
-    }
-    if (isRuntimeMessage(nextVal)) {
-      result[key] = cloneAndFreezeMessageValue(nextVal)
-      continue
-    }
-    if (isPlainObject(nextVal)) {
-      const existing = result[key]
-      const existingTree = existing && !isRuntimeMessage(existing) ? (existing as LocaleMessages) : undefined
-      const merged = patchMessages(existingTree, nextVal)
-      if (merged && Object.keys(merged).length > 0) {
-        result[key] = merged
-      } else {
-        delete result[key]
-      }
-    }
-  }
-
-  if (Object.keys(result).length === 0) {
+  const root = cloneToMutableTree(base)
+  applyMessagePatch(root, root, patch, '')
+  const frozen = pruneEmptyAndFreeze(root)
+  if (Object.keys(frozen).length === 0) {
     return undefined
   }
-
-  return Object.freeze(result)
+  return frozen
 }
 
 export function lookupMessageInTree(tree: LocaleMessages | undefined, key: string): RuntimeMessage | undefined {
@@ -172,7 +216,7 @@ export function lookupMessageInTree(tree: LocaleMessages | undefined, key: strin
     return undefined
   }
 
-  // Exact key match first (supports flat dotted keys if explicitly provided).
+  // Exact key match first (supports flat dotted keys at any level).
   if (Object.prototype.hasOwnProperty.call(tree, key)) {
     const direct = tree[key]
     if (isRuntimeMessage(direct)) {
@@ -184,21 +228,51 @@ export function lookupMessageInTree(tree: LocaleMessages | undefined, key: strin
     return undefined
   }
 
-  const segments = key.split('.')
-  let current: unknown = tree
-  for (let i = 0; i < segments.length; i += 1) {
-    if (!current || typeof current !== 'object' || isRuntimeMessage(current)) {
-      return undefined
+  // Try every dot split so nested objects with dotted keys (e.g. `{ 'ui.title': { short: 'B' } }`)
+  // as well as single-segment nested trees (`{ ui: { title: { short: 'B' } } }`) are all addressable.
+  let dotIndex = key.indexOf('.')
+  while (dotIndex !== -1) {
+    const head = key.slice(0, dotIndex)
+    if (Object.prototype.hasOwnProperty.call(tree, head)) {
+      const child = tree[head]
+      if (child && !isRuntimeMessage(child) && isPlainObject(child)) {
+        const found = lookupMessageInTree(child as LocaleMessages, key.slice(dotIndex + 1))
+        if (found !== undefined) {
+          return found
+        }
+      }
     }
-    const record = current as Record<string, unknown>
-    const segment = segments[i]
-    if (!Object.prototype.hasOwnProperty.call(record, segment)) {
-      return undefined
-    }
-    current = record[segment]
+    dotIndex = key.indexOf('.', dotIndex + 1)
   }
 
-  return isRuntimeMessage(current) ? current : undefined
+  return undefined
+}
+
+interface LeafLocation {
+  readonly record: Record<string, RuntimeMessage | Record<string, unknown>>
+  readonly key: string
+}
+
+function invalidateSubtreeLeafLocations(
+  subtree: Record<string, RuntimeMessage | Record<string, unknown>>,
+  prefix: string,
+  leafLocations: Map<string, LeafLocation>,
+): void {
+  for (const [k, v] of Object.entries(subtree)) {
+    const childPath = `${prefix}.${k}`
+    if (isRuntimeMessage(v)) {
+      const loc = leafLocations.get(childPath)
+      if (loc && loc.record === subtree && loc.key === k) {
+        leafLocations.delete(childPath)
+      }
+    } else if (isPlainObject(v)) {
+      invalidateSubtreeLeafLocations(
+        v as Record<string, RuntimeMessage | Record<string, unknown>>,
+        childPath,
+        leafLocations,
+      )
+    }
+  }
 }
 
 function mergeComposedTree(
@@ -207,10 +281,13 @@ function mergeComposedTree(
   locale: string,
   dev: boolean,
   prefix: string,
+  leafLocations: Map<string, LeafLocation>,
 ): void {
   for (const [key, value] of Object.entries(source)) {
     const path = prefix ? `${prefix}.${key}` : key
     const hasExisting = Object.prototype.hasOwnProperty.call(target, key)
+    const isLeafValue = isRuntimeMessage(value)
+    const existingLeafLocation = isLeafValue ? leafLocations.get(path) : undefined
 
     if (hasExisting) {
       const message = `[TinyRobot i18n] Duplicate locale ${prefix ? 'key' : 'namespace'} "${path}" while composing locale "${locale}".`
@@ -220,23 +297,53 @@ function mergeComposedTree(
       warnOnce(`compose-dup:${locale}:${path}`, message, true)
 
       const existing = target[key]
-      if (!isRuntimeMessage(existing) && isPlainObject(existing) && !isRuntimeMessage(value) && isPlainObject(value)) {
+      if (!isLeafValue && isPlainObject(value) && !isRuntimeMessage(existing) && isPlainObject(existing)) {
         mergeComposedTree(
           existing as Record<string, RuntimeMessage | Record<string, unknown>>,
           value as LocaleMessages,
           locale,
           dev,
           path,
+          leafLocations,
         )
         continue
       }
+      if (!isLeafValue && isRuntimeMessage(existing)) {
+        // Previous leaf is being replaced by a nested subtree; invalidate the stale leaf entry.
+        leafLocations.delete(path)
+      } else if (isLeafValue && !isRuntimeMessage(existing) && isPlainObject(existing)) {
+        // Only invalidate leaf indices that actually reside inside the replaced subtree.
+        invalidateSubtreeLeafLocations(
+          existing as Record<string, RuntimeMessage | Record<string, unknown>>,
+          path,
+          leafLocations,
+        )
+      }
     }
 
-    if (isRuntimeMessage(value)) {
+    if (existingLeafLocation && (existingLeafLocation.record !== target || existingLeafLocation.key !== key)) {
+      const currentAtLocation = existingLeafLocation.record[existingLeafLocation.key]
+      if (isRuntimeMessage(currentAtLocation)) {
+        // Cross-representation collision (e.g. flat `'ui.title'` vs nested `{ ui: { title } }`),
+        // including when `target[key]` previously held a subtree while another object held the flat leaf.
+        if (!hasExisting) {
+          const message = `[TinyRobot i18n] Duplicate locale key "${path}" while composing locale "${locale}".`
+          if (dev) {
+            throw new Error(message)
+          }
+          warnOnce(`compose-dup:${locale}:${path}`, message, true)
+        }
+        delete existingLeafLocation.record[existingLeafLocation.key]
+      }
+      leafLocations.delete(path)
+    }
+
+    if (isLeafValue) {
       target[key] = cloneAndFreezeMessageValue(value)
+      leafLocations.set(path, { record: target, key })
     } else if (isPlainObject(value)) {
       const nested: Record<string, RuntimeMessage | Record<string, unknown>> = Object.create(null)
-      mergeComposedTree(nested, value as LocaleMessages, locale, dev, path)
+      mergeComposedTree(nested, value as LocaleMessages, locale, dev, path, leafLocations)
       if (Object.keys(nested).length > 0) {
         target[key] = nested
       }
@@ -244,10 +351,15 @@ function mergeComposedTree(
   }
 }
 
-function deepFreezeRecord(obj: Record<string, RuntimeMessage | Record<string, unknown>>): LocaleMessages {
+function pruneEmptyAndFreeze(obj: Record<string, RuntimeMessage | Record<string, unknown>>): LocaleMessages {
   for (const [key, value] of Object.entries(obj)) {
     if (!isRuntimeMessage(value) && isPlainObject(value)) {
-      obj[key] = deepFreezeRecord(value as Record<string, RuntimeMessage | Record<string, unknown>>)
+      const frozenChild = pruneEmptyAndFreeze(value as Record<string, RuntimeMessage | Record<string, unknown>>)
+      if (Object.keys(frozenChild).length === 0) {
+        delete obj[key]
+      } else {
+        obj[key] = frozenChild
+      }
     }
   }
   return Object.freeze(obj) as LocaleMessages
@@ -268,14 +380,15 @@ export function composeLocalePacks<TMessages extends LocaleMessages = LocaleMess
   const effectiveLocale = normalized.valid ? normalized.baseLocale : locale
 
   const merged: Record<string, RuntimeMessage | Record<string, unknown>> = Object.create(null)
+  const leafLocations = new Map<string, LeafLocation>()
   for (const pack of packs) {
     if (!pack || !isPlainObject(pack.messages)) {
       continue
     }
-    mergeComposedTree(merged, pack.messages, effectiveLocale, dev, '')
+    mergeComposedTree(merged, pack.messages, effectiveLocale, dev, '', leafLocations)
   }
 
-  const frozenMessages = deepFreezeRecord(merged) as TMessages
+  const frozenMessages = pruneEmptyAndFreeze(merged) as TMessages
   const pack: LocalePack<TMessages> =
     options?.dir !== undefined
       ? { locale: effectiveLocale, messages: frozenMessages, dir: options.dir }

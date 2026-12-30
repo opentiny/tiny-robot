@@ -1,8 +1,10 @@
 import {
+  createCloseFocusIntent,
   createFloatingController,
-  isFocusInsideElement,
+  observeFocusInside,
   observeLayoutMode,
   resolveOverlayTarget,
+  type CloseFocusIntentController,
 } from '@opentiny/tiny-robot-core/dom'
 import {
   MODEL_SELECTOR_DEFAULTS,
@@ -481,9 +483,9 @@ export function ModelSelector(props: ModelSelectorProps) {
     closeOnSelect: _closeOnSelect,
     disabled = MODEL_SELECTOR_DEFAULTS.disabled,
     searchable = MODEL_SELECTOR_DEFAULTS.searchable,
-    placeholder: _placeholder,
-    searchPlaceholder: _searchPlaceholder,
-    emptyText: _emptyText,
+    placeholder = MODEL_SELECTOR_DEFAULTS.placeholder,
+    searchPlaceholder = MODEL_SELECTOR_DEFAULTS.searchPlaceholder,
+    emptyText = MODEL_SELECTOR_DEFAULTS.emptyText,
     filterMethod: _filterMethod,
     variant = MODEL_SELECTOR_DEFAULTS.variant,
     size = MODEL_SELECTOR_DEFAULTS.size,
@@ -503,10 +505,7 @@ export function ModelSelector(props: ModelSelectorProps) {
     ...restDivProps
   } = props
 
-  const { store, snapshot, locale, effectivePlaceholder, effectiveSearchPlaceholder, effectiveEmptyText } =
-    useModelSelector(props)
-  const effectiveLang = restDivProps.lang ?? locale.domLang
-  const effectiveDir = restDivProps.dir ?? locale.domDir
+  const { store, snapshot } = useModelSelector(props)
   const reactId = useId().replace(/:/g, '')
   const idPrefix = `tr-model-selector-${reactId}`
   const listboxId = `${idPrefix}-listbox`
@@ -516,8 +515,11 @@ export function ModelSelector(props: ModelSelectorProps) {
   const [isPositioned, setIsPositioned] = useState(false)
   const [isMounted, setIsMounted] = useState(false)
   const [layoutModeRevision, setLayoutModeRevision] = useState(0)
-  const pendingFocusRestoreRef = useRef<boolean | null>(null)
-  const isRequestingCloseRef = useRef(false)
+  const closeFocusIntentRef = useRef<CloseFocusIntentController | null>(null)
+  if (!closeFocusIntentRef.current) {
+    closeFocusIntentRef.current = createCloseFocusIntent()
+  }
+  const closeFocusIntent = closeFocusIntentRef.current
   const focusInsideFloatingRef = useRef(false)
   const prevOpenRef = useRef(snapshot.isOpen)
 
@@ -543,23 +545,9 @@ export function ModelSelector(props: ModelSelectorProps) {
 
   const requestClose = useCallback(
     (restoreFocus: boolean) => {
-      if (!store.getSnapshot().isOpen || isRequestingCloseRef.current) {
-        return
-      }
-
-      const previousIntent = pendingFocusRestoreRef.current
-      pendingFocusRestoreRef.current = restoreFocus
-      isRequestingCloseRef.current = true
-      try {
-        const didRequestClose = store.requestClose()
-        if (!didRequestClose) {
-          pendingFocusRestoreRef.current = previousIntent
-        }
-      } finally {
-        isRequestingCloseRef.current = false
-      }
+      closeFocusIntent.requestClose(store.getSnapshot().isOpen, restoreFocus, () => store.requestClose())
     },
-    [store],
+    [closeFocusIntent, store],
   )
 
   // Floating positioning & outside click controller
@@ -590,53 +578,41 @@ export function ModelSelector(props: ModelSelectorProps) {
     if (!snapshot.isOpen) {
       return
     }
-    const ownerDoc = referenceRef.current?.ownerDocument ?? document
-    const updateFocusInside = () => {
-      const inside = isFocusInsideElement(floatingEl, ownerDoc)
-      focusInsideFloatingRef.current = inside
-      if (inside) {
-        pendingFocusRestoreRef.current = null
-      }
-    }
-    const handleFocusOut = (event: FocusEvent) => {
-      if (!floatingEl) {
-        focusInsideFloatingRef.current = false
-        return
-      }
-      const nextTarget = event.relatedTarget
-      const NodeCtor = ownerDoc.defaultView?.Node
-      focusInsideFloatingRef.current = Boolean(
-        NodeCtor && nextTarget instanceof NodeCtor && floatingEl.contains(nextTarget),
-      )
-    }
-    updateFocusInside()
-    ownerDoc.addEventListener('focusin', updateFocusInside, true)
-    ownerDoc.addEventListener('focusout', handleFocusOut, true)
-    return () => {
-      ownerDoc.removeEventListener('focusin', updateFocusInside, true)
-      ownerDoc.removeEventListener('focusout', handleFocusOut, true)
-    }
-  }, [snapshot.isOpen, floatingEl])
+    const ownerDoc = floatingEl?.ownerDocument
+    return observeFocusInside(
+      floatingEl,
+      ownerDoc,
+      (inside) => {
+        focusInsideFloatingRef.current = inside
+        if (inside) {
+          closeFocusIntent.clear()
+        }
+      },
+      {
+        onExternalFocus: () => closeFocusIntent.clear(),
+        externalDocs: [referenceRef.current?.ownerDocument],
+      },
+    )
+  }, [snapshot.isOpen, floatingEl, portalTarget, closeFocusIntent])
 
-  // Focus restoration on close
+  // Focus restoration on confirmed open -> closed transition only.
   useEffect(() => {
     const wasOpen = prevOpenRef.current
     prevOpenRef.current = snapshot.isOpen
 
     if (wasOpen && !snapshot.isOpen) {
-      const shouldRestoreFocus = pendingFocusRestoreRef.current ?? focusInsideFloatingRef.current
-      pendingFocusRestoreRef.current = null
+      const shouldRestoreFocus = closeFocusIntent.consume(focusInsideFloatingRef.current)
       focusInsideFloatingRef.current = false
 
       if (shouldRestoreFocus) {
         focusTriggerInRoot(referenceRef.current)
       }
     } else if (snapshot.isOpen && !wasOpen) {
-      pendingFocusRestoreRef.current = null
+      closeFocusIntent.clear()
     } else if (!snapshot.isOpen) {
       focusInsideFloatingRef.current = false
     }
-  }, [snapshot.isOpen])
+  }, [snapshot.isOpen, closeFocusIntent])
 
   const handleTriggerClick = useCallback(() => {
     if (snapshot.isOpen) {
@@ -689,8 +665,6 @@ export function ModelSelector(props: ModelSelectorProps) {
     <div
       ref={setFloatingEl}
       className={['tr-model-selector__dropdown-wrapper', isPositioned ? 'is-positioned' : ''].filter(Boolean).join(' ')}
-      lang={effectiveLang}
-      dir={effectiveDir}
     >
       <div className="tr-model-selector__dropdown-surface">
         <ModelSelectorPanelView
@@ -700,9 +674,9 @@ export function ModelSelector(props: ModelSelectorProps) {
           isPositioned={isPositioned}
           listboxId={listboxId}
           optionIdPrefix={idPrefix}
-          placeholder={effectivePlaceholder}
-          searchPlaceholder={effectiveSearchPlaceholder}
-          emptyText={effectiveEmptyText}
+          placeholder={placeholder}
+          searchPlaceholder={searchPlaceholder}
+          emptyText={emptyText}
           size={size}
           panelClass={panelClass}
           onSelect={handleSelectOption}
@@ -718,7 +692,7 @@ export function ModelSelector(props: ModelSelectorProps) {
   ) : null
 
   return (
-    <div {...restDivProps} className={rootClassName} lang={effectiveLang} dir={effectiveDir}>
+    <div {...restDivProps} className={rootClassName}>
       <span ref={referenceRef} className="tr-model-selector__anchor">
         <button
           type="button"

@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { dirname, relative, resolve } from 'node:path'
+import { dirname, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
@@ -1091,33 +1091,24 @@ export function checkPackageSubpathExports(pkgJson, srcSubpaths, pkgLabel) {
 function discoverSubpaths(srcDir) {
   if (!existsSync(srcDir)) return []
   const entries = []
-  for (const entry of readdirSync(srcDir, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue
-    if (entry.name === 'locales') {
-      const localesDir = resolve(srcDir, 'locales')
-      for (const langDir of readdirSync(localesDir, { withFileTypes: true })) {
-        if (!langDir.isDirectory()) continue
-        const langPath = resolve(localesDir, langDir.name)
-        for (const file of readdirSync(langPath, { withFileTypes: true })) {
-          if (!file.isFile() || !file.name.endsWith('.ts') || file.name.endsWith('.d.ts')) continue
-          const stem = file.name.slice(0, -3)
-          if (stem === 'index') {
-            entries.push({
-              subpath: `locales/${langDir.name}`,
-              distBase: `locales/${langDir.name}/index`,
-            })
-          } else {
-            entries.push({
-              subpath: `locales/${langDir.name}/${stem}`,
-              distBase: `locales/${langDir.name}/${stem}`,
-            })
-          }
-        }
+  for (const file of walkFiles(srcDir)) {
+    const rel = relative(srcDir, file).split(sep).join('/')
+    if (rel.startsWith('locales/') && rel.endsWith('.ts') && !rel.endsWith('.d.ts')) {
+      const parts = rel.split('/')
+      if (parts.length === 3) {
+        const [, lang, filename] = parts
+        const stem = filename.slice(0, -3)
+        entries.push(
+          stem === 'index'
+            ? { subpath: `locales/${lang}`, distBase: `locales/${lang}/index` }
+            : { subpath: `locales/${lang}/${stem}`, distBase: `locales/${lang}/${stem}` },
+        )
       }
       continue
     }
-    if (existsSync(resolve(srcDir, entry.name, 'index.ts'))) {
-      entries.push({ subpath: entry.name, distBase: `${entry.name}/index` })
+    if (rel.endsWith('/index.ts')) {
+      const subpath = rel.slice(0, -'/index.ts'.length)
+      entries.push({ subpath, distBase: `${subpath}/index` })
     }
   }
   return entries.sort((a, b) => a.subpath.localeCompare(b.subpath))

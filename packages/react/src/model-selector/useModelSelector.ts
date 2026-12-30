@@ -1,4 +1,3 @@
-import type { LocaleView } from '@opentiny/tiny-robot-core/i18n'
 import {
   MODEL_SELECTOR_DEFAULTS,
   createModelSelectorStore,
@@ -7,33 +6,18 @@ import {
   type ModelSelectorStore,
 } from '@opentiny/tiny-robot-core/model-selector'
 import { useMemo, useRef, useSyncExternalStore } from 'react'
-import { useLocale } from '../config-provider/useLocale'
 import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect'
+import { isDevEnvironment } from '../utils/isDev'
 import type { ModelSelectorProps, ReactModelSelectorIcon, ReactModelSelectorOption } from './types'
 
-declare const process: { env?: { NODE_ENV?: string } } | undefined
-
 const EMPTY_MODELS: readonly ReactModelSelectorOption[] = Object.freeze([])
-
-function isDevEnvironment(): boolean {
-  return typeof process !== 'undefined' && process?.env != null && process.env.NODE_ENV !== 'production'
-}
 
 export interface UseModelSelectorResult {
   store: ModelSelectorStore<ReactModelSelectorIcon>
   snapshot: ModelSelectorDerivedState<ReactModelSelectorIcon>
-  locale: LocaleView
-  effectivePlaceholder: string
-  effectiveSearchPlaceholder: string
-  effectiveEmptyText: string
 }
 
 export function useModelSelector(props: ModelSelectorProps): UseModelSelectorResult {
-  const locale = useLocale()
-  const effectivePlaceholder = props.placeholder ?? locale.t('modelSelector.placeholder')
-  const effectiveSearchPlaceholder = props.searchPlaceholder ?? locale.t('modelSelector.searchPlaceholder')
-  const effectiveEmptyText = props.emptyText ?? locale.t('modelSelector.emptyText')
-
   const callbacksRef = useRef({
     onValueChange: props.onValueChange,
     onOpenChange: props.onOpenChange,
@@ -64,9 +48,9 @@ export function useModelSelector(props: ModelSelectorProps): UseModelSelectorRes
       closeOnSelect: props.closeOnSelect ?? MODEL_SELECTOR_DEFAULTS.closeOnSelect,
       disabled: props.disabled ?? MODEL_SELECTOR_DEFAULTS.disabled,
       searchable: props.searchable ?? MODEL_SELECTOR_DEFAULTS.searchable,
-      placeholder: effectivePlaceholder,
-      searchPlaceholder: effectiveSearchPlaceholder,
-      emptyText: effectiveEmptyText,
+      placeholder: props.placeholder ?? MODEL_SELECTOR_DEFAULTS.placeholder,
+      searchPlaceholder: props.searchPlaceholder ?? MODEL_SELECTOR_DEFAULTS.searchPlaceholder,
+      emptyText: props.emptyText ?? MODEL_SELECTOR_DEFAULTS.emptyText,
       filterMethod: props.filterMethod,
       renderTriggerText: props.renderTriggerText,
       devWarnings: isDevEnvironment(),
@@ -85,9 +69,9 @@ export function useModelSelector(props: ModelSelectorProps): UseModelSelectorRes
       props.closeOnSelect,
       props.disabled,
       props.searchable,
-      effectivePlaceholder,
-      effectiveSearchPlaceholder,
-      effectiveEmptyText,
+      props.placeholder,
+      props.searchPlaceholder,
+      props.emptyText,
       props.filterMethod,
       props.renderTriggerText,
     ],
@@ -114,5 +98,5 @@ export function useModelSelector(props: ModelSelectorProps): UseModelSelectorRes
     store.syncConfig(latestConfig, { silentConfigOnly: true })
   }, [store, latestConfig])
 
-  return { store, snapshot, locale, effectivePlaceholder, effectiveSearchPlaceholder, effectiveEmptyText }
+  return { store, snapshot }
 }

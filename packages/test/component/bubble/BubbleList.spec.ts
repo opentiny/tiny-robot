@@ -31,6 +31,26 @@ const waitForStableScroll = (scroller: Locator) =>
   )
 
 test.describe('BubbleList', () => {
+  test('cleans a selection spanning messages in the same list', async ({ mount }) => {
+    const list = await mount(BubbleListMessages, {
+      props: {
+        messages: [
+          { role: 'user', content: 'One' },
+          { role: 'assistant', content: 'Two' },
+        ],
+      },
+    })
+    const text = await list.evaluate((root) => {
+      const selection = window.getSelection()!
+      selection.selectAllChildren(root)
+      const data = new DataTransfer()
+      root.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: data }))
+      selection.removeAllRanges()
+      return data.getData('text/plain').trim()
+    })
+    expect(text).toBe('One\nTwo')
+  })
+
   test('keeps local drafts with their messages when a slot reorders the list on mount', async ({ mount }) => {
     const list = await mount(BubbleListDrafts)
     const fields = list.getByRole('textbox')

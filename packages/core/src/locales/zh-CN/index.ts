@@ -1,11 +1,8 @@
 import { composeLocalePacks } from '../../i18n/messages'
-import type { LocalePack } from '../../i18n/types'
-import { modelSelectorZhCN, type ModelSelectorLocaleMessages } from './model-selector'
+import type { LocalePack, SerializableLocaleMessages } from '../../i18n/types'
 
-export type CoreLocaleMessages = ModelSelectorLocaleMessages
+export type CoreLocaleMessages = SerializableLocaleMessages
 
-export const zhCN: LocalePack<CoreLocaleMessages> = composeLocalePacks<CoreLocaleMessages>('zh-CN', [modelSelectorZhCN])
+export const zhCN: LocalePack<CoreLocaleMessages> = composeLocalePacks<CoreLocaleMessages>('zh-CN', [])
 
-export { modelSelectorZhCN }
-export type { ModelSelectorLocaleMessages }
 export default zhCN

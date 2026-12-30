@@ -91,6 +91,14 @@ function buildBuiltInPacksMap(packs?: readonly LocalePack[]): ReadonlyMap<string
   return map
 }
 
+function matchesTranslatorLocale(translator: TranslatorSnapshot, candidate: string, primaryLocale: string): boolean {
+  if (translator.locale === undefined) {
+    return candidate === primaryLocale
+  }
+  const normalized = normalizeLocaleTag(translator.locale, { source: 'dom' })
+  return normalized.valid && candidate === normalized.baseLocale
+}
+
 function resolveMessageAcrossScopes(
   key: string,
   params: MessageParams | undefined,
@@ -108,8 +116,9 @@ function resolveMessageAcrossScopes(
         return { kind: 'message', message: overrideMsg, matchedLocale: candidate }
       }
 
-      // Tier 2 versioned translator participates on primary locale within its scope after explicit scope overrides.
-      if (candidate === primaryLocale && scope.translator) {
+      // Tier 2 versioned translator participates on its declared locale (or primaryLocale when omitted)
+      // within its scope after explicit scope overrides.
+      if (scope.translator && matchesTranslatorLocale(scope.translator, candidate, primaryLocale)) {
         const resolved = scope.translator.resolve(key, params)
         if (resolved !== undefined) {
           return { kind: 'translated', text: resolved }
@@ -428,10 +437,15 @@ function createStore(options: CreateI18nStoreOptions) {
 
       const packNorm = normalizeLocaleTag(pack.locale, { fallback: fallbackLocale, devWarnings })
       const targetNorm = normalizeLocaleTag(targetLocale, { fallback: fallbackLocale, devWarnings })
+      const cloned = packNorm.valid ? cloneAndFreezeMessages(pack.messages) : undefined
+
+      // Recheck lifetime and generation after reading/cloning host-owned pack before mutating state.
+      if (internals.disposed || internals.activationGeneration !== generation) {
+        return false
+      }
 
       let changed = false
-      if (packNorm.valid) {
-        const cloned = cloneAndFreezeMessages(pack.messages)
+      if (packNorm.valid && cloned) {
         if (!messagesEqual(basePacks.get(packNorm.baseLocale), cloned)) {
           basePacks.set(packNorm.baseLocale, cloned)
           changed = true
@@ -468,21 +482,43 @@ function createStore(options: CreateI18nStoreOptions) {
     },
   }
 
+  const syncTranslatorSnapshot = (): void => {
+    if (internals.disposed || !options.translator) {
+      return
+    }
+    const next = options.translator.getSnapshot()
+    if (
+      !Object.is(next, currentTranslatorSnapshot) &&
+      (next.version !== currentTranslatorSnapshot?.version ||
+        next.resolve !== currentTranslatorSnapshot?.resolve ||
+        next.locale !== currentTranslatorSnapshot?.locale)
+    ) {
+      currentTranslatorSnapshot = next
+      publish()
+    }
+  }
+
   let unsubscribeTranslator: (() => void) | undefined
   if (options.translator) {
-    unsubscribeTranslator = options.translator.subscribe(() => {
-      if (internals.disposed) {
+    let subscribingTranslator = true
+    const unsub = options.translator.subscribe(() => {
+      // Defer synchronous notifications until subscribe() returns so a throwing getSnapshot()
+      // is rolled back below after the unsubscribe handle is stored.
+      if (subscribingTranslator) {
         return
       }
-      const next = options.translator!.getSnapshot()
-      if (!Object.is(next, currentTranslatorSnapshot) && next.version !== currentTranslatorSnapshot?.version) {
-        currentTranslatorSnapshot = next
-        publish()
-      } else if (!Object.is(next, currentTranslatorSnapshot) && next.resolve !== currentTranslatorSnapshot?.resolve) {
-        currentTranslatorSnapshot = next
-        publish()
-      }
+      syncTranslatorSnapshot()
     })
+    subscribingTranslator = false
+    unsubscribeTranslator = unsub
+    try {
+      // Sync once after subscribe() so sources initializing silently during subscribe() are reflected immediately.
+      syncTranslatorSnapshot()
+    } catch (error) {
+      unsubscribeTranslator = undefined
+      unsub()
+      throw error
+    }
   }
 
   const store: I18nStore = {

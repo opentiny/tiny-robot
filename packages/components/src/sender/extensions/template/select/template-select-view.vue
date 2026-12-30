@@ -8,7 +8,7 @@ import { TemplateSelectDropdownPluginKey } from './plugins'
 import type { SelectOption, TemplateOptions } from '../types'
 import { closeAllDropdowns, setupClickOutside } from './dropdown-manager'
 import { useTeleportTarget } from '../../../../shared/composables'
-import { isImeKeyEvent } from '../../ime'
+import { isImeKeyEvent } from '@opentiny/tiny-robot-core/sender/editor'
 
 interface NodeAttrs {
   id: string

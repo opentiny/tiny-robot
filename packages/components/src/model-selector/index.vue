@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { isFocusInsideElement, observeLayoutMode, resolveOverlayTarget } from '@opentiny/tiny-robot-core/dom'
+import { createCloseFocusIntent, isFocusInsideElement, observeFocusInside } from '@opentiny/tiny-robot-core/dom'
 import {
   createModelSelectorStore,
   focusTriggerInRoot,
   type ModelSelectorCoreConfig,
 } from '@opentiny/tiny-robot-core/model-selector'
-import { computed, nextTick, onMounted, onScopeDispose, shallowRef, toRaw, watch, type Component } from 'vue'
-import { useLocale } from '../config-provider/useLocale'
+import { computed, nextTick, onScopeDispose, shallowRef, toRaw, watch, type Component } from 'vue'
 import ModelSelectorPanel from './components/ModelSelectorPanel.vue'
 import ModelSelectorTrigger from './components/ModelSelectorTrigger.vue'
 import { useModelSelectorFloating } from './composables/useModelSelectorFloating'
@@ -18,7 +17,7 @@ import type {
   ModelSelectorSlots,
   ModelSelectorTriggerSlotProps,
 } from './index.type'
-import { useStableId } from '../shared/composables'
+import { useResolvedOverlayTarget, useStableId } from '../shared/composables'
 
 defineOptions({ name: 'TrModelSelector' })
 
@@ -30,6 +29,9 @@ const props = withDefaults(defineProps<ModelSelectorProps>(), {
   closeOnSelect: true,
   disabled: false,
   searchable: false,
+  placeholder: '选择模型',
+  searchPlaceholder: '搜索模型',
+  emptyText: '暂无可用模型',
   variant: 'outline',
   size: 'normal',
   placement: 'bottom-start',
@@ -38,13 +40,6 @@ const props = withDefaults(defineProps<ModelSelectorProps>(), {
 
 const emit = defineEmits<ModelSelectorEmits>()
 defineSlots<ModelSelectorSlots>()
-
-const locale = useLocale()
-const effectivePlaceholder = computed(() => props.placeholder ?? locale.t('modelSelector.placeholder'))
-const effectiveSearchPlaceholder = computed(
-  () => props.searchPlaceholder ?? locale.t('modelSelector.searchPlaceholder'),
-)
-const effectiveEmptyText = computed(() => props.emptyText ?? locale.t('modelSelector.emptyText'))
 
 const suppliedOptionById = computed(() => {
   const map = new Map<string, ModelSelectorOption>()
@@ -78,9 +73,9 @@ function buildCoreConfig(): ModelSelectorCoreConfig<Component> {
     closeOnSelect: props.closeOnSelect,
     disabled: props.disabled,
     searchable: props.searchable,
-    placeholder: effectivePlaceholder.value,
-    searchPlaceholder: effectiveSearchPlaceholder.value,
-    emptyText: effectiveEmptyText.value,
+    placeholder: props.placeholder,
+    searchPlaceholder: props.searchPlaceholder,
+    emptyText: props.emptyText,
     filterMethod: props.filterMethod ? wrappedFilterMethod : undefined,
     renderTriggerText: undefined,
     unwrapIcon: (icon) => toRaw(icon),
@@ -173,9 +168,9 @@ watch(
     props.open,
     props.disabled,
     props.searchable,
-    effectivePlaceholder.value,
-    effectiveSearchPlaceholder.value,
-    effectiveEmptyText.value,
+    props.placeholder,
+    props.searchPlaceholder,
+    props.emptyText,
     props.closeOnSelect,
     props.filterMethod,
     props.renderTriggerText,
@@ -206,25 +201,32 @@ const idPrefix = `tr-model-selector-${useStableId()}`
 const listboxId = `${idPrefix}-listbox`
 const referenceEl = shallowRef<HTMLElement | null>(null)
 const floatingEl = shallowRef<HTMLElement | null>(null)
-const isTeleportReady = shallowRef(false)
-const pendingFocusRestore = shallowRef<boolean | null>(null)
-const layoutModeRevision = shallowRef(0)
-const teleportTarget = shallowRef<HTMLElement | ShadowRoot | null>(null)
-let isRequestingClose = false
-let stopObservingLayoutMode: (() => void) | null = null
-
+const closeFocusIntent = createCloseFocusIntent()
+const teleportTarget = useResolvedOverlayTarget(
+  referenceEl,
+  () => props.appendTo,
+  () => snapshot.value.isOpen,
+)
 watch(
-  [isTeleportReady, () => props.appendTo, layoutModeRevision, () => snapshot.value.isOpen],
-  ([ready, appendTo]) => {
-    if (!ready) {
-      teleportTarget.value = null
-      return
-    }
-    teleportTarget.value = resolveOverlayTarget(referenceEl.value, {
-      requestedTarget: appendTo,
-    })
+  [floatingEl, teleportTarget],
+  ([el], _previous, onCleanup) => {
+    if (!el) return
+    // Teleport may move the same DOM node to a new root (or ownerDocument).
+    // Rebind once the DOM move has completed so the observer tracks its actual ancestry.
+    const stop = observeFocusInside(
+      el,
+      el.ownerDocument,
+      (inside) => {
+        if (inside) closeFocusIntent.clear()
+      },
+      {
+        onExternalFocus: () => closeFocusIntent.clear(),
+        externalDocs: [referenceEl.value?.ownerDocument],
+      },
+    )
+    onCleanup(stop)
   },
-  { flush: 'post', immediate: true },
+  { flush: 'post' },
 )
 
 const triggerText = computed(() => {
@@ -257,21 +259,7 @@ function requestOpen() {
 }
 
 function requestClose(restoreFocus: boolean) {
-  if (!snapshot.value.isOpen || isRequestingClose) {
-    return
-  }
-
-  const previousIntent = pendingFocusRestore.value
-  pendingFocusRestore.value = restoreFocus
-  isRequestingClose = true
-  try {
-    const didRequestClose = store.requestClose()
-    if (!didRequestClose) {
-      pendingFocusRestore.value = previousIntent
-    }
-  } finally {
-    isRequestingClose = false
-  }
+  closeFocusIntent.requestClose(snapshot.value.isOpen, restoreFocus, () => store.requestClose())
 }
 
 function handleUpdateQuery(query: string) {
@@ -330,9 +318,7 @@ watch(
   async (open, previous) => {
     if (!open) {
       if (previous) {
-        const shouldRestoreFocus =
-          pendingFocusRestore.value ?? isFocusInsideElement(floatingEl.value, referenceEl.value?.ownerDocument)
-        pendingFocusRestore.value = null
+        const shouldRestoreFocus = closeFocusIntent.consume(isFocusInsideElement(floatingEl.value))
 
         if (shouldRestoreFocus) {
           await nextTick()
@@ -342,35 +328,19 @@ watch(
       return
     }
     if (!previous) {
-      pendingFocusRestore.value = null
+      closeFocusIntent.clear()
     }
   },
   { immediate: true },
 )
 
-onMounted(() => {
-  if (referenceEl.value) {
-    stopObservingLayoutMode = observeLayoutMode(referenceEl.value, () => {
-      layoutModeRevision.value += 1
-    })
-  }
-
-  isTeleportReady.value = true
-})
-
 onScopeDispose(() => {
   unsubscribe()
-  stopObservingLayoutMode?.()
 })
 </script>
 
 <template>
-  <div
-    class="tr-model-selector"
-    :class="[`tr-model-selector--${variant}`, `tr-model-selector--${size}`]"
-    :lang="locale.domLang.value"
-    :dir="locale.domDir.value"
-  >
+  <div class="tr-model-selector" :class="[`tr-model-selector--${variant}`, `tr-model-selector--${size}`]">
     <span ref="referenceEl" class="tr-model-selector__anchor">
       <ModelSelectorTrigger
         :open="snapshot.isOpen"
@@ -395,9 +365,6 @@ onScopeDispose(() => {
         ref="floatingEl"
         class="tr-model-selector__dropdown-wrapper"
         :class="{ 'is-positioned': isPositioned }"
-        :lang="locale.domLang.value"
-        :dir="locale.domDir.value"
-        @focusin="pendingFocusRestore = null"
       >
         <div class="tr-model-selector__dropdown-surface">
           <ModelSelectorPanel
@@ -411,9 +378,9 @@ onScopeDispose(() => {
             :is-positioned="isPositioned"
             :listbox-id="listboxId"
             :option-id-prefix="idPrefix"
-            :placeholder="effectivePlaceholder"
-            :search-placeholder="effectiveSearchPlaceholder"
-            :empty-text="effectiveEmptyText"
+            :placeholder="placeholder"
+            :search-placeholder="searchPlaceholder"
+            :empty-text="emptyText"
             :fields-disabled="Boolean(snapshot.currentOption?.disabled)"
             :fields="snapshot.currentFields"
             :values="snapshot.currentValues"

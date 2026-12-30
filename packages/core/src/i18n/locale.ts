@@ -2,7 +2,7 @@ import type { Direction, FallbackMap, NormalizeLocaleOptions, NormalizedLocaleRe
 
 export const DEFAULT_LOCALE = 'zh-CN'
 
-declare const process: { env?: { NODE_ENV?: string } } | undefined
+declare const process: { env: { NODE_ENV?: string } }
 
 const warnedKeys = new Set<string>()
 
@@ -39,7 +39,11 @@ const RTL_LANGUAGES = new Set([
 const BCP47_SUBTAG_PATTERN = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$/
 
 export function isDevEnvironment(): boolean {
-  return typeof process !== 'undefined' && process?.env != null && process.env.NODE_ENV !== 'production'
+  try {
+    return process.env.NODE_ENV !== 'production'
+  } catch {
+    return false
+  }
 }
 
 export function warnOnce(key: string, message: string, enabled = isDevEnvironment()): void {
@@ -195,6 +199,12 @@ function pushScriptAwareFallbacks(baseLocale: string, push: (tag: string) => voi
     if (script === 'Hans') {
       push('zh-Hans')
       push('zh-CN')
+      return
+    }
+    if (script) {
+      if (region) {
+        push(`${language}-${script}`)
+      }
       return
     }
     if (region === 'HK' || region === 'MO') {
