@@ -88,6 +88,36 @@
         "default": "./dist/anchor/index.cjs"
       }
     },
+    "./i18n": {
+      "import": {
+        "types": "./dist/i18n/index.d.ts",
+        "default": "./dist/i18n/index.js"
+      },
+      "require": {
+        "types": "./dist/i18n/index.d.cts",
+        "default": "./dist/i18n/index.cjs"
+      }
+    },
+    "./locales/zh-CN": {
+      "import": {
+        "types": "./dist/locales/zh-CN/index.d.ts",
+        "default": "./dist/locales/zh-CN/index.js"
+      },
+      "require": {
+        "types": "./dist/locales/zh-CN/index.d.cts",
+        "default": "./dist/locales/zh-CN/index.cjs"
+      }
+    },
+    "./locales/en-US": {
+      "import": {
+        "types": "./dist/locales/en-US/index.d.ts",
+        "default": "./dist/locales/en-US/index.js"
+      },
+      "require": {
+        "types": "./dist/locales/en-US/index.d.cts",
+        "default": "./dist/locales/en-US/index.cjs"
+      }
+    },
     "./model-selector": {
       "import": {
         "types": "./dist/model-selector/index.d.ts",

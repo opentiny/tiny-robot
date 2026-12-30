@@ -311,6 +311,79 @@ describe('core dom utilities', () => {
     expect(listeners.get('pointerdown')?.size).toBe(0)
   })
 
+  it('recomputes floating position in-place when dir attribute mutates without toggling positioned state', async () => {
+    const observed: Array<{ target: unknown; options: unknown }> = []
+    let mutationCallback: (() => void) | undefined
+    const disconnectSpy = vi.fn()
+    class FakeMutationObserver {
+      constructor(cb: () => void) {
+        mutationCallback = cb
+      }
+      observe(target: unknown, options: unknown) {
+        observed.push({ target, options })
+      }
+      disconnect = disconnectSpy
+    }
+
+    const docElement = { parentElement: null } as unknown as HTMLElement
+    const ancestorContainer = { parentElement: docElement } as unknown as HTMLElement
+    const ownerDocument = {
+      documentElement: docElement,
+      defaultView: { devicePixelRatio: 1, MutationObserver: FakeMutationObserver },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    } as unknown as Document
+
+    const reference = { ownerDocument, parentElement: ancestorContainer } as unknown as HTMLElement
+    const floatingStyle: Record<string, string> = {}
+    const floating = {
+      ownerDocument,
+      parentElement: ancestorContainer,
+      style: {
+        setProperty: vi.fn(),
+        ...floatingStyle,
+      },
+    } as unknown as HTMLElement
+
+    floatingUiMocks.autoUpdate.mockImplementationOnce((_ref, _flt, update) => {
+      update()
+      return vi.fn()
+    })
+
+    let posX = 40
+    floatingUiMocks.computePosition.mockImplementation(async () => ({ x: posX, y: 100 }))
+
+    const onPositionedChange = vi.fn()
+    const cleanup = createFloatingController({
+      reference,
+      floating,
+      placement: 'bottom-start',
+      offsetValue: 6,
+      onPositionedChange,
+      onOutsidePointerDown: vi.fn(),
+    })
+
+    await vi.waitFor(() => {
+      expect(floating.style.left).toBe('40px')
+    })
+    expect(observed.map((entry) => entry.target)).toEqual([floating, ancestorContainer, docElement, reference])
+    expect(
+      observed.every((entry) => JSON.stringify(entry.options) === '{"attributes":true,"attributeFilter":["dir"]}'),
+    ).toBe(true)
+
+    // Simulate `dir` attribute change on floating element -> recomputes without resetting positioned=false
+    posX = 12
+    onPositionedChange.mockClear()
+    mutationCallback?.()
+    await vi.waitFor(() => {
+      expect(floating.style.left).toBe('12px')
+    })
+    expect(onPositionedChange).not.toHaveBeenCalledWith(false)
+
+    cleanup()
+    expect(disconnectSpy).toHaveBeenCalledTimes(1)
+  })
+
   it('guards IME composition events, pierces ShadowRoots for active focus, and tracks max element width', () => {
     expect(isComposingKeyboardEvent({ isComposing: true, keyCode: 13 } as KeyboardEvent)).toBe(true)
     expect(isComposingKeyboardEvent({ isComposing: false, keyCode: 229 } as KeyboardEvent)).toBe(true)
