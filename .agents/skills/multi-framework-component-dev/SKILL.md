@@ -45,15 +45,17 @@ For existing Vue components, complete the pre-refactor baseline in [Testing Stan
 ### 2. Extract Headless Core (`packages/core/src/<component>/`)
 
 - Move pure data transforms, validation, and the state machine (`create<Component>Store`) into `packages/core/src/<component>/`. Component-specific DOM helpers may live in separate files next to the Store.
-- In framework adapters, import shared DOM primitives such as `createFloatingController`, `getDeepActiveElement`, and `isComposingKeyboardEvent` from `@opentiny/tiny-robot-core/dom`.
-- Enforce store invariants:
+- In framework adapters, import shared DOM primitives such as `createFloatingController`, `getDeepActiveElement`, `isComposingKeyboardEvent`, `observeFocusInside`, and `createCloseFocusIntent` from `@opentiny/tiny-robot-core/dom`.
+- Enforce store invariants & performance redlines:
   - `Object.is` snapshot stability (`getSnapshot` / `getInternalSnapshot`)
   - Frozen historical snapshots (past emitted snapshots must remain immutable)
+  - Layered memoization & structural sharing: use `packages/core/src/utils/memo.ts` (`createMemoSelector` / `createEpochMemoSelector` / `shallowEqualRecord`) so high-frequency local interactions (hover, keyboard highlight, draft edits) never re-run monolithic `O(N)` normalization/filtering/grouping or replace unaffected slice references
+  - Render-phase transient convergence: external config changes (e.g. closing or disabling) must converge transient fields directly inside `deriveSnapshot(latestConfig)` rather than relying on post-commit `syncConfig(..., { silentConfigOnly: true })` to mutate internal state
   - Explicit domain commands only (no generic `setState` escape hatches)
-  - Controlled/uncontrolled state semantics with rejected-update fidelity
+  - Controlled/uncontrolled state semantics unified on `!== undefined` with rejected-update fidelity
 - Re-export only platform-independent APIs from `packages/core/src/index.ts`. When the root re-exports a component barrel, keep DOM helpers out of that barrel and its dependency chain. Follow the [Core package entry contract](../../../engineering/specs/core-store-and-adapters.md#包入口).
-- Register each public `./<component>` entry in `packages/core/package.json` `exports` (`packages/core/tsup.config.ts` auto-discovers `src/*/index.ts`, and `test:multi-framework:guards` enforces `exports` parity).
-- Add Vitest unit tests in `packages/core/tests/` using `assertCoreStoreInvariants` (`packages/core/tests/helpers/storeContract.ts`) verifying snapshot stability, historical immutability, duplicate subscribe/unsubscribe, controlled/uncontrolled rejection, and IME guards, meeting the ≥ 85% coverage gate (`pnpm -F @opentiny/tiny-robot-core test:coverage`).
+- Register each public `./<component>` entry in `packages/core/package.json` `exports` (`packages/core/tsup.config.ts` auto-discovers `src/*/index.ts`, and `test:multi-framework:guards` enforces `exports` parity). Keep internal helper directories like `packages/core/src/utils/` without an `index.ts`.
+- Add Vitest unit tests in `packages/core/tests/` using `assertCoreStoreInvariants` (`packages/core/tests/helpers/storeContract.ts`) verifying snapshot stability, historical immutability, duplicate subscribe/unsubscribe, controlled/uncontrolled rejection, structural sharing (`triggerLocalChange` + `readStableSlices`), `silentSyncConsistency`, and IME guards, meeting the ≥ 85% coverage gate (`pnpm -F @opentiny/tiny-robot-core test:coverage`).
 
 ### 3. Extract Single-Source Styles (`packages/styles/src/`)
 
@@ -75,6 +77,10 @@ For existing Vue components, complete the pre-refactor baseline in [Testing Stan
 
 - Refactor the Vue 3 component to consume `@opentiny/tiny-robot-core` and `@opentiny/tiny-robot-styles`.
 - Preserve **100% backward compatibility** for public props, slot names, emitted events, TypeScript type exports, and helper exports.
+- Enforce Vue adapter redlines:
+  - Never default `{ deep: true }` on large array/list props; track only consumed fields explicitly or require immutable references.
+  - Determine controlled mode strictly via `!== undefined` (never `Object.prototype.hasOwnProperty(vnode.props, ...)`, which locks controlled mode when a parent forwards `undefined`).
+  - For overlay components, resolve teleport targets with `useResolvedOverlayTarget` (`packages/components/src/shared/composables/useResolvedOverlayTarget.ts`), wait until `isPositioned === true` before initial `.focus()`, and coordinate timer-free close focus restoration via `createCloseFocusIntent()`.
 - Rerun the Vue baseline before building React and Angular views. Follow [Testing Standard §5](references/testing-standard.md) for CT, type checks, the shared E2E Vue project, affected application E2E, and visual comparisons.
 
 ### 6. Build Thin Native Views for React & Angular
@@ -84,6 +90,10 @@ For existing Vue components, complete the pre-refactor baseline in [Testing Stan
   - Derive render snapshots synchronously via `store.deriveSnapshot(latestConfig)` inside `useMemo` (Concurrent-Mode safe; never mutate store during render).
   - Sync latest config after commit via `useIsomorphicLayoutEffect` (`packages/react/src/hooks/useIsomorphicLayoutEffect.ts`) using `{ silentConfigOnly: true }`.
   - Expose typed render props (`renderItem`, `renderFooter`, etc.) matching the spec's contextual renderers.
+  - Enforce React adapter redlines:
+    - Never check dev mode with `globalThis.process`; always import `isDevEnvironment()` from `packages/react/src/utils/isDev.ts` so bundlers can statically replace `process.env.NODE_ENV !== 'production'` and process-free browsers emit zero `devWarnings`.
+    - When cloning custom icons with `cloneElement`, never inject SVG-only `focusable` onto non-SVG intrinsic HTML elements (only apply to `'svg'` or composite components).
+    - For overlays, pair `focusin` + `focusout` via `observeFocusInside`, wait for `isPositioned === true` before initial `.focus()`, and use lazily initialized `createCloseFocusIntent()` without `setTimeout(0)`.
   - Export from `packages/react/src/index.ts` and register `./<component>` in `packages/react/package.json` `exports` (`packages/react/tsup.config.ts` auto-discovers `src/*/index.ts`).
   - Add Vitest + `@testing-library/react` tests in `packages/react/tests/` verified under `<React.StrictMode>`, plus a pure Node No-DOM SSR smoke test (`*.ssr.test.tsx` with `// @vitest-environment node`).
 
@@ -91,6 +101,10 @@ For existing Vue components, complete the pre-refactor baseline in [Testing Stan
   - Build standalone components (default in Angular 20+; omit redundant `standalone: true`) with `ChangeDetectionStrategy.OnPush`, Signal APIs (`input()`, `output()`, `model()`, `computed()`, `linkedSignal()`, `effect()`), built-in control flow (`@if` / `@for` / `@switch`, avoiding `CommonModule`), and a **per-instance** store (never root/singleton component state).
   - Keep components **Zoneless-ready** (zero `zone.js` dependency or dirty-check assumptions; verify under `provideZonelessChangeDetection()`).
   - Provide typed `ng-template` directives with static `ngTemplateContextGuard` methods for every contextual slot.
+  - Enforce Angular adapter redlines:
+    - Never pass `force: true` unconditionally inside routine `effect()` `syncConfig` calls (breaks `Object.is` snapshot stability).
+    - Always wrap `TemplateRef` icons inside a styled element carrying the icon class and `aria-hidden="true"`.
+    - For overlays, pair `focusin` + `focusout` via `observeFocusInside`, wait for `isPositioned === true` before initial `.focus()`, and use `createCloseFocusIntent()` consuming intent only on confirmed `open -> closed` transitions.
   - Export public symbols from `packages/angular/src/public-api.ts`.
   - Build with `ng-packagr` APF pipeline (`pnpm -F @opentiny/tiny-robot-angular build`, which runs `scripts/finalize-apf.mjs`) and verify under `strictTemplates: true` and `typeCheckHostBindings: true`.
   - Add Zoneless tests in `packages/angular/tests/` against the built APF bundle verifying `provideZonelessChangeDetection()`, per-instance state isolation (two instances side-by-side), and SVG sanitization where applicable.

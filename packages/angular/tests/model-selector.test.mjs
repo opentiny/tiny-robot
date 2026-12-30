@@ -289,3 +289,54 @@ test('wraps TemplateRef icons with icon class & aria-hidden and tracks focusout 
     dom.window.close()
   }
 })
+
+test('tracks rejected close intent inside the actual portal document', async () => {
+  const dom = setupDom('<!doctype html><html><body><app-host></app-host><iframe></iframe></body></html>')
+  const frameDoc = dom.window.document.querySelector('iframe').contentDocument
+  class HostComponent {
+    models = MODELS
+    open = signal(true)
+    closeRequests = 0
+    target = frameDoc.body
+  }
+  Component({
+    selector: 'app-host',
+    imports: [TrModelSelectorComponent, TrModelSelectorHeaderDirective],
+    template: `
+      <tr-model-selector [models]="models" defaultValue="alpha" [open]="open()" [appendTo]="target" (openChange)="closeRequests = closeRequests + 1">
+        <ng-template trModelSelectorHeader>
+          <button type="button" data-testid="frame-first">First</button>
+          <button type="button" data-testid="frame-second">Second</button>
+        </ng-template>
+      </tr-model-selector>
+    `,
+  })(HostComponent)
+
+  let appRef
+  try {
+    appRef = await bootstrapApplication(HostComponent, {
+      providers: [provideZonelessChangeDetection()],
+    })
+    await appRef.whenStable()
+    const trigger = dom.window.document.querySelector('tr-model-selector button')
+    const first = frameDoc.querySelector('[data-testid="frame-first"]')
+    const second = frameDoc.querySelector('[data-testid="frame-second"]')
+    assert.ok(first && second)
+    first.focus()
+    assert.equal(frameDoc.activeElement, first)
+    first.dispatchEvent(new frameDoc.defaultView.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await appRef.whenStable()
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true')
+    assert.equal(appRef.components[0].instance.closeRequests, 1)
+    second.focus()
+    assert.equal(frameDoc.activeElement, second)
+    second.blur()
+    appRef.components[0].instance.open.set(false)
+    await appRef.whenStable()
+    assert.notEqual(dom.window.document.activeElement, trigger)
+  } finally {
+    appRef?.destroy()
+    getPlatform()?.destroy()
+    dom.window.close()
+  }
+})
