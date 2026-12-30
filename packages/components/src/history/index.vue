@@ -62,6 +62,9 @@ const {
   handleEdit,
   handleEditCancel,
   handleEditConfirm,
+  handleEditorKeydown,
+  handleCompositionStart,
+  handleCompositionEnd,
 } = useRenameEditor<T>({
   renameControlOnClickOutside: props.renameControlOnClickOutside,
   onItemTitleChange: (newTitle, item) => {
@@ -189,8 +192,9 @@ const handleClickMenuItem = (action: HistoryMenuItem) => {
               @click.stop
               ref="editorRefList"
               v-model="editorValue"
-              @keydown.enter="handleEditConfirm"
-              @keydown.escape="handleEditCancel"
+              @keydown="handleEditorKeydown"
+              @compositionstart="handleCompositionStart"
+              @compositionend="handleCompositionEnd"
             />
             <slot v-else name="item-title" :item="item">
               <span class="text" :title="item.title">{{ item.title }}</span>
