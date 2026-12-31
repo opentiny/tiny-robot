@@ -14,7 +14,8 @@ export function getSenderSubmission(editor: Editor): { text: string; structuredD
   const template = extensions.some((extension) => extension.name === EXTENSION_NAMES.TEMPLATE)
   const mention = extensions.find((extension) => extension.name === EXTENSION_NAMES.MENTION)
   let items: StructuredDataItem[] = []
-  let text = ''
+  let text: string
+  // 结构化序列化为空时，也保留自定义节点的 renderText 输出。
   // Template（模板场景）
   if (template) {
     items = mention ? getCombinedStructuredData(editor) : getTemplateStructuredData(editor)
@@ -24,10 +25,10 @@ export function getSenderSubmission(editor: Editor): { text: string; structuredD
   else if (mention) {
     items = getMentionStructuredData(editor)
     text = getTextWithMentions(editor)
+  } else {
+    // 如果没有扩展，使用默认的纯文本
+    text = getTextFromParagraphs(editor)
   }
-  // 如果没有扩展，使用默认的纯文本
-  // 结构化序列化为空时，也保留自定义节点的 renderText 输出。
-  if (!text) text = getTextFromParagraphs(editor)
   return { text, structuredData: items.length ? items : undefined }
 }
 export function isSenderStructuredPopupActive(state: EditorState): boolean {

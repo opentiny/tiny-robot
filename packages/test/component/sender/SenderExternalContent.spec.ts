@@ -33,6 +33,19 @@ test.describe('Sender external content registration', () => {
     await expect(component.getByTestId('last-submit')).toHaveText('["",null]')
   })
 
+  test('submits registered content with empty text after trimming a Mention draft', async ({ mount, page }) => {
+    const component = await mount(SenderContentRegistrationFixture, { props: { tokenWith: 'mention' } })
+    await component.getByTestId('toggle-attachments').click()
+    const editor = component.getByTestId('sender-root').locator('[contenteditable="true"]')
+    await editor.press('ControlOrMeta+A')
+    await page.keyboard.insertText('   ')
+    await component.getByTestId('sender-submit-button').click()
+
+    await expect(component.getByTestId('last-submit')).toHaveText(
+      '["",[{"type":"text","content":"   "}],{"externalPayloads":[{"source":"source-a","payload":"registered"}]}]',
+    )
+  })
+
   test('COMPACT-EXT-EMPTY submits a Ref string then excludes empty string array and object', async ({ mount }) => {
     const component = await mount(SenderContentRegistrationFixture)
     await component.getByTestId('toggle-attachments').click()

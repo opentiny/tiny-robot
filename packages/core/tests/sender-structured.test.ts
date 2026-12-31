@@ -121,6 +121,21 @@ describe('shared Sender structured editor', () => {
     }
   })
 
+  it('keeps the trimmed submission text empty when Mention is enabled and the draft only contains spaces', () => {
+    const editor = new Editor({
+      extensions: createSenderEditorExtensions({ extensions: [BaseMention] }),
+      content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '   ' }] }] },
+    })
+    try {
+      expect(getSenderSubmission(editor)).toEqual({
+        text: '',
+        structuredData: [{ type: 'text', content: '   ' }],
+      })
+    } finally {
+      editor.destroy()
+    }
+  })
+
   it('uses the same mention plugin state, exposes selection commands and isolates editor instances', () => {
     const items = [
       { label: 'Ada', value: 'one' },

@@ -58,7 +58,7 @@ Mention、Suggestion 和 Template 的编辑逻辑与每个 Editor 的插件状�
 
 紧贴 Mention 尾随空格按 Backspace 时先删除空格，紧贴 Mention 按 Backspace 时恢复触发字符。
 
-结构化提交正文为空时，回退到编辑器文本，保留自定义节点的 `renderText` 输出。
+提交正文使用 schema 文本序列化，包含自定义节点的 `renderText` 输出。启用结构化扩展时，提交正文保留序列化后的空字符串。仅启用 Mention 时，正文裁除首尾横向空白并保留段落换行，结构化数据保留原始文本。
 
 每个 Editor 同时打开一个模板 select 下拉。节点通过事务映射后的位置区分，文档 ID 重复或缺省时同样适用。删除打开的节点会关闭下拉并释放按键。
 
