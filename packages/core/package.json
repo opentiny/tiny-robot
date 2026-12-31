@@ -2,6 +2,13 @@
   "name": "@opentiny/tiny-robot-core",
   "version": "1.0.1",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/opentiny/tiny-robot.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "description": "Framework-agnostic headless core and state machines for TinyRobot components.",
   "type": "module",
   "main": "./dist/index.cjs",

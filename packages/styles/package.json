@@ -2,6 +2,13 @@
   "name": "@opentiny/tiny-robot-styles",
   "version": "1.0.1",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/opentiny/tiny-robot.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "description": "Shared CSS tokens and framework-agnostic component styles for TinyRobot (Vue, React, Angular).",
   "type": "module",
   "style": "./dist/index.css",

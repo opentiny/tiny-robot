@@ -17,7 +17,12 @@ function createFixture(versions, kitPeer = versions['@opentiny/tiny-robot']) {
 
   for (const [name, relativePath] of Object.entries(packagePaths)) {
     const packageFile = path.join(root, relativePath)
-    const packageJson = { name, version: versions[name] }
+    const packageJson = {
+      name,
+      version: versions[name],
+      repository: { type: 'git', url: 'git+https://github.com/opentiny/tiny-robot.git' },
+      publishConfig: { access: 'public' },
+    }
     if (name === '@opentiny/tiny-robot') {
       packageJson.peerDependencies = { '@opentiny/tiny-robot-kit': kitPeer }
     }
@@ -30,6 +35,26 @@ function createFixture(versions, kitPeer = versions['@opentiny/tiny-robot']) {
 
 function synchronizedVersions(version) {
   return Object.fromEntries(Object.keys(packagePaths).map((name) => [name, version]))
+}
+
+test('workspace packages pass publish verification', () => {
+  verifyPublishVersions({ rootDir: fileURLToPath(new URL('../', import.meta.url)) })
+})
+
+for (const [name, field, error] of [
+  ['@opentiny/tiny-robot-core', 'repository', /tiny-robot-core.*repository\.url/],
+  ['@opentiny/tiny-robot-styles', 'publishConfig', /tiny-robot-styles.*publishConfig\.access.*public/],
+]) {
+  test(`publish verification rejects ${name} without ${field}`, (t) => {
+    const root = createFixture(synchronizedVersions('1.2.0-beta.0'))
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+    const file = path.join(root, packagePaths[name])
+    const manifest = JSON.parse(fs.readFileSync(file, 'utf8'))
+    delete manifest[field]
+    fs.writeFileSync(file, JSON.stringify(manifest))
+
+    assert.throws(() => verifyPublishVersions({ rootDir: root }), error)
+  })
 }
 
 test('publish verification accepts synchronized prerelease packages on their channel', () => {
