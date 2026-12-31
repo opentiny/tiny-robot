@@ -1,3 +1,4 @@
+import { BubbleVisual } from './visual/BubbleVisual'
 import { useState } from 'react'
 import { anchorVisualItems } from '../../anchor-visual'
 import {
@@ -124,6 +125,8 @@ export function App() {
               </div>
             ))}
           </section>
+        ) : activeScenario === 'bubble' ? (
+          <BubbleVisual scenario={scenarioVariant} />
         ) : activeScenario === 'anchor' ? (
           <section
             className="visual-stage-box"

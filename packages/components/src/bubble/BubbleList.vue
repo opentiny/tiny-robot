@@ -70,7 +70,13 @@ useCopyCleanup(scrollContainerRef)
 
 let renderedHistory: BubbleGroupHistory | undefined
 const messageGroups = computed(() => {
-  const groups = getBubbleMessageGroups(props.messages, props.groupStrategy, props.dividerRole, props.roleConfigs)
+  const groups = getBubbleMessageGroups(
+    props.messages,
+    props.groupStrategy,
+    props.dividerRole,
+    props.roleConfigs,
+    props.fallbackRole,
+  )
   const result = reconcileBubbleMessageGroups(groups, renderedHistory)
   return {
     groups: result.groups,
@@ -154,19 +160,3 @@ defineExpose({
     </div>
   </div>
 </template>
-
-<style lang="less" scoped>
-.tr-bubble-list {
-  --gap: var(--tr-bubble-list-gap);
-  --padding: var(--tr-bubble-list-padding);
-  box-sizing: border-box;
-  overflow-y: auto;
-  padding: var(--padding);
-}
-
-.tr-bubble-list__content {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap);
-}
-</style>

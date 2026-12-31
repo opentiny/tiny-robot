@@ -1,0 +1,155 @@
+<ng-template #messageError let-message let-scope="scope">
+  @if (scope?.errorRenderer(); as renderer) {
+    @if (hasError(message)) {
+      @if (renderer === 'error') {
+        <div class="tr-bubble__error" role="alert">{{ errorText(message.state.error) }}</div>
+      } @else {
+        <ng-container
+          [ngTemplateOutlet]="renderer"
+          [ngTemplateOutletInjector]="scope?.outletInjector ?? options().outletInjector"
+          [ngTemplateOutletContext]="{ message }"
+        />
+      }
+    }
+  }
+</ng-template>
+
+<ng-template
+  #partView
+  let-message="message"
+  let-messageIndex="messageIndex"
+  let-contentIndex="contentIndex"
+  let-scope="scope"
+>
+  @if (resolve({ message, messageIndex, contentIndex, scope }, partView); as part) {
+    @let ctx = part.context;
+    @switch (part.renderer) {
+      @case ('loading') {
+        <ng-container [trBubbleLoading]="loadingGroups()[messageIndex]" [index]="contentIndex" #match="trBubbleLoading">
+          @if (match.visible()) {
+            <div class="tr-bubble__loading" data-type="loading" [trBubbleAttributes]="ctx.attributes">
+              <svg [trSvgIcon]="loadingIcon"></svg>
+            </div>
+          }
+        </ng-container>
+      }
+      @case ('image') {
+        @for (url of [imageUrl(ctx.content)]; track url) {
+          <img
+            class="tr-bubble__image"
+            data-type="image"
+            [trBubbleAttributes]="ctx.attributes"
+            [trBubbleImage]="url"
+            [alt]="ctx.content.text ?? ''"
+            loading="lazy"
+          />
+        }
+      }
+      @case ('text') {
+        @if (part.text) {
+          <p class="tr-bubble__text" data-type="text" [trBubbleAttributes]="ctx.attributes">{{ part.text }}</p>
+        }
+      }
+      @default {
+        <ng-container
+          [ngTemplateOutlet]="part.renderer"
+          [ngTemplateOutletInjector]="scope?.outletInjector ?? options().outletInjector"
+          [ngTemplateOutletContext]="ctx"
+        />
+      }
+    }
+  }
+</ng-template>
+
+<ng-template #body let-frame="frame" let-scope="scope">
+  @for (part of frame.parts; track part.key) {
+    @for (index of part.indexes; track index) {
+      <ng-container
+        [ngTemplateOutlet]="partView"
+        [ngTemplateOutletContext]="{
+          message: part.message,
+          messageIndex: part.messageIndex,
+          contentIndex: index,
+          scope,
+        }"
+      />
+    }
+    @if (!part.split) {
+      <ng-container [ngTemplateOutlet]="messageError" [ngTemplateOutletContext]="{ $implicit: part.message, scope }" />
+    }
+  }
+  <ng-container
+    [ngTemplateOutlet]="options().footer"
+    [ngTemplateOutletInjector]="scope?.outletInjector ?? options().outletInjector"
+    [ngTemplateOutletContext]="{
+      messages: group().messages,
+      role: group().role,
+      messageIndexes: group().messageIndexes,
+      contentIndex: frame.contentIndex,
+    }"
+  />
+</ng-template>
+
+<ng-container
+  [ngTemplateOutlet]="options().prefix"
+  [ngTemplateOutletInjector]="options().outletInjector"
+  [ngTemplateOutletContext]="slot()"
+/>
+<div class="tr-bubble__body">
+  @if (config()?.avatar; as avatar) {
+    <div class="tr-bubble__avatar tr-bubble__avatar-frame">
+      <ng-container [ngTemplateOutlet]="avatar" [ngTemplateOutletInjector]="options().outletInjector" />
+    </div>
+  }
+  <div class="tr-bubble__content">
+    @for (frame of frames(); track frame.contentIndex) {
+      @let context = { frame, scope: provider };
+      @if (frame.renderer === 'box') {
+        <div
+          class="tr-bubble__box tr-bubble__box--default"
+          [class.tr-bubble__box--loading]="frame.contentIndex !== undefined && frame.parts[0].groupLoading"
+          [attr.data-box-type]="frame.attributes?.['data-box-type'] ?? 'box'"
+          [trBubbleAttributes]="frame.attributes"
+          [attr.data-role]="group().role"
+          [attr.data-placement]="placement()"
+          [attr.data-shape]="shape()"
+        >
+          <ng-container [ngTemplateOutlet]="body" [ngTemplateOutletContext]="context" />
+        </div>
+      } @else {
+        <ng-container
+          [ngTemplateOutlet]="frame.renderer"
+          [ngTemplateOutletInjector]="options().outletInjector"
+          [ngTemplateOutletContext]="{
+            body: { template: body, context },
+            messages: group().messages,
+            role: group().role,
+            messageIndexes: group().messageIndexes,
+            contentIndex: frame.contentIndex,
+            attributes: frame.attributes ?? {},
+            placement: placement(),
+            shape: shape(),
+          }"
+        />
+      }
+    }
+    @if (frames()[0].contentIndex !== undefined) {
+      <ng-container
+        [ngTemplateOutlet]="messageError"
+        [ngTemplateOutletContext]="{ $implicit: group().messages[0], scope: provider }"
+      />
+    }
+  </div>
+  <div class="tr-bubble__after">
+    <ng-container
+      [ngTemplateOutlet]="options().after"
+      [ngTemplateOutletInjector]="options().outletInjector"
+      [ngTemplateOutletContext]="slot()"
+    />
+  </div>
+</div>
+<ng-container
+  [ngTemplateOutlet]="options().suffix"
+  [ngTemplateOutletInjector]="options().outletInjector"
+  [ngTemplateOutletContext]="slot()"
+/>

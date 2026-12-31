@@ -242,6 +242,7 @@ try {
   assert(fs.existsSync(path.join(unpacked.styles, 'dist/index.css')), 'styles dist/index.css missing')
   assert(fs.existsSync(path.join(unpacked.styles, 'dist/tokens.css')), 'styles dist/tokens.css missing')
   assert(stylesPkg.exports?.['./drag-overlay.css'] === './dist/drag-overlay.css', 'DragOverlay CSS export missing')
+  assert(stylesPkg.exports['./bubble.css'] === './dist/bubble.css', 'Bubble CSS export missing')
   assert(stylesPkg.exports['./attachments.css'] === './dist/attachments.css', 'attachments CSS export missing')
   for (const [subpath, target] of Object.entries(stylesPkg.exports ?? {})) {
     if (typeof target === 'string' && !target.includes('*')) {
@@ -328,6 +329,7 @@ try {
     foundStandardNodeEnvGuard,
     'react dist must preserve bundler-replaceable process.env.NODE_ENV !== "production" guard',
   )
+  assert(reactPkg.exports['./bubble'], 'React Bubble export missing')
   assert(reactPkg.exports['./attachments'], 'React attachments export missing')
   for (const subpath of ['.', './config-provider', './model-selector']) {
     const entry = reactPkg.exports[subpath]
@@ -404,13 +406,14 @@ try {
     const subpathDraft: SubpathSubmissionInput = draft
     canSubmitSender(subpathDraft)
     import type { Attachment } from '@opentiny/tiny-robot-core/attachments'
-    import { createBubbleMessageKeyResolver, getBubbleMessageGroups, reconcileBubbleMessageGroups } from '@opentiny/tiny-robot-core/bubble'
+    import { createBubbleMessageKeyResolver, getBubbleMessageGroups, isBubbleToolResultGroup, reconcileBubbleMessageGroups } from '@opentiny/tiny-robot-core/bubble'
     const attachments: Attachment[] = [{ url: '/report.pdf' }]
     const groups = getBubbleMessageGroups([{ role: 'user', text: 'hello' }])
     const text: string = reconcileBubbleMessageGroups(groups).groups[0].group.messages[0].text
     const resolveKey = createBubbleMessageKeyResolver(groups[0].messages)
     resolveKey(groups[0].messages[0])
-    const anonymous = getBubbleMessageGroups([{ content: 'hello' }])
+    const anonymous = getBubbleMessageGroups([{ content: 'hello' }], 'divider', 'user', { internal: { hidden: true } }, 'internal')
+    isBubbleToolResultGroup(anonymous[0].messages)
     const content: string = reconcileBubbleMessageGroups(anonymous).groups[0].group.messages[0].content
     const message = { content: 'Route', ticket: 123 }
     const matches: BubbleContentRendererMatch<string, typeof message>[] = [
@@ -654,6 +657,7 @@ import { ModelSelector } from '@opentiny/tiny-robot-react/model-selector'
 import { createAnchorStore } from '@opentiny/tiny-robot-core/anchor'
 import type { Attachment } from '@opentiny/tiny-robot-core/attachments'
 import { Anchor as AnchorSubpath } from '@opentiny/tiny-robot-react/anchor'
+import { BubbleProvider, BubbleList, BubbleRenderers } from '@opentiny/tiny-robot-react/bubble'
 import { IconButton } from '@opentiny/tiny-robot-react/icon-button'
 import { ThemeProvider } from '@opentiny/tiny-robot-react/theme-provider'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs/react'
@@ -672,6 +676,11 @@ export function App() {
       <TrModelSelector models={models} defaultValue="alpha" />
       <ModelSelector models={models} defaultValue="alpha" />
       <Attachments items={items} />
+      <BubbleProvider errorRenderer={BubbleRenderers.Error} fallbackBoxRenderer={({ children }) => <section>{children}</section>}
+        contentRendererMatches={[{ find: (_, item) => item.type === 'button',
+          renderer: ({ message, emit }) => <button onClick={() => emit({name:'select',payload:message.id})}>Select</button> }]}>
+        <BubbleList messages={[{ content: 'Hello' }]} renderAfter={({messageIndexes}) => messageIndexes.join(',')} />
+      </BubbleProvider>
     </ThemeProvider>
   )
 }
@@ -727,6 +736,15 @@ import { createAnchorStore } from '@opentiny/tiny-robot-core/anchor'
 import { Anchor as AnchorSubpath } from '@opentiny/tiny-robot-react/anchor'
 import { IconDeepseek as ReactIcon } from '@opentiny/tiny-robot-svgs/react'
 import { IconDeepseek as RawIcon } from '@opentiny/tiny-robot-svgs/raw'
+
+import { Bubble, BubbleList, BubbleProvider } from '@opentiny/tiny-robot-react'
+import { BubbleRenderers, type BubbleListProps } from '@opentiny/tiny-robot-react/bubble'
+const transcript: BubbleListProps = {
+  messages: [{renderKey:'key', content:'test'}],
+  renderContentFooter: ({messageIndexes}) => messageIndexes.join(','),
+  onStateChange: ({messageIndex}) => messageIndex.toFixed()
+}
+void [Bubble, BubbleProvider, BubbleList, BubbleRenderers, transcript]
 
 export function bindTranscript(root: HTMLElement, content: HTMLElement) {
   const controller = createAutoScrollController()
@@ -807,6 +825,8 @@ export const check = [
         assertDisjointCoreExports,
         "if (typeof coreRoot.processFiles !== 'function' || typeof coreDom.bindDropzone !== 'function') throw new Error('CJS DragOverlay Core exports missing');",
         "const reactPkg = req('@opentiny/tiny-robot-react');",
+        "const parts = req('@opentiny/tiny-robot-react/bubble');",
+        "if (!parts.Bubble || parts.BubbleProvider !== reactPkg.BubbleProvider || parts.BubbleList !== reactPkg.BubbleList || parts.useBubbleStore !== reactPkg.useBubbleStore) throw new Error('CJS Bubble entry mismatch');",
         "const themeSubpath = req('@opentiny/tiny-robot-react/theme-provider');",
         "if (reactPkg.ThemeProvider !== themeSubpath.ThemeProvider || reactPkg.useTheme !== themeSubpath.useTheme) throw new Error('CJS ThemeProvider entries must share context');",
         "const svgsRaw = req('@opentiny/tiny-robot-svgs/raw');",
@@ -855,6 +875,10 @@ export const check = [
         'const icon = React.createElement(svgsReact.IconDeepseek);',
         "const button = React.createElement(IconButton, { icon, 'aria-label': 'Deepseek' });",
         "const html = renderToString(React.createElement(ThemeProvider, { defaultColorMode: 'dark' }, button));",
+        "const parts = await import('@opentiny/tiny-robot-react/bubble');",
+        "const { BubbleProvider } = await import('@opentiny/tiny-robot-react');",
+        "const transcript = renderToString(React.createElement(BubbleProvider, { errorRenderer: parts.BubbleRenderers.Error }, React.createElement(parts.BubbleList, { messages: [{ content:'hello', state:{error:'offline'} },{role:'tool', content:'private'}] })));",
+        "if (!transcript.includes('hello') || !transcript.includes('offline') || transcript.includes('private')) throw new Error('Bubble SSR mismatch');",
         "const { Anchor } = await import('@opentiny/tiny-robot-react/anchor');",
         "const anchor = renderToString(React.createElement(Anchor, { items: [{ id: 'intro', label: 'Introduction' }], activeId: 'intro' }));",
         "if (!anchor.includes('Content navigation') || !anchor.includes('aria-current')) throw new Error('Anchor SSR markup missing');",
@@ -1020,6 +1044,8 @@ export const check = [
     `import { Component } from '@angular/core'
 import {
   TrAnchorComponent,
+  TrBubbleComponent, TrBubbleListComponent, TrBubbleProviderComponent, TrBubbleContentFooterDirective,
+  TrBubbleBoxDirective, TrBubbleContentDirective, TrBubbleBodyDirective,
   TrAnchorItemDirective,
   TrAnchorSearchDirective,
   TrConfigDirective,
@@ -1061,6 +1087,8 @@ class ThemeToggle {
   selector: 'app-smoke',
   imports: [
     TrAnchorComponent,
+    TrBubbleComponent, TrBubbleListComponent, TrBubbleProviderComponent, TrBubbleContentFooterDirective,
+    TrBubbleBoxDirective, TrBubbleContentDirective, TrBubbleBodyDirective,
     TrAnchorItemDirective,
     TrAnchorSearchDirective,
     TrConfigDirective,
@@ -1105,6 +1133,16 @@ class ThemeToggle {
       <ng-template trDragOverlayContent let-isDragging="isDragging">{{ label(isDragging) }}</ng-template>
     </tr-drag-overlay>
     <tr-attachments [(items)]="attachmentItems" (download)="cancel($event)" />
+    <ng-template trBubbleContent #custom let-message="message" let-emit="emit">
+      <button (click)="emit({name:'pick',payload:message.id})">{{ message.role?.toUpperCase() }}</button>
+    </ng-template>
+    <ng-template trBubbleBox #frame let-body="body"><ng-container [trBubbleBody]="body" /></ng-template>
+    <tr-bubble-provider [fallbackBoxRenderer]="frame" [fallbackContentRenderer]="custom">
+      <tr-bubble [message]="{role:'user',content:'Hi'}"/>
+      <tr-bubble-list [messages]="[{content:'Hi'}]" (stateChange)="$event.messageIndex.toFixed()">
+        <ng-template trBubbleContentFooter let-index="contentIndex">{{ index?.toFixed() }}</ng-template>
+      </tr-bubble-list>
+    </tr-bubble-provider>
     <tr-anchor [items]="items" [expanded]="true" expandTrigger="manual" [searchOptions]="{}">
       <ng-template trAnchorItem let-item="item">{{ item.label.toUpperCase() }}</ng-template>
       <ng-template trAnchorSearch let-query="searchQuery" let-setQuery="setSearchQuery">

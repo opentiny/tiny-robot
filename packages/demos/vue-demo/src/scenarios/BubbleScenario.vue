@@ -1,4 +1,17 @@
 <script setup lang="ts">
+import {
+  drafts,
+  draftGroups,
+  guarded,
+  toolResults,
+  list,
+  parts,
+  preview,
+  photo,
+  illustrated,
+  selectParts,
+  nextBatch,
+} from '../../../bubble-data'
 import { defineComponent, h, ref } from 'vue'
 import {
   TrBubble,
@@ -11,6 +24,12 @@ import {
   type BubbleMessage,
 } from '@opentiny/tiny-robot'
 
+const PlainBox = defineComponent({
+  setup(_, { slots }) {
+    return () => h('section', slots.default?.())
+  },
+})
+const Avatar = () => h('span', 'AI')
 const visible = ref(true)
 const reply = ref<BubbleMessage>({
   role: 'assistant',
@@ -33,13 +52,6 @@ const Reminder = defineComponent({
     return () => h('button', { onClick: () => emit({ name: 'remind', payload: props.message.id }) }, 'Remind me')
   },
 })
-const list: BubbleMessage[] = [
-  { role: 'user', content: 'Schedule a call' },
-  { role: 'assistant', content: 'Tomorrow' },
-  { id: 'follow-up', role: 'assistant', content: [{ type: 'text', text: 'At noon' }, { type: 'reminder' }] },
-  { role: 'internal', content: 'Internal note' },
-  { role: 'user', content: 'Thanks' },
-]
 type IndexedEvent = BubbleEvent & { messageIndex: number; contentIndex: number }
 const describeEvent = ({ name, payload, messageIndex, contentIndex }: IndexedEvent) =>
   [name, payload, messageIndex, contentIndex].join(':')
@@ -49,6 +61,11 @@ const answer = ref('')
 const acceptState = ref(true)
 const transcript = ref('Update\n'.repeat(16))
 const archive = ref<InstanceType<typeof TrBubbleList>>()
+async function appendAndJump() {
+  const batch = await nextBatch()
+  transcript.value += batch
+  await archive.value?.scrollToBottom()
+}
 const questionState = ref<Record<string, unknown>>({})
 function handleAnswer(event: BubbleEvent) {
   if (event.name === 'ask-user:submit') answer.value = (event.payload as { answers: { city: string } }).answers.city
@@ -82,12 +99,93 @@ function returnResult() {
   booking.value[0].state = { toolCall: { book: { status: 'success', open: true } } }
   booking.value.push({ role: 'tool', tool_call_id: 'book', content: JSON.stringify({ room: 'Room 301' }) })
 }
+const reversed = ref(false)
+const draftEvents = ref<string[]>([])
+const Draft = defineComponent({
+  props: ['message', 'contentIndex'],
+  setup(props: BubbleContentRendererProps) {
+    const emit = useBubbleEventFn()
+    return () =>
+      h('div', [
+        h('input', { 'aria-label': props.message.name }),
+        h(
+          'button',
+          { onClick: () => emit({ name: 'confirm', payload: props.message.name }) },
+          'Confirm ' + props.message.name,
+        ),
+      ])
+  },
+})
+const override = ref(true)
+const pending = ref(true)
+const step = ref(0)
+const change = ref('')
+const Save = defineComponent({
+  props: ['label', 'message', 'contentIndex'],
+  setup(props) {
+    const emit = useBubbleEventFn()
+    return () =>
+      h(
+        'button',
+        { onClick: () => emit({ name: 'state:update', payload: { key: 'saved', value: true } }) },
+        'Save ' + props.label,
+      )
+  },
+})
 </script>
 <template>
   <button data-testid="bubble-host-toggle" @click="visible = !visible">
     {{ visible ? 'Close' : 'Open' }} conversation
   </button>
   <div v-if="visible" data-testid="bubble-host-content">
+    <section class="demo-card">
+      <button @click="reversed = true">Reorder drafts</button>
+      <TrBubbleList
+        data-testid="bubble-drafts"
+        :messages="drafts"
+        :group-strategy="(items) => draftGroups(items, reversed)"
+        :role-configs="{ assistant: { fallbackContentRenderer: Draft } }"
+        @bubble-event="draftEvents.push([$event.payload, $event.messageIndex].join(':'))"
+      >
+        <template #after="{ role, messageIndexes }"
+          ><span data-testid="draft-indexes" :data-role="role">{{ messageIndexes.join(',') }}</span></template
+        >
+      </TrBubbleList>
+      <output data-testid="draft-events">{{ draftEvents.join(',') }}</output>
+    </section>
+    <section class="demo-card">
+      <button @click="override = false">Use default rules</button>
+      <button @click="pending = false">Finish parts</button>
+      <TrBubbleProvider
+        :content-attributes="{ label: 'base' }"
+        :error-renderer="BubbleRenderers.Error"
+        :content-renderer-matches="
+          override
+            ? [{ find: (_, __, index) => index === 0, priority: -2, renderer: Save, attributes: { label: 'override' } }]
+            : []
+        "
+      >
+        <TrBubbleList
+          data-testid="bubble-parts"
+          :messages="parts(pending)"
+          :group-strategy="selectParts"
+          content-render-mode="split"
+          @state-change="change = [$event.key, $event.value, $event.messageIndex, $event.contentIndex].join(':')"
+        >
+          <template #content-footer="{ contentIndex }"
+            ><small data-testid="part-footer">{{ contentIndex }}</small></template
+          >
+        </TrBubbleList>
+      </TrBubbleProvider>
+      <output data-testid="part-change">{{ change }}</output>
+      <button @click="step = 1">Load preview</button>
+      <button @click="step = 2">Retry preview</button>
+      <TrBubble data-testid="bubble-image" v-bind="preview(step)" content-render-mode="split" />
+      <TrBubble v-bind="photo" data-testid="photo" />
+      <TrBubble v-bind="illustrated" data-testid="illustrated">
+        <template #content-footer><TrBubble v-bind="photo" data-testid="nested-photo" /></template>
+      </TrBubble>
+    </section>
     <section class="demo-card">
       <button
         @click="reply = { role: 'assistant', reasoning_content: 'Check availability', state: { thinking: true } }"
@@ -101,6 +199,28 @@ function returnResult() {
       <TrBubbleProvider :error-renderer="BubbleRenderers.Error">
         <TrBubble data-testid="bubble-stream-reply" v-bind="reply" />
       </TrBubbleProvider>
+    </section>
+    <section class="demo-card">
+      <TrBubbleList
+        data-testid="guarded"
+        :messages="guarded"
+        fallback-role="internal"
+        :role-configs="{ internal: { hidden: true }, assistant: { fallbackContentRenderer: Draft } }"
+        @bubble-event="listEvent = String($event.messageIndex)"
+      />
+      <TrBubbleList data-testid="tool-results" :messages="toolResults" group-strategy="consecutive" />
+      <TrBubbleList data-testid="mixed-results" :messages="toolResults" />
+      <TrBubbleProvider :error-renderer="BubbleRenderers.Error">
+        <TrBubble role="tool" :state="{ error: 'Lookup failed' }" />
+      </TrBubbleProvider>
+      <TrBubble role="tool">
+        <template #content-footer><small>Lookup complete</small></template>
+      </TrBubble>
+      <TrBubble placement="end" content="Outer">
+        <template #after>
+          <TrBubble :avatar="Avatar" content="Custom" :fallback-box-renderer="PlainBox" />
+        </template>
+      </TrBubble>
     </section>
     <section class="demo-card">
       <button @click="custom = true">Use reminder</button>
@@ -163,6 +283,7 @@ function returnResult() {
     <section class="demo-card">
       <button @click="transcript += 'Next update\n'.repeat(4)">Append updates</button>
       <button @click="archive?.scrollToBottom()">Go to latest</button>
+      <button @click="appendAndJump">Append and jump</button>
       <TrBubbleList
         data-testid="bubble-scroll-live"
         style="height: 140px"

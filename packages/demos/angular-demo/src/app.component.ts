@@ -1,3 +1,4 @@
+import { BubbleVisualComponent } from './visual/bubble-visual.component'
 import { DOCUMENT, NgComponentOutlet } from '@angular/common'
 import { Component, type Type, effect, inject, signal } from '@angular/core'
 import { anchorVisualItems } from '../../anchor-visual'
@@ -60,6 +61,7 @@ const VISUAL_MOCK_MODELS: readonly AngularModelSelectorOption[] = [
     TrModelSelectorComponent,
     TrSvgIconDirective,
     DragOverlayVisualComponent,
+    BubbleVisualComponent,
     AttachmentsVisualComponent,
   ],
   template: `
@@ -116,6 +118,8 @@ const VISUAL_MOCK_MODELS: readonly AngularModelSelectorOption[] = [
               </div>
             }
           </section>
+        } @else if (activeScenario === 'bubble') {
+          <demo-bubble-visual [scenario]="scenarioVariant" />
         } @else if (activeScenario === 'anchor') {
           <section
             class="visual-stage-box"

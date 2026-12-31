@@ -18,7 +18,61 @@ Bubble 用于展示单条消息或消息列表，适合聊天、AI 流式回复�
 - **自定义渲染**：通过渲染器系统支持自定义内容渲染逻辑
 - **状态管理**：支持消息状态管理，用于存储 UI 相关的数据
 
-## 用法示例
+## 按角色展示消息
+
+把消息数组传给 `BubbleList`，在 `roleConfigs` 中设置用户消息靠右。下面的回复只加载了部分日程。通过 `BubbleProvider` 选择 `BubbleRenderers.Error` 后，回复下方会显示 `state.error`，已加载的正文仍可阅读。
+
+<MultiFrameworkSwitcher />
+
+<MultiFrameworkExamplePreview example="bubble-transcript" title="按角色展示消息与错误" :height="250">
+
+<template #vue>
+
+<<< ../../demos/multi-framework/bubble/transcript/Demo.vue
+
+</template>
+
+<template #react>
+
+<<< ../../demos/multi-framework/bubble/transcript/Demo.tsx
+
+</template>
+
+<template #angular>
+
+<<< ../../demos/multi-framework/bubble/transcript/demo.component.ts
+
+</template>
+
+</MultiFrameworkExamplePreview>
+
+### React 和 Angular 接入
+
+示例使用工作区内的 React 18+ 和 Angular 20+ 适配包。两端支持 Box、Text、Image、Loading 和 Error。文本按纯文本显示，工具返回值不会作为回复正文展示。下文的 Markdown、思考、工具调用、AskUser 视图和组合式函数适用于 Vue。
+
+| 用途                         | React                                                                | Angular                                                                                                                                |
+| ---------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| 单条消息                     | `<Bubble message={message} />`                                       | `<tr-bubble [message]="message" />`，导入 `TrBubbleComponent`                                                                          |
+| 分组与滚动                   | `BubbleList`，通过 ref 调用 `scrollToBottom()`                       | `TrBubbleListComponent`，通过模板引用调用 `scrollToBottom()`                                                                           |
+| 渲染配置                     | `BubbleProvider`                                                     | `TrBubbleProviderComponent`                                                                                                            |
+| 事件与状态                   | `onBubbleEvent`、`onStateChange`                                     | `(bubbleEvent)`、`(stateChange)`                                                                                                       |
+| 气泡前后、正文下方和框内页脚 | `renderPrefix`、`renderSuffix`、`renderAfter`、`renderContentFooter` | `ng-template` 上使用 `trBubblePrefix`、`trBubbleSuffix`、`trBubbleAfter`、`trBubbleContentFooter`，分别导入同名的 `TrBubble…Directive` |
+
+React 组件从包根或 `@opentiny/tiny-robot-react/bubble` 导入。Angular 组件和指令从 `@opentiny/tiny-robot-angular` 导入。
+
+更新消息、分组策略或匹配规则时传入新引用。单条消息的 `placement`、`shape`、`hidden`、`avatar` 和 `fallbackBoxRenderer`、`fallbackContentRenderer` 也可按角色写入列表的 `roleConfigs`。头像使用 React 节点或 Angular 模板。列表的 `groupStrategy`、`dividerRole`、`fallbackRole`、`autoScroll` 和两种视图的 `contentResolver`、`contentRenderMode` 与下方 [Props](#props) 的含义及默认值相同。
+
+Angular 可以在父组件的 `ngAfterViewInit` 中首次调用 `scrollToBottom()`。手动回到最新消息时，先更新 `messages`，再调用列表的 `scrollToBottom()`。即使关闭了 `autoScroll`，列表也会等这次更新渲染后再定位。返回的 Promise 在发出滚动命令或命令失效时完成，平滑滚动可能仍在进行。
+
+自定义渲染时，两端沿用 [BubbleProvider](#bubbleprovider) 的匹配顺序、属性合并和回退优先级。React 在规则中传入组件。Angular 传入带 `trBubbleBox`、`trBubbleContent` 或 `trBubbleError` 的模板引用，对应指令为 `TrBubbleBoxDirective`、`TrBubbleContentDirective` 和 `TrBubbleErrorDirective`。Box 通过 React 的 `children` 或 Angular 的 `<ng-container [trBubbleBody]="body" />` 放置正文。Angular 模板用 `let-body="body"` 取得正文，并导入 `TrBubbleBodyDirective`。放在 Box 内层 Provider 下的正文使用内层规则。嵌套的气泡、列表和 Provider 共享最外层的 `store`，即使最外层没有显式配置 Provider。
+
+在 React 和 Angular 中，单框内的消息错误使用正文所在的 Provider 配置。自定义 Box 包裹内层 Provider 时，在内层省略 `errorRenderer` 或设为 `null` 即可关闭错误提示。按内容项分框时，错误提示在所有框之后显示一次，使用气泡所在的 Provider 配置。
+
+React 流式服务端渲染时，后面的加载图标会等待前面挂起的 Box 或内容渲染器恢复。自定义 Box 省略 `children` 会同时跳过该框的正文和页脚。要隐藏某一项的正文并保留页脚，可为它匹配返回 `null` 的自定义内容渲染器。
+
+内容渲染器可读取 `message`、`content`、`contentIndex`、`attributes` 和 `store`。调用 `emit(event)` 通知宿主。当 `state:update` 的 payload 包含字符串 `key` 和任意类型的 `value` 时，组件还会发出状态变更，宿主按原始 `messageIndex` 和 `contentIndex` 决定是否回写。用 `renderContent(nextMessage)` 递归渲染时，传入能结束当前匹配的消息，保留事件位置。Angular 使用 `[trBubbleBody]="renderContent(nextMessage)"` 展示结果。
+
+## Vue 用法示例 {#用法示例}
 
 传入 `content` 即可展示一条使用默认外观的消息。
 
@@ -104,11 +158,9 @@ Bubble 组件支持渲染图片内容。当 `content` 为数组且包含 `type: 
 
 #### 内容解析器
 
-通过 `contentResolver` 可以自定义内容解析逻辑，用于从消息的其他字段提取内容。
+默认解析器保留 `message.content`，必要时还会从等待审批的工具调用中补充 [AskUser 问题卡](#askuser)。传入 `contentResolver` 后，以该函数返回的字符串、内容项数组或 `undefined` 为准。
 
 <DocsDemo entry="bubble/content-resolver.vue" title="自定义内容解析" description="使用 contentResolver 从消息的自定义字段中提取展示内容。" />
-
-> **注意**：默认情况下，组件使用 `message.content` 作为内容。如果需要自定义内容解析逻辑（例如从其他字段提取内容），可以通过 `contentResolver` 属性传入自定义函数。
 
 #### 插槽扩展
 
@@ -134,11 +186,11 @@ Bubble 组件支持渲染图片内容。当 `content` 为数组且包含 `type: 
 
 #### 分组策略
 
-BubbleList 支持多种分组策略。分组时，连续的 `hidden` 消息会归为同一组。
+默认的 `divider` 策略让每条分隔角色（默认 `user`）消息独立成组，合并其余相邻消息。两种内置策略都会将隐藏消息与可见消息分开。仅含工具结果的分组会折叠空的默认框，保留错误提示、页脚和自定义内容。
 
 **连续分组（consecutive）**
 
-连续相同角色的消息会被合并为一组。
+连续相同角色的消息会被合并为一组。连续的隐藏消息即使角色不同也会合并。
 
 <DocsDemo entry="bubble/list-consecutive.vue" title="连续角色分组" description="将相邻且角色相同的消息合并为一组。" />
 
@@ -161,7 +213,7 @@ BubbleList 支持多种分组策略。分组时，连续的 `hidden` 消息会�
 
 #### 隐藏角色
 
-角色配置中使用 `hidden` 来隐藏这个角色的所有消息
+在 `roleConfigs` 中为角色设置 `hidden: true` 可以隐藏该角色的消息。缺少角色的消息按 `fallbackRole`（默认 `assistant`）的配置判断是否隐藏，原始消息和索引保持不变。
 
 <DocsDemo entry="bubble/list-hidden.vue" title="隐藏指定角色" description="通过角色配置隐藏不需要展示的消息。" />
 
@@ -200,20 +252,20 @@ const { scrollToBottom, arrivedState } = useAutoScroll({
 })
 ```
 
-| 参数              | 类型                        | 默认值 | 说明                                                       |
-| ----------------- | --------------------------- | ------ | ---------------------------------------------------------- |
-| `scrollRef`       | `MaybeComputedElementRef`   | —      | 产生滚动条的容器元素。                                     |
-| `contentRef`      | `MaybeComputedElementRef`   | —      | 滚动容器内承载全部内容的元素；其尺寸变化用于触发自动跟随。 |
-| `enabled`         | `MaybeRefOrGetter<boolean>` | `true` | 是否启用自动跟随，支持响应式切换。                         |
-| `scrollOnMount`   | `boolean`                   | `true` | 挂载时是否滚动到底部。                                     |
-| `scrollThrottle`  | `number`                    | `0`    | `arrivedState` 更新的节流时间，单位为毫秒；不影响跟随判断。 |
+| 参数              | 类型                        | 默认值 | 说明                                                                   |
+| ----------------- | --------------------------- | ------ | ---------------------------------------------------------------------- |
+| `scrollRef`       | `MaybeComputedElementRef`   | —      | 产生滚动条的容器元素。                                                 |
+| `contentRef`      | `MaybeComputedElementRef`   | —      | 滚动容器内承载全部内容的元素；其尺寸变化用于触发自动跟随。             |
+| `enabled`         | `MaybeRefOrGetter<boolean>` | `true` | 是否启用自动跟随，支持响应式切换。                                     |
+| `scrollOnMount`   | `boolean`                   | `true` | 挂载时是否滚动到底部。                                                 |
+| `scrollThrottle`  | `number`                    | `0`    | `arrivedState` 更新的节流时间，单位为毫秒；不影响跟随判断。            |
 | `bottomThreshold` | `number`                    | `20`   | 跟随期间允许的底部偏差，单位为像素；小于 10 时，恢复跟随的距离取该值。 |
 
-| 返回值           | 类型                                           | 说明                                    |
-| ---------------- | ---------------------------------------------- | --------------------------------------- |
-| `pause`          | `() => void`                                  | 暂停自动跟随，适用于跳转到指定消息。 |
+| 返回值           | 类型                                           | 说明                                        |
+| ---------------- | ---------------------------------------------- | ------------------------------------------- |
+| `pause`          | `() => void`                                   | 暂停自动跟随，适用于跳转到指定消息。        |
 | `scrollToBottom` | `(behavior?: ScrollBehavior) => Promise<void>` | 滚动到底部并恢复跟随；不受 `enabled` 限制。 |
-| `arrivedState`   | `UseScrollReturn['arrivedState']`              | 当前是否到达各滚动边界的响应式状态。    |
+| `arrivedState`   | `UseScrollReturn['arrivedState']`              | 当前是否到达各滚动边界的响应式状态。        |
 
 旧的位置参数签名仍为兼容性保留，但已弃用：
 
@@ -612,18 +664,18 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
   title="单击选择操作"
 />
 
-## API
+## Vue API {#api}
 
 ### 公开导出
 
-| 导出                                  | 用途                                                                                         |
-| ------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `TrBubble` / `Bubble`                 | 展示单个消息或消息组                                                                         |
-| `TrBubbleList` / `BubbleList`         | 分组并展示消息列表，提供自动滚动方法                                                         |
-| `TrBubbleProvider` / `BubbleProvider` | 为后代 Bubble 统一配置渲染器、attributes、错误渲染器与共享存储                               |
-| `TrAskUserOptions` / `AskUserOptions` | 独立展示单选、多选或操作列表 |
+| 导出                                  | 用途                                                                                                  |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `TrBubble` / `Bubble`                 | 展示单个消息或消息组                                                                                  |
+| `TrBubbleList` / `BubbleList`         | 分组并展示消息列表，提供自动滚动方法                                                                  |
+| `TrBubbleProvider` / `BubbleProvider` | 为后代 Bubble 统一配置渲染器、attributes、错误渲染器与共享存储                                        |
+| `TrAskUserOptions` / `AskUserOptions` | 独立展示单选、多选或操作列表                                                                          |
 | `BubbleRenderers`                     | 内置 AskUser、Box、Text、Image、Markdown、Loading、Reasoning、Tool、Tools、ToolRole、Error 渲染器集合 |
-| `BubbleRendererMatchPriority`         | 内置匹配优先级常量：`LOADING`、`NORMAL`、`CONTENT`、`ROLE`                                   |
+| `BubbleRendererMatchPriority`         | 内置匹配优先级常量：`LOADING`、`NORMAL`、`CONTENT`、`ROLE`                                            |
 
 ### Props
 
@@ -633,50 +685,50 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 
 `options` 为必填数组，每项包含唯一字符串 `value` 和展示文本 `label`，还可设置说明 `description` 和禁用状态 `disabled`。组件的 `disabled` 属性默认为 `false`，设为 `true` 时禁用所有内置选项，并将禁用状态传给默认插槽。
 
-| `mode` | 交互 | 取值方式 |
-| --- | --- | --- |
-| `single`（默认） | 单选 | `v-model` 绑定所选 `value` 字符串 |
-| `multiple` | 多选 | `v-model` 绑定所选 `value` 的字符串数组 |
-| `action` | 点击按钮或按 Enter、空格键立即触发 | 通过 `@select="handleSelect"` 接收一个 `value` 字符串，不绑定 `v-model` |
+| `mode`           | 交互                               | 取值方式                                                                |
+| ---------------- | ---------------------------------- | ----------------------------------------------------------------------- |
+| `single`（默认） | 单选                               | `v-model` 绑定所选 `value` 字符串                                       |
+| `multiple`       | 多选                               | `v-model` 绑定所选 `value` 的字符串数组                                 |
+| `action`         | 点击按钮或按 Enter、空格键立即触发 | 通过 `@select="handleSelect"` 接收一个 `value` 字符串，不绑定 `v-model` |
 
 #### Bubble
 
 单个气泡的属性配置。
 
-| 属性                        | 说明                                                                  | 类型                                                          | 默认值                         | 必填 |
-| --------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------ | ---- |
-| `role`                      | 气泡角色标识；在 BubbleList 中用于分组并关联 `role-configs`           | `string`                                                      | —                              | 否   |
-| `content`                   | 气泡内容                                                              | `ChatMessageContent`                                          | —                              | 否   |
-| `reasoning_content`         | 推理内容，供内置 Reasoning 渲染器读取                                 | `string`                                                      | —                              | 否   |
-| `tool_calls`                | 工具调用列表，供内置 Tool 渲染器读取                                  | `ToolCall[]`                                                  | —                              | 否   |
-| `tool_call_id`              | 当前工具结果关联的工具调用 ID                                         | `string`                                                      | —                              | 否   |
-| `name`                      | 消息名称                                                              | `string`                                                      | —                              | 否   |
-| `id`                        | 消息标识                                                              | `string`                                                      | —                              | 否   |
-| `loading`                   | 显示加载状态                                                          | `boolean`                                                     | `false`                        | 否   |
-| `state`                     | 渲染器使用的 UI 状态；组件不会自行持久化外部更新                      | `Record<string, unknown>`                                     | —                              | 否   |
-| `hidden`                    | 隐藏整个气泡                                                          | `boolean`                                                     | `false`                        | 否   |
-| `avatar`                    | 气泡头像的 Vue 节点或组件                                             | `VNode \| Component`                                          | —                              | 否   |
-| `placement`                 | 气泡在容器起始侧或结束侧对齐                                          | `'start' \| 'end'`                                            | `'start'`                      | 否   |
-| `shape`                     | 气泡外形                                                              | `'corner' \| 'rounded' \| 'none'`                             | `'corner'`                     | 否   |
-| `content-render-mode`       | `single` 共用一个 box，`split` 仅对单条消息的数组内容逐项分框 | `'single' \| 'split'`                                         | `'single'`                     | 否   |
-| `content-resolver`          | 在选择渲染器前解析消息内容                                            | `(message: BubbleMessage) => ChatMessageContent \| undefined` | `(message) => message.content` | 否   |
-| `fallback-box-renderer`     | 没有匹配规则时使用的 box 渲染器                                       | `Component<BubbleBoxRendererProps>`                           | 内置默认渲染器                 | 否   |
-| `fallback-content-renderer` | 没有匹配规则时使用的内容渲染器                                        | `Component<BubbleContentRendererProps>`                       | 内置默认渲染器                 | 否   |
+| 属性                        | 说明                                                          | 类型                                                          | 默认值                    | 必填 |
+| --------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------- | ---- |
+| `role`                      | 气泡角色标识；在 BubbleList 中用于分组并关联 `role-configs`   | `string`                                                      | —                         | 否   |
+| `content`                   | 气泡内容                                                      | `ChatMessageContent`                                          | —                         | 否   |
+| `reasoning_content`         | 推理内容，供内置 Reasoning 渲染器读取                         | `string`                                                      | —                         | 否   |
+| `tool_calls`                | 工具调用列表，供内置 Tool 渲染器读取                          | `ToolCall[]`                                                  | —                         | 否   |
+| `tool_call_id`              | 当前工具结果关联的工具调用 ID                                 | `string`                                                      | —                         | 否   |
+| `name`                      | 消息名称                                                      | `string`                                                      | —                         | 否   |
+| `id`                        | 消息标识                                                      | `string`                                                      | —                         | 否   |
+| `loading`                   | 显示加载状态                                                  | `boolean`                                                     | `false`                   | 否   |
+| `state`                     | 渲染器使用的 UI 状态；组件不会自行持久化外部更新              | `Record<string, unknown>`                                     | —                         | 否   |
+| `hidden`                    | 隐藏整个气泡                                                  | `boolean`                                                     | `false`                   | 否   |
+| `avatar`                    | 气泡头像的 Vue 节点或组件                                     | `VNode \| Component`                                          | —                         | 否   |
+| `placement`                 | 气泡在容器起始侧或结束侧对齐                                  | `'start' \| 'end'`                                            | `'start'`                 | 否   |
+| `shape`                     | 气泡外形                                                      | `'corner' \| 'rounded' \| 'none'`                             | `'corner'`                | 否   |
+| `content-render-mode`       | `single` 共用一个 box，`split` 仅对单条消息的数组内容逐项分框 | `'single' \| 'split'`                                         | `'single'`                | 否   |
+| `content-resolver`          | 在选择渲染器前解析消息内容                                    | `(message: BubbleMessage) => ChatMessageContent \| undefined` | [默认解析器](#内容解析器) | 否   |
+| `fallback-box-renderer`     | 没有匹配规则时使用的 box 渲染器                               | `Component<BubbleBoxRendererProps>`                           | 内置默认渲染器            | 否   |
+| `fallback-content-renderer` | 没有匹配规则时使用的内容渲染器                                | `Component<BubbleContentRendererProps>`                       | 内置默认渲染器            | 否   |
 
 #### BubbleList
 
 气泡列表组件的属性配置。
 
-| 属性                  | 说明                                                                                                         | 类型                                                                                                        | 默认值                         | 必填 |
-| --------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- | ------------------------------ | ---- |
-| `messages`            | 消息数组                                                                                                     | `BubbleMessage[]`                                                                                           | —                              | 是   |
-| `group-strategy`      | 按相邻角色、分隔角色或自定义函数分组                                                                         | `'consecutive' \| 'divider' \| ((messages: BubbleMessage[], dividerRole?: string) => BubbleMessageGroup[])` | `'divider'`                    | 否   |
-| `divider-role`        | `divider` 策略中需要单独成组的角色                                                                           | `string`                                                                                                    | `'user'`                       | 否   |
-| `fallback-role`       | 消息缺少角色或角色为空时使用的角色                                                                           | `string`                                                                                                    | `'assistant'`                  | 否   |
-| `role-configs`        | 按角色提供头像、位置、形状、隐藏状态与 fallback 渲染器                                                       | `Record<string, BubbleRoleConfig>`                                                                          | —                              | 否   |
-| `content-render-mode` | 统一设置列表中 Bubble 的内容渲染模式                                                                         | `BubbleProps['contentRenderMode']`                                                                          | —                              | 否   |
-| `content-resolver`    | 统一设置列表中 Bubble 的内容解析函数                                                                         | `BubbleProps['contentResolver']`                                                                            | `(message) => message.content` | 否   |
-| `auto-scroll`         | 根据实际渲染内容尺寸自动跟随底部；异步内容增高时继续跟随，用户向上滚动时暂停，回到底部后恢复；支持响应式切换 | `boolean`                                                                                                   | `false`                        | 否   |
+| 属性                  | 说明                                                                                                         | 类型                                                                                                        | 默认值                    | 必填 |
+| --------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- | ------------------------- | ---- |
+| `messages`            | 消息数组                                                                                                     | `BubbleMessage[]`                                                                                           | —                         | 是   |
+| `group-strategy`      | 按相邻角色、分隔角色或自定义函数分组                                                                         | `'consecutive' \| 'divider' \| ((messages: BubbleMessage[], dividerRole?: string) => BubbleMessageGroup[])` | `'divider'`               | 否   |
+| `divider-role`        | `divider` 策略中需要单独成组的角色                                                                           | `string`                                                                                                    | `'user'`                  | 否   |
+| `fallback-role`       | 消息缺少角色或角色为空时使用的角色                                                                           | `string`                                                                                                    | `'assistant'`             | 否   |
+| `role-configs`        | 按角色提供头像、位置、形状、隐藏状态与 fallback 渲染器                                                       | `Record<string, BubbleRoleConfig>`                                                                          | —                         | 否   |
+| `content-render-mode` | 统一设置列表中 Bubble 的内容渲染模式                                                                         | `BubbleProps['contentRenderMode']`                                                                          | —                         | 否   |
+| `content-resolver`    | 统一设置列表中 Bubble 的内容解析函数                                                                         | `BubbleProps['contentResolver']`                                                                            | [默认解析器](#内容解析器) | 否   |
+| `auto-scroll`         | 根据实际渲染内容尺寸自动跟随底部；异步内容增高时继续跟随，用户向上滚动时暂停，回到底部后恢复；支持响应式切换 | `boolean`                                                                                                   | `false`                   | 否   |
 
 #### BubbleProvider
 
@@ -704,15 +756,15 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 
 `bubble-event` 允许自定义事件名。内置渲染器会使用以下事件：
 
-| 内置事件名            | `payload` 类型                         | 说明                                                                                 |
-| --------------------- | -------------------------------------- | ------------------------------------------------------------------------------------ |
-| `state:update`        | `{ key: string; value: unknown }`      | 请求应用更新消息的 `state`；组件随后额外触发 `state-change`，不会自行持久化状态。     |
-| `tool-call:resume`    | `{ toolCallId: string }`               | Tool 处于 `awaiting-approval` 时点击“允许”触发；应用需转发 `TOOL_RESUME_COMMAND`。     |
-| `tool-call:reject`    | `{ toolCallId: string }`               | Tool 处于 `awaiting-approval` 时点击“拒绝”触发；应用需转发 `TOOL_REJECT_COMMAND`。      |
-| `ask-user:step-change` | `{ interactionId: string; currentStep: number; answers: Record<string, unknown>; status: 'active'; stepId: string }` | AskUser 切换步骤时触发；点击“下一步”或进度步骤时触发。 |
-| `ask-user:submit`      | `{ interactionId: string; currentStep: number; answers: Record<string, unknown>; status: 'submitted'; stepId?: string }` | AskUser 提交当前结果时触发；应用可在此处校验答案或继续后续流程。 |
-| `ask-user:retry`       | `{ interactionId: string; currentStep: number; answers: Record<string, unknown>; status: 'active'; stepId?: string }` | AskUser 处于 `error` 状态时点击“重试”触发。 |
-| `ask-user:toggle`      | `{ interactionId: string; currentStep: number; answers: Record<string, unknown>; status: AskUserStatus; expanded: boolean }` | 展开或收起已提交的答案时触发。 |
+| 内置事件名             | `payload` 类型                                                                                                               | 说明                                                                               |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `state:update`         | `{ key: string; value: unknown }`                                                                                            | 请求应用更新消息的 `state`；组件随后额外触发 `state-change`，不会自行持久化状态。  |
+| `tool-call:resume`     | `{ toolCallId: string }`                                                                                                     | Tool 处于 `awaiting-approval` 时点击“允许”触发；应用需转发 `TOOL_RESUME_COMMAND`。 |
+| `tool-call:reject`     | `{ toolCallId: string }`                                                                                                     | Tool 处于 `awaiting-approval` 时点击“拒绝”触发；应用需转发 `TOOL_REJECT_COMMAND`。 |
+| `ask-user:step-change` | `{ interactionId: string; currentStep: number; answers: Record<string, unknown>; status: 'active'; stepId: string }`         | AskUser 切换步骤时触发；点击“下一步”或进度步骤时触发。                             |
+| `ask-user:submit`      | `{ interactionId: string; currentStep: number; answers: Record<string, unknown>; status: 'submitted'; stepId?: string }`     | AskUser 提交当前结果时触发；应用可在此处校验答案或继续后续流程。                   |
+| `ask-user:retry`       | `{ interactionId: string; currentStep: number; answers: Record<string, unknown>; status: 'active'; stepId?: string }`        | AskUser 处于 `error` 状态时点击“重试”触发。                                        |
+| `ask-user:toggle`      | `{ interactionId: string; currentStep: number; answers: Record<string, unknown>; status: AskUserStatus; expanded: boolean }` | 展开或收起已提交的答案时触发。                                                     |
 
 `bubble-event` 的回调参数还包含 `messageIndex` 和 `contentIndex`。工具审批事件只负责通知应用，Bubble 不会执行工具、拒绝调用或修改工具状态；请由 `toolPlugin` / `useMessage`（或会话引擎）处理对应命令。
 
@@ -722,10 +774,10 @@ AskUser 的每次交互都会先通过 `state:update` 请求更新状态，再�
 
 #### AskUserOptions Slots
 
-| 插槽名 | 用途 | 作用域参数 |
-| --- | --- | --- |
-| `context` | 在标题和选项之间展示需要核对的内容，例如脚本名和参数 | — |
-| `default` | 在选项列表末尾追加自定义内容，例如“其他”单选项 | `{ groupName: string \| undefined; disabled: boolean }` |
+| 插槽名    | 用途                                                 | 作用域参数                                              |
+| --------- | ---------------------------------------------------- | ------------------------------------------------------- |
+| `context` | 在标题和选项之间展示需要核对的内容，例如脚本名和参数 | —                                                       |
+| `default` | 在选项列表末尾追加自定义内容，例如“其他”单选项       | `{ groupName: string \| undefined; disabled: boolean }` |
 
 单选模式下，自定义单选框使用相同的 `groupName` 和 `v-model`，即可与内置选项互斥并同步选中值。`groupName` 在组件挂载后生成，挂载前为 `undefined`。自定义控件需显式绑定插槽提供的 `disabled` 才能随整组禁用。
 
@@ -795,43 +847,43 @@ AskUser 的每次交互都会先通过 `state:update` 请求更新状态，再�
 
 #### 推荐类型
 
-| 类型名                                | 类别 / 用途      | 说明                                      |
-| ------------------------------------- | ---------------- | ----------------------------------------- |
-| `BubbleProps`                         | 组件属性         | 单个 Bubble 的属性                        |
-| `BubbleListProps`                     | 组件属性         | BubbleList 的属性                         |
-| `BubbleProviderProps`                 | Provider 属性    | BubbleProvider 的属性                     |
-| `BubbleSlots`                         | 组件插槽         | Bubble 插槽                               |
-| `BubbleListSlots`                     | 组件插槽         | BubbleList 插槽                           |
-| `BubbleMessage`                       | 消息数据         | 消息基础类型                              |
-| `AskUserContent`                      | AskUser 内容     | `type: 'ask_user'` questions 内容项        |
-| `AskUserQuestion`                     | AskUser 配置     | 当前协议中的问题                              |
-| `AskUserQuestionOption`               | AskUser 配置     | 当前协议中的选项                              |
-| `AskUserStatus`                       | AskUser 状态     | AskUser 的交互状态                        |
+| 类型名                                | 类别 / 用途      | 说明                                        |
+| ------------------------------------- | ---------------- | ------------------------------------------- |
+| `BubbleProps`                         | 组件属性         | 单个 Bubble 的属性                          |
+| `BubbleListProps`                     | 组件属性         | BubbleList 的属性                           |
+| `BubbleProviderProps`                 | Provider 属性    | BubbleProvider 的属性                       |
+| `BubbleSlots`                         | 组件插槽         | Bubble 插槽                                 |
+| `BubbleListSlots`                     | 组件插槽         | BubbleList 插槽                             |
+| `BubbleMessage`                       | 消息数据         | 消息基础类型                                |
+| `AskUserContent`                      | AskUser 内容     | `type: 'ask_user'` questions 内容项         |
+| `AskUserQuestion`                     | AskUser 配置     | 当前协议中的问题                            |
+| `AskUserQuestionOption`               | AskUser 配置     | 当前协议中的选项                            |
+| `AskUserStatus`                       | AskUser 状态     | AskUser 的交互状态                          |
 | `AskUserState`                        | AskUser 状态     | AskUser 在消息 `state.askUser` 中保存的状态 |
 | `AskUserStateMap`                     | AskUser 状态     | 多个 AskUser 按交互 ID 保存的状态集合       |
-| `AskUserStateValue`                   | AskUser 状态     | 单个状态或多个状态集合                     |
-| `BubbleErrorInfo`                     | 错误数据         | 消息错误信息                              |
-| `BubbleErrorRendererProps`            | 渲染器属性       | 消息级错误渲染器接收的属性                |
-| `BubbleMessageGroup`                  | 分组数据         | BubbleList 分组结果                       |
-| `ChatMessageContent`                  | 内容数据         | 字符串或内容项数组                        |
-| `ChatMessageContentItem`              | 内容数据         | 带 `type` 的可扩展内容项                  |
-| `ToolCall`                            | 工具调用数据     | OpenAI 风格工具调用                       |
-| `BubbleRoleConfig`                    | 角色配置         | BubbleList 的角色默认配置                 |
-| `BubbleAttributes`                    | 渲染器属性映射   | 渲染器 attributes 基础映射                |
-| `BubbleBoxRendererContext`            | 渲染器上下文     | Box 渲染器匹配时的完整内容上下文          |
-| `BubbleBoxRendererAttributeMap`       | 渲染器属性映射   | Box 渲染器 attributes 映射                |
-| `BubbleBoxRendererAttributesResolver` | 渲染器回调       | 动态 Box 匹配规则 attributes 解析函数     |
-| `BubbleBoxAttributesResolver`         | Provider 回调    | 动态 Provider Box attributes 解析函数     |
-| `BubbleContentAttributesResolver`     | Provider 回调    | 动态 Provider Content attributes 解析函数 |
-| `BubbleBoxAttributesConfig`           | Provider 配置    | 静态或动态 Box attributes 配置            |
-| `BubbleContentAttributesConfig`       | Provider 配置    | 静态或动态 Content attributes 配置        |
-| `BubbleBoxRendererMatch`              | 渲染器配置       | Box 渲染器匹配规则                        |
-| `BubbleContentRendererMatch`          | 渲染器配置       | Content 渲染器匹配规则                    |
-| `BubbleBoxRendererProps`              | 渲染器属性       | 自定义 Box 渲染器接收的属性               |
-| `BubbleContentRendererProps`          | 渲染器属性       | 自定义 Content 渲染器接收的属性           |
-| `BubbleEvent`                         | 事件数据         | 渲染器向 Bubble 发出的事件                |
-| `UseAutoScrollOptions`                | 组合式函数参数   | 自动滚动对象参数                          |
-| `UseAutoScrollReturn`                 | 组合式函数返回值 | 自动滚动的动作与边界状态                  |
+| `AskUserStateValue`                   | AskUser 状态     | 单个状态或多个状态集合                      |
+| `BubbleErrorInfo`                     | 错误数据         | 消息错误信息                                |
+| `BubbleErrorRendererProps`            | 渲染器属性       | 消息级错误渲染器接收的属性                  |
+| `BubbleMessageGroup`                  | 分组数据         | BubbleList 分组结果                         |
+| `ChatMessageContent`                  | 内容数据         | 字符串或内容项数组                          |
+| `ChatMessageContentItem`              | 内容数据         | 带 `type` 的可扩展内容项                    |
+| `ToolCall`                            | 工具调用数据     | OpenAI 风格工具调用                         |
+| `BubbleRoleConfig`                    | 角色配置         | BubbleList 的角色默认配置                   |
+| `BubbleAttributes`                    | 渲染器属性映射   | 渲染器 attributes 基础映射                  |
+| `BubbleBoxRendererContext`            | 渲染器上下文     | Box 渲染器匹配时的完整内容上下文            |
+| `BubbleBoxRendererAttributeMap`       | 渲染器属性映射   | Box 渲染器 attributes 映射                  |
+| `BubbleBoxRendererAttributesResolver` | 渲染器回调       | 动态 Box 匹配规则 attributes 解析函数       |
+| `BubbleBoxAttributesResolver`         | Provider 回调    | 动态 Provider Box attributes 解析函数       |
+| `BubbleContentAttributesResolver`     | Provider 回调    | 动态 Provider Content attributes 解析函数   |
+| `BubbleBoxAttributesConfig`           | Provider 配置    | 静态或动态 Box attributes 配置              |
+| `BubbleContentAttributesConfig`       | Provider 配置    | 静态或动态 Content attributes 配置          |
+| `BubbleBoxRendererMatch`              | 渲染器配置       | Box 渲染器匹配规则                          |
+| `BubbleContentRendererMatch`          | 渲染器配置       | Content 渲染器匹配规则                      |
+| `BubbleBoxRendererProps`              | 渲染器属性       | 自定义 Box 渲染器接收的属性                 |
+| `BubbleContentRendererProps`          | 渲染器属性       | 自定义 Content 渲染器接收的属性             |
+| `BubbleEvent`                         | 事件数据         | 渲染器向 Bubble 发出的事件                  |
+| `UseAutoScrollOptions`                | 组合式函数参数   | 自动滚动对象参数                            |
+| `UseAutoScrollReturn`                 | 组合式函数返回值 | 自动滚动的动作与边界状态                    |
 
 #### 已弃用类型
 
@@ -1110,7 +1162,7 @@ type BubbleMessageGroup = {
 | ---------------------------------- | ---------------------- | ---------------------------------- |
 | `--tr-bubble-tool-call-bg`         | 工具调用背景色         | `var(--tr-container-bg-default-2)` |
 | `--tr-bubble-tool-call-space-y`    | 工具调用之间的垂直间距 | `8px`                              |
-| `--tr-bubble-tool-call-min-width`  | 工具调用最小宽度       | `280px`                           |
+| `--tr-bubble-tool-call-min-width`  | 工具调用最小宽度       | `280px`                            |
 | `--tr-bubble-tool-call-max-width`  | 工具调用最大宽度       | `unset`                            |
 | `--tr-bubble-tool-call-max-height` | 工具调用详情最大高度   | `300px`                            |
 | `--tr-bubble-tool-key-color`       | JSON 键名颜色          | 浅色 `#922`；深色 `#ff6b6b`        |

@@ -7,6 +7,7 @@ export function getBubbleMessageGroups(
   groupStrategy?: BubbleListProps['groupStrategy'],
   dividerRole?: string,
   roleConfigs?: Record<string, BubbleRoleConfig>,
+  fallbackRole = 'assistant',
 ): BubbleMessageGroup[] {
-  return groupMessages(messages, groupStrategy, dividerRole, roleConfigs)
+  return groupMessages(messages, groupStrategy, dividerRole, roleConfigs, fallbackRole)
 }

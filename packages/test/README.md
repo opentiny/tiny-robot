@@ -89,7 +89,7 @@ VIS-03（`attachments/no-wrap-end`）在只读模式下先验收亮暗窄屏的�
 
 Attachments 与 DragOverlay 的共享用例当前只运行 `vue` 项目。PR3、PR4 接入对应 React 和 Angular 场景后，分别从 `vueBaselineSpecs` 移除对应 spec。
 
-### 验证 Bubble 迁移前基线
+### 验证 Bubble 气泡与消息列表
 
 按[气泡组件契约](../core/src/bubble/SPEC.md)核对消息、渲染器、列表及调用方。在仓库根目录完成 `pnpm build:multi-framework` 后运行以下命令。
 
@@ -98,11 +98,13 @@ pnpm type-check
 pnpm -F tiny-robot-test type-check:ct
 pnpm -F tiny-robot-test test:ct component/bubble/ component/chat/ChatBubble component/chat/ChatRendererScroll component/chat/ChatRenderContext
 pnpm -F tiny-robot-test test:e2e src/bubble/ src/layout/specs/main-scrollbar.spec.ts
-pnpm -F tiny-robot-test test:multi-framework --project=vue bubble.e2e.spec.ts
-VISUAL_PROJECTS=vue pnpm test:visual:docker --grep 'bubble/'
+pnpm -F tiny-robot-test test:multi-framework bubble
+pnpm test:visual:docker --grep 'bubble/'
 ```
 
-`basic-roles` 保留默认角色布局。`mixed-roles` 使用 `roleConfigs` 验证头像、对齐和分框。亮暗主题下，`tool-call` 和 `loading-error` 仅比对桌面端，其他 7 个场景覆盖桌面端和移动端，共 32 张基线图。`multipart` 验收多段消息中的思考详情、工具状态、分框页脚和错误提示。更新截图时请按[视觉基线流程](../../.agents/skills/multi-framework-component-dev/references/testing-standard.md#新增和更新视觉基线)生成并审核候选图。
+`bubble.e2e.spec.ts` 在三个消费端验收分组与索引、属性覆盖、加载、图片、滚动和卸载清理。`bubble-advanced.e2e.spec.ts` 在 Vue 验收 Markdown、思考、工具和 AskUser。两组用例都由上面的 `bubble` 过滤条件选中。
+
+三个消费端共用 `basic-roles`、`mixed-roles`、`loading-error` 的 10 张图。`basic-roles` 保留默认角色布局。`mixed-roles` 使用 `roleConfigs` 验证头像、对齐和分框。Vue 在亮暗主题下的 `tool-call` 和 `loading-error` 仅比对桌面端，其他 7 个场景覆盖桌面端和移动端，共 32 张基线图。`multipart` 验收多段消息中的思考详情、工具状态、分框页脚和错误提示。更新截图时请按[视觉基线流程](../../.agents/skills/multi-framework-component-dev/references/testing-standard.md#新增和更新视觉基线)生成并审核候选图。
 
 ### 运行带界面的测试
 

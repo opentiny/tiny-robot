@@ -12,7 +12,8 @@ async function routeVue(context: BrowserContext, base: string) {
   if (workspace || process.env.PLAYGROUND_LIVE_CDN === '1') return
   if (!modules) {
     modules = await buildWorkspaceModules({
-      '@opentiny/tiny-robot': 'TrAnchor, TrModelSelector, TrThemeProvider, useTheme',
+      '@opentiny/tiny-robot':
+        'TrAnchor, TrModelSelector, TrThemeProvider, useTheme, TrBubbleList, TrBubbleProvider, BubbleRenderers',
       '@opentiny/tiny-robot-svgs': 'IconAi, IconAtom, IconThink, IconArrowDown',
     })
   }
@@ -21,6 +22,7 @@ async function routeVue(context: BrowserContext, base: string) {
 
 const examples = {
   anchor: ['basic', 'search'],
+  bubble: ['transcript'],
   theme: ['basic', 'color-mode', 'nested', 'storage'],
   'model-selector': ['basic', 'search', 'feature', 'variants', 'trigger-text', 'trigger', 'slots', 'controlled'],
 } as const
@@ -32,7 +34,7 @@ for (const [framework, label, entry] of [
 ] as const) {
   for (const [component, demos] of Object.entries(examples)) {
     for (const [index, title] of demos.entries()) {
-      const coverage = title === 'basic' || title === 'storage' ? {} : { tag: '@full-example' }
+      const coverage = ['basic', 'storage', 'transcript'].includes(title) ? {} : { tag: '@full-example' }
       const dependency =
         component === 'anchor'
           ? 'chapters.ts'
@@ -94,6 +96,12 @@ for (const [framework, label, entry] of [
         if (dependency) await expect(page.getByRole('tab', { name: dependency })).toBeVisible()
 
         const preview = page.getByTitle('Playground 预览').contentFrame()
+        if (component === 'bubble') {
+          await expect(preview.getByText('请查一下周三的会议。')).toBeVisible()
+          await expect(preview.getByText('上午有一次例会。')).toBeVisible()
+          await expect(preview.getByRole('alert')).toHaveText('下午的日程加载失败。')
+          return
+        }
         if (component === 'theme') {
           await expect(page.getByRole('textbox', { name: '源码' })).toContainText('ThemeProvider')
           await checkTheme(preview, title)

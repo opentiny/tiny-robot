@@ -183,3 +183,32 @@ export type BubbleEvent =
       name: string
       payload?: unknown
     }
+
+/** 渲染身份仅用于视图复用，事件使用分组保存的消息下标。 */
+export type BubbleViewMessage = BubbleRenderMessage & BubbleMessageIdentity
+
+export interface BubbleViewSlot {
+  messages: BubbleViewMessage[]
+  role?: string
+  messageIndexes?: number[]
+  contentIndex?: number
+}
+
+export interface BubbleViewRole<Avatar, Box, Content> {
+  avatar?: Avatar
+  placement?: 'start' | 'end'
+  shape?: 'corner' | 'rounded' | 'none'
+  hidden?: boolean
+  fallbackBoxRenderer?: Box
+  fallbackContentRenderer?: Content
+}
+
+export interface BubbleViewContent<Body> {
+  message: BubbleViewMessage
+  content: BubbleContentItem
+  contentIndex: number
+  attributes: BubbleAttributes
+  store: Record<string, unknown>
+  emit: (event: BubbleEvent) => void
+  renderContent: (message: BubbleViewMessage) => Body
+}

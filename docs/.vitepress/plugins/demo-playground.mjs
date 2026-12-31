@@ -6,6 +6,7 @@ import { componentImports } from '../playground/assets.mjs'
 export const playgroundExamples = [
   'counter-basic',
   'anchor-basic',
+  'bubble-transcript',
   'anchor-search',
   'theme-provider-basic',
   'theme-provider-color-mode',

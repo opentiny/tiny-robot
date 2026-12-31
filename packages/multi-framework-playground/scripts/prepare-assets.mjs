@@ -12,7 +12,7 @@ export async function prepareRuntimes(entryPoints, external = []) {
     absWorkingDir: fileURLToPath(new URL('.', import.meta.url)),
     entryPoints,
     external,
-    loader: { '.css': 'text' },
+    loader: { '.css': 'text', '.jpg': 'dataurl' },
     outdir: 'vendor',
     write: false,
     bundle: true,
