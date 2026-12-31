@@ -2,10 +2,8 @@ import { isVNode } from 'vue'
 import { Schema } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
 import { expect, test } from '@playwright/experimental-ct-vue'
-import { findTextRange } from '../../../components/src/sender/extensions/utils/position'
-import { syncAutoComplete } from '../../../components/src/sender/extensions/suggestion/utils/filter'
-import { processHighlights } from '../../../components/src/sender/extensions/suggestion/utils/highlight'
-import { countGraphemes } from '../../../components/src/sender/utils/countGraphemes'
+import { findTextRange, syncAutoComplete, processHighlights } from '@opentiny/tiny-robot-core/sender/editor'
+import { countGraphemes } from '@opentiny/tiny-robot-core/sender'
 import { normalizeTooltipContent } from '../../../components/src/sender-actions/utils/tooltip'
 
 const schema = new Schema({

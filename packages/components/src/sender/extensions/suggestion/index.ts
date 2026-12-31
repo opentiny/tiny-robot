@@ -10,10 +10,7 @@ import type { SenderSuggestionItem, SuggestionOptions } from './types'
 
 // ===== 导出扩展类和工具 =====
 export { Suggestion } from './extension'
-export { SuggestionPluginKey } from './plugin'
 export * from './types'
-export { syncAutoComplete } from './utils/filter'
-export { processHighlights, highlightSuggestionText, convertHighlightsArrayToTextParts } from './utils/highlight'
 
 // ===== 便捷函数 =====
 

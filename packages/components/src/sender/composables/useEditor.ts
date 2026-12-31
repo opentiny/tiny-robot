@@ -4,13 +4,16 @@
 
 import { ref, watch, onBeforeUnmount, nextTick, toRef } from 'vue'
 import { useEditor as useTiptapEditor } from '@tiptap/vue-3'
-import { createSenderEditorExtensions, handleSenderPlainTextPaste } from '@opentiny/tiny-robot-core/sender/editor'
-import type { SenderEmits, UseEditorReturn } from '../index.type'
-import type { SenderPropsWithDefaults } from '../index.vue'
 import { Extension, type JSONContent } from '@tiptap/core'
 import { Plugin } from '@tiptap/pm/state'
-import { getTextFromParagraphs } from '../extensions/utils/paragraphs'
-import { NODE_TYPE_NAMES } from '../extensions/constants'
+import {
+  createSenderEditorExtensions,
+  getTextFromParagraphs,
+  handleSenderPlainTextPaste,
+  NODE_TYPE_NAMES,
+} from '@opentiny/tiny-robot-core/sender/editor'
+import type { SenderEmits, UseEditorReturn } from '../index.type'
+import type { SenderPropsWithDefaults } from '../index.vue'
 
 /**
  * 编辑器 Hook
@@ -28,6 +31,7 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
   const hasPendingModelValue = ref(false)
   let formatChangedDuringComposition = false
   let pendingModelTimer: ReturnType<typeof setTimeout> | undefined
+  let emittedModel: { text: string } | undefined
 
   // 将 placeholder 转换为响应式引用
   const placeholderRef = toRef(props, 'placeholder')
@@ -109,6 +113,7 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
               const currentEditor = editor.value
               if (!currentEditor || currentEditor.isDestroyed) return
               if (isComposing.value || currentEditor.view.composing) return
+              if (!hasPendingModelValue.value) return
 
               hasPendingModelValue.value = false
               const externalValue =
@@ -143,8 +148,14 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
     },
     onUpdate: (props) => {
       const text = getTextFromParagraphs(props.editor)
+      const update = { text }
+      emittedModel = update
       emit('update:modelValue', text)
       emit('input', text)
+      // 只在本轮 Vue 回写内识别编辑器发出的值，避免屏蔽之后的宿主清空。
+      nextTick(() => {
+        if (emittedModel === update) emittedModel = undefined
+      })
     },
     onFocus: (props) => {
       emit('focus', props.event as FocusEvent)
@@ -160,6 +171,17 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
     ([newValue, format], [, previousFormat]) => {
       const currentEditor = editor.value
       if (!currentEditor || currentEditor.isDestroyed) return
+      const comparableModel = format === 'html' || newValue === undefined ? newValue : normalizeLineEndings(newValue)
+      if (
+        emittedModel &&
+        comparableModel === emittedModel.text &&
+        format === previousFormat &&
+        !formatChangedDuringComposition
+      ) {
+        hasPendingModelValue.value = false
+        return
+      }
+      emittedModel = undefined
       if (isComposing.value || currentEditor.view.composing || pendingModelTimer !== undefined) {
         hasPendingModelValue.value = true
         formatChangedDuringComposition ||= format !== previousFormat
@@ -168,7 +190,7 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
 
       const currentText = getTextFromParagraphs(currentEditor)
       const value = newValue ?? (format !== previousFormat ? currentText : '')
-      const comparableValue = format === 'html' ? value : normalizeLineEndings(value)
+      const comparableValue = comparableModel ?? value
       if (comparableValue !== currentText || (format !== previousFormat && newValue !== undefined)) {
         currentEditor.commands.setContent(valueContent(value), { emitUpdate: false })
       }

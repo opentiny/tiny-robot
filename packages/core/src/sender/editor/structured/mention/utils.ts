@@ -3,7 +3,7 @@
  */
 
 import type { Editor } from '@tiptap/core'
-import type { MentionItem, MentionStructuredItem } from './types'
+import type { MentionItem, MentionStructuredItem } from '../types'
 import { NODE_TYPE_NAMES, USER_API_TYPES } from '../constants'
 import { forEachParagraph, getTextFromParagraphs } from '../utils/paragraphs'
 
@@ -43,6 +43,7 @@ export function getMentions(editor: Editor): MentionItem[] {
  * // 如果配置了 char: '#'，则返回：#代码分析 hello world #文本分析 12315
  */
 export function getTextWithMentions(editor: Editor): string {
+  // Mention 的 renderText 使用扩展配置的 char 和节点 label。
   const text = getTextFromParagraphs(editor)
   let start = 0
   while (start < text.length && edgeWhitespace.test(text[start])) start++

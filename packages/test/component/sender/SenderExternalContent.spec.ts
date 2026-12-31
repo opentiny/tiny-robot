@@ -8,6 +8,29 @@ async function removeDefaultExternalSources(component: { getByTestId: (id: strin
 }
 
 test.describe('Sender external content registration', () => {
+  for (const tokenWith of ['mention', 'template'] as const) {
+    test(`submits custom node text and registered content with ${tokenWith} enabled`, async ({ mount }) => {
+      const component = await mount(SenderContentRegistrationFixture, { props: { tokenWith } })
+      await component.getByTestId('toggle-attachments').click()
+      await component.getByTestId('sender-submit-button').click()
+
+      await expect(component.getByTestId('last-submit')).toHaveText(
+        '["[token]",null,{"externalPayloads":[{"source":"source-a","payload":"registered"}]}]',
+      )
+    })
+  }
+
+  test('submits registered content with an empty template block and no placeholder text', async ({ mount }) => {
+    const component = await mount(SenderContentRegistrationFixture, { props: { emptyTemplate: true } })
+    await component.getByTestId('toggle-attachments').click()
+    await expect(component.getByTestId('sender-template-field')).toBeVisible()
+    await component.getByTestId('sender-submit-button').click()
+
+    await expect(component.getByTestId('last-submit')).toHaveText(
+      '["",[{"type":"block","content":""}],{"externalPayloads":[{"source":"source-a","payload":"registered"}]}]',
+    )
+  })
+
   test('EXT-01 allows hasExternalContent to submit empty editor text without a clear button', async ({ mount }) => {
     const component = await mount(SenderContentRegistrationFixture)
     await removeDefaultExternalSources(component)
@@ -19,6 +42,19 @@ test.describe('Sender external content registration', () => {
     ).toHaveCount(0)
     await component.getByTestId('sender-root').locator('.tr-sender-submit-button').click()
     await expect(component.getByTestId('last-submit')).toHaveText('["",null]')
+  })
+
+  test('submits registered content with empty text after trimming a Mention draft', async ({ mount, page }) => {
+    const component = await mount(SenderContentRegistrationFixture, { props: { tokenWith: 'mention' } })
+    await component.getByTestId('toggle-attachments').click()
+    const editor = component.getByTestId('sender-root').locator('[contenteditable="true"]')
+    await editor.press('ControlOrMeta+A')
+    await page.keyboard.insertText('   ')
+    await component.getByTestId('sender-submit-button').click()
+
+    await expect(component.getByTestId('last-submit')).toHaveText(
+      '["",[{"type":"text","content":"   "}],{"externalPayloads":[{"source":"source-a","payload":"registered"}]}]',
+    )
   })
 
   test('COMPACT-EXT-EMPTY submits a Ref string then excludes empty string array and object', async ({ mount }) => {

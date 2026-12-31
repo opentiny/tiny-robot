@@ -176,14 +176,18 @@ function assertInstalledManifests(consumerDirectory) {
 function assertInstalledCoreEditor(consumerDirectory) {
   const editorEntry = '@opentiny/tiny-robot-core/sender/editor'
   const require = createRequire(path.join(consumerDirectory, 'package.json'))
-  assert.equal(require(editorEntry).createSenderEditorExtensions()[0].name, 'doc')
+  const { BaseMention, BaseTemplate, createSenderEditorExtensions, getSenderSubmission } = require(editorEntry)
+  assert.equal(createSenderEditorExtensions()[0].name, 'doc')
+  assert.equal(BaseMention.name, 'mention')
+  assert.equal(BaseTemplate.name, 'template')
+  assert.equal(typeof getSenderSubmission, 'function')
   run(
     process.execPath,
     [
       '--input-type=module',
       '-e',
-      `import { createSenderEditorExtensions } from '${editorEntry}'; ` +
-        "if (createSenderEditorExtensions()[0].name !== 'doc') throw new Error('Sender editor ESM entry mismatch');",
+      `import { BaseMention, BaseTemplate, createSenderEditorExtensions, getSenderSubmission } from '${editorEntry}'; ` +
+        "if (createSenderEditorExtensions()[0].name !== 'doc' || BaseMention.name !== 'mention' || BaseTemplate.name !== 'template' || typeof getSenderSubmission !== 'function') throw new Error('Sender editor ESM entry mismatch');",
     ],
     { cwd: consumerDirectory },
   )
@@ -214,8 +218,14 @@ import type { TrSenderCompat } from '@opentiny/tiny-robot'
 // @ts-expect-error The removed deep entry must not have declarations either.
 import type Compat from '@opentiny/tiny-robot/dist/sender-compat/index.js'
 const props: SenderProps = { modelValue: 'Hello' }
+const mention = Sender.mention([{ id: 'ada', label: 'Ada', value: 'ada' }])
+const suggestion = Sender.suggestion([])
+const template = Sender.template([{ type: 'block', content: 'draft' }])
+declare const sender: InstanceType<typeof Sender>
+sender.editor?.commands.insertMention({ label: 'Ada', value: 'ada' })
+sender.editor?.commands.setTemplateData([{ type: 'select', content: '', options: [] }])
 void [Sender, TrSender, ActionButton, SubmitButton, ClearButton, UploadButton, VoiceButton,
-  WordCounter, DefaultActionButtons, useSenderContentRegistration, props]
+  WordCounter, DefaultActionButtons, useSenderContentRegistration, props, mention, suggestion, template]
 `,
   )
   const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc')

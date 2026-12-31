@@ -47,6 +47,11 @@ const attachmentsB = ref<Attachment[]>([
 const templateA = Sender.Template.configure({ items: twoSelectItems })
 const templateB = Sender.Template.configure({ items: oneSelectItems })
 
+const updateOptionsA = () => {
+  const item = twoSelectItems.value[0]
+  if (item.type === 'select') item.options = [{ label: 'A 新选项', value: 'new-a' }]
+}
+
 type SubmitArgs = [string, StructuredData?, SenderSubmitExtra?]
 
 const recordSubmit = (target: 'a' | 'b', args: SubmitArgs) => {
@@ -65,6 +70,9 @@ const handleSubmitB = (...args: SubmitArgs) => recordSubmit('b', args)
 
 <template>
   <main>
+    <button v-if="props.scenario === 'extension'" data-testid="update-options-a" type="button" @click="updateOptionsA">
+      update A options
+    </button>
     <button v-if="props.scenario === 'unmount'" data-testid="unmount-second" type="button" @click="showB = false">
       unmount B
     </button>

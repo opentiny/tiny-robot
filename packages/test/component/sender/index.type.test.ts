@@ -75,6 +75,9 @@ sender.blur()
 sender.submit()
 sender.clear()
 sender.cancel()
+sender.editor?.commands.insertMention({ label: 'Ada', value: 'engineer' }) satisfies boolean | undefined
+sender.editor?.commands.setTemplateData(items) satisfies boolean | undefined
+sender.editor?.commands.insertTemplateSelect({ options: [{ label: 'One', value: 'one' }] })
 useSenderContext().canSubmit.value satisfies boolean
 // @ts-expect-error Sender only accepts the documented modes.
 const wrongMode: typeof props.mode = 'auto'

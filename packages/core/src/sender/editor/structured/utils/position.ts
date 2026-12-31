@@ -5,6 +5,19 @@
  */
 
 import type { Selection } from '@tiptap/pm/state'
+import type { ResolvedPos } from '@tiptap/pm/model'
+
+export function getTextRun($pos: ResolvedPos): { from: number; to: number } {
+  const { parent, parentOffset } = $pos
+  let from = 0
+  let to = parent.content.size
+  parent.forEach((node, offset) => {
+    if (node.isText) return
+    if (offset < parentOffset) from = offset + node.nodeSize
+    else if (offset < to) to = offset
+  })
+  return { from, to }
+}
 
 /**
  * 查找触发字符的位置和查询文本
@@ -36,7 +49,8 @@ export function findTextRange(
   }
 
   // 获取光标前的文本内容（从当前文本块开始到光标位置）
-  const textBefore = $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc')
+  const run = getTextRun($from)
+  const textBefore = $from.parent.textBetween(run.from, $from.parentOffset)
 
   // 查找最后一个触发字符的位置
   const lastCharIndex = textBefore.lastIndexOf(char)
@@ -55,7 +69,9 @@ export function findTextRange(
   }
 
   // 计算绝对位置范围
-  const from = $from.start() + lastCharIndex
+  // Inline container boundaries occupy document positions without contributing
+  // characters to textBetween. Resolve the matched text offset back to the node.
+  const from = $from.start() + run.from + lastCharIndex
   const to = $from.pos
 
   return {

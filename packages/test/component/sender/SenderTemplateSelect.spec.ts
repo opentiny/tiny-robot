@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
 import SenderExtensionsFixture from './fixtures/SenderExtensions.fixture.vue'
+import SenderEditorFixture from './fixtures/SenderEditor.fixture.vue'
 
 const triggers = (component: { locator: (selector: string) => import('@playwright/test').Locator }) =>
   component.locator('.template-select__trigger')
@@ -8,6 +9,96 @@ const dropdown = (page: import('@playwright/test').Page) => page.locator('.templ
 const options = (page: import('@playwright/test').Page) => page.locator('.template-select__option')
 
 test.describe('Sender TemplateSelect', () => {
+  for (const appendTarget of ['body', 'selector'] as const) {
+    test(`closes only the disabled Sender menu mounted in ${appendTarget}`, async ({ mount, page }) => {
+      const props = { kind: 'template', templateScenario: 'two-selects', appendTarget, withSecondSender: true } as const
+      const component = await mount(SenderExtensionsFixture, { props })
+      const trigger = triggers(component.getByTestId('sender-root')).first()
+      const otherTrigger = triggers(component.getByTestId('second-sender')).first()
+      const ownMenu = page.locator(
+        appendTarget === 'body'
+          ? 'body > .template-select__dropdown'
+          : '#sender-template-selector-target .template-select__dropdown',
+      )
+      const otherMenu = page.locator('#sender-template-element-target .template-select__dropdown')
+      const editor = component.getByTestId('sender-root').locator('.tiptap')
+      const before = await component.getByTestId('node-summary').textContent()
+
+      await otherTrigger.dispatchEvent('mousedown')
+      await trigger.dispatchEvent('mousedown')
+      await expect(ownMenu).toBeVisible()
+      await expect(otherMenu).toBeVisible()
+      await editor.press('ArrowDown')
+      const option = await ownMenu.getByText('第二个', { exact: true }).elementHandle()
+      await component.update({ props: { ...props, disabled: true } })
+      await option?.dispatchEvent('mousedown')
+      await expect(ownMenu).toHaveCount(0)
+      await editor.press('Enter')
+      await trigger.dispatchEvent('mousedown')
+      await expect(ownMenu).toHaveCount(0)
+      await expect(component.getByTestId('node-summary')).toHaveText(before!)
+      await expect(component.getByTestId('submit-count')).toHaveText('0')
+      await expect(otherMenu).toBeVisible()
+      await otherMenu.getByText('第二个', { exact: true }).click()
+      await expect(otherTrigger).toHaveText('第二个')
+
+      await component.update({ props: { ...props, disabled: false } })
+      await trigger.click()
+      await expect(ownMenu).toBeVisible()
+      await editor.press('ArrowDown')
+      await editor.press('Enter')
+      await expect(ownMenu).toHaveCount(0)
+      await expect(trigger).toHaveText('第一个')
+    })
+  }
+
+  for (const attrs of [' data-id="shared"', '']) {
+    test(`tracks each opened select ${attrs ? 'with duplicate IDs' : 'without IDs'}`, async ({ mount, page }) => {
+      const component = await mount(SenderEditorFixture, {
+        props: {
+          extension: 'template',
+          valueFormat: 'html',
+          defaultValue: `<p><span data-template-select${attrs} data-placeholder="First" data-options='[{"label":"Alpha","value":"a"}]'></span> / <span data-template-select${attrs} data-placeholder="Second" data-options='[{"label":"Beta","value":"b"}]'></span></p>`,
+        },
+      })
+      const editor = component.getByTestId('sender-root').locator('[contenteditable="true"]')
+      const alpha = page.getByText('Alpha', { exact: true })
+      const beta = page.getByText('Beta', { exact: true })
+      await editor.getByText('First', { exact: true }).dispatchEvent('mousedown')
+      await expect(alpha).toBeVisible()
+      await editor.getByText('Second', { exact: true }).dispatchEvent('mousedown')
+      await expect(alpha).toHaveCount(0)
+      await expect(beta).toBeVisible()
+      await component.getByTestId('placeholder-input').press('Enter')
+      await expect(beta).toBeVisible()
+      await editor.press('ArrowDown')
+      await editor.press('Enter')
+      await expect(beta).toHaveCount(1)
+      await expect(editor.getByText('First', { exact: true })).toBeVisible()
+      await expect(editor.getByText('Beta', { exact: true })).toBeVisible()
+      await expect(component.getByTestId('submit-count')).toHaveText('0')
+
+      await editor.getByText('Beta', { exact: true }).dispatchEvent('mousedown')
+      await expect(beta).toHaveCount(2)
+      await editor.press('End')
+      await editor.press('Backspace')
+      await expect(beta).toHaveCount(0)
+      await editor.press('Enter')
+      await expect(component.getByTestId('submit-count')).toHaveText('1')
+    })
+  }
+
+  test('updates a plain array template only through the host command', async ({ mount }) => {
+    const component = await mount(SenderExtensionsFixture, {
+      props: { kind: 'template', templateScenario: 'two-selects', plainTemplateItems: true },
+    })
+    await expect(triggers(component)).toHaveCount(0)
+    await component.getByTestId('set-template-mixed').click()
+    await expect(triggers(component)).toHaveCount(1)
+    await component.getByTestId('set-template-empty').click()
+    await expect(triggers(component)).toHaveCount(0)
+  })
+
   test('COMPACT-SELECT-TOGGLE opens without submitting and closes via trigger', async ({ mount, page }) => {
     const component = await mount(SenderExtensionsFixture, {
       props: { kind: 'template', templateScenario: 'two-selects' },
@@ -70,6 +161,17 @@ test.describe('Sender TemplateSelect', () => {
     await trigger.press('Enter')
     await expect(dropdown(page)).toHaveCount(0)
     await expect(trigger.locator('.template-select__text')).toHaveText('选择一')
+  })
+
+  test('leaves Tab to browser focus navigation when the template select is closed', async ({ mount }) => {
+    const component = await mount(SenderExtensionsFixture, {
+      props: { kind: 'template', templateScenario: 'two-selects' },
+    })
+    const editor = component.getByTestId('sender-root').locator('[contenteditable="true"]')
+
+    await editor.press('Shift+Tab')
+    await expect(editor).not.toBeFocused()
+    await expect(component.getByTestId('submit-count')).toHaveText('0')
   })
 
   test('SELECT-11 removes the whole node with Backspace from its right boundary', async ({ mount }) => {

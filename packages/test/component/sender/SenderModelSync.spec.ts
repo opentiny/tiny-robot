@@ -142,21 +142,92 @@ test.describe('Sender model synchronization after composition', () => {
     await expect(component.locator('.tiptap')).toHaveText('external')
   })
 
-  test('clears a mention-only document when modelValue becomes undefined without echoing events', async ({ mount }) => {
+  test('applies a host restore after a different model value in the same Vue flush', async ({ mount }) => {
+    const component = await mount(SenderModelSyncFixture, { props: { restoreAfterOverride: true } })
+    const editor = component.locator('[contenteditable="true"]')
+
+    await editor.fill('draft')
+
+    await expect(component.getByTestId('model')).toHaveValue('draft')
+    await expect(editor).toHaveText('draft')
+    await expect(component.getByTestId('update-count')).toHaveText('1')
+    await expect(component.getByTestId('input-count')).toHaveText('1')
+  })
+
+  for (const duringPendingSync of [false, true]) {
+    test(`preserves a mention on v-model echo after removing the trailing space${duringPendingSync ? ' during pending IME sync' : ''}`, async ({
+      mount,
+      page,
+    }) => {
+      const component = await mount(SenderModelSyncFixture, { props: { withMention: true } })
+      const editor = component.locator('[contenteditable="true"]')
+      const mention = editor.getByText('@Model Sync User', { exact: true })
+      await expect(mention).toBeVisible()
+      await setModel(component, '')
+      await editor.pressSequentially('@Model')
+      await editor.press('Enter')
+      await expect(mention).toBeVisible()
+      await expect(component.getByTestId('model')).toHaveValue('@Model Sync User ')
+      await expect(component.getByTestId('editor-selection')).toHaveText('3')
+      const updates = Number(await component.getByTestId('update-count').textContent())
+      const inputs = Number(await component.getByTestId('input-count').textContent())
+
+      if (duringPendingSync) {
+        await editor.dispatchEvent('compositionstart')
+        await setModel(component, 'external')
+        await endComposition(editor)
+      }
+      await editor.press('Backspace')
+      await page.clock.runFor(30)
+
+      await expect(component.getByTestId('model')).toHaveValue('@Model Sync User')
+      await expect(mention).toBeVisible()
+      await expect(component.getByTestId('editor-selection')).toHaveText('2')
+      await expect(component.getByTestId('update-count')).toHaveText(String(updates + 1))
+      await expect(component.getByTestId('input-count')).toHaveText(String(inputs + 1))
+      await editor.press('Enter')
+      await expect(component.getByTestId('submit-count')).toHaveText('1')
+    })
+  }
+
+  test('silently clears a mention-only document after IME synchronization', async ({ mount, page }) => {
     const component = await mount(SenderModelSyncFixture, { props: { withMention: true } })
     const editor = component.locator('[contenteditable="true"]')
     const mention = editor.getByText('@Model Sync User', { exact: true })
     await expect(mention).toBeVisible()
 
-    await component.getByTestId('clear-model-to-undefined').click()
+    await editor.dispatchEvent('compositionstart')
+    await setModel(component, '')
+    await expect(mention).toBeVisible()
+    await endComposition(editor)
+    await page.clock.runFor(30)
 
     await expect(mention).toHaveCount(0)
     await expect(editor).toBeEmpty()
     await expect(component.getByTestId('update-count')).toHaveText('0')
     await expect(component.getByTestId('input-count')).toHaveText('0')
-    await editor.press('Enter')
-    await expect(component.getByTestId('submit-count')).toHaveText('0')
   })
+
+  for (const value of [undefined, '']) {
+    test(`clears a mention-only document when modelValue becomes ${JSON.stringify(value) ?? value} without echoing events`, async ({
+      mount,
+    }) => {
+      const component = await mount(SenderModelSyncFixture, { props: { withMention: true } })
+      const editor = component.locator('[contenteditable="true"]')
+      const mention = editor.getByText('@Model Sync User', { exact: true })
+      await expect(mention).toBeVisible()
+
+      if (value === undefined) await component.getByTestId('clear-model-to-undefined').click()
+      else await setModel(component, value)
+
+      await expect(mention).toHaveCount(0)
+      await expect(editor).toBeEmpty()
+      await expect(component.getByTestId('update-count')).toHaveText('0')
+      await expect(component.getByTestId('input-count')).toHaveText('0')
+      await editor.press('Enter')
+      await expect(component.getByTestId('submit-count')).toHaveText('0')
+    })
+  }
 
   test('normalizes CRLF model echoes before applying deferred composition updates', async ({ mount, page }) => {
     const component = await mount(SenderModelSyncFixture, {

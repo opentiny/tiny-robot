@@ -20,6 +20,82 @@ async function dispatchPaste(editor: import('@playwright/test').Locator, text?: 
 }
 
 test.describe('Sender editor behavior', () => {
+  test('submits intact text after deleting duplicate mentions', async ({ mount }) => {
+    const mention = '<span data-mention data-id="user-1" data-label="张三" data-value="user-123"></span>'
+    const component = await mount(SenderEditorFixture, {
+      props: { extension: 'mention', valueFormat: 'html', defaultValue: `<p>${mention} before ${mention}TAIL</p>` },
+    })
+    await component.getByTestId('delete-user-mention').click()
+    await component.getByTestId('submit').click()
+    await expect(component.getByTestId('submit-arg-count')).toHaveText('2')
+    await expect(component.getByTestId('submitted')).toHaveText(
+      JSON.stringify({ text: 'before TAIL', data: [{ type: 'text', content: ' before TAIL' }] }),
+    )
+  })
+
+  test('submits the original field when a mention query crosses it', async ({ mount, page }) => {
+    const component = await mount(SenderEditorFixture, {
+      props: {
+        extension: 'combined',
+        valueFormat: 'html',
+        defaultValue: '<p>#<span data-template data-id="field">张</span>三</p>',
+      },
+    })
+    const editor = component.getByTestId('sender-root').locator('[contenteditable="true"]')
+    await editor.press('End')
+    await expect(page.locator('.mention-list')).toHaveCount(0)
+    await editor.press('Enter')
+    await expect(component.getByTestId('submitted')).toHaveText(
+      JSON.stringify({
+        text: '#张三',
+        data: [
+          { type: 'text', content: '#' },
+          { type: 'block', content: '张' },
+          { type: 'text', content: '三' },
+        ],
+      }),
+    )
+  })
+
+  for (const [key, edge, original] of [
+    ['Backspace', 'End', 'X😀'],
+    ['Delete', 'Home', '😀X'],
+  ] as const) {
+    test(`preserves the text model and submit arguments after ${key} at a paragraph edge`, async ({ mount }) => {
+      const component = await mount(SenderEditorFixture, {
+        props: { extension: 'template', defaultValue: original },
+      })
+      const editor = component.getByTestId('sender-root').locator('[contenteditable="true"]')
+      const model = component.getByTestId('model-value')
+      await editor.press(edge)
+      await editor.press(key)
+      await expect(model).toHaveText('X')
+      await editor.press('ControlOrMeta+Z')
+      await expect(model).toHaveText(original)
+      await editor.press('ControlOrMeta+Shift+Z')
+      await expect(model).toHaveText('X')
+      await component.getByTestId('submit').click()
+      await expect(component.getByTestId('submit-arg-count')).toHaveText('2')
+      await expect(component.getByTestId('submitted')).toHaveText(
+        JSON.stringify({ text: 'X', data: [{ type: 'text', content: 'X' }] }),
+      )
+    })
+  }
+
+  test('deletes a selected grapheme and keeps neighboring text with Template enabled', async ({ mount, page }) => {
+    const component = await mount(SenderEditorFixture, {
+      props: { extension: 'template', defaultValue: 'A👩‍💻B' },
+    })
+    const editor = component.getByTestId('sender-root').locator('[contenteditable="true"]')
+    await editor.press('End')
+    await editor.press('ArrowLeft')
+    await editor.press('Shift+ArrowLeft')
+    await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe('👩‍💻')
+    await expect(component.getByTestId('selected-text')).toHaveText('👩‍💻')
+    await editor.press('Delete')
+    await expect(component.getByTestId('model-value')).toHaveText('AB')
+  })
+
   test('EDITOR-01 initializes and updates placeholder text', async ({ mount }) => {
     const component = await mount(SenderEditorFixture, { props: { placeholder: '初始占位' } })
     const editor = component.getByTestId('sender-root').locator('.ProseMirror')
@@ -224,18 +300,27 @@ test.describe('Sender editor behavior', () => {
         defaultValue: `<p><span data-mention data-id="user-1" data-label="张三" data-value="user-123">#张三</span>👨‍👩‍👧‍👦</p><p></p><p><span data-template data-id="field-1" data-content="é">é</span><span data-template-select data-id="select-1" data-value="x" data-options='[{"label":"X","value":"x"}]'></span></p>`,
       },
     })
-    await component.getByTestId('submit').click()
-    await expect(component.getByTestId('submitted')).toHaveText(
-      JSON.stringify({
-        text: '#张三👨‍👩‍👧‍👦\n\néx',
-        data: [
-          { type: 'mention', content: '张三', value: 'user-123' },
-          { type: 'text', content: '👨‍👩‍👧‍👦\n\n' },
-          { type: 'block', content: 'é' },
-          { type: 'select', content: 'x' },
-        ],
-      }),
-    )
+    const expected = JSON.stringify({
+      text: '#张三👨‍👩‍👧‍👦\n\néx',
+      data: [
+        { type: 'mention', content: '张三', value: 'user-123' },
+        { type: 'text', content: '👨‍👩‍👧‍👦\n\n' },
+        { type: 'block', content: 'é' },
+        { type: 'select', content: 'x' },
+      ],
+    })
+    const sender = component.getByTestId('sender-root')
+    const submit = [
+      () => component.getByTestId('submit').click(),
+      () => sender.locator('[contenteditable="true"]').press('Enter'),
+      () => sender.getByTestId('sender-submit-button').click(),
+    ]
+    for (const [index, send] of submit.entries()) {
+      await send()
+      await expect(component.getByTestId('submit-count')).toHaveText(String(index + 1))
+      await expect(component.getByTestId('submit-arg-count')).toHaveText('2')
+      await expect(component.getByTestId('submitted')).toHaveText(expected)
+    }
     await expect(component.getByTestId('sender-word-counter')).toHaveText('5/6')
   })
 

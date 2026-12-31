@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { NodeViewWrapper, NodeViewContent } from '@tiptap/vue-3'
-import { ZERO_WIDTH_CHAR } from '../utils'
+import { ZERO_WIDTH_CHAR } from '@opentiny/tiny-robot-core/sender/editor'
 
 interface NodeAttrs {
   id: string

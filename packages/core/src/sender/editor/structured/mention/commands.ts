@@ -3,8 +3,9 @@
  */
 
 import type { Editor } from '@tiptap/core'
-import { generateId } from '../utils'
-import type { MentionAttrs } from './types'
+import { closeHistory } from '@tiptap/pm/history'
+import { generateId } from '../utils/id-generator'
+import type { MentionAttrs } from '../types'
 import { NODE_TYPE_NAMES } from '../constants'
 
 /**
@@ -32,15 +33,18 @@ export const mentionCommands = {
    */
   deleteMention:
     (id: string) =>
-    ({ tr, state }: { tr: Editor['state']['tr']; state: Editor['state'] }) => {
-      let deleted = false
-      state.doc.descendants((node, pos) => {
+    ({ tr }: { tr: Editor['state']['tr'] }) => {
+      const ranges: Array<{ from: number; to: number }> = []
+      tr.doc.descendants((node, pos) => {
         if (node.type.name === NODE_TYPE_NAMES.MENTION && node.attrs.id === id) {
-          tr.delete(pos, pos + node.nodeSize)
-          deleted = true
+          ranges.push({ from: pos, to: pos + node.nodeSize })
           return false
         }
       })
-      return deleted
+      if (ranges.length > 0) {
+        closeHistory(tr)
+        for (const { from, to } of ranges.reverse()) tr.delete(from, to)
+      }
+      return ranges.length > 0
     },
 }
