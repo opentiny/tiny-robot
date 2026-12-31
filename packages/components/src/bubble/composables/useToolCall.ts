@@ -19,7 +19,7 @@ export const useToolCall = (
     {
       toolCall?: Record<string, ToolCallState>
     }
-  > & { toolCallIndex: number },
+  > & { toolCallIndex: number; resultMessage?: { content?: ChatMessageContent } },
 ) => {
   const toolCall = computed(() => {
     return props.message?.tool_calls?.[props.toolCallIndex]
@@ -67,6 +67,10 @@ export const useToolCall = (
     if (!toolCallId) {
       return undefined
     }
+    if (props.resultMessage)
+      return typeof props.resultMessage.content === 'string'
+        ? props.resultMessage.content
+        : JSON.stringify(props.resultMessage.content)
     return store.toolCallResults?.[toolCallId]
   })
 

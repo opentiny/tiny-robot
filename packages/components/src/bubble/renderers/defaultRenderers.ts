@@ -64,3 +64,6 @@ export const defaultContentRendererMatches: Array<BubbleContentRendererMatch> = 
 
 export const defaultFallbackBoxRenderer = markRaw(Box)
 export const defaultFallbackContentRenderer = markRaw(Text)
+
+export { Reasoning, Tools }
+export { default as Tool } from './Tool.vue'

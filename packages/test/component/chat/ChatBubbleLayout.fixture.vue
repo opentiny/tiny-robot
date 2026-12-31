@@ -3,11 +3,13 @@ import { h, markRaw } from 'vue'
 import TrChatUI from '../../../chat/src/ChatUI.vue'
 import type { ChatMessageItem, ChatUIOptions } from '../../../chat/src/types'
 
+const props = defineProps<{ collapse?: boolean }>()
 const ui: ChatUIOptions = {
   layout: { leftAside: false, rightAside: false },
   sender: false,
   bubble: {
     bubbleProvider: {
+      collapseIntermediateSteps: props.collapse,
       contentRendererMatches: [
         {
           find: (message) => message.id === 'custom',
@@ -31,7 +33,12 @@ const messages: ChatMessageItem[] = [
     state: { open: false, toolCall: { weather: { status: 'success' }, forecast: { status: 'success' } } },
   },
   { id: 'custom', role: 'assistant', content: 'Custom weather summary' },
-  { id: 'answer', role: 'assistant', content: 'Cloudy today.' },
+  {
+    id: 'answer',
+    role: 'assistant',
+    content: 'Cloudy today.',
+    metadata: { completedAt: 123, choices: [{ index: 0, finish_reason: 'stop' }] },
+  },
 ]
 </script>
 

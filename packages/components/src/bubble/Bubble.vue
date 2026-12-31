@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, ref, toValue } from 'vue'
+import BubbleContentSequence from './BubbleContentSequence.vue'
 import BubbleBoxWrapper from './BubbleBoxWrapper.vue'
 import BubbleContentWrapper from './BubbleContentWrapper.vue'
 import {
@@ -13,7 +14,7 @@ import {
   useCopyCleanup,
   resolveBubbleMessageContent,
 } from './composables'
-import { BUBBLE_LIST_CONTEXT_KEY } from './constants'
+import { BUBBLE_LIST_CONTEXT_KEY, BUBBLE_PART_OPTIONS_KEY } from './constants'
 import { createBubbleMessageKeyResolver } from './messageGroups'
 import type { BubbleEvent, BubbleMessage, BubbleMessageGroup, BubbleProps, BubbleSlots } from './index.type'
 
@@ -46,10 +47,12 @@ const messages = computed(() => {
     return messageGroup.value.messages
   }
 
-  const { role, content, reasoning_content, tool_calls, tool_call_id, name, id, loading, state } = props
-  return [{ role, content, reasoning_content, tool_calls, tool_call_id, name, id, loading, state }]
+  const { role, content, reasoning_content, tool_calls, tool_call_id, name, id, loading, state, metadata } = props
+  return [{ role, content, reasoning_content, tool_calls, tool_call_id, name, id, loading, state, metadata }]
 })
 
+const partOptions = inject(BUBBLE_PART_OPTIONS_KEY, undefined)
+const useParts = computed(() => !!partOptions?.partRendererMatches?.length || !!partOptions?.collapseIntermediateSteps)
 const messageKey = computed(() => createBubbleMessageKeyResolver(messages.value))
 const messageParts = computed(() =>
   messages.value.map((message) => {
@@ -130,24 +133,32 @@ if (!isInBubbleList) {
         </template>
         <template v-else>
           <BubbleBoxWrapper :role="props.role" :placement="props.placement" :shape="props.shape" :messages="messages">
-            <template
-              v-for="({ message, count, loadingGroup }, msgIndex) in messageParts"
-              :key="messageKey(message) ?? msgIndex"
-            >
-              <BubbleContentWrapper
-                v-for="(_, contentIndex) in count"
-                :loading-group="loadingGroup"
-                :key="`content-${contentIndex}`"
-                :message="message"
-                :content-index="contentIndex"
-                @state-change="emit('state-change', { ...$event, messageIndex: msgIndex })"
-                @bubble-event="emit('bubble-event', { ...$event, messageIndex: msgIndex })"
-              ></BubbleContentWrapper>
-              <component
-                v-if="errorRenderer && hasMessageError(message)"
-                :is="errorRenderer"
-                :message="message"
-              ></component>
+            <BubbleContentSequence
+              v-if="useParts"
+              :messages="messages"
+              @state-change="emit('state-change', $event)"
+              @bubble-event="emit('bubble-event', $event)"
+            />
+            <template v-else>
+              <template
+                v-for="({ message, count, loadingGroup }, msgIndex) in messageParts"
+                :key="messageKey(message) ?? msgIndex"
+              >
+                <BubbleContentWrapper
+                  v-for="(_, contentIndex) in count"
+                  :loading-group="loadingGroup"
+                  :key="`content-${contentIndex}`"
+                  :message="message"
+                  :content-index="contentIndex"
+                  @state-change="emit('state-change', { ...$event, messageIndex: msgIndex })"
+                  @bubble-event="emit('bubble-event', { ...$event, messageIndex: msgIndex })"
+                ></BubbleContentWrapper>
+                <component
+                  v-if="errorRenderer && hasMessageError(message)"
+                  :is="errorRenderer"
+                  :message="message"
+                ></component>
+              </template>
             </template>
             <slot name="content-footer" :messages="messages" :role="props.role"></slot>
           </BubbleBoxWrapper>
