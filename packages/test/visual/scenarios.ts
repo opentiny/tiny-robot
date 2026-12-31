@@ -344,7 +344,7 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     scenario: 'basic-roles',
     themes: ['light', 'dark'],
     viewports: ['desktop', 'mobile'],
-    frameworks: ['vue'],
+    frameworks: ['vue', 'react', 'angular'],
   },
   {
     group: 'chat-core',
@@ -380,7 +380,7 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     scenario: 'loading-error',
     themes: ['light', 'dark'],
     viewports: ['desktop'],
-    frameworks: ['vue'],
+    frameworks: ['vue', 'react', 'angular'],
     assertVisibleText: ['模型响应超时，请稍后重试。'],
     assertVisibleSelectors: ['[role="alert"]'],
   },
@@ -390,7 +390,7 @@ export const VISUAL_SCENARIOS: readonly VisualScenario[] = [
     scenario: 'mixed-roles',
     themes: ['light', 'dark'],
     viewports: ['desktop', 'mobile'],
-    frameworks: ['vue'],
+    frameworks: ['vue', 'react', 'angular'],
     assertVisibleSelectors: [
       '[data-placement="end"] img[alt="User"]',
       '[data-placement="start"] img[alt="AI"]',

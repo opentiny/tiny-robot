@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   createBubbleRendererMatches,
+  createBasicBubbleRendererMatches,
+  resolveBasicBubbleContent,
+  createIndexedBubbleEmitter,
+  resolveBubbleFrames,
   createBubbleStateUpdate,
   getBubbleStateChange,
   firstBubbleLoadingIndex,
@@ -243,4 +247,54 @@ describe('Bubble rendering', () => {
       expect(getBubbleStateChange({ name: 'state:update', payload }, 0)).toBeUndefined()
     }
   })
+})
+
+describe('basic Bubble views', () => {
+  it('selects only supported built-ins and keeps tool results out of ordinary content', () => {
+    const { box, content } = createBasicBubbleRendererMatches({ Box: 'box', Image: 'image', Loading: 'loading' })
+    const options = { matches: content, defaultFallback: 'text' }
+    const message = { content: [image], reasoning_content: 'internal' }
+    expect(resolveBubbleBoxRenderer([message], undefined, { matches: box, defaultFallback: 'fallback' })).toEqual({
+      renderer: 'box',
+      attributes: { 'data-box-type': 'image' },
+    })
+    expect(resolveBubbleContentRenderer(message, 0, options).renderer).toBe('image')
+    expect(resolveBubbleContentRenderer({ ...message, loading: true }, 0, options).renderer).toBe('loading')
+    expect(resolveBasicBubbleContent({ role: 'tool', content: 'private' }, 0, options)).toBeUndefined()
+    expect(resolveBasicBubbleContent({ content: 'reply' }, 0, options)?.content.text).toBe('reply')
+  })
+
+  it('routes state and generic events together, preserving undefined and missing mappings', () => {
+    const events: unknown[] = []
+    const emit = createIndexedBubbleEmitter(
+      { messageIndexes: [5, 2] },
+      1,
+      3,
+      (e) => events.push(e),
+      (e) => events.push(e),
+    )
+    emit(createBubbleStateUpdate('open', undefined))
+    emit({ name: 'state:update', payload: { key: 'open' } })
+    createIndexedBubbleEmitter({ messageIndexes: [] }, 0, 0, (e) => events.push(e))({ name: 'unmapped' })
+    expect(events).toEqual([
+      { name: 'state:update', payload: { key: 'open', value: undefined }, messageIndex: 2, contentIndex: 3 },
+      { key: 'open', value: undefined, messageIndex: 2, contentIndex: 3 },
+      { name: 'state:update', payload: { key: 'open' }, messageIndex: 2, contentIndex: 3 },
+    ])
+  })
+})
+
+it('keeps message identity inside shared frames and maps each split frame to its own footer', () => {
+  const message = { id: 'm', content: [text, image] }
+  const frames = resolveBubbleFrames([message], 'split')
+  expect(frames.map((frame) => [frame.contentIndex, frame.parts[0].indexes])).toEqual([
+    [0, [0]],
+    [1, [1]],
+  ])
+  const joined = resolveBubbleFrames([message, { content: [] }], 'split')
+  expect(joined).toHaveLength(1)
+  expect(joined[0].parts.map((part) => [part.key, part.indexes])).toEqual([
+    ['id:m', [0, 1]],
+    [1, [0]],
+  ])
 })

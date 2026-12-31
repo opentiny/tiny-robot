@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { bubbleImageUrl } from '@opentiny/tiny-robot-core/bubble'
 import { computed, ref, watch } from 'vue'
 import { useMessageContent } from '../composables'
 import type { BubbleContentRendererProps, ChatMessageContentItem } from '../index.type'
@@ -6,36 +7,12 @@ import type { BubbleContentRendererProps, ChatMessageContentItem } from '../inde
 const props = defineProps<BubbleContentRendererProps<ChatMessageContentItem[]>>()
 
 const isLoaded = ref(false)
-const hasError = ref(false)
-
 const { content } = useMessageContent(props)
-
-const imageUrl = computed(() => {
-  if (!content.value) {
-    return null
-  }
-
-  if (typeof content.value.image_url === 'string') {
-    return content.value.image_url
-  }
-
-  return content.value.image_url.url
-})
+const imageUrl = computed(() => bubbleImageUrl(content.value))
 
 watch(imageUrl, () => {
   isLoaded.value = false
-  hasError.value = false
 })
-
-const handleLoad = () => {
-  isLoaded.value = true
-  hasError.value = false
-}
-
-const handleError = () => {
-  hasError.value = true
-  isLoaded.value = true
-}
 </script>
 
 <template>
@@ -45,34 +22,8 @@ const handleError = () => {
     :src="imageUrl"
     :alt="content?.text"
     loading="lazy"
-    @load="handleLoad"
-    @error="handleError"
+    @load="isLoaded = true"
+    @error="isLoaded = true"
     data-type="image"
   />
 </template>
-
-<style scoped lang="less">
-.tr-bubble__image {
-  max-width: var(--tr-bubble-image-max-width);
-  max-height: var(--tr-bubble-image-max-height);
-  min-width: 120px;
-  min-height: 120px;
-  height: auto;
-  display: block;
-  align-self: flex-start;
-  border-radius: var(--tr-bubble-image-border-radius);
-
-  &.loading {
-    animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-    background-color: rgba(0, 0, 0, 0.05);
-  }
-}
-
-[data-box-type]:not([data-box-type='image']) {
-  .tr-bubble__image {
-    border: var(--tr-bubble-image-embedded-border);
-    border-radius: var(--tr-bubble-image-embedded-border-radius);
-    margin-block: var(--tr-bubble-image-embedded-margin-block);
-  }
-}
-</style>

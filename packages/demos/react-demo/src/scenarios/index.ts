@@ -1,3 +1,4 @@
+import { BubbleScenario } from './BubbleScenario'
 import type { ComponentType } from 'react'
 import { IconButtonScenario } from './IconButtonScenario'
 import { InfrastructureScenario } from './InfrastructureScenario'
@@ -13,6 +14,7 @@ import { ThemeProviderScenario } from './ThemeProviderScenario'
  * Register each migrated multi-framework component here so `App.tsx` stays untouched.
  */
 export const REACT_SCENARIOS: Record<string, ComponentType> = Object.assign(Object.create(null), {
+  bubble: BubbleScenario,
   infrastructure: InfrastructureScenario,
   anchor: AnchorScenario,
   'model-selector': ModelSelectorScenario,

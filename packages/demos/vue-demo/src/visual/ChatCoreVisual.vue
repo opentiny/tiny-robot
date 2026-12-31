@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { mixedMessages } from '../../../bubble-data'
 import { h, markRaw, ref } from 'vue'
 import {
   TrAttachments,
@@ -22,7 +23,6 @@ import {
   MOCK_AVATAR_AI,
   MOCK_AVATAR_USER,
   MOCK_BUBBLE_BASIC,
-  MOCK_PREVIEW_IMAGE,
   MOCK_BUBBLE_MARKDOWN,
   MOCK_BUBBLE_TOOL_CALLS,
   MOCK_DROPDOWN_ITEMS,
@@ -56,16 +56,6 @@ const userAvatar = h('img', {
   style: { width: '32px', height: '32px', borderRadius: '50%' },
 })
 
-const mixedMessages = [
-  { role: 'user', content: '请预览封面和标题。' },
-  {
-    role: 'assistant',
-    content: [
-      { type: 'image_url', image_url: { url: MOCK_PREVIEW_IMAGE }, text: '封面预览' },
-      { type: 'text', text: '春季旅行指南' },
-    ],
-  },
-]
 const bubbleRoles = {
   user: { placement: 'end' as const, avatar: userAvatar },
   assistant: { placement: 'start' as const, avatar: aiAvatar },

@@ -1,3 +1,4 @@
+import { BubbleScenarioComponent } from './bubble-scenario.component'
 import type { Type } from '@angular/core'
 import { IconButtonScenarioComponent } from './icon-button-scenario.component'
 import { InfrastructureScenarioComponent } from './infrastructure-scenario.component'
@@ -13,6 +14,7 @@ import { ThemeProviderScenarioComponent } from './theme-provider-scenario.compon
  * Register each migrated multi-framework component here so `app.component.ts` stays untouched.
  */
 export const ANGULAR_SCENARIOS: Record<string, Type<unknown>> = Object.assign(Object.create(null), {
+  bubble: BubbleScenarioComponent,
   infrastructure: InfrastructureScenarioComponent,
   anchor: AnchorScenarioComponent,
   'model-selector': ModelSelectorScenarioComponent,

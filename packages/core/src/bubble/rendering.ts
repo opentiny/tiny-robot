@@ -1,3 +1,4 @@
+import { createBubbleMessageKeyResolver } from './messageIdentity'
 import { getBubbleAskUserIds, isBubbleAskUserContent, resolveBubbleMessageContent } from './content'
 import type {
   BubbleAttributes,
@@ -61,16 +62,12 @@ export function getBubbleContentItem(content: BubbleContent | undefined, index: 
 }
 
 /** 适配层传入渲染器引用或标识，Core 只定义选择条件和顺序。 */
-export function createBubbleRendererMatches<B, C>(renderers: {
+export function createBasicBubbleRendererMatches<B, C>(renderers: {
   Box: B
   Loading: C
-  Reasoning: C
-  Tools: C
-  AskUser: C
   Image: C
-  ToolRole: C
 }): { box: BubbleBoxRendererMatch<B>[]; content: BubbleContentRendererMatch<C>[] } {
-  const { LOADING, NORMAL, CONTENT, ROLE } = BubbleRendererMatchPriority
+  const { LOADING, NORMAL, CONTENT } = BubbleRendererMatchPriority
   return {
     box: [
       {
@@ -85,6 +82,30 @@ export function createBubbleRendererMatches<B, C>(renderers: {
     ],
     content: [
       { find: (message) => Boolean(message.loading), renderer: renderers.Loading, priority: LOADING },
+      { find: (_, item) => item.type === 'image_url', renderer: renderers.Image, priority: CONTENT },
+    ],
+  }
+}
+
+/** 适配层传入渲染器引用或标识，Core 只定义选择条件和顺序。 */
+export function createBubbleRendererMatches<B, C>(renderers: {
+  Box: B
+  Loading: C
+  Reasoning: C
+  Tools: C
+  AskUser: C
+  Image: C
+  ToolRole: C
+}): { box: BubbleBoxRendererMatch<B>[]; content: BubbleContentRendererMatch<C>[] } {
+  const { NORMAL, CONTENT, ROLE } = BubbleRendererMatchPriority
+  const {
+    box,
+    content: [loading, image],
+  } = createBasicBubbleRendererMatches(renderers)
+  return {
+    box,
+    content: [
+      loading,
       {
         find: (message, _item, index) =>
           index === 0 && typeof message.reasoning_content === 'string' && message.reasoning_content.trim() !== '',
@@ -106,7 +127,7 @@ export function createBubbleRendererMatches<B, C>(renderers: {
         renderer: renderers.AskUser,
         priority: CONTENT,
       },
-      { find: (_, item) => item.type === 'image_url', renderer: renderers.Image, priority: CONTENT },
+      image,
       { find: (message) => message.role === 'tool', renderer: renderers.ToolRole, priority: ROLE },
     ],
   }
@@ -196,13 +217,24 @@ export function matchBubbleBoxRenderer<R, M extends BubbleRenderMessage>(
   return selectRenderer(options, base, match, overrides)
 }
 
+interface ContentRendererOptions<R, M extends BubbleRenderMessage> extends RendererOptions<R, M> {
+  matches: readonly BubbleContentRendererMatch<R, M>[]
+  attributes?: BubbleContentAttributesConfig<M>
+}
+
 export function resolveBubbleContentRenderer<R, M extends BubbleRenderMessage>(
   message: M,
   contentIndex: number,
-  options: RendererOptions<R, M> & {
-    matches: readonly BubbleContentRendererMatch<R, M>[]
-    attributes?: BubbleContentAttributesConfig<M>
-  },
+  options: ContentRendererOptions<R, M>,
+) {
+  const { renderer, attributes } = resolveContentItem(message, contentIndex, options)
+  return { renderer, attributes }
+}
+
+function resolveContentItem<R, M extends BubbleRenderMessage>(
+  message: M,
+  contentIndex: number,
+  options: ContentRendererOptions<R, M>,
 ) {
   const { resolveContent = resolveBubbleMessageContent, attributes, matches } = options
   const resolvedMessageContent = resolveContent(message)
@@ -211,5 +243,47 @@ export function resolveBubbleContentRenderer<R, M extends BubbleRenderMessage>(
   const match = findRendererMatch(matches, (rule) =>
     rule.find(message, content, contentIndex, { resolvedMessageContent }),
   )
-  return selectRenderer(options, base, match, match?.attributes)
+  return { ...selectRenderer(options, base, match, match?.attributes), content }
+}
+
+/** 基础视图没有工具结果关联器，禁止把工具返回值交给正文回退。 */
+export function resolveBasicBubbleContent<R, M extends BubbleRenderMessage>(
+  message: M,
+  contentIndex: number,
+  options: ContentRendererOptions<R, M>,
+) {
+  if (message.role === 'tool') return
+  return resolveContentItem(message, contentIndex, options)
+}
+
+export function resolveBubbleFrames<M extends BubbleRenderMessage>(
+  messages: M[],
+  mode: BubbleBoxRendererContext['contentRenderMode'],
+  resolveContent?: BubbleContentResolver<M>,
+) {
+  const key = createBubbleMessageKeyResolver(messages)
+  const parts = resolveBubbleMessageParts(messages, mode, resolveContent).map(
+    ({ message, count, split, groupLoading }, messageIndex) => ({
+      message,
+      messageIndex,
+      key: key(message) ?? messageIndex,
+      split,
+      groupLoading,
+      indexes: Array.from({ length: count }, (_, i) => i),
+    }),
+  )
+  const first = parts[0]
+  if (first?.split)
+    return first.indexes.map((contentIndex) => ({ contentIndex, parts: [{ ...first, indexes: [contentIndex] }] }))
+  return [{ contentIndex: undefined, parts }]
+}
+
+export function bubbleErrorText(error: unknown) {
+  return error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
+    ? error.message
+    : String(error)
+}
+
+export function bubbleImageUrl(item: BubbleContentItem): string | undefined {
+  return typeof item.image_url === 'string' ? item.image_url : item.image_url?.url
 }

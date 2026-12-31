@@ -154,19 +154,3 @@ defineExpose({
     </div>
   </div>
 </template>
-
-<style lang="less" scoped>
-.tr-bubble-list {
-  --gap: var(--tr-bubble-list-gap);
-  --padding: var(--tr-bubble-list-padding);
-  box-sizing: border-box;
-  overflow-y: auto;
-  padding: var(--padding);
-}
-
-.tr-bubble-list__content {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap);
-}
-</style>

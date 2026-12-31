@@ -1,0 +1,182 @@
+.tr-bubble {
+  display: flex;
+  align-items: flex-start;
+}
+
+.tr-bubble__body {
+  flex: 1;
+  min-width: 0;
+
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr); /* 左侧头像，右侧内容 */
+  grid-template-rows: auto auto;
+}
+
+.tr-bubble__content {
+  grid-area: 1 / 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  user-select: none;
+}
+
+.tr-bubble__box {
+  max-width: var(--tr-bubble-max-width);
+  min-width: var(--tr-bubble-min-width);
+  width: fit-content;
+  user-select: text;
+}
+
+.tr-bubble__after {
+  grid-area: 2 / 2;
+  position: relative;
+}
+
+.tr-bubble[data-placement='end'] {
+  .tr-bubble__body {
+    grid-template-columns: minmax(0, 1fr) auto; /* 左侧内容，右侧头像 */
+
+    & > * {
+      justify-self: end;
+    }
+  }
+
+  .tr-bubble__content {
+    grid-area: 1 / 1;
+    align-items: flex-end;
+  }
+
+  .tr-bubble__after {
+    grid-area: 2 / 1;
+  }
+}
+
+.tr-bubble[data-placement='start'] .tr-bubble__avatar {
+  margin-right: var(--tr-bubble-gap);
+  grid-area: 1 / 1;
+}
+
+.tr-bubble[data-placement='end'] .tr-bubble__avatar {
+  margin-left: var(--tr-bubble-gap);
+  grid-area: 1 / 2;
+}
+
+.tr-bubble__avatar-frame {
+  display: flex;
+}
+
+.tr-bubble-list {
+  display: block;
+  --gap: var(--tr-bubble-list-gap);
+  --padding: var(--tr-bubble-list-padding);
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: var(--padding);
+}
+
+.tr-bubble-list__content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.tr-bubble__box--default {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tr-bubble-box-content-gap, 8px);
+  background-color: var(--tr-bubble-box-bg);
+  padding: var(--tr-bubble-box-padding);
+  border-radius: var(--tr-bubble-box-border-radius);
+  box-shadow: var(--tr-bubble-box-shadow);
+  border: var(--tr-bubble-box-border);
+  overflow: hidden;
+
+  // 重复的 Loading 不占位，有页脚内容的分框仍然可见。
+  &.tr-bubble__box--loading:empty {
+    display: none;
+  }
+
+  &[data-shape='rounded'] {
+    border-radius: var(--tr-bubble-box-shape-rounded-radius);
+  }
+
+  &[data-shape='corner'] {
+    border-radius: var(--tr-bubble-box-shape-rounded-radius);
+
+    &[data-placement='start'] {
+      border-top-left-radius: var(--tr-bubble-box-shape-corner-radius);
+    }
+
+    &[data-placement='end'] {
+      border-top-right-radius: var(--tr-bubble-box-shape-corner-radius);
+    }
+  }
+
+  &[data-box-type='image'] {
+    gap: var(--tr-bubble-image-space-y);
+    padding: var(--tr-bubble-box-image-padding);
+    border: var(--tr-bubble-box-image-border);
+  }
+}
+
+.tr-bubble__text {
+  font-size: var(--tr-bubble-text-font-size);
+  line-height: var(--tr-bubble-text-line-height);
+  color: var(--tr-bubble-text-color);
+}
+
+p.tr-bubble__text {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.tr-bubble__loading {
+  display: flex;
+
+  svg {
+    color: var(--tr-bubble-loading-color);
+    font-size: var(--tr-bubble-loading-size);
+    animation: spin 1s linear infinite;
+  }
+}
+
+.tr-bubble__error {
+  box-sizing: border-box;
+  max-width: var(--tr-bubble-max-width);
+  min-width: 0;
+  padding: 8px 12px;
+  color: var(--tr-bubble-error-color);
+  background-color: var(--tr-bubble-error-bg);
+  border-radius: var(--tr-bubble-error-border-radius);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  user-select: text;
+}
+
+.tr-bubble__image {
+  max-width: var(--tr-bubble-image-max-width);
+  max-height: var(--tr-bubble-image-max-height);
+  min-width: 120px;
+  min-height: 120px;
+  height: auto;
+  display: block;
+  align-self: flex-start;
+  border-radius: var(--tr-bubble-image-border-radius);
+
+  &.loading {
+    animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    background-color: rgba(0, 0, 0, 0.05);
+  }
+}
+
+[data-box-type]:not([data-box-type='image']) {
+  .tr-bubble__image {
+    border: var(--tr-bubble-image-embedded-border);
+    border-radius: var(--tr-bubble-image-embedded-border-radius);
+    margin-block: var(--tr-bubble-image-embedded-margin-block);
+  }
+}

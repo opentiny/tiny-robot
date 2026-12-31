@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import '@opentiny/tiny-robot-styles/bubble.css'
 import {
   createBubbleMessageKeyResolver,
   hasBubbleMessageError,
@@ -90,12 +91,7 @@ if (!isInBubbleList) {
   <div class="tr-bubble" ref="bubbleRef" v-show="!hidden" :data-role="props.role" :data-placement="props.placement">
     <slot name="prefix" :messages="messages" :role="role"></slot>
     <div class="tr-bubble__body">
-      <component
-        v-if="props.avatar"
-        :is="props.avatar"
-        class="tr-bubble__avatar"
-        :class="$style['tr-bubble__avatar']"
-      />
+      <component v-if="props.avatar" :is="props.avatar" class="tr-bubble__avatar" />
       <div class="tr-bubble__content">
         <!-- 在 contentRenderMode 为 split 情况下，如果一个气泡内只有一条消息，且 content 为数组，对每个 content 数组的项都渲染一个 box -->
         <template v-if="messageParts[0]?.split">
@@ -157,72 +153,3 @@ if (!isInBubbleList) {
     <slot name="suffix" :messages="messages" :role="role"></slot>
   </div>
 </template>
-
-<style lang="less" scoped>
-.tr-bubble {
-  display: flex;
-  align-items: flex-start;
-}
-
-.tr-bubble__body {
-  flex: 1;
-  min-width: 0;
-
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr); /* 左侧头像，右侧内容 */
-  grid-template-rows: auto auto;
-}
-
-.tr-bubble__content {
-  grid-area: 1 / 2;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  width: 100%;
-  user-select: none;
-}
-
-.tr-bubble__box {
-  max-width: var(--tr-bubble-max-width);
-  min-width: var(--tr-bubble-min-width);
-  width: fit-content;
-  user-select: text;
-}
-
-.tr-bubble__after {
-  grid-area: 2 / 2;
-  position: relative;
-}
-
-[data-placement='end'] {
-  .tr-bubble__body {
-    grid-template-columns: minmax(0, 1fr) auto; /* 左侧内容，右侧头像 */
-
-    & > * {
-      justify-self: end;
-    }
-  }
-
-  .tr-bubble__content {
-    grid-area: 1 / 1;
-    align-items: flex-end;
-  }
-
-  .tr-bubble__after {
-    grid-area: 2 / 1;
-  }
-}
-</style>
-
-<style module>
-[data-placement='start'] .tr-bubble__avatar {
-  margin-right: var(--tr-bubble-gap);
-  grid-area: 1 / 1;
-}
-
-[data-placement='end'] .tr-bubble__avatar {
-  margin-left: var(--tr-bubble-gap);
-  grid-area: 1 / 2;
-}
-</style>

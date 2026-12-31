@@ -12,17 +12,3 @@ const { contentText: content } = useMessageContent(props)
     {{ content }}
   </p>
 </template>
-
-<style scoped lang="less">
-.tr-bubble__text {
-  font-size: var(--tr-bubble-text-font-size);
-  line-height: var(--tr-bubble-text-line-height);
-  color: var(--tr-bubble-text-color);
-}
-
-p.tr-bubble__text {
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-</style>

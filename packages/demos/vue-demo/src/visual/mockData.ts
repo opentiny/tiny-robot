@@ -16,19 +16,8 @@ import type {
   SuggestionPillItem,
 } from '@opentiny/tiny-robot'
 
-const svgDataUri = (svg: string) => `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
-
-export const MOCK_AVATAR_AI = svgDataUri(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="16" fill="#1476ff"/><text x="16" y="21" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="700" fill="#ffffff">AI</text></svg>',
-)
-
-export const MOCK_AVATAR_USER = svgDataUri(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="16" fill="#595959"/><text x="16" y="21" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="700" fill="#ffffff">U</text></svg>',
-)
-
-export const MOCK_PREVIEW_IMAGE = svgDataUri(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="0 0 160 120"><rect width="160" height="120" fill="#deecff"/><circle cx="52" cy="44" r="18" fill="#1476ff"/><path d="M16 104 L68 58 L104 88 L124 72 L146 104 Z" fill="#5291ff"/></svg>',
-)
+import { MOCK_PREVIEW_IMAGE, svgDataUri } from '../../../bubble-data'
+export { MOCK_AVATAR_AI, MOCK_AVATAR_USER, MOCK_PREVIEW_IMAGE, MOCK_BUBBLE_BASIC } from '../../../bubble-data'
 
 export const MOCK_PLUGIN_ICON = svgDataUri(
   '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36"><rect width="36" height="36" rx="8" fill="#1476ff"/><path d="M12 18h12M18 12v12" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/></svg>',
@@ -51,20 +40,6 @@ export const MOCK_PROMPTS: PromptProps[] = [
     label: '总结架构方案',
     description: '提炼多框架演进路线与核心约束',
     disabled: true,
-  },
-]
-
-export const MOCK_BUBBLE_BASIC: BubbleMessage[] = [
-  {
-    id: 'msg-user-1',
-    role: 'user',
-    content: '请帮我列出多框架组件迁移前必须完成的三项验证准备。',
-  },
-  {
-    id: 'msg-ai-1',
-    role: 'assistant',
-    content:
-      '迁移前建议先完成：1) 冻结既有 Vue 行为与类型基线；2) 在固定 Linux 环境锁定视觉基线；3) 校验共享样式包 Token 对称性与文本对比度。',
   },
 ]
 
