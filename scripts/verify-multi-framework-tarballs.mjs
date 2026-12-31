@@ -468,15 +468,22 @@ try {
   fs.writeFileSync(
     path.join(reactAppDir, 'locale.mts'),
     `
-    import coreZh, { type CoreLocaleMessages } from '@opentiny/tiny-robot-core/locales/zh-CN'
+    import coreZh, { type CoreLocaleMessages, type CoreStrictLocaleMessages } from '@opentiny/tiny-robot-core/locales/zh-CN'
     import coreEn from '@opentiny/tiny-robot-core/locales/en-US'
-    import vueZh, { type TinyRobotLocaleMessages } from '@opentiny/tiny-robot/locales/zh-CN'
+    import vueZh, { type TinyRobotLocaleMessages, type TinyRobotStrictLocaleMessages } from '@opentiny/tiny-robot/locales/zh-CN'
     import vueEn from '@opentiny/tiny-robot/locales/en-US'
     import singleZh from '@opentiny/tiny-robot-core/locales/zh-CN/model-selector'
     import singleEn from '@opentiny/tiny-robot/locales/en-US/model-selector'
     const business = { app: { label: '名称' } }
     const core: CoreLocaleMessages = business
     const vue: TinyRobotLocaleMessages = business
+    const strictCore: CoreStrictLocaleMessages = coreZh.messages
+    const strictVue: TinyRobotStrictLocaleMessages = vueZh.messages
+    // @ts-expect-error Complete packs must include all built-in component messages.
+    const incompleteCore: CoreStrictLocaleMessages = business
+    // @ts-expect-error Complete packs must include all built-in component messages.
+    const incompleteVue: TinyRobotStrictLocaleMessages = business
+    void [core, vue, strictCore, strictVue, incompleteCore, incompleteVue]
     for (const pack of [coreZh, coreEn, vueZh, vueEn, singleZh, singleEn]) {
       const { placeholder, searchPlaceholder, emptyText } = pack.messages.modelSelector
       const labels: string[] = [placeholder, searchPlaceholder, emptyText]

@@ -667,11 +667,25 @@ test('fills missing selector messages for a strict external store and preserves 
     defaultPacks: [{ locale: 'zh-CN', messages: { app: { title: '名称' } } }],
     missingKeyBehavior: 'throw',
   })
+  class StrictLocaleProbeComponent {
+    locale = injectLocale()
+    publicMessages() {
+      return JSON.stringify([
+        this.locale().t('modelSelector.placeholder'),
+        this.locale().t('modelSelector.searchPlaceholder'),
+        this.locale().t('modelSelector.emptyText'),
+      ])
+    }
+  }
+  Component({
+    selector: 'app-strict-locale-probe',
+    template: `<output data-testid="strict-public-locale">{{ publicMessages() }}</output>`,
+  })(StrictLocaleProbeComponent)
   class HostComponent {}
   Component({
     selector: 'app-host',
-    imports: [TrModelSelectorComponent],
-    template: '<tr-model-selector [models]="[]" [searchable]="true" />',
+    imports: [TrModelSelectorComponent, StrictLocaleProbeComponent],
+    template: '<app-strict-locale-probe /><tr-model-selector [models]="[]" [searchable]="true" />',
   })(HostComponent)
   let appRef
   try {
@@ -680,12 +694,15 @@ test('fills missing selector messages for a strict external store and preserves 
     })
     await appRef.whenStable()
     const trigger = dom.window.document.querySelector('button')
+    const publicLocale = dom.window.document.querySelector('[data-testid="strict-public-locale"]')
+    assert.equal(publicLocale.textContent.trim(), '["Select model","Search models","No available models"]')
     assert.equal(trigger.getAttribute('aria-label'), 'Select model')
     trigger.click()
     await appRef.whenStable()
     store.setLocale('zh-CN')
     await appRef.whenStable()
     assert.equal(trigger.getAttribute('aria-label'), '选择模型')
+    assert.equal(publicLocale.textContent.trim(), '["选择模型","搜索模型","暂无可用模型"]')
     assert.equal(
       dom.window.document.querySelector('[data-model-selector-search-input]').getAttribute('placeholder'),
       '搜索模型',
@@ -694,6 +711,7 @@ test('fills missing selector messages for a strict external store and preserves 
     store.setMessages('zh-CN', { modelSelector: { placeholder: '' } })
     await appRef.whenStable()
     assert.equal(trigger.getAttribute('aria-label'), '')
+    assert.equal(publicLocale.textContent.trim(), '["","搜索模型","暂无可用模型"]')
   } finally {
     appRef?.destroy()
     store.dispose()

@@ -1,5 +1,6 @@
 import { computed, inject, type Signal } from '@angular/core'
-import { DEFAULT_LOCALE_VIEW, type LocaleView } from '@opentiny/tiny-robot-core/i18n'
+import { DEFAULT_LOCALE_VIEW, withFallbackLocalePack, type LocaleView } from '@opentiny/tiny-robot-core/i18n'
+import coreZhCN from '@opentiny/tiny-robot-core/locales/zh-CN'
 import { TR_LOCALE_CONTEXT } from './tokens'
 
 const DEFAULT_LOCALE_SIGNAL: Signal<LocaleView> = computed(() => DEFAULT_LOCALE_VIEW)
@@ -9,5 +10,6 @@ const DEFAULT_LOCALE_SIGNAL: Signal<LocaleView> = computed(() => DEFAULT_LOCALE_
  * Never exposes mutators such as `setLocale`.
  */
 export function injectLocale(): Signal<LocaleView> {
-  return inject(TR_LOCALE_CONTEXT, { optional: true }) ?? DEFAULT_LOCALE_SIGNAL
+  const source = inject(TR_LOCALE_CONTEXT, { optional: true }) ?? DEFAULT_LOCALE_SIGNAL
+  return computed(() => withFallbackLocalePack(source(), coreZhCN))
 }

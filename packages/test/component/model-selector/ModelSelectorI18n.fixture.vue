@@ -6,14 +6,31 @@ import TinyRobot, {
   TrConfigProvider,
   TrModelSelector,
   createTinyRobotConfig,
+  useLocale,
   type ModelSelectorOption,
 } from '@opentiny/tiny-robot'
-import { createApp, h, onBeforeUnmount, onMounted, shallowRef } from 'vue'
+import { createApp, defineComponent, h, onBeforeUnmount, onMounted, shallowRef } from 'vue'
 
 const models: readonly ModelSelectorOption[] = [
   { id: 'alpha', label: 'Alpha model', description: 'Fast model' },
   { id: 'beta', label: 'Beta model', description: 'Reasoning model' },
 ]
+
+const PartialLocaleProbe = defineComponent({
+  setup() {
+    const locale = useLocale()
+    return () =>
+      h(
+        'output',
+        { 'data-testid': 'i18n-partial-public-locale' },
+        JSON.stringify([
+          locale.t('modelSelector.placeholder'),
+          locale.t('modelSelector.searchPlaceholder'),
+          locale.t('modelSelector.emptyText'),
+        ]),
+      )
+  },
+})
 
 const currentLocale = shallowRef<'zh-CN' | 'en-US'>('zh-CN')
 const currentDir = shallowRef<'inherit' | 'rtl' | 'ltr'>('inherit')
@@ -162,6 +179,7 @@ onBeforeUnmount(() => {
     </button>
     <output data-testid="external-alive-output">{{ externalAfterUnmount }}</output>
     <TrConfigProvider :i18n="partialStore">
+      <PartialLocaleProbe />
       <div data-testid="i18n-partial">
         <TrModelSelector :models="[]" searchable />
       </div>

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { createCloseFocusIntent, isFocusInsideElement, observeFocusInside } from '@opentiny/tiny-robot-core/dom'
+import { resolveEffectiveDirection, type Direction } from '@opentiny/tiny-robot-core/i18n'
 import {
   createModelSelectorStore,
   focusTriggerInRoot,
   type ModelSelectorCoreConfig,
 } from '@opentiny/tiny-robot-core/model-selector'
-import { computed, nextTick, onScopeDispose, shallowRef, toRaw, watch, type Component } from 'vue'
+import { computed, nextTick, onScopeDispose, shallowRef, toRaw, useAttrs, watch, type Component } from 'vue'
 import { useLocale } from '../config-provider/useLocale'
 import ModelSelectorPanel from './components/ModelSelectorPanel.vue'
 import ModelSelectorTrigger from './components/ModelSelectorTrigger.vue'
@@ -20,7 +21,7 @@ import type {
 } from './index.type'
 import { useResolvedOverlayTarget, useStableId } from '../shared/composables'
 
-defineOptions({ name: 'TrModelSelector' })
+defineOptions({ name: 'TrModelSelector', inheritAttrs: false })
 
 const props = withDefaults(defineProps<ModelSelectorProps>(), {
   models: () => [],
@@ -40,6 +41,12 @@ const emit = defineEmits<ModelSelectorEmits>()
 defineSlots<ModelSelectorSlots>()
 
 const locale = useLocale()
+const attrs = useAttrs()
+const effectiveLang = computed(() => (attrs.lang as string | null | undefined) ?? locale.domLang.value)
+const effectiveDir = computed(() => {
+  const explicitDir = attrs.dir as Direction | null | undefined
+  return explicitDir == null ? locale.domDir.value : resolveEffectiveDirection(explicitDir, locale.locale.value)
+})
 const effectivePlaceholder = computed(() => props.placeholder ?? locale.t('modelSelector.placeholder'))
 const effectiveSearchPlaceholder = computed(
   () => props.searchPlaceholder ?? locale.t('modelSelector.searchPlaceholder'),
@@ -346,10 +353,11 @@ onScopeDispose(() => {
 
 <template>
   <div
+    v-bind="attrs"
     class="tr-model-selector"
     :class="[`tr-model-selector--${variant}`, `tr-model-selector--${size}`]"
-    :lang="locale.domLang.value"
-    :dir="locale.domDir.value"
+    :lang="effectiveLang"
+    :dir="effectiveDir"
   >
     <span ref="referenceEl" class="tr-model-selector__anchor">
       <ModelSelectorTrigger
@@ -375,8 +383,8 @@ onScopeDispose(() => {
         ref="floatingEl"
         class="tr-model-selector__dropdown-wrapper"
         :class="{ 'is-positioned': isPositioned }"
-        :lang="locale.domLang.value"
-        :dir="locale.domDir.value"
+        :lang="effectiveLang"
+        :dir="effectiveDir"
       >
         <div class="tr-model-selector__dropdown-surface">
           <ModelSelectorPanel

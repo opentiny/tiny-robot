@@ -42,6 +42,19 @@ function LocaleProbe({ testId }: { testId: string }) {
   )
 }
 
+function ModelSelectorLocaleProbe() {
+  const locale = useLocale()
+  return (
+    <span data-testid="model-selector-public-locale">
+      {JSON.stringify([
+        locale.t('modelSelector.placeholder'),
+        locale.t('modelSelector.searchPlaceholder'),
+        locale.t('modelSelector.emptyText'),
+      ])}
+    </span>
+  )
+}
+
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
@@ -367,22 +380,28 @@ it('fills missing selector messages after switching locales and preserves empty 
   const view = render(
     <StrictMode>
       <ConfigProvider i18n={store}>
+        <ModelSelectorLocaleProbe />
         <TrModelSelector models={[]} searchable />
       </ConfigProvider>
     </StrictMode>,
   )
   const trigger = screen.getByRole('button', { name: 'Select model' })
+  expect(screen.getByTestId('model-selector-public-locale').textContent).toBe(
+    '["Select model","Search models","No available models"]',
+  )
   fireEvent.click(trigger)
   act(() => {
     store.setLocale('zh-CN')
   })
   expect(trigger.getAttribute('aria-label')).toBe('选择模型')
+  expect(screen.getByTestId('model-selector-public-locale').textContent).toBe('["选择模型","搜索模型","暂无可用模型"]')
   expect(screen.getByRole('combobox').getAttribute('placeholder')).toBe('搜索模型')
   expect(screen.getByRole('status').textContent).toContain('暂无可用模型')
   act(() => {
     store.setMessages('zh-CN', { modelSelector: { placeholder: '' } })
   })
   expect(trigger.getAttribute('aria-label')).toBe('')
+  expect(screen.getByTestId('model-selector-public-locale').textContent).toBe('["","搜索模型","暂无可用模型"]')
   view.unmount()
   store.dispose()
 })

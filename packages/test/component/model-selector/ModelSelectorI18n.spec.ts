@@ -1,19 +1,23 @@
 import { expect, test } from '@playwright/experimental-ct-vue'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import ModelSelectorI18n from './ModelSelectorI18n.fixture.vue'
 
 async function getDropdownWrapper(page: Page, testId: string) {
   const trigger = page.getByTestId(testId).getByRole('button')
   const listboxId = await trigger.getAttribute('aria-controls')
   expect(listboxId).toBeTruthy()
-  // listbox -> panel -> dropdown-surface -> dropdown-wrapper
-  return page.locator(`[id="${listboxId}"]`).locator('xpath=ancestor::*[contains(@class, "dropdown-wrapper")]')
+  // Public structure: listbox -> panel -> dropdown surface -> overlay root.
+  return page.locator(`[id="${listboxId}"]`).locator('xpath=../../..')
+}
+
+function getRoot(host: Locator) {
+  return host.getByRole('button').locator('xpath=ancestor::div[1]')
 }
 
 test('default no-provider renders zh-CN with zero DOM lang/dir attributes', async ({ mount, page }) => {
   const component = await mount(ModelSelectorI18n)
   const host = component.getByTestId('i18n-default')
-  const root = host.locator('.tr-model-selector')
+  const root = getRoot(host)
   const trigger = host.getByRole('button')
 
   await expect(trigger).toHaveText('选择模型')
@@ -35,7 +39,7 @@ test('dynamic ConfigProvider switches locale while preserving open state & query
 }) => {
   const component = await mount(ModelSelectorI18n)
   const host = component.getByTestId('i18n-dynamic')
-  const root = host.locator('.tr-model-selector')
+  const root = getRoot(host)
   const trigger = host.getByRole('button')
 
   // Initial zh-CN with dir="inherit" -> lang="zh-CN", NO dir attribute
@@ -95,7 +99,7 @@ test('supports nested ConfigProvider overrides, messages-only no-lang, explicit 
   await expect(component.getByTestId('i18n-nested-locked').getByRole('button')).toHaveText('选择模型')
 
   // Top-level messages-only writes neither lang nor dir
-  const msgOnlyRoot = component.getByTestId('i18n-messages-only').locator('.tr-model-selector')
+  const msgOnlyRoot = getRoot(component.getByTestId('i18n-messages-only'))
   await expect(component.getByTestId('i18n-messages-only').getByRole('button')).toHaveText('Only Messages')
   expect(await msgOnlyRoot.getAttribute('lang')).toBeNull()
   expect(await msgOnlyRoot.getAttribute('dir')).toBeNull()
@@ -109,6 +113,7 @@ test('supports nested ConfigProvider overrides, messages-only no-lang, explicit 
   await expect(emptyStrWrapper.getByRole('status')).toHaveText('')
   await emptyStrWrapper.getByRole('combobox').press('Escape')
 
+  await expect(component.getByTestId('i18n-partial-public-locale')).toHaveText('["选择模型","","暂无可用模型"]')
   const partial = component.getByTestId('i18n-partial').getByRole('button', { name: '选择模型' })
   await partial.click()
   const panel = await getDropdownWrapper(page, 'i18n-partial')

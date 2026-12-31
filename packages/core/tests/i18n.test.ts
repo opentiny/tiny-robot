@@ -25,6 +25,7 @@ import enUS from '../src/locales/en-US'
 import modelSelectorEnUS from '../src/locales/en-US/model-selector'
 import modelSelectorZhCN from '../src/locales/zh-CN/model-selector'
 import zhCN from '../src/locales/zh-CN'
+import { MODEL_SELECTOR_DEFAULTS } from '../src/model-selector/types'
 import { assertCoreStoreInvariants } from './helpers/storeContract'
 
 const sampleZhCN: LocalePack = Object.freeze({
@@ -992,6 +993,11 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
       expect(aggregate.messages.modelSelector).toEqual(pack.messages.modelSelector)
     }
     expect(DEFAULT_LOCALE_VIEW.t('modelSelector.placeholder')).toBe('选择模型')
+    expect({
+      placeholder: MODEL_SELECTOR_DEFAULTS.placeholder,
+      searchPlaceholder: MODEL_SELECTOR_DEFAULTS.searchPlaceholder,
+      emptyText: MODEL_SELECTOR_DEFAULTS.emptyText,
+    }).toEqual(modelSelectorZhCN.messages.modelSelector)
     const store = createI18nStore({ locale: enUS })
     const before = store.getSnapshot()
     store.setMessages('en-US', { modelSelector: { placeholder: '' } })

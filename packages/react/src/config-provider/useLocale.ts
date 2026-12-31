@@ -1,4 +1,5 @@
-import type { LocaleView } from '@opentiny/tiny-robot-core/i18n'
+import { withFallbackLocalePack, type LocaleView } from '@opentiny/tiny-robot-core/i18n'
+import coreZhCN from '@opentiny/tiny-robot-core/locales/zh-CN'
 import { useContext } from 'react'
 import { LocaleContext } from './context'
 
@@ -7,5 +8,5 @@ import { LocaleContext } from './context'
  * Never exposes mutators such as `setLocale`.
  */
 export function useLocale(): LocaleView {
-  return useContext(LocaleContext)
+  return withFallbackLocalePack(useContext(LocaleContext), coreZhCN)
 }

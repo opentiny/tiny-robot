@@ -6,6 +6,7 @@ import {
   resolveOverlayTarget,
   type CloseFocusIntentController,
 } from '@opentiny/tiny-robot-core/dom'
+import { resolveEffectiveDirection, type Direction } from '@opentiny/tiny-robot-core/i18n'
 import {
   MODEL_SELECTOR_DEFAULTS,
   focusTriggerInRoot,
@@ -508,7 +509,9 @@ export function ModelSelector(props: ModelSelectorProps) {
   const { store, snapshot, locale, effectivePlaceholder, effectiveSearchPlaceholder, effectiveEmptyText } =
     useModelSelector(props)
   const effectiveLang = restDivProps.lang ?? locale.domLang
-  const effectiveDir = restDivProps.dir ?? locale.domDir
+  const explicitDir = restDivProps.dir
+  const effectiveDir =
+    explicitDir === undefined ? locale.domDir : resolveEffectiveDirection(explicitDir as Direction, locale.locale)
   const reactId = useId().replace(/:/g, '')
   const idPrefix = `tr-model-selector-${reactId}`
   const listboxId = `${idPrefix}-listbox`

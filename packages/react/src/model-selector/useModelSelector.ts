@@ -1,5 +1,4 @@
-import { withFallbackLocalePack, type LocaleView } from '@opentiny/tiny-robot-core/i18n'
-import modelSelectorZhCN from '@opentiny/tiny-robot-core/locales/zh-CN/model-selector'
+import { type LocaleView } from '@opentiny/tiny-robot-core/i18n'
 import {
   MODEL_SELECTOR_DEFAULTS,
   createModelSelectorStore,
@@ -25,7 +24,7 @@ export interface UseModelSelectorResult {
 }
 
 export function useModelSelector(props: ModelSelectorProps): UseModelSelectorResult {
-  const locale = withFallbackLocalePack(useLocale(), modelSelectorZhCN)
+  const locale = useLocale()
   const effectivePlaceholder = props.placeholder ?? locale.t('modelSelector.placeholder')
   const effectiveSearchPlaceholder = props.searchPlaceholder ?? locale.t('modelSelector.searchPlaceholder')
   const effectiveEmptyText = props.emptyText ?? locale.t('modelSelector.emptyText')

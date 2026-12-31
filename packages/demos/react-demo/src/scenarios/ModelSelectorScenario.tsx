@@ -336,6 +336,18 @@ export function ModelSelectorScenario() {
             <div data-testid="model-selector-i18n-dynamic">
               <TrModelSelector models={baseModels} searchable />
             </div>
+            <div data-testid="model-selector-i18n-explicit">
+              <TrModelSelector models={baseModels} searchable lang="zh-Hans" dir="ltr" />
+            </div>
+            <div data-testid="model-selector-i18n-explicit-inherit">
+              <TrModelSelector models={baseModels} searchable lang="" dir="inherit" />
+            </div>
+            <div data-testid="model-selector-i18n-explicit-auto">
+              <TrModelSelector models={baseModels} searchable dir="auto" />
+            </div>
+            <div data-testid="model-selector-i18n-empty">
+              <TrModelSelector models={[]} placeholder="" searchPlaceholder="" emptyText="" searchable />
+            </div>
           </ConfigProvider>
         </div>
       </section>

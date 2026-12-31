@@ -279,6 +279,18 @@ const WIDE_MODELS: readonly AngularModelSelectorOption[] = [
         <div [trConfig]="i18nConfig()" data-testid="model-selector-i18n-dynamic">
           <tr-model-selector [models]="baseModels" [searchable]="true" />
         </div>
+        <div [trConfig]="i18nConfig()" data-testid="model-selector-i18n-explicit">
+          <tr-model-selector [models]="baseModels" [searchable]="true" lang="zh-Hans" dir="ltr" />
+        </div>
+        <div [trConfig]="i18nConfig()" data-testid="model-selector-i18n-explicit-inherit">
+          <tr-model-selector [models]="baseModels" [searchable]="true" lang="" dir="inherit" />
+        </div>
+        <div [trConfig]="i18nConfig()" data-testid="model-selector-i18n-explicit-auto">
+          <tr-model-selector [models]="baseModels" [searchable]="true" dir="auto" />
+        </div>
+        <div [trConfig]="i18nConfig()" data-testid="model-selector-i18n-empty">
+          <tr-model-selector [models]="[]" placeholder="" searchPlaceholder="" emptyText="" [searchable]="true" />
+        </div>
       </div>
     </section>
   `,
