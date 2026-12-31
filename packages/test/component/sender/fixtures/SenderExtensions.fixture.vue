@@ -27,6 +27,8 @@ type TemplateScenario =
 interface Props {
   kind: ExtensionKind
   mode?: 'single' | 'multiple'
+  disabled?: boolean
+  withSecondSender?: boolean
   templateScenario?: TemplateScenario
   plainTemplateItems?: boolean
   appendTarget?:
@@ -232,6 +234,10 @@ const templateExtension = Sender.Template.configure({
   appendTo,
 })
 
+const secondExtensions = props.withSecondSender
+  ? [Sender.Template.configure({ items: ref(resolveTemplateItems('two-selects')), appendTo: elementTarget })]
+  : []
+
 const extensions = computed(() => {
   if (props.kind === 'mention') return [mentionExtension]
   if (props.kind === 'suggestion') return [suggestionExtension]
@@ -241,6 +247,11 @@ const extensions = computed(() => {
 const cleanText = (value: string) => value.replace(/\u200b/g, '')
 
 const getEditor = () => senderRef.value?.editor?.value ?? senderRef.value?.editor
+
+const getSelectedText = () => {
+  const state = getEditor()?.state
+  return state?.doc.textBetween(state.selection.from, state.selection.to) ?? ''
+}
 
 let observedEditor: ReturnType<typeof getEditor> | undefined
 
@@ -649,6 +660,7 @@ onBeforeUnmount(() => {
     </output>
     <output data-testid="selection-state">{{ getSelectionState() }}</output>
     <output data-testid="selection-block-index">{{ getSelectionBlockIndex() }}</output>
+    <output data-testid="selected-text">{{ getSelectedText() }}</output>
     <output data-testid="node-summary">
       {{ JSON.stringify(getEditor()?.getJSON?.() ?? null) }}
     </output>
@@ -661,6 +673,7 @@ onBeforeUnmount(() => {
         data-testid="sender-root"
         v-model="modelValue"
         :mode="props.mode"
+        :disabled="props.disabled"
         :extensions="extensions"
         :max-length="props.maxLength"
         :show-word-limit="props.maxLength !== undefined"
@@ -668,6 +681,7 @@ onBeforeUnmount(() => {
         @submit="handleSubmit"
       />
     </Teleport>
+    <Sender v-if="props.withSecondSender" data-testid="second-sender" :extensions="secondExtensions" />
   </main>
 </template>
 

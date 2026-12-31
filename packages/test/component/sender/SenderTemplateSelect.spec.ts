@@ -9,6 +9,49 @@ const dropdown = (page: import('@playwright/test').Page) => page.locator('.templ
 const options = (page: import('@playwright/test').Page) => page.locator('.template-select__option')
 
 test.describe('Sender TemplateSelect', () => {
+  for (const appendTarget of ['body', 'selector'] as const) {
+    test(`closes only the disabled Sender menu mounted in ${appendTarget}`, async ({ mount, page }) => {
+      const props = { kind: 'template', templateScenario: 'two-selects', appendTarget, withSecondSender: true } as const
+      const component = await mount(SenderExtensionsFixture, { props })
+      const trigger = triggers(component.getByTestId('sender-root')).first()
+      const otherTrigger = triggers(component.getByTestId('second-sender')).first()
+      const ownMenu = page.locator(
+        appendTarget === 'body'
+          ? 'body > .template-select__dropdown'
+          : '#sender-template-selector-target .template-select__dropdown',
+      )
+      const otherMenu = page.locator('#sender-template-element-target .template-select__dropdown')
+      const editor = component.getByTestId('sender-root').locator('.tiptap')
+      const before = await component.getByTestId('node-summary').textContent()
+
+      await otherTrigger.dispatchEvent('mousedown')
+      await trigger.dispatchEvent('mousedown')
+      await expect(ownMenu).toBeVisible()
+      await expect(otherMenu).toBeVisible()
+      await editor.press('ArrowDown')
+      const option = await ownMenu.getByText('第二个', { exact: true }).elementHandle()
+      await component.update({ props: { ...props, disabled: true } })
+      await option?.dispatchEvent('mousedown')
+      await expect(ownMenu).toHaveCount(0)
+      await editor.press('Enter')
+      await trigger.dispatchEvent('mousedown')
+      await expect(ownMenu).toHaveCount(0)
+      await expect(component.getByTestId('node-summary')).toHaveText(before!)
+      await expect(component.getByTestId('submit-count')).toHaveText('0')
+      await expect(otherMenu).toBeVisible()
+      await otherMenu.getByText('第二个', { exact: true }).click()
+      await expect(otherTrigger).toHaveText('第二个')
+
+      await component.update({ props: { ...props, disabled: false } })
+      await trigger.click()
+      await expect(ownMenu).toBeVisible()
+      await editor.press('ArrowDown')
+      await editor.press('Enter')
+      await expect(ownMenu).toHaveCount(0)
+      await expect(trigger).toHaveText('第一个')
+    })
+  }
+
   for (const attrs of [' data-id="shared"', '']) {
     test(`tracks each opened select ${attrs ? 'with duplicate IDs' : 'without IDs'}`, async ({ mount, page }) => {
       const component = await mount(SenderEditorFixture, {

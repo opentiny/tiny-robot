@@ -6,8 +6,10 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import type { Node as PMNode } from '@tiptap/pm/model'
+import { graphemeSegments } from 'unicode-segmenter/grapheme'
 import { NODE_TYPE_NAMES, PLUGIN_KEY_NAMES, TEMPLATE_ZERO_WIDTH_REPAIR, ZERO_WIDTH_CHAR } from '../../constants'
 import { isKey } from '../../utils/keyboard'
+import { getTextRun } from '../../utils/position'
 import { hasCompositionTransaction, isImeKeyEvent } from '../../../ime'
 
 /**
@@ -212,7 +214,11 @@ export function selectKeyboardPlugin() {
           if (afterNode?.type.name === NODE_TYPE_NAMES.TEMPLATE_SELECT) {
             // 如果前面是普通文本（非零宽字符）
             if (beforeNode?.isText && beforeNode.text !== ZERO_WIDTH_CHAR) {
-              dispatch(state.tr.delete($from.pos - 1, $from.pos))
+              const { from } = getTextRun($from)
+              const text = $from.parent.textBetween(from, $from.parentOffset)
+              let lastIndex = 0
+              for (const { index } of graphemeSegments(text)) lastIndex = index
+              dispatch(state.tr.delete($from.start() + from + lastIndex, $from.pos))
               event.preventDefault()
               return true
             }
@@ -224,16 +230,7 @@ export function selectKeyboardPlugin() {
 
           // 场景4：光标在段落末尾（afterNode 为 null），前面是普通文本
           // 这种情况通常发生在删除了段落末尾的 templateSelect 之后
-          if (
-            $from.parent.type.name === NODE_TYPE_NAMES.PARAGRAPH &&
-            !afterNode &&
-            beforeNode?.isText &&
-            beforeNode.text !== ZERO_WIDTH_CHAR
-          ) {
-            dispatch(state.tr.delete($from.pos - 1, $from.pos))
-            event.preventDefault()
-            return true
-          }
+          // 交由浏览器删除普通文本，以保留完整字素。
         }
 
         // 处理 Delete 删除选择器
@@ -272,7 +269,10 @@ export function selectKeyboardPlugin() {
           if (beforeNode?.type.name === NODE_TYPE_NAMES.TEMPLATE_SELECT) {
             // 如果后面是普通文本（非零宽字符）
             if (afterNode?.isText && afterNode.text !== ZERO_WIDTH_CHAR) {
-              dispatch(state.tr.delete($from.pos, $from.pos + 1))
+              const text = $from.parent.textBetween($from.parentOffset, getTextRun($from).to)
+              const { value: first } = graphemeSegments(text).next()
+              if (!first) return false
+              dispatch(state.tr.delete($from.pos, $from.pos + first.segment.length))
               event.preventDefault()
               return true
             }
@@ -284,16 +284,7 @@ export function selectKeyboardPlugin() {
 
           // 场景4：光标在段落开头（beforeNode 为 null），后面是普通文本
           // 这种情况通常发生在删除了段落开头的 templateSelect 之后
-          if (
-            $from.parent.type.name === NODE_TYPE_NAMES.PARAGRAPH &&
-            !beforeNode &&
-            afterNode?.isText &&
-            afterNode.text !== ZERO_WIDTH_CHAR
-          ) {
-            dispatch(state.tr.delete($from.pos, $from.pos + 1))
-            event.preventDefault()
-            return true
-          }
+          // 交由浏览器删除普通文本，以保留完整字素。
         }
 
         return false

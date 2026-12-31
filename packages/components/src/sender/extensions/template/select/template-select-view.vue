@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { Editor } from '@tiptap/core'
 import { NodeViewWrapper } from '@tiptap/vue-3'
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, inject, onUnmounted, nextTick, watch } from 'vue'
 import { computePosition, flip, shift, offset, autoUpdate } from '@floating-ui/dom'
 import { IconArrowDown } from '@opentiny/tiny-robot-svgs'
 
 import type { SelectOption, TemplateOptions } from '../types'
 import { setupClickOutside } from './dropdown-manager'
 import { useTeleportTarget } from '../../../../shared/composables'
+import { SENDER_CONTEXT_KEY } from '../../../types/context'
+import type { SenderContext } from '../../../context'
 import {
   getTemplateSelectKeyboardAction,
   TemplateSelectDropdownPluginKey,
@@ -32,6 +34,7 @@ interface Props {
 }
 
 const props = defineProps<Props>()
+const disabled = inject<SenderContext | undefined>(SENDER_CONTEXT_KEY, undefined)?.disabled
 
 // 状态管理
 const showDropdown = ref(false)
@@ -72,6 +75,7 @@ const toggleDropdown = () => {
  * 打开下拉菜单
  */
 const openDropdown = async () => {
+  if (disabled?.value) return
   const selectPos = props.getPos()
   if (selectPos === undefined) return
   // 关闭其他下拉菜单（单例模式）
@@ -90,6 +94,9 @@ const openDropdown = async () => {
     view.focus()
   }
 
+  document.addEventListener('keydown', handleKeyDown)
+  props.editor.on('transaction', syncDropdown)
+
   // 设置高亮索引：如果有选中值，高亮对应选项；否则不高亮任何选项
   if (props.node.attrs.value) {
     highlightedIndex.value = props.node.attrs.options.findIndex((opt) => opt.value === props.node.attrs.value)
@@ -99,12 +106,11 @@ const openDropdown = async () => {
 
   // 等待 DOM 更新后计算位置
   await nextTick()
+  if (!showDropdown.value || disabled?.value || !triggerRef.value || !dropdownRef.value || cleanupClickOutside) return
   updatePosition()
 
   // 添加点击外部关闭监听
-  if (triggerRef.value && dropdownRef.value) {
-    cleanupClickOutside = setupClickOutside(triggerRef.value, dropdownRef.value, closeDropdown)
-  }
+  cleanupClickOutside = setupClickOutside(triggerRef.value, dropdownRef.value, closeDropdown)
 }
 
 /**
@@ -113,6 +119,7 @@ const openDropdown = async () => {
 const closeDropdown = () => {
   showDropdown.value = false
   highlightedIndex.value = -1
+  stopDropdownListeners()
 
   // 更新 ProseMirror 插件状态
   if (!props.editor.isDestroyed && isCurrentDropdown()) {
@@ -123,6 +130,11 @@ const closeDropdown = () => {
     })
     view.dispatch(tr)
   }
+}
+
+const stopDropdownListeners = () => {
+  document.removeEventListener('keydown', handleKeyDown)
+  props.editor.off('transaction', syncDropdown)
 
   // 清理点击外部监听
   if (cleanupClickOutside) {
@@ -150,6 +162,7 @@ const syncDropdown = () => {
 }
 
 const selectOption = (option: SelectOption) => {
+  if (disabled?.value || !showDropdown.value || !isCurrentDropdown()) return
   props.updateAttributes({ value: option.value })
   closeDropdown()
 }
@@ -184,7 +197,7 @@ const updatePosition = () => {
 }
 
 const handleKeyDown = (event: KeyboardEvent) => {
-  if (!showDropdown.value || !isCurrentDropdown()) return
+  if (disabled?.value || !showDropdown.value || !isCurrentDropdown()) return
   const path = event.composedPath()
   const targetEditor = path.find((target) => target instanceof Element && target.matches('.tiptap'))
   if (targetEditor ? targetEditor !== props.editor.view.dom : !dropdownRef.value || !path.includes(dropdownRef.value))
@@ -218,21 +231,14 @@ const scrollToHighlighted = () => {
 }
 
 // 生命周期
-onMounted(() => {
-  document.addEventListener('keydown', handleKeyDown)
-  props.editor.on('transaction', syncDropdown)
-})
-
-onUnmounted(() => {
-  document.removeEventListener('keydown', handleKeyDown)
-  props.editor.off('transaction', syncDropdown)
-  if (cleanupClickOutside) {
-    cleanupClickOutside()
-  }
-  if (cleanupAutoUpdate) {
-    cleanupAutoUpdate()
-  }
-})
+watch(
+  () => disabled?.value,
+  (value) => {
+    if (value && showDropdown.value) closeDropdown()
+  },
+  { flush: 'sync' },
+)
+onUnmounted(stopDropdownListeners)
 </script>
 
 <template>

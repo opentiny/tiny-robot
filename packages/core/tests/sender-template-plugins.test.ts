@@ -45,6 +45,32 @@ function createEditor(content: JSONContent[], from = 1, to = from) {
 }
 
 describe('shared template keyboard plugins', () => {
+  it.each(['😀', 'e\u0301', '👩‍💻'])('deletes a complete grapheme %s at either side of a select', (grapheme) => {
+    const plugin = selectKeyboardPlugin()
+    const before = createEditor([text(`X${grapheme}`), select], 2 + grapheme.length)
+    const after = createEditor([select, text(`${grapheme}X`)], 2)
+    for (const [editor, key] of [
+      [before, 'Backspace'],
+      [after, 'Delete'],
+    ] as const) {
+      expect(plugin.props.handleKeyDown!.call(plugin, editor.view, new KeyboardEvent('keydown', { key }))).toBe(true)
+      expect(editor.state.doc.textContent).toBe('X')
+      expect(editor.state.doc.firstChild?.childCount).toBe(2)
+    }
+  })
+
+  it.each(['Backspace', 'Delete'])('defers ordinary grapheme deletion and ranges to the editor for %s', (key) => {
+    const plugin = selectKeyboardPlugin()
+    const atEnd = key === 'Backspace'
+    const caret = createEditor([text(atEnd ? 'X😀' : '😀X')], atEnd ? 4 : 1)
+    const range = createEditor([text('😀'), select], 1, 3)
+    for (const editor of [caret, range]) {
+      const before = editor.state.doc
+      expect(plugin.props.handleKeyDown!.call(plugin, editor.view, new KeyboardEvent('keydown', { key }))).toBe(false)
+      expect(editor.state.doc).toBe(before)
+    }
+  })
+
   it.each([
     {
       name: 'enters the preceding block across its suffix',
@@ -200,8 +226,6 @@ describe('shared template keyboard plugins', () => {
     { key: 'Delete', content: [text(Z), select], at: 1, value: '', retained: false },
     { key: 'Backspace', content: [text('ab'), select], at: 3, value: 'a', retained: true },
     { key: 'Delete', content: [select, text('ab')], at: 2, value: 'b', retained: true },
-    { key: 'Backspace', content: [text('ab')], at: 3, value: 'a', retained: false },
-    { key: 'Delete', content: [text('ab')], at: 1, value: 'b', retained: false },
   ])('handles select $key at $at', ({ key, content, at, value, retained }) => {
     const editor = createEditor(content, at)
     const plugin = selectKeyboardPlugin()

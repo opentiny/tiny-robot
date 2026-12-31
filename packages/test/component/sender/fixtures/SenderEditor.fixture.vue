@@ -76,6 +76,9 @@ const selectFieldMiddle = () => {
     <output data-testid="content">{{ content }}</output>
     <button data-testid="read-content" @click="content = senderRef?.getContent() ?? ''">getContent</button>
     <button data-testid="submit" @click="senderRef?.submit()">submit</button>
+    <button data-testid="delete-user-mention" @click="senderRef?.editor?.commands.deleteMention('user-1')">
+      Delete user mention
+    </button>
     <button data-testid="select-field-middle" @click="selectFieldMiddle">select field</button>
     <input data-testid="placeholder-input" v-model="currentPlaceholder" />
     <Sender

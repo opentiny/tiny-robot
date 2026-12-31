@@ -22,6 +22,90 @@ import {
 import { BaseSuggestion } from '../src/sender/editor/structured/suggestion/extension'
 
 describe('shared Sender structured editor', () => {
+  it.each([
+    ['<p>{m} before {m}TAIL</p>', '<p> before TAIL</p>'],
+    ['<p>HEAD{m}{m}</p>', '<p>HEAD</p>'],
+    ['<p>{m}</p><p>before {m}TAIL</p><p>{other}</p>', '<p></p><p>before TAIL</p><p>{other}</p>'],
+    ['<p>before {other}TAIL</p>', '<p>before {other}TAIL</p>'],
+  ])('removes all matching mentions from %s in one undoable operation', (before, after) => {
+    const html = (value: string) =>
+      value
+        .replaceAll('{m}', '<span data-mention data-id="same" data-label="Alice"></span>')
+        .replaceAll('{other}', '<span data-mention data-id="other" data-label="Ada"></span>')
+    const extensions = createSenderEditorExtensions({ extensions: [BaseMention] })
+    const parseOptions = { preserveWhitespace: true } as const
+    const editor = new Editor({ extensions, content: html(before), parseOptions })
+    const expected = new Editor({ extensions, content: html(after), parseOptions })
+    try {
+      const original = editor.getJSON()
+      const found = before.includes('{m}')
+      expect(editor.commands.deleteMention('same')).toBe(found)
+      expect(editor.getJSON()).toEqual(expected.getJSON())
+      expect(getSenderSubmission(editor)).toEqual(getSenderSubmission(expected))
+      expect(editor.commands.undo()).toBe(found)
+      expect(editor.getJSON()).toEqual(original)
+    } finally {
+      editor.destroy()
+      expected.destroy()
+    }
+  })
+
+  it.each([
+    '@A<span data-template data-id="field">l</span>i',
+    '<span data-template data-id="field">@A</span>li',
+    '@A<span data-template-select data-id="select"></span>li',
+  ])('does not offer a mention across an inline boundary in %s', (content) => {
+    const editor = new Editor({
+      extensions: createSenderEditorExtensions({
+        extensions: [BaseTemplate, BaseMention.configure({ items: [{ label: 'Alice', value: 'user' }] })],
+      }),
+      content: `<p>${content}</p>`,
+    })
+    try {
+      editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+      const before = editor.getJSON()
+      const plugin = MentionPluginKey.get(editor.state)!
+      const enter = new KeyboardEvent('keydown', { key: 'Enter' })
+      expect(plugin.props.handleKeyDown!.call(plugin, editor.view, enter)).toBe(false)
+      expect(MentionPluginKey.getState(editor.state)?.active).toBe(false)
+      expect(editor.getJSON()).toEqual(before)
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it('stops a previously matched mention suffix at a newly inserted field', () => {
+    const editor = new Editor({
+      extensions: createSenderEditorExtensions({
+        extensions: [BaseTemplate, BaseMention.configure({ items: [{ label: 'Alice', value: 'user' }] })],
+      }),
+    })
+    try {
+      editor.commands.insertContent('@Ali')
+      expect(MentionPluginKey.getState(editor.state)?.query).toBe('Ali')
+      const { state } = editor
+      const field = state.schema.nodes.templateBlock.create({ id: 'field' }, state.schema.text('c'))
+      const tr = state.tr.insert(3, field)
+      editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, 3)))
+      expect(MentionPluginKey.getState(editor.state)?.range).toEqual({ from: 1, to: 3 })
+      expect(selectMention(editor.view)).toBe(true)
+      expect(getSenderSubmission(editor)).toEqual({
+        text: '@Alice cli',
+        structuredData: [
+          { type: 'mention', content: 'Alice', value: 'user' },
+          { type: 'text', content: ' ' },
+          { type: 'block', content: 'c' },
+          { type: 'text', content: 'li' },
+        ],
+      })
+      expect(findChildren(editor.state.doc, (node) => node.type.name === 'templateBlock')[0].node.attrs.id).toBe(
+        'field',
+      )
+    } finally {
+      editor.destroy()
+    }
+  })
+
   it.each([BaseMention, BaseTemplate])('falls back to editor text with $name enabled', (extension) => {
     const token = Node.create({
       name: 'token',

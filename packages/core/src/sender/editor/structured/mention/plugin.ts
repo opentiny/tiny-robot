@@ -5,7 +5,7 @@ import type { PluginView } from '@tiptap/pm/state'
 import { isImeKeyEvent } from '../../ime'
 import { generateId } from '../utils/id-generator'
 import { PLUGIN_KEY_NAMES } from '../constants'
-import { findTextRange } from '../utils/position'
+import { findTextRange, getTextRun } from '../utils/position'
 import type { MentionItem, MentionSuggestionState } from '../types'
 
 export const MentionPluginKey = new PluginKey<MentionSuggestionState>(PLUGIN_KEY_NAMES.MENTION)
@@ -102,6 +102,9 @@ export function createMentionSuggestionPlugin(options: MentionPluginOptions): Pl
         // 如果文档没有变化，保持状态
         if (!tr.docChanged && !tr.selectionSet && (meta?.type !== 'mention-update' || !state.range)) return state
         // 查找触发
+        const { $from } = tr.selection
+        const index = $from.index()
+        if (!$from.parent.canReplaceWith(index, index, tr.doc.type.schema.nodes.mention)) return emptyState()
         const match = findTextRange(tr.selection, options.char, options.allowSpaces)
         if (!match) return emptyState()
         const { range, query } = match
@@ -109,14 +112,14 @@ export function createMentionSuggestionPlugin(options: MentionPluginOptions): Pl
         if (state.active && state.range) {
           const start = tr.mapping.mapResult(state.range.from, 1)
           const end = tr.mapping.map(state.range.to, -1)
-          if (!start.deleted && start.pos === range.from && end > range.to && end <= tr.selection.$from.end()) {
-            const suffix = tr.doc.textBetween(range.to, end, undefined, '\ufffc')
-            if (
-              !suffix.includes(options.char) &&
-              !suffix.includes('\ufffc') &&
-              (options.allowSpaces || !suffix.includes(' '))
-            )
-              range.to = end
+          if (
+            !start.deleted &&
+            start.pos === range.from &&
+            end > range.to &&
+            end <= $from.start() + getTextRun($from).to
+          ) {
+            const suffix = tr.doc.textBetween(range.to, end)
+            if (!suffix.includes(options.char) && (options.allowSpaces || !suffix.includes(' '))) range.to = end
           }
         }
         // 过滤提及项
