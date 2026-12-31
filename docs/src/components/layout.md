@@ -101,7 +101,7 @@ outline: [1, 3]
 
 ### 受控浮层
 
-受控浮层以 `floatingState` 作为唯一状态源，组件始终按外部状态渲染。
+受控浮层以 `floatingState` 作为唯一状态源。若从普通布局切换到浮层，首次渲染时就传入 `floatingState`，并在两种模式下保持绑定。位置和尺寸仅在浮层模式下生效。
 
 后续通过 `update:floatingState` 通知外部同步。
 
