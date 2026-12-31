@@ -10,6 +10,7 @@ import type { Node as PMNode } from '@tiptap/pm/model'
 import { NODE_TYPE_NAMES, PLUGIN_KEY_NAMES, TEMPLATE_ZERO_WIDTH_REPAIR, ZERO_WIDTH_CHAR } from '../../constants'
 import { isKey, isAnyKey } from '../../utils/keyboard'
 import { hasCompositionTransaction, isImeKeyEvent } from '../../../ime'
+import { handleSenderPlainTextPaste } from '../../../paste'
 
 /**
  * 处理零宽字符逻辑
@@ -604,7 +605,19 @@ export function pasteHandlerPlugin() {
         const text = event.clipboardData?.getData('text/plain')
         if (text) {
           const { state, dispatch } = view
-          const $from = state.selection.$from
+          const { $from, $to } = state.selection
+
+          // 同一字段内的多行文本必须保留换行，否则插入段落会拆分字段并复制 ID。
+          if (
+            /[\r\n]/.test(text) &&
+            $from.sameParent($to) &&
+            $from.parent.type.name === NODE_TYPE_NAMES.TEMPLATE_BLOCK &&
+            handleSenderPlainTextPaste(view, event, 'multiple', NODE_TYPE_NAMES.TEMPLATE_BLOCK)
+          ) {
+            event.preventDefault()
+            return true
+          }
+
           let tr = state.tr
 
           // 移除光标周围的零宽字符

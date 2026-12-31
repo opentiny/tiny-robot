@@ -54,6 +54,8 @@ Vue 从编辑器读取正文和 Mention 状态，再调用 Core 纯规则。普�
 
 存在非空纯文本时优先使用纯文本，CRLF 和 CR 归一为 LF。单行模式用空格替换换行，多行模式保留首尾及连续空段落。模板块内保留文本换行及节点身份。多行粘贴独立于前序输入撤销，保留撤销和重做的选区语义。读取、复制、模型回写和普通文本提交均以一个 LF 分隔段落。
 
+独立使用 Core 模板扩展时，同一字段内的多行纯文本粘贴也保留字段及其 ID。带模板结构的富文本粘贴继续交由编辑器解析。
+
 Mention、Suggestion 和 Template 的编辑逻辑与每个 Editor 的插件状态由 Core 的 `@opentiny/tiny-robot-core/sender/editor` 提供。Vue 保留 NodeView、候选浮层和响应式配置。普通数组模板由宿主显式调用 `editor.commands.setTemplateData(items)`，Vue Ref 模板自动同步。模板 block 和 select 的零宽补位事务保留 `TEMPLATE_ZERO_WIDTH_REPAIR` metadata。
 
 紧贴 Mention 尾随空格按 Backspace 时先删除空格，紧贴 Mention 按 Backspace 时恢复触发字符。
@@ -63,6 +65,8 @@ Mention、Suggestion 和 Template 的编辑逻辑与每个 Editor 的插件状�
 启用 Template 后，普通文本删除仍由编辑器处理。在 Select 边界由插件删除相邻文本时，每次删除一个完整字素。禁用 Sender 时关闭本实例的 Select 浮层并取消其键盘接管，禁用期间禁止通过浮层写值。
 
 提交正文使用 schema 文本序列化，包含自定义节点的 `renderText` 输出。启用结构化扩展时，提交正文保留序列化后的空字符串。仅启用 Mention 时，正文裁除首尾横向空白并保留段落换行，结构化数据保留原始文本。
+
+提交根据编辑器 schema 识别模板节点。独立注册的 `BaseTemplateBlock` 和 `BaseTemplateSelect` 与聚合 Template 一样参与正文清理和有序结构化序列化。
 
 每个 Editor 同时打开一个模板 select 下拉。节点通过事务映射后的位置区分，文档 ID 重复或缺省时同样适用。删除打开的节点会关闭下拉并释放按键。
 

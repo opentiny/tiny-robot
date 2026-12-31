@@ -333,6 +333,50 @@ describe('shared template document maintenance', () => {
     expect(plugin.spec.appendTransaction!.call(plugin, [normal], editor.state, editor.state.apply(normal))).toBeNull()
   })
 
+  it.each([
+    { extension: BaseTemplate, from: 3, to: 3, value: 'X\nY', expected: 'aX\nYbcd' },
+    { extension: BaseTemplateBlock, from: 3, to: 5, value: 'X\r\n\rY', expected: 'aX\n\nYd' },
+  ])('pastes lines through $extension.name without splitting the field', ({ extension, from, to, value, expected }) => {
+    const editor = new Editor({
+      extensions: createSenderEditorExtensions({ extensions: [extension] }),
+      content: { type: 'doc', content: [{ type: 'paragraph', content: [block('abc')] }] },
+    })
+    editors.push(editor)
+    editor.view.dispatch(editor.state.tr.insertText('d', 5))
+    // The block repair inserts a boundary character before the field.
+    editor.commands.setTextSelection({ from: from + 1, to: to + 1 })
+    const before = editor.getJSON()
+    const originalSelection = editor.state.selection.toJSON()
+    const fields = () => {
+      const result: Array<{ id: string; text: string }> = []
+      editor.state.doc.descendants((node) => {
+        if (node.type.name === 'templateBlock') result.push({ id: node.attrs.id, text: node.textContent })
+      })
+      return result
+    }
+    const event = new Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', {
+      value: { types: ['text/plain'], getData: (type: string) => (type === 'text/plain' ? value : '') },
+    })
+    editor.view.dom.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(fields()).toEqual([{ id: 'block', text: expected }])
+    expect(getSenderSubmission(editor)).toEqual({
+      text: expected,
+      structuredData: [{ type: 'block', content: expected }],
+    })
+    const pastedSelection = editor.state.selection.toJSON()
+    expect(editor.state.selection.$from.parent.attrs.id).toBe('block')
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.getJSON()).toEqual(before)
+    expect(fields()).toEqual([{ id: 'block', text: 'abcd' }])
+    expect(editor.state.selection.toJSON()).toEqual(originalSelection)
+    expect(editor.commands.redo()).toBe(true)
+    expect(fields()).toEqual([{ id: 'block', text: expected }])
+    expect(editor.state.selection.toJSON()).toEqual(pastedSelection)
+  })
+
   it.each(['hello', 'first\n\nthird'])('pastes plain text %j with paragraph order preserved', (value) => {
     const editor = createEditor([])
     const plugin = pasteHandlerPlugin()
@@ -348,14 +392,17 @@ describe('shared template document maintenance', () => {
   })
 
   it.each([
-    { types: ['text/html'], html: '<span data-template>block</span>' },
+    { types: ['text/html', 'text/plain'], html: '<span data-template>block</span>' },
     { types: ['application/x-prosemirror-slice'], html: '' },
     { types: [], html: '' },
   ])('preserves rich paste handling for $types', ({ types, html }) => {
     const editor = createEditor([])
     const plugin = pasteHandlerPlugin()
     const event = {
-      clipboardData: { types, getData: (type: string) => (type === 'text/html' ? html : '') },
+      clipboardData: {
+        types,
+        getData: (type: string) => (type === 'text/html' ? html : types.includes('text/plain') ? 'X\nY' : ''),
+      },
     } as unknown as ClipboardEvent
     expect(plugin.props.handlePaste!.call(plugin, editor.view, event, undefined!, false)).toBe(false)
     expect(editor.state.doc.textContent).toBe('')

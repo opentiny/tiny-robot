@@ -7,6 +7,11 @@ import type { TemplateItem, StructuredDataItem } from '../types'
 import { NODE_TYPE_NAMES, USER_API_TYPES, ZERO_WIDTH_CHAR } from '../constants'
 import { forEachParagraph, getTextFromParagraphs } from '../utils/paragraphs'
 
+export function hasTemplateNodes(editor: Editor): boolean {
+  const { nodes } = editor.schema
+  return Boolean(nodes[NODE_TYPE_NAMES.TEMPLATE_BLOCK] || nodes[NODE_TYPE_NAMES.TEMPLATE_SELECT])
+}
+
 /**
  * 获取包含 template 的完整文本
  *
@@ -18,10 +23,7 @@ export function getTextWithTemplates(editor: Editor, includeMentions = false): s
     textSerializers: includeMentions ? {} : { mention: () => '' },
   })
 
-  const hasTemplateNodes =
-    editor.schema.nodes[NODE_TYPE_NAMES.TEMPLATE_BLOCK] || editor.schema.nodes[NODE_TYPE_NAMES.TEMPLATE_SELECT]
-
-  return hasTemplateNodes ? text.replaceAll(ZERO_WIDTH_CHAR, '') : text
+  return hasTemplateNodes(editor) ? text.replaceAll(ZERO_WIDTH_CHAR, '') : text
 }
 
 export function getTextFromStructuredData(items: StructuredDataItem[], mentionChar = '@'): string {

@@ -5,6 +5,8 @@ import { TextSelection } from '@tiptap/pm/state'
 import {
   BaseMention,
   BaseTemplate,
+  BaseTemplateBlock,
+  BaseTemplateSelect,
   createSenderEditorExtensions,
   MentionPluginKey,
   SuggestionPluginKey,
@@ -140,13 +142,58 @@ describe('shared Sender structured editor', () => {
     }
   })
 
+  it('serializes a standalone template block without repair characters', () => {
+    const editor = new Editor({ extensions: createSenderEditorExtensions({ extensions: [BaseTemplateBlock] }) })
+    try {
+      editor.commands.insertContent({
+        type: 'templateBlock',
+        attrs: { id: 'field' },
+        content: [{ type: 'text', text: 'abc' }],
+      })
+      expect(editor.state.doc.textContent).toBe('\u200babc\u200b')
+      expect(getSenderSubmission(editor)).toEqual({
+        text: 'abc',
+        structuredData: [{ type: 'block', content: 'abc' }],
+      })
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it.each([false, true])('serializes a standalone template select with Mention enabled: %s', (withMention) => {
+    const editor = new Editor({
+      extensions: createSenderEditorExtensions({
+        extensions: withMention ? [BaseTemplateSelect, BaseMention] : [BaseTemplateSelect],
+      }),
+    })
+    try {
+      if (withMention) editor.commands.insertMention({ id: 'private', label: 'Ada', value: 'user' })
+      editor.commands.insertContent({
+        type: 'templateSelect',
+        attrs: { id: 'select', options: [{ label: 'Choice X', value: 'x' }], value: 'x' },
+      })
+      expect(getSenderSubmission(editor)).toEqual({
+        text: withMention ? '@Adax' : 'x',
+        structuredData: [
+          ...(withMention ? [{ type: 'mention', content: 'Ada', value: 'user' }] : []),
+          { type: 'select', content: 'x' },
+        ],
+      })
+    } finally {
+      editor.destroy()
+    }
+  })
+
   it.each([false, true])('preserves user-entered zero-width text with Mention enabled: %s', (mention) => {
     const editor = new Editor({
       extensions: createSenderEditorExtensions({ extensions: mention ? [BaseMention] : [] }),
     })
     try {
       editor.commands.insertContent('a\u200bb')
-      expect(getSenderSubmission(editor).text).toBe('a\u200bb')
+      expect(getSenderSubmission(editor)).toEqual({
+        text: 'a\u200bb',
+        structuredData: mention ? [{ type: 'text', content: 'a\u200bb' }] : undefined,
+      })
     } finally {
       editor.destroy()
     }

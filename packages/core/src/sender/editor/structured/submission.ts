@@ -2,7 +2,12 @@ import { EXTENSION_NAMES } from './constants'
 import type { Editor } from '@tiptap/core'
 import type { EditorState } from '@tiptap/pm/state'
 import { getMentionStructuredData, getTextWithMentions } from './mention/utils'
-import { getCombinedStructuredData, getTemplateStructuredData, getTextWithTemplates } from './template/utils'
+import {
+  getCombinedStructuredData,
+  getTemplateStructuredData,
+  getTextWithTemplates,
+  hasTemplateNodes,
+} from './template/utils'
 import { getTextFromParagraphs } from './utils/paragraphs'
 import { MentionPluginKey } from './mention/plugin'
 import { SuggestionPluginKey } from './suggestion/plugin'
@@ -11,13 +16,12 @@ import type { StructuredDataItem } from './types'
 
 export function getSenderSubmission(editor: Editor): { text: string; structuredData?: StructuredDataItem[] } {
   const extensions = editor.extensionManager.extensions
-  const template = extensions.some((extension) => extension.name === EXTENSION_NAMES.TEMPLATE)
   const mention = extensions.find((extension) => extension.name === EXTENSION_NAMES.MENTION)
   let items: StructuredDataItem[] = []
   let text: string
   // 结构化序列化为空时，也保留自定义节点的 renderText 输出。
   // Template（模板场景）
-  if (template) {
+  if (hasTemplateNodes(editor)) {
     items = mention ? getCombinedStructuredData(editor) : getTemplateStructuredData(editor)
     text = getTextWithTemplates(editor, Boolean(mention))
   }
