@@ -82,7 +82,7 @@ const isPluginDisabled = (plugin: MessageEnginePlugin, context: BasePluginContex
 export const createMessageEngine = (
   adapter: MessageStateAdapter,
   options: CreateMessageEngineOptions = {},
-): MessageEngine => {
+): MessageEngine & { abortForDisposal(): Promise<void> } => {
   const {
     initialMessages = [],
     requestMessageFields = [],
@@ -313,6 +313,7 @@ export const createMessageEngine = (
     setRequestState('completed')
     const context = getBaseContext(abortSignal)
     for (const plugin of plugins.filter((plugin) => !isPluginDisabled(plugin, context))) {
+      if (abortSignal.aborted) break
       await plugin.onTurnEnd?.(context)
     }
 
@@ -332,7 +333,13 @@ export const createMessageEngine = (
     }
   }
 
+  const finishingErrorHooks = new WeakSet<AbortSignal>()
+  const commandControllers = new Set<AbortController>()
+  let disposing = false
+
   async function runTurnLifecycle(options: { resume?: boolean } = {}) {
+    if (disposing) return
+
     const ac = new AbortController()
     runtime.abortController = ac
 
@@ -354,6 +361,7 @@ export const createMessageEngine = (
 
       const baseContextAtStart = getBaseContext(ac.signal)
       for (const plugin of plugins.filter((plugin) => !isPluginDisabled(plugin, baseContextAtStart))) {
+        if (ac.signal.aborted) break
         if (!options.resume) {
           await plugin.onTurnStart?.(baseContextAtStart)
           throwIfDisposed()
@@ -386,12 +394,13 @@ export const createMessageEngine = (
 
       const context = getBaseContext(ac.signal)
       const appendMessage = (message: ChatMessage | ChatMessage[]) => {
-        if (runtime.abortController === ac && !ac.signal.aborted) {
+        if (runtime.abortController === ac && (!ac.signal.aborted || finishingErrorHooks.has(ac.signal))) {
           appendMessages(...(Array.isArray(message) ? message : [message]))
         }
       }
 
       for (const plugin of plugins.filter((plugin) => !isPluginDisabled(plugin, context))) {
+        if (ac.signal.aborted) break
         if (plugin.onError) {
           try {
             await plugin.onError({ ...context, error, appendMessage })
@@ -450,8 +459,6 @@ export const createMessageEngine = (
       throw new Error(`Unknown command "${command}"`)
     }
 
-    const { handler, owner } = registration
-
     if (getState().requestState === 'processing') {
       const hasAwaitingApprovalToolCall = getState().messages.some((message) => {
         if (message.role !== 'assistant' || !Array.isArray(message.tool_calls) || message.tool_calls.length === 0) {
@@ -498,8 +505,23 @@ export const createMessageEngine = (
       throw new Error('Message engine has been disposed.')
     }
 
+    if (disposing) throw new AbortError('Conversation has been disposed.')
+    const controller = new AbortController()
+    commandControllers.add(controller)
+    try {
+      return await executeCommand<Result>(command, payload, registration, controller)
+    } finally {
+      commandControllers.delete(controller)
+    }
+  }
+
+  async function executeCommand<Result>(
+    command: string,
+    payload: unknown,
+    { handler, owner }: CommandRegistration,
+    ac: AbortController,
+  ): Promise<Result> {
     const previousAbortController = runtime.abortController
-    const ac = new AbortController()
     runtime.abortController = ac
     const wasPaused = getState().requestState === 'paused'
 
@@ -510,13 +532,14 @@ export const createMessageEngine = (
     let result: Result
 
     const resumeTurn = async () => {
-      if (!wasPaused || turnResumed) {
+      if (!wasPaused || turnResumed || ac.signal.aborted) {
         return
       }
 
       const resumeContext = getBaseContext(ac.signal)
       for (const plugin of plugins.filter((plugin) => !isPluginDisabled(plugin, resumeContext))) {
         await plugin.onTurnResume?.(resumeContext)
+        if (ac.signal.aborted) return
       }
 
       turnResumed = true
@@ -573,7 +596,7 @@ export const createMessageEngine = (
 
     if (shouldRequest && !ac.signal.aborted) {
       await resumeTurn()
-      await runTurnLifecycle({ resume: wasPaused })
+      if (!ac.signal.aborted) await runTurnLifecycle({ resume: wasPaused })
     }
 
     if (shouldFinishTurn) {
@@ -622,6 +645,7 @@ export const createMessageEngine = (
 
     // 请求前对消息进行清洗，去掉不必要的字段
     requestBody.messages = sanitizeMessages(requestBody.messages)
+    throwIfStopped()
 
     const preparedContext = getBaseContext(abortSignal)
     for (const plugin of plugins.filter((plugin) => !isPluginDisabled(plugin, preparedContext))) {
@@ -798,7 +822,7 @@ export const createMessageEngine = (
       const tasks = plugins
         .filter((plugin) => !isPluginDisabled(plugin, baseContext))
         .map(async (plugin) => {
-          if (!plugin.onAfterRequest) return
+          if (disposing || !plugin.onAfterRequest) return
           const appendMessage = (message: ChatMessage | ChatMessage[]) => {
             if (active && !abortSignal.aborted && runtime.abortController?.signal === abortSignal) {
               appendMessages(...(Array.isArray(message) ? message : [message]))
@@ -932,8 +956,13 @@ export const createMessageEngine = (
     return true
   }
 
-  async function abort() {
+  async function abort(ownerDisposal = false) {
     if (disposed) return
+    if (ownerDisposal) {
+      disposing = true
+      // A command can still be resuming a paused turn after restoring the previous request controller.
+      commandControllers.forEach((controller) => controller.abort())
+    }
     if (getState().requestState === 'paused') {
       // 暂停状态下插件命令可能仍在异步处理中。
       // 安装清理钩子使用的 controller 前，先取消该命令。
@@ -957,6 +986,10 @@ export const createMessageEngine = (
     }
 
     const activeAbortController = runtime.abortController
+    if (ownerDisposal && activeAbortController && getState().requestState === 'error') {
+      // The owner waits for error hooks to settle before saving their final messages.
+      finishingErrorHooks.add(activeAbortController.signal)
+    }
     activeAbortController?.abort()
 
     if (getState().requestState === 'processing') {
@@ -983,7 +1016,8 @@ export const createMessageEngine = (
     sendMessage,
     send,
     rerun,
-    abort,
+    abort: () => abort(),
+    abortForDisposal: () => abort(true),
     dispatchCommand,
     dispose,
     setResponseProvider(provider) {
