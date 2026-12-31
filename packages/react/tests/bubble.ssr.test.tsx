@@ -88,6 +88,46 @@ it.each([false, true])(
   },
 )
 
+it.each(['direct', 'wrapped', 'omitted'])('waits for suspended descendants of a custom Box (%s)', async (mode) => {
+  const forward = mode !== 'omitted'
+  function Wrapper({ children }: Pick<BubbleBoxProps, 'children'>) {
+    return <div>{children}</div>
+  }
+  let ready = false
+  function DelayedBody({ children }: Pick<BubbleBoxProps, 'children'>) {
+    if (!ready)
+      throw Promise.resolve().then(() => {
+        ready = true
+      })
+    return forward ? children : null
+  }
+  function Box({ contentIndex, children }: BubbleBoxProps) {
+    const delayed = <DelayedBody>{children}</DelayedBody>
+    return (
+      <section>
+        {contentIndex === 0 ? (
+          <Suspense fallback="Waiting">{mode === 'wrapped' ? <Wrapper>{delayed}</Wrapper> : delayed}</Suspense>
+        ) : (
+          children
+        )}
+      </section>
+    )
+  }
+  const html = await streamHTML(
+    <Bubble
+      fallbackBoxRenderer={Box}
+      message={{ loading: true, content: [{ type: 'text' }, { type: 'text' }] }}
+      contentRenderMode="split"
+      renderContentFooter={({ contentIndex }) => <small>{contentIndex}</small>}
+    />,
+  )
+  expect(html.match(/data-type="loading"/g)).toHaveLength(1)
+  const parts = html.split('<section>').slice(1)
+  expect(parts[forward ? 0 : 1]).toContain('data-type="loading"')
+  expect(html).toContain('<small>1</small>')
+  if (forward) expect(html).toContain('<small>0</small>')
+})
+
 it.each(['sync', 'stream', 'retry'])('skips a Box without children during %s rendering', async (mode) => {
   let ready = mode !== 'retry'
   function Box({ contentIndex, children }: BubbleBoxProps) {

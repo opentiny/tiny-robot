@@ -1,4 +1,11 @@
-import { useSyncExternalStore, type ComponentType } from 'react'
+import {
+  cloneElement,
+  createElement,
+  isValidElement,
+  useSyncExternalStore,
+  type ComponentType,
+  type ReactNode,
+} from 'react'
 import { firstBubbleLoadingIndex } from '@opentiny/tiny-robot-core/bubble'
 import type { BubbleContentProps } from './types'
 import { BubbleRenderers } from './renderers'
@@ -10,7 +17,7 @@ export function createLoadingGroup() {
   const matches = new Map<symbol, number>()
   const listeners = new Set<() => void>()
   // A Box can omit its children. Only an actual suspension promises a retry.
-  const suspended = new Set<number>()
+  const suspended = new Map<symbol, number>()
   let candidate = Infinity
   let pending: Promise<void> | undefined
   let resume: (() => void) | undefined
@@ -29,18 +36,18 @@ export function createLoadingGroup() {
       }
     },
     first: () => first,
-    suspend(index: number) {
-      suspended.add(index)
+    suspend(outlet: symbol, index: number) {
+      suspended.set(outlet, index)
     },
-    retry(index: number) {
-      if (!suspended.delete(index)) return
+    retry(outlet: symbol) {
+      if (!suspended.delete(outlet)) return
       resume?.()
       pending = undefined
       resume = undefined
     },
     initial(index: number) {
       candidate = Math.min(candidate, index)
-      if (firstBubbleLoadingIndex(suspended) >= candidate) return candidate
+      if (firstBubbleLoadingIndex(suspended.values()) >= candidate) return candidate
       pending ??= new Promise<void>((resolve) => {
         resume = resolve
       })
@@ -70,10 +77,32 @@ function isSuspension(error: unknown) {
 
 type LoadingGroup = ReturnType<typeof createLoadingGroup>
 
+// A Box may put another component between itself and the supplied body.
+// Keep React in charge of rendering it, and stop at the existing body so
+// nested messages and footer content use their own loading groups.
+function observeBody(node: ReactNode, body: ReactNode, group: LoadingGroup, index: number): ReactNode {
+  if (node === body) return node
+  if (Array.isArray(node)) return node.map((item) => observeBody(item, body, group, index))
+  if (!isValidElement<{ children?: ReactNode }>(node) || node.props.children == null) return node
+
+  const { type, props, key } = node
+  if (typeof type === 'function' || (typeof type === 'object' && type && ('render' in type || 'type' in type))) {
+    const Component = observeServerRenderer(type, group, index, body)
+    return createElement(Component, key === null ? props : { ...props, key })
+  }
+  const children = observeBody(props.children, body, group, index)
+  return children === props.children ? node : cloneElement(node, { children })
+}
+
 // Watch the render call React actually makes, including the inner type of memo,
 // the render function of forwardRef and a class instance's render method.
 // Never mutate shared component definitions or change browser component identity.
-export function observeServerRenderer<T extends object>(renderer: T, group: LoadingGroup, index: number): T {
+export function observeServerRenderer<T extends object>(
+  renderer: T,
+  group: LoadingGroup,
+  index: number,
+  body?: ReactNode,
+): T {
   if (typeof window !== 'undefined') return renderer
   if (typeof renderer !== 'function') {
     if (
@@ -81,20 +110,21 @@ export function observeServerRenderer<T extends object>(renderer: T, group: Load
       renderer.type &&
       (typeof renderer.type === 'function' || typeof renderer.type === 'object')
     ) {
-      return { ...renderer, type: observeServerRenderer(renderer.type, group, index) }
+      return { ...renderer, type: observeServerRenderer(renderer.type, group, index, body) }
     }
     if ('render' in renderer && typeof renderer.render === 'function') {
-      return { ...renderer, render: observeServerRenderer(renderer.render, group, index) }
+      return { ...renderer, render: observeServerRenderer(renderer.render, group, index, body) }
     }
     return renderer
   }
 
+  const outlet = Symbol()
   function attempt<R>(run: () => R): R {
-    group.retry(index)
+    group.retry(outlet)
     try {
       return run()
     } catch (error) {
-      if (isSuspension(error)) group.suspend(index)
+      if (isSuspension(error)) group.suspend(outlet, index)
       throw error
     }
   }
@@ -106,13 +136,18 @@ export function observeServerRenderer<T extends object>(renderer: T, group: Load
       return (...args: unknown[]) => attempt(() => Reflect.apply(value, target, args))
     },
     apply(target, receiver, args) {
-      return attempt(() => Reflect.apply(target, receiver, args))
+      return observeBody(
+        attempt(() => Reflect.apply(target, receiver, args)),
+        body ?? args[0]?.children,
+        group,
+        index,
+      )
     },
     construct(target, args, newTarget) {
       return attempt(() => {
         const instance = Reflect.construct(target, args, newTarget)
         const render = instance.render.bind(instance)
-        instance.render = () => attempt(render)
+        instance.render = () => observeBody(attempt<ReactNode>(render), body ?? instance.props.children, group, index)
         return instance
       })
     },
