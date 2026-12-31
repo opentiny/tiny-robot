@@ -23,6 +23,10 @@
     "test:headed": "pnpm -F tiny-robot-test test:headed",
     "test:debug": "pnpm -F tiny-robot-test test:debug",
     "test:report": "pnpm -F tiny-robot-test test:report",
+    "prepare:wc-examples": "node scripts/web-component/prepare.mjs",
+    "dev:wc-examples": "node scripts/web-component/run.mjs dev",
+    "test:wc": "node scripts/web-component/run.mjs test",
+    "test:wc-scripts": "node --test scripts/web-component/*.test.mjs",
     "dev:test": "pnpm -F tiny-robot-test dev",
     "format": "prettier --write --list-different \"packages/**/*.{ts,mts,tsx,vue}\"",
     "type-check": "pnpm -F @opentiny/tiny-robot type-check",
@@ -41,11 +45,14 @@
     "test:visual:report": "pnpm -F tiny-robot-test test:visual:report",
     "lint": "eslint . --fix",
     "postinstall": "node scripts/setup-claude-skills.mjs --from-install",
-    "prepare": "husky install"
+    "prepare": "husky install",
+    "prepare:wc-apps": "node scripts/web-component/prepare-apps.mjs",
+    "test:wc-apps": "node scripts/web-component/test-apps.mjs"
   },
   "devDependencies": {
     "@vue/eslint-config-prettier": "^10.2.0",
     "@vue/eslint-config-typescript": "^14.5.0",
+    "cross-spawn": "^7.1.2",
     "eslint": "^9.23.0",
     "eslint-plugin-vue": "^10.0.0",
     "husky": "^9.1.7",
