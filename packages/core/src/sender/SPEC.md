@@ -16,7 +16,7 @@ decisions: [DEC-0004, DEC-0006]
 ## 2. Data Model & Public Contract
 
 - 根入口导出同一组件 Sender、TrSender 及 useSenderContext。Sender 暴露静态 Mention、Suggestion、Template 和便捷函数 mention、suggestion、template。
-- modelValue 优先于 defaultValue，包括显式空字符串。defaultValue 仅参与初始化。编辑变更依次发出 update:modelValue、input，外部值同步不回发相同文本。组合态的外部回写等待组合结束。
+- modelValue 优先于 defaultValue，包括显式空字符串。defaultValue 仅参与初始化。valueFormat 默认使用 text，将换行归一为 LF 并按段落保留，显式传入 html 时按 HTML 解析。编辑变更依次发出 update:modelValue、input，外部值同步不回发相同文本。组合态的外部回写等待组合结束。
 - 迁移前 Vue 中，父级拒绝普通输入回写且 modelValue 保持原值时，编辑区保留新输入，提交读取编辑区当前内容。见 SenderActions CT。拒绝回写的迁移契约待确认。
 - 默认 single、normal、enter、enterkeyhint=send、占位文本「请输入内容...」、autoSize 为 1–5 行。默认无字数限制，clearable、showWordLimit、alwaysShowSubmit 和 hasExternalContent 默认关闭。stopText 省略时为图标停止态。
 - submit(text, structuredData?, extra?) 不清空正文。无外部载荷时实际发两个参数，有载荷时第三参数为 { externalPayloads: [{ source, payload }] }，payload 为 unknown。附件项的 source 为 attachments，payload 为附件数组。空白且无外部内容、超限、禁用、加载或禁用提交时不提交。
@@ -35,7 +35,7 @@ enter、ctrlEnter、shiftEnter 选择提交键。编辑器处于组合态、事�
 
 ## 5. Slots & Contextual Renderers
 
-Vue header、prefix 为静态插槽，input-prefix 仅用于多行。content 提供 editor 并可替换编辑视图。actions-inline 在单行和多行操作区可用，footer 与 footer-right 仅用于多行。动作作用域提供 editor、disabled、loading、hasContent 和 insert、append、replace、focus、blur。
+Vue header、prefix 为静态插槽，input-prefix 在单行和多行模式下均可用，切换模式时保留插槽实例。content 提供 editor 并可替换编辑视图。actions-inline 在单行和多行操作区可用，footer 与 footer-right 仅用于多行。动作作用域提供 editor、disabled、loading、hasContent 和 insert、append、replace、focus、blur。
 
 ## 6. Invariants & Edge Cases
 

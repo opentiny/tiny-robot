@@ -368,6 +368,7 @@ export function createQuickAssist(input: QuickAssistOptions): QuickAssistInstanc
       anchorCleanup = observeAnchor({
         element: popover,
         snapshot,
+        clipToScrollContainers: true,
         onChange: () => {
           if (isCurrentPopover()) positionPopover()
         },

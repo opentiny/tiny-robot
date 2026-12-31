@@ -40,6 +40,10 @@ pnpm add @opentiny/next-sdk@0.4.11 @opentiny/tiny-robot
 
 ### 注册页面工具
 
+WebMCP SDK 需要浏览器安全上下文，即 `window.isSecureContext === true`。本地开发请使用 `http://localhost` 或 `http://127.0.0.1`，部署时使用 HTTPS。普通 HTTP 的非回环地址（如局域网 IP）不满足此前提，SDK 可能不会初始化 `document.modelContext`。
+
+如果遇到 `WebMCP modelContext is unavailable`，先在浏览器控制台检查 `window.isSecureContext` 和当前页面地址；确认处于安全上下文后，再检查 SDK 是否已初始化。
+
 先初始化 WebMCP Context，再注册页面工具。`AbortController` 由应用创建，注册时传入它的 `signal`；页面卸载或工具不再可用时，由应用调用 `abort()` 注销工具。
 
 下面的代码放在 Vue SFC 的 `<script setup lang="ts">` 中；`onBeforeUnmount` 需要在组件 setup 生命周期内调用。
@@ -252,6 +256,22 @@ const runtime = useChatRuntime({
 Chat Runtime 会发现工具、把工具 Schema 放入模型请求，并路由模型返回的工具调用。
 
 `modelProviders` 的服务类型、地址和模型配置见[模型服务](../suites/chat-runtime#模型服务)。
+
+示例使用本地模拟服务。接入实际项目时，使用 `useChatRuntime`，将 `apiUrl` 指向后端代理，并选择支持 Tool Calling 的模型。
+
+```ts
+import type { ChatProviderConfig } from '@opentiny/tiny-robot-chat'
+
+export const modelProviders: ChatProviderConfig[] = [
+  {
+    type: 'openai', // 使用 OpenAI 兼容协议的模型服务。
+    apiUrl: new URL('/api/assistant', window.location.origin).toString(),
+    models: [{ id: 'your-tool-calling-model', label: '页面助手' }],
+  },
+]
+```
+
+上例会请求 `POST /api/assistant/chat/completions`。后端代理需接收 `messages`、`tools`、`model` 和 `stream: true`，并以 OpenAI 兼容的 SSE 返回结果，工具调用通过 `choices[].delta.tool_calls` 传回。模型凭证由后端保管。完成配置后，可按下节的两个请求验证页面工具调用。
 
 <DocsDemo
   entry="best-practices/webmcp-chat-integration/basic.vue"

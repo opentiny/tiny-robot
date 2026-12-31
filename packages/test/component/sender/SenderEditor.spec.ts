@@ -155,6 +155,7 @@ test.describe('Sender editor behavior', () => {
           props: {
             mode: 'multiple',
             maxLength,
+            valueFormat: source === 'HTML' ? 'html' : 'text',
             defaultValue: source === 'HTML' ? '<p>a</p><p></p><p>b</p>' : '',
           },
         })
@@ -189,6 +190,7 @@ test.describe('Sender editor behavior', () => {
       props: {
         mode: 'multiple',
         extension: 'template',
+        valueFormat: 'html',
         defaultValue: '<p><span data-template data-id="field-1" data-content="ab">ab</span></p>',
       },
     })
@@ -218,6 +220,7 @@ test.describe('Sender editor behavior', () => {
         mode: 'multiple',
         extension: 'combined',
         maxLength: 6,
+        valueFormat: 'html',
         defaultValue: `<p><span data-mention data-id="user-1" data-label="张三" data-value="user-123">#张三</span>👨‍👩‍👧‍👦</p><p></p><p><span data-template data-id="field-1" data-content="é">é</span><span data-template-select data-id="select-1" data-value="x" data-options='[{"label":"X","value":"x"}]'></span></p>`,
       },
     })
@@ -252,7 +255,7 @@ test.describe('Sender editor behavior', () => {
 
   test('SERIALIZE undoes a cross-paragraph paste and keeps the caret after redo', async ({ mount }) => {
     const component = await mount(SenderEditorFixture, {
-      props: { mode: 'multiple', defaultValue: '<p>before</p><p>after</p>' },
+      props: { mode: 'multiple', valueFormat: 'html', defaultValue: '<p>before</p><p>after</p>' },
     })
     const editor = component.locator('.ProseMirror')
     await editor.click()

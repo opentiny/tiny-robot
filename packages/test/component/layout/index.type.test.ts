@@ -60,8 +60,9 @@ const resizeArgs: Pick<
 }
 // @ts-expect-error Aside toggles accept only the two public sides.
 const invalidSide: InstanceType<typeof LayoutAsideToggle>['$props'] = { side: 'middle' }
-// @ts-expect-error normal mode cannot accept floating state.
-const invalidNormal: LayoutProps = { mode: 'normal', floatingState: state }
+const controlledNormal: LayoutProps = { mode: 'normal', floatingState: state }
+// @ts-expect-error only floating mode accepts a default geometry.
+const invalidNormal: LayoutProps = { mode: 'normal', defaultFloatingState: state }
 // @ts-expect-error controlled and default floating state are mutually exclusive.
 const mixedControl: LayoutProps = { mode: 'floating', floatingState: state, defaultFloatingState: state }
 // @ts-expect-error the side-specific payload is an object, not a boolean.
@@ -85,6 +86,7 @@ void [
   invalidSide,
   events,
   asideArgs,
+  controlledNormal,
   invalidNormal,
   mixedControl,
   invalidPayload,

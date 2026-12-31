@@ -637,6 +637,7 @@ for (const autoReplace of [false, true]) {
           nativeSpeechConfig: config,
           autoReplace,
           templateContent,
+          valueFormat: templateContent ? 'html' : 'text',
           initialValue: templateContent ? '<p><span data-template>模板</span></p><p>旧草稿</p>' : '旧草稿',
           replaceDraftInAppendTransaction: true,
         },
@@ -662,6 +663,7 @@ for (const mode of ['plain', 'template', 'new draft'] as const) {
         props: {
           nativeSpeechConfig: config,
           templateContent,
+          valueFormat: 'html',
           initialValue: templateContent
             ? '<p><span data-template>保留模板</span></p><p>\u200b<span data-template>待替换</span>旧文</p>'
             : '<p>保留文字</p><p>待替换</p>',
@@ -671,8 +673,8 @@ for (const mode of ['plain', 'template', 'new draft'] as const) {
       const editor = component.locator('.ProseMirror')
       const target = editor.locator('p').last()
       if (templateContent) await expect(editor.locator('.template-block')).toHaveCount(2)
-      await editor.press('Control+End')
-      await editor.press('Shift+Home')
+      await editor.focus()
+      await target.selectText()
       await voiceButton(component).click()
       await page.evaluate(() => window.senderSpeechMock!.instances[0].result(0, ['第一句', true]))
       await expect(target).toHaveText(mode === 'new draft' ? '新草稿' : '第一句')
@@ -935,6 +937,7 @@ test.describe('autoReplace', () => {
         nativeSpeechConfig: config,
         autoReplace: true,
         mentionContent: true,
+        valueFormat: 'html',
         initialValue:
           '<p>旧文字<span data-mention data-id="existing" data-label="原有提及" data-value="old">@原有提及</span></p>',
       },
