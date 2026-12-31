@@ -143,7 +143,7 @@ test.describe('Sender model synchronization after composition', () => {
   })
 
   for (const duringPendingSync of [false, true]) {
-    test(`preserves a mention on empty v-model echo${duringPendingSync ? ' during pending IME sync' : ''}`, async ({
+    test(`preserves a mention on v-model echo after removing the trailing space${duringPendingSync ? ' during pending IME sync' : ''}`, async ({
       mount,
       page,
     }) => {
@@ -155,7 +155,7 @@ test.describe('Sender model synchronization after composition', () => {
       await editor.pressSequentially('@Model')
       await editor.press('Enter')
       await expect(mention).toBeVisible()
-      await expect(component.getByTestId('model')).toHaveValue(' ')
+      await expect(component.getByTestId('model')).toHaveValue('@Model Sync User ')
       await expect(component.getByTestId('editor-selection')).toHaveText('3')
       const updates = Number(await component.getByTestId('update-count').textContent())
       const inputs = Number(await component.getByTestId('input-count').textContent())
@@ -168,7 +168,7 @@ test.describe('Sender model synchronization after composition', () => {
       await editor.press('Backspace')
       await page.clock.runFor(30)
 
-      await expect(component.getByTestId('model')).toHaveValue('')
+      await expect(component.getByTestId('model')).toHaveValue('@Model Sync User')
       await expect(mention).toBeVisible()
       await expect(component.getByTestId('editor-selection')).toHaveText('2')
       await expect(component.getByTestId('update-count')).toHaveText(String(updates + 1))
@@ -216,4 +216,22 @@ test.describe('Sender model synchronization after composition', () => {
       await expect(component.getByTestId('submit-count')).toHaveText('0')
     })
   }
+
+  test('normalizes CRLF model echoes before applying deferred composition updates', async ({ mount, page }) => {
+    const component = await mount(SenderModelSyncFixture, {
+      props: { initialValue: 'first\r\nsecond', normalizeCrLf: true },
+    })
+    const editor = component.locator('.tiptap')
+
+    await editor.focus()
+    await editor.press('ControlOrMeta+Home')
+    await editor.dispatchEvent('compositionstart')
+    await editor.pressSequentially('X')
+    await endComposition(editor)
+    await page.clock.runFor(30)
+    await editor.pressSequentially('Y')
+
+    await expect(editor).toHaveText('XYfirstsecond')
+    await expect(component.getByTestId('model-value')).toHaveJSProperty('textContent', 'XYfirst\r\nsecond')
+  })
 })

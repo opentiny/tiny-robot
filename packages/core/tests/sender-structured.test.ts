@@ -199,7 +199,7 @@ describe('shared Sender structured editor', () => {
       const afterSpace = editor.state.selection.from
       expect(key('Backspace', true)).toBe(false)
       expect(key('Backspace')).toBe(true)
-      expect(editor.getText()).toBe('Hi ')
+      expect(editor.getText()).toBe('Hi ::Delia')
       expect(editor.state.selection.from).toBe(afterSpace - 1)
       expect(getSenderSubmission(editor).text).toBe('Hi ::Delia')
       expect(key('Backspace')).toBe(true)

@@ -4,9 +4,8 @@
 
 import type { Editor } from '@tiptap/core'
 import type { MentionItem, MentionStructuredItem } from '../types'
-import { EXTENSION_NAMES, NODE_TYPE_NAMES, USER_API_TYPES } from '../constants'
-
-import { ZERO_WIDTH_CHAR } from '../constants'
+import { NODE_TYPE_NAMES, USER_API_TYPES } from '../constants'
+import { forEachParagraph, getTextFromParagraphs } from '../utils/paragraphs'
 
 const edgeWhitespace = /[^\S\r\n]/
 
@@ -44,29 +43,8 @@ export function getMentions(editor: Editor): MentionItem[] {
  * // 如果配置了 char: '#'，则返回：#代码分析 hello world #文本分析 12315
  */
 export function getTextWithMentions(editor: Editor): string {
-  // 获取 mention 扩展的 char 配置
-  const mentionExt = editor.extensionManager.extensions.find((ext) => ext.name === EXTENSION_NAMES.MENTION)
-  const char = mentionExt?.options?.char || '@'
-
-  let text = ''
-  let hasParagraph = false
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  editor.state.doc.descendants((node: any) => {
-    if (node.type.name === NODE_TYPE_NAMES.PARAGRAPH) {
-      if (hasParagraph) text += '\n'
-      hasParagraph = true
-    }
-    if (node.type.name === NODE_TYPE_NAMES.MENTION) {
-      // Mention 节点 (atom: true)：手动添加 char + label
-      // 因为 atom 节点在 getText() 中会被跳过
-      text += `${char}${node.attrs.label as string}`
-    } else if (node.type.name === NODE_TYPE_NAMES.TEXT) {
-      // 文本节点：直接添加文本
-      text += node.text.replaceAll(ZERO_WIDTH_CHAR, '') || ''
-    }
-  })
-
+  // Mention 的 renderText 使用扩展配置的 char 和节点 label。
+  const text = getTextFromParagraphs(editor)
   let start = 0
   while (start < text.length && edgeWhitespace.test(text[start])) start++
 
@@ -91,23 +69,23 @@ export function getTextWithMentions(editor: Editor): string {
  */
 export function getMentionStructuredData(editor: Editor): MentionStructuredItem[] {
   const items: MentionStructuredItem[] = []
-  let hasParagraph = false
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  editor.state.doc.descendants((node: any, _pos: number, parent: any) => {
-    if (node.type.name === NODE_TYPE_NAMES.PARAGRAPH) {
-      if (hasParagraph) {
-        const lastItem = items[items.length - 1]
-        if (lastItem?.type === USER_API_TYPES.TEXT) {
-          lastItem.content += '\n'
-        } else {
-          items.push({ type: USER_API_TYPES.TEXT, content: '\n' })
-        }
+  let hasParagraph = false
+  forEachParagraph(editor.state.doc, (paragraph) => {
+    if (hasParagraph) {
+      const lastItem = items[items.length - 1]
+      if (lastItem && lastItem.type === USER_API_TYPES.TEXT) {
+        lastItem.content += '\n'
+      } else {
+        items.push({
+          type: USER_API_TYPES.TEXT,
+          content: '\n',
+        })
       }
-      hasParagraph = true
     }
-    // 只处理段落的直接子节点，避免重复收集
-    if (parent && parent.type.name === NODE_TYPE_NAMES.PARAGRAPH) {
+    hasParagraph = true
+
+    paragraph.forEach((node) => {
       if (node.type.name === NODE_TYPE_NAMES.MENTION) {
         // Mention 节点
         items.push({
@@ -117,7 +95,7 @@ export function getMentionStructuredData(editor: Editor): MentionStructuredItem[
         })
       } else if (node.type.name === NODE_TYPE_NAMES.TEXT) {
         // 文本节点
-        const text = (node.text || '').replaceAll(ZERO_WIDTH_CHAR, '')
+        const text = node.text || ''
         if (text) {
           // 合并连续的文本节点
           const lastItem = items[items.length - 1]
@@ -131,7 +109,7 @@ export function getMentionStructuredData(editor: Editor): MentionStructuredItem[
           }
         }
       }
-    }
+    })
   })
 
   return items

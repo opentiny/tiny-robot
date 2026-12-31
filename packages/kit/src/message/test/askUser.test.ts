@@ -54,7 +54,7 @@ const args: AskUserToolArguments = {
 }
 
 describe('ask_user protocol', () => {
-  it('describes the dependency and parallel execution rules', () => {
+  it('requests a card heading even for a single question and describes the execution rules', () => {
     expect(ASK_USER_SYSTEM_PROMPT).toContain('dependent follow-up')
     expect(ASK_USER_SYSTEM_PROMPT).toContain('may run in parallel with `ask_user`')
     expect(ASK_USER_SYSTEM_PROMPT).toContain('If an answer is skipped')
@@ -64,6 +64,7 @@ describe('ask_user protocol', () => {
     const system = [{ role: 'system' as const, content: 'Base instructions' }]
     const injected = appendAskUserSystemPrompt(system)
     expect(injected[0]?.content).toContain(ASK_USER_SYSTEM_PROMPT_START)
+    expect(injected[0]?.content).toMatch(/top-level `heading`.*even for a single question/)
     expect(injected[0]?.content).toContain('may run in parallel with `ask_user`')
     expect(appendAskUserSystemPrompt(injected, ASK_USER_SYSTEM_PROMPT)).toBe(injected)
   })

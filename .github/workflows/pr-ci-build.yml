@@ -46,4 +46,7 @@ jobs:
             packages/demos/vue-demo/dist
             packages/demos/react-demo/dist
             packages/demos/angular-demo/dist
+            packages/components/README.md
+            packages/components/README.zh-CN.md
+            packages/components/LICENSE
           retention-days: 1

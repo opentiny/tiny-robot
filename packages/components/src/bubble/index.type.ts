@@ -1,4 +1,5 @@
 import type {
+  BubbleAskUserQuestionOption,
   BubbleMessageGroup as CoreBubbleMessageGroup,
   BubbleRenderMessage,
   BubbleContent as ChatMessageContent,
@@ -9,6 +10,21 @@ import type {
   BubbleContentRendererMatch as CoreContentMatch,
 } from '@opentiny/tiny-robot-core/bubble'
 import type { Component, VNode } from 'vue'
+
+export interface AskUserOption extends BubbleAskUserQuestionOption {
+  value: string
+  disabled?: boolean
+}
+
+export type AskUserOptionsProps = {
+  heading?: string
+  options: readonly AskUserOption[]
+  disabled?: boolean
+} & (
+  | { mode?: 'single'; modelValue?: string }
+  | { mode: 'multiple'; modelValue?: string[] }
+  | { mode: 'action'; modelValue?: never; 'onUpdate:modelValue'?: never }
+)
 
 export type {
   BubbleToolCall as ToolCall,

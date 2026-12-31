@@ -8,6 +8,7 @@ export { EXTENSION_NAMES, NODE_TYPE_NAMES, TEMPLATE_ZERO_WIDTH_REPAIR, ZERO_WIDT
  */
 export { isKey } from './structured/utils/keyboard'
 export { findTextRange } from './structured/utils/position'
+export { getTextFromParagraphs } from './structured/utils/paragraphs'
 export { BaseMention } from './structured/mention/extension'
 export {
   createMentionSuggestionPlugin,

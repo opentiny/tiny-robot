@@ -270,7 +270,7 @@ Sender 提供了多个插槽位置，方便扩展功能。`header` 和 `prefix` 
 
 - **`header`** - 顶部区域，可添加标题、提示信息等
 - **`prefix`** - 输入框前缀区域，可添加图标、标签等（位于输入框内部）
-- **`input-prefix`** - 多行模式首行前置区域，支持自定义交互内容
+- **`input-prefix`** - 输入文字前置区域；单行作用于当前行，多行仅作用于首行，支持自定义交互内容
 - **`footer`** - 底部左侧区域，可添加功能按钮
 - **`footer-right`** - 底部右侧区域，可添加操作按钮
 
@@ -286,8 +286,8 @@ Sender 提供了多个插槽位置，方便扩展功能。`header` 和 `prefix` 
 
 <DocsDemo
   entry="sender/input-prefix-placeholder.vue"
-  title="首行前置插槽与超长占位文本"
-  description="展示多行模式下超长占位文本的换行，以及首行前置插槽的动态添加和移除。"
+  title="input-prefix 单行与多行模式"
+  description="切换模式观察同一个 input-prefix 插槽的位置。"
 />
 
 #### 方法调用
@@ -332,8 +332,9 @@ Sender 提供了多个插槽位置，方便扩展功能。`header` 和 `prefix` 
 
 | 属性名                           | 说明                                                                                                                               | 类型                  | 默认值                       | 必填 |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------- | ---------------------------- | ---- |
-| `model-value`                    | 受控输入内容；父组件收到 `update:model-value` 后需要更新绑定值                                                                     | `string`              | —                            | 否   |
-| `default-value`                  | 非受控初始内容，只在初始化时读取；同时提供 `model-value` 时以受控值为准                                                            | `string`              | `''`                         | 否   |
+| `model-value`                    | 受控纯文本；换行按段落保留；父组件收到 `update:model-value` 后需要更新绑定值                                                       | `string`              | —                            | 否   |
+| `default-value`                  | 非受控初始纯文本，只在初始化时读取；同时提供 `model-value` 时以受控值为准                                                          | `string`              | `''`                         | 否   |
+| `value-format` | 初始值或外部绑定值的格式；HTML 模式解析标签，输入事件仍返回文本 | `'text' \| 'html'` | `'text'` | 否 |
 | `placeholder`                    | 编辑器为空时显示的占位文本                                                                                                         | `string`              | `'请输入内容...'`            | 否   |
 | `mode`                           | 输入布局；单行内容溢出或插入换行时可自动切换为多行                                                                                 | `InputMode`           | `'single'`                   | 否   |
 | `size`                           | Sender 及其默认操作按钮的尺寸                                                                                                      | `'normal' \| 'small'` | `'normal'`                   | 否   |
@@ -351,6 +352,10 @@ Sender 提供了多个插槽位置，方便扩展功能。`header` 和 `prefix` 
 | `stop-text`                      | `loading` 状态下停止操作旁的文字；省略或传空字符串时只显示图标                                                                     | `string`              | `''`（仅图标）               | 否   |
 | `default-actions`                | 配置默认提交和清空按钮的禁用状态与 Tooltip；提交按钮禁用会参与 `canSubmit` 计算                                                    | `DefaultActions`      | —                            | 否   |
 | `extensions`                     | Tiptap 扩展列表，例如 Template、Mention 和 Suggestion                                                                              | `Extension[]`         | `[]`                         | 否   |
+
+:::warning HTML 内容迁移
+`model-value` 和 `default-value` 按纯文本解析。需要加载 HTML 字符串时，设置 `value-format="html"` 或调用 `setContent()`。
+:::
 
 :::tip 扩展系统
 使用 `extensions` 属性配置功能扩展，提供灵活的配置和完整的类型支持。
@@ -520,7 +525,7 @@ Sender Actions 的基础图标按钮，也可以独立用于自定义操作区�
 | ---------------- | ------------------------------------------------ | --------------------------------- |
 | `header`         | 在输入区域上方添加内容                           | —                                 |
 | `prefix`         | 在编辑器左侧添加内容                             | —                                 |
-| `input-prefix`   | 多行模式首行前置插槽                             | —                                 |
+| `input-prefix`   | 输入文字前置；多行模式下仅作用于首行             | —                                 |
 | `content`        | 完全替换默认编辑器内容                           | `{ editor: Editor \| undefined }` |
 | `actions-inline` | 在默认操作按钮前添加内容，多行模式下移至底部右侧 | `SenderSlotScope`                 |
 | `footer`         | 在多行模式底部左侧添加内容                       | `SenderSlotScope`                 |

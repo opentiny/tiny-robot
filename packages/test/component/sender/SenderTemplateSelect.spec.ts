@@ -14,6 +14,7 @@ test.describe('Sender TemplateSelect', () => {
       const component = await mount(SenderEditorFixture, {
         props: {
           extension: 'template',
+          valueFormat: 'html',
           defaultValue: `<p><span data-template-select${attrs} data-placeholder="First" data-options='[{"label":"Alpha","value":"a"}]'></span> / <span data-template-select${attrs} data-placeholder="Second" data-options='[{"label":"Beta","value":"b"}]'></span></p>`,
         },
       })

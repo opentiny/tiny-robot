@@ -5,7 +5,7 @@
 /**
  * Badge 类型定义
  */
-export type BadgeType = 'new' | 'deprecated' | 'beta' | 'alpha'
+export type BadgeType = 'new' | 'deprecated' | 'beta' | 'alpha' | 'experimental'
 
 /**
  * Badge 值类型（包含固定类型和版本号字符串）
@@ -20,6 +20,7 @@ export const BADGE_TEXT_MAP: Record<BadgeType, string> = {
   deprecated: '弃用',
   beta: 'Beta',
   alpha: 'Alpha',
+  experimental: '实验性',
 }
 
 /**
@@ -30,6 +31,7 @@ export const BADGE_CLASS_MAP: Record<BadgeType, string> = {
   deprecated: 'version-badge version-badge--deprecated',
   beta: 'version-badge version-badge--beta',
   alpha: 'version-badge version-badge--alpha',
+  experimental: 'version-badge version-badge--experimental',
 }
 
 /**
@@ -45,4 +47,4 @@ export const VERSION_NUMBER_REGEX = /^v?\d+(?:\.\d+)*(?:[-+][a-zA-Z0-9.]+)?$/
 /**
  * Markdown 中的版本标记正则表达式（用于 @new、@1.2.0 等）
  */
-export const MARKDOWN_BADGE_REGEX = /@(new|deprecated|beta|alpha|\d+(?:\.\d+)*(?:[-+][a-zA-Z0-9.]+)?)/g
+export const MARKDOWN_BADGE_REGEX = /@(new|deprecated|beta|alpha|experimental|\d+(?:\.\d+)*(?:[-+][a-zA-Z0-9.]+)?)/g

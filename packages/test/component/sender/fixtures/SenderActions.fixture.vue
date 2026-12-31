@@ -30,6 +30,7 @@ interface Props {
   nativeSpeechConfig?: SpeechConfig
   autoReplace?: boolean
   initialValue?: string
+  valueFormat?: 'html' | 'text'
   templateContent?: boolean
   mentionContent?: boolean
   stopOnSpeechEnd?: boolean
@@ -307,6 +308,7 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick,
       ref="sender"
       data-testid="sender-root"
       :model-value="value"
+      :value-format="props.valueFormat"
       mode="single"
       :clearable="props.clearable"
       :loading="loading"

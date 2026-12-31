@@ -2,11 +2,11 @@
 import { ref } from 'vue'
 import { TrSender as Sender } from '@opentiny/tiny-robot'
 
-const props = defineProps<{ withMention?: boolean }>()
+const props = defineProps<{ withMention?: boolean; initialValue?: string; normalizeCrLf?: boolean }>()
 const content = ref<string | undefined>(
   props.withMention
     ? '<p><span data-mention data-id="model-sync-user" data-label="Model Sync User" data-value="model-sync-user"></span></p>'
-    : 'nihao',
+    : (props.initialValue ?? 'nihao'),
 )
 const updateCount = ref(0)
 const inputCount = ref(0)
@@ -15,20 +15,27 @@ const sender = ref<InstanceType<typeof Sender>>()
 const extensions = props.withMention
   ? [Sender.mention([{ id: 'model-sync-user', label: 'Model Sync User', value: 'model-sync-user' }])]
   : []
+
+function updateContent(value: string) {
+  updateCount.value++
+  content.value = props.normalizeCrLf ? value.replace(/\n/g, '\r\n') : value
+}
 </script>
 
 <template>
   <div>
     <Sender
       ref="sender"
-      v-model="content"
+      :model-value="content"
+      :value-format="props.withMention ? 'html' : 'text'"
       :extensions="extensions"
-      @update:model-value="updateCount++"
+      @update:model-value="updateContent"
       @input="inputCount++"
       @submit="submitCount++"
     />
     <input v-model="content" data-testid="model" />
     <button type="button" data-testid="clear-model-to-undefined" @click="content = undefined">clear model</button>
+    <output data-testid="model-value">{{ content }}</output>
     <output data-testid="update-count">{{ updateCount }}</output>
     <output data-testid="input-count">{{ inputCount }}</output>
     <output data-testid="submit-count">{{ submitCount }}</output>

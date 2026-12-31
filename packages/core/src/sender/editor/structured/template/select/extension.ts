@@ -107,6 +107,13 @@ export const BaseTemplateSelect = Node.create<SenderTemplateOptions>({
     ]
   },
 
+  renderText({ node }) {
+    const selectedOption = (node.attrs.options as TemplateSelectAttrs['options']).find(
+      (opt) => opt.value === node.attrs.value,
+    )
+    return selectedOption?.value || ''
+  },
+
   // 添加插件
   addProseMirrorPlugins() {
     return [selectDropdownStatePlugin(), selectZeroWidthPlugin(), selectKeyboardPlugin()]

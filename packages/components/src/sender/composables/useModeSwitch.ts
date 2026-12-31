@@ -10,6 +10,13 @@ import { Selection } from '@tiptap/pm/state'
 import type { Editor } from '@tiptap/vue-3'
 import type { SenderProps, UseModeSwitchReturn, InputMode } from '../index.type'
 
+const isTextSelectionControl = (element: Element | null): element is HTMLInputElement | HTMLTextAreaElement => {
+  return (
+    element instanceof HTMLTextAreaElement ||
+    (element instanceof HTMLInputElement && ['text', 'search', 'url', 'tel', 'password'].includes(element.type))
+  )
+}
+
 export function useModeSwitch(
   props: SenderProps,
   editor: Ref<Editor | undefined>,
@@ -79,9 +86,22 @@ export function useModeSwitch(
     }
 
     const activeElement = getActiveElement()
-    const restoreEditorFocus = Boolean(
-      editor.value?.isFocused || (activeElement && editorRef.value?.contains(activeElement)),
-    )
+    const inputPrefix = editorRef.value?.querySelector('.tr-sender-input-prefix')
+    const prefixFocusedElement =
+      activeElement && inputPrefix?.contains(activeElement) && activeElement instanceof HTMLElement
+        ? activeElement
+        : null
+    const prefixSelection =
+      prefixFocusedElement && isTextSelectionControl(prefixFocusedElement)
+        ? {
+            start: prefixFocusedElement.selectionStart,
+            end: prefixFocusedElement.selectionEnd,
+            direction: prefixFocusedElement.selectionDirection,
+          }
+        : undefined
+    const restoreEditorFocus =
+      !prefixFocusedElement &&
+      Boolean(editor.value?.isFocused || (activeElement && editor.value?.view.dom.contains(activeElement)))
     const selectionBeforeModeSwitch = editor.value?.state.selection
 
     isAutoSwitching.value = true
@@ -128,6 +148,24 @@ export function useModeSwitch(
             currentEditor.view.focus()
             currentEditor.commands.scrollIntoView()
           })
+        }
+      }
+      if (prefixFocusedElement?.isConnected) {
+        const currentActiveElement = getActiveElement()
+        const focusWasNotMovedToAnotherControl =
+          !currentActiveElement ||
+          currentActiveElement === editor.value?.view.dom.ownerDocument.body ||
+          currentActiveElement === prefixFocusedElement
+
+        if (focusWasNotMovedToAnotherControl) {
+          prefixFocusedElement.focus()
+          if (prefixSelection && isTextSelectionControl(prefixFocusedElement)) {
+            prefixFocusedElement.setSelectionRange(
+              prefixSelection.start,
+              prefixSelection.end,
+              prefixSelection.direction ?? undefined,
+            )
+          }
         }
       }
       isAutoSwitching.value = false

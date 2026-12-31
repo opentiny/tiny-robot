@@ -61,17 +61,21 @@ jobs:
             packages/test/multi-framework/playwright-report/
           retention-days: 13
 
+  web-component:
+    uses: ./.github/workflows/pr-ci-web-component.yml
+
   test-job:
     name: e2e-test
     runs-on: ubuntu-latest
-    needs: playwright
+    needs: [playwright, web-component]
     if: ${{ !cancelled() }}
     steps:
       - name: Check Playwright results
         env:
           PLAYWRIGHT_RESULT: ${{ needs.playwright.result }}
+          WC_RESULT: ${{ needs.web-component.result }}
         run: |
-          if [ "$PLAYWRIGHT_RESULT" != "success" ]; then
-            echo "::error::Playwright matrix finished with status: $PLAYWRIGHT_RESULT"
+          if [ "$PLAYWRIGHT_RESULT" != "success" ] || [ "$WC_RESULT" != "success" ]; then
+            echo "::error::Playwright: $PLAYWRIGHT_RESULT, Web Component: $WC_RESULT"
             exit 1
           fi

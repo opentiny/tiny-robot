@@ -88,6 +88,10 @@ export const BaseMention = Node.create<SenderMentionOptions>({
     ]
   },
 
+  renderText({ node }) {
+    return `${this.options.char}${node.attrs.label as string}`
+  },
+
   // 添加 Suggestion 插件
   addProseMirrorPlugins() {
     return [

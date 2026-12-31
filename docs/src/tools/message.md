@@ -319,7 +319,11 @@ const items = completionToTraceItems({ completion: savedCompletion })
 
 #### thinkingPlugin
 
-`thinkingPlugin` 根据 `reasoning_content` 更新助手消息的 `state.thinking` 和 `state.open`。收到思考内容时展开，普通内容或回合结束时收起。它默认启用，其他配置来自通用插件字段。
+`thinkingPlugin` 根据 `reasoning_content` 更新助手消息的 `state.thinking` 和 `state.open`。收到思考内容时展开，收到正文或回合正常完成时收起。
+
+用户取消请求或 Provider 以 `AbortError` 中止时，插件会结束仍在进行的思考。回合结束时，保留了正文的消息会收起思考内容并显示「已思考」，包括取消后仍写入消息的缓冲正文。尚无正文的消息写入 `state.thinkingAborted`，内置气泡显示「停止思考」，并保留已有的思考内容和展开状态。
+
+插件默认启用，其他配置来自通用插件字段。
 
 #### skillPlugin
 
@@ -352,6 +356,8 @@ const items = completionToTraceItems({ completion: savedCompletion })
 启用 `askUser` 后，模型可以通过结构化表单向用户收集信息。界面层可使用 `useAskUserRuntime` 处理表单状态变化和提交事件，提交成功后会恢复对应的工具调用；普通工具仍通过 `getTools` 和 `callTool` 接入。
 
 #### AskUser 协议
+
+默认提示词要求模型在每次调用中生成顶层字段 `heading`，作为整张卡片的标题。即使只有一道题，也应使用用户的语言简短概括需要确认的内容，例如「选择团建方案」。为兼容已有调用，Kit 仍接受省略 `heading` 的参数。
 
 `ask_user` 用于描述要向用户提出的问题、候选答案和回答约束。一次调用使用统一的 `questions` 结构：每题使用唯一的 `id` 和完整的 `question`；可选的 `summary` 用作多题表单的步骤条短标题，不参与结果返回。没有 `options` 的问题收集文本；有 `options` 的问题通过 `multiSelect` 区分单选和多选，`allowCustom` 决定是否允许用户输入候选项之外的答案。选项的 `label` 同时是用户看到的文字和返回给模型的值，`description` 只用于补充说明。
 

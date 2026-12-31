@@ -11,6 +11,7 @@
 | [`engineering/decisions/`](./decisions/README.md) | 关键架构与工程决策记录（ADR），保留**为什么这样设计**      | 追加为主，变更时标记 `Superseded`，不删历史理由 |
 | [`engineering/specs/`](./specs/README.md)         | 跨包系统级规格与统一 Spec 模板，定义**当前有效行为与契约** | 原地更新，只保留当前生效状态                    |
 | `packages/core/src/<component>/SPEC.md`           | 组件级规格，紧贴 Headless Core 代码维护                    | 随组件公开契约与行为变化原地更新                |
+| [TrChat Web Component](./web-component/README.md) | 宿主接入、组件适配与插槽契约                               | 随实验入口、事件和渲染器行为更新                |
 
 ## 核心原则
 

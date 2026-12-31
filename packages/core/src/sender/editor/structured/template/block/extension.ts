@@ -5,7 +5,7 @@
 import { Node, mergeAttributes } from '@tiptap/core'
 import type { SenderTemplateOptions } from '../../types'
 import { ensureZeroWidthChars, keyboardNavigationPlugin, pasteHandlerPlugin } from './plugins'
-import { NODE_TYPE_NAMES } from '../../constants'
+import { NODE_TYPE_NAMES, ZERO_WIDTH_CHAR } from '../../constants'
 
 /**
  * TemplateBlock 节点定义（可编辑块）
@@ -71,6 +71,15 @@ export const BaseTemplateBlock = Node.create<SenderTemplateOptions>({
       }),
       content,
     ]
+  },
+
+  renderText(props) {
+    const { node, pos } = props
+    const range = (props as typeof props & { range: { from: number; to: number } }).range
+    const from = Math.max(0, range.from - pos - 1)
+    const to = Math.min(node.content.size, range.to - pos - 1)
+
+    return node.textBetween(from, Math.max(from, to), '', '').replaceAll(ZERO_WIDTH_CHAR, '')
   },
 
   // 添加插件

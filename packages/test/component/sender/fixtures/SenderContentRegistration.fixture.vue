@@ -163,6 +163,7 @@ const removeAttachment = () => {
       mode="multiple"
       clearable
       :has-external-content="hasExternalContent"
+      :value-format="props.tokenWith ? 'html' : 'text'"
       :extensions="extensions"
       @submit="handleSubmit"
     >
