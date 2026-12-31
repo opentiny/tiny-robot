@@ -9,11 +9,9 @@ import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect'
 export function createLoadingGroup() {
   const matches = new Map<symbol, number>()
   const listeners = new Set<() => void>()
-  // Streaming SSR may visit a later Box first. Only publish a spinner once
-  // all preceding outlets have matched in their own Provider scopes.
-  const visited = new Set<number>()
+  // A Box can omit its children. Only an actual suspension promises a retry.
+  const suspended = new Set<number>()
   let candidate = Infinity
-  let cursor = 0
   let pending: Promise<void> | undefined
   let resume: (() => void) | undefined
   let first = Infinity
@@ -31,27 +29,22 @@ export function createLoadingGroup() {
       }
     },
     first: () => first,
-    // A recursive outlet can suspend even after its parent returned JSX.
-    begin(index: number) {
-      if (visited.delete(index)) cursor = Math.min(cursor, index)
+    suspend(index: number) {
+      suspended.add(index)
     },
-    initial(index: number, loading: boolean) {
-      visited.add(index)
-      if (loading) candidate = Math.min(candidate, index)
-      while (visited.has(cursor)) cursor++
-      if (candidate < cursor) {
-        resume?.()
-        pending = undefined
-        resume = undefined
-        return candidate
-      }
-      if (loading) {
-        pending ??= new Promise<void>((resolve) => {
-          resume = resolve
-        })
-        throw pending
-      }
-      return Infinity
+    retry(index: number) {
+      if (!suspended.delete(index)) return
+      resume?.()
+      pending = undefined
+      resume = undefined
+    },
+    initial(index: number) {
+      candidate = Math.min(candidate, index)
+      if (firstBubbleLoadingIndex(suspended) >= candidate) return candidate
+      pending ??= new Promise<void>((resolve) => {
+        resume = resolve
+      })
+      throw pending
     },
     register(index: number) {
       const id = Symbol()
@@ -80,36 +73,38 @@ type LoadingGroup = ReturnType<typeof createLoadingGroup>
 // Watch the render call React actually makes, including the inner type of memo,
 // the render function of forwardRef and a class instance's render method.
 // Never mutate shared component definitions or change browser component identity.
-function observeServerRenderer<T extends object>(renderer: T, group: LoadingGroup, index: number): T | undefined {
+export function observeServerRenderer<T extends object>(renderer: T, group: LoadingGroup, index: number): T {
+  if (typeof window !== 'undefined') return renderer
   if (typeof renderer !== 'function') {
     if (
       'type' in renderer &&
       renderer.type &&
       (typeof renderer.type === 'function' || typeof renderer.type === 'object')
     ) {
-      const type = observeServerRenderer(renderer.type, group, index)
-      if (type) return { ...renderer, type }
+      return { ...renderer, type: observeServerRenderer(renderer.type, group, index) }
     }
     if ('render' in renderer && typeof renderer.render === 'function') {
       return { ...renderer, render: observeServerRenderer(renderer.render, group, index) }
     }
-    return
+    return renderer
   }
 
-  function attempt<R>(run: () => R, phase: 'construct' | 'render' = 'render'): R {
-    group.begin(index)
+  function attempt<R>(run: () => R): R {
+    group.retry(index)
     try {
-      const result = run()
-      if (phase === 'render') group.initial(index, false)
-      return result
+      return run()
     } catch (error) {
-      // A failed boundary emits its fallback and will not retry on the server.
-      if (!isSuspension(error)) group.initial(index, false)
+      if (isSuspension(error)) group.suspend(index)
       throw error
     }
   }
 
   return new Proxy(renderer, {
+    get(target, key, receiver) {
+      const value = Reflect.get(target, key, receiver)
+      if (key !== 'getDerivedStateFromProps' || typeof value !== 'function') return value
+      return (...args: unknown[]) => attempt(() => Reflect.apply(value, target, args))
+    },
     apply(target, receiver, args) {
       return attempt(() => Reflect.apply(target, receiver, args))
     },
@@ -119,7 +114,7 @@ function observeServerRenderer<T extends object>(renderer: T, group: LoadingGrou
         const render = instance.render.bind(instance)
         instance.render = () => attempt(render)
         return instance
-      }, 'construct')
+      })
     },
   })
 }
@@ -130,15 +125,13 @@ export function useContentRenderer(
   renderer: ComponentType<BubbleContentProps> | undefined,
 ) {
   const loading = renderer === BubbleRenderers.Loading
-  const observed =
-    typeof window === 'undefined' && group && renderer && !loading
-      ? observeServerRenderer(renderer, group, index)
-      : undefined
   const active = loading ? group : undefined
   useIsomorphicLayoutEffect(() => active?.register(index), [active, index])
-  const first = useSyncExternalStore(active?.subscribe ?? noopSubscribe, active?.first ?? noMatch, () =>
-    observed ? Infinity : (group?.initial(index, loading) ?? Infinity),
+  const first = useSyncExternalStore(
+    active?.subscribe ?? noopSubscribe,
+    active?.first ?? noMatch,
+    () => active?.initial(index) ?? Infinity,
   )
   if (active && first !== index) return
-  return observed ?? renderer
+  return group && renderer && !loading ? observeServerRenderer(renderer, group, index) : renderer
 }

@@ -80,7 +80,7 @@ Core 的渲染器类型参数由适配层指定。`resolveBubbleBoxRenderer` 和
 
 - React 用 `renderPrefix`、`renderSuffix`、`renderAfter` 和 `renderContentFooter`，Angular 用对应的 `trBubblePrefix`、`trBubbleSuffix`、`trBubbleAfter`、`trBubbleContentFooter` 模板。角色配置携带头像、方向、形状、隐藏状态和回退渲染器。列表缺失角色时按 `fallbackRole` 选择配置并传给插槽，保留消息本身。
 - React 自定义 Box 渲染 `children`，Angular 在 Box 模板内用 `trBubbleBody` 放置正文，正文按放置位置最近的 Provider 匹配。单框错误使用正文所在的 Provider，省略错误配置或显式传入 `null` 时关闭。分框错误位于所有框之后，只使用气泡所在的 Provider 展示一次。Content 上下文含当前消息、解析项、索引、合并属性、共享存储、事件派发和递归入口。递归时传入新消息并保留原事件位置。应用负责终止递归和维护自定义控件的键盘、焦点与输入法行为。
-- 每棵独立的 Provider、列表或气泡树初始化自己的存储，嵌套时复用最外层存储。React 流式服务端渲染以实际匹配的最小 Loading 索引为准，分框异步完成的顺序不改变结果。React 客户端只在提交后更新分组历史、登记实际挂载的 Loading 和绑定 DOM，放弃的渲染不改变已显示列表。Angular 列表宿主直接承担滚动，隐藏的重复 Loading 不产生占位元素。空加载框折叠，含页脚的框保留。
+- 每棵独立的 Provider、列表或气泡树初始化自己的存储，嵌套时复用最外层存储。React 流式服务端渲染以实际匹配的最小 Loading 索引为准，分框异步完成的顺序不改变结果。跳过正文的 Box 和已失败的渲染器不阻塞后续加载项。React 客户端只在提交后更新分组历史、登记实际挂载的 Loading 和绑定 DOM，放弃的渲染不改变已显示列表。Angular 列表宿主直接承担滚动，隐藏的重复 Loading 不产生占位元素。空加载框折叠，含页脚的框保留。
 
 ## 6. 边界与生命周期
 

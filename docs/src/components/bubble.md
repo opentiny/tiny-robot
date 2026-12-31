@@ -68,7 +68,7 @@ Angular 可以在父组件的 `ngAfterViewInit` 中首次调用 `scrollToBottom(
 
 在 React 和 Angular 中，单框内的消息错误使用正文所在的 Provider 配置。自定义 Box 包裹内层 Provider 时，在内层省略 `errorRenderer` 或设为 `null` 即可关闭错误提示。按内容项分框时，错误提示在所有框之后显示一次，使用气泡所在的 Provider 配置。
 
-React 流式服务端渲染时，自定义 Box 应在每个分框中渲染 `children`。当多个内容项处于加载状态时，后面的加载图标会等待前面分框的匹配结果。要隐藏某一项的正文，可为它匹配返回 `null` 的自定义内容渲染器。
+React 流式服务端渲染时，后面的加载图标会等待前面挂起的 Box 或内容渲染器恢复。自定义 Box 省略 `children` 会同时跳过该框的正文和页脚。要隐藏某一项的正文并保留页脚，可为它匹配返回 `null` 的自定义内容渲染器。
 
 内容渲染器可读取 `message`、`content`、`contentIndex`、`attributes` 和 `store`。调用 `emit(event)` 通知宿主。当 `state:update` 的 payload 包含字符串 `key` 和任意类型的 `value` 时，组件还会发出状态变更，宿主按原始 `messageIndex` 和 `contentIndex` 决定是否回写。用 `renderContent(nextMessage)` 递归渲染时，传入能结束当前匹配的消息，保留事件位置。Angular 使用 `[trBubbleBody]="renderContent(nextMessage)"` 展示结果。
 

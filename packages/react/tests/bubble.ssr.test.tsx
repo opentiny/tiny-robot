@@ -88,6 +88,31 @@ it.each([false, true])(
   },
 )
 
+it.each(['sync', 'stream', 'retry'])('skips a Box without children during %s rendering', async (mode) => {
+  let ready = mode !== 'retry'
+  function Box({ contentIndex, children }: BubbleBoxProps) {
+    if (contentIndex === 0) {
+      if (!ready)
+        throw Promise.resolve().then(() => {
+          ready = true
+        })
+      return <span>Omitted</span>
+    }
+    return <section>{children}</section>
+  }
+  const render = mode === 'sync' ? renderToString : streamHTML
+  const html = await render(
+    <Bubble
+      fallbackBoxRenderer={Box}
+      message={{ loading: true, content: [{ type: 'text' }, { type: 'text' }, { type: 'text' }] }}
+      contentRenderMode="split"
+      renderContentFooter={({ contentIndex }) => <small>{contentIndex}</small>}
+    />,
+  )
+  expect(html.match(/data-type="loading"/g)).toHaveLength(1)
+  expect(html).toMatch(/Omitted.*data-type="loading".*<small>1<\/small>.*<small>2<\/small>/s)
+})
+
 it('renders the first loading part after a custom leading part on the server', () => {
   const html = renderToString(
     <BubbleProvider
@@ -106,7 +131,7 @@ it('renders the first loading part after a custom leading part on the server', (
   expect(html).toMatch(/Lead.*<small>0<\/small>.*data-type="loading".*<small>1<\/small>/s)
 })
 
-it.each(['sync', 'suspended', 'nested', 'memo', 'forwardRef', 'class', 'wrapped'] as const)(
+it.each(['sync', 'suspended', 'nested', 'memo', 'forwardRef', 'class', 'wrapped', 'derived'] as const)(
   'selects a recursive Loading at the original index (%s)',
   async (mode) => {
     let ready = mode === 'sync'
@@ -118,6 +143,14 @@ it.each(['sync', 'suspended', 'nested', 'memo', 'forwardRef', 'class', 'wrapped'
       return renderContent({ loading: true })
     }
     class ClassLead extends Component<BubbleContentProps> {
+      state = {}
+      static getDerivedStateFromProps() {
+        if (mode === 'derived' && !ready)
+          throw Promise.resolve().then(() => {
+            ready = true
+          })
+        return null
+      }
       render() {
         return Lead(this.props)
       }
@@ -131,6 +164,7 @@ it.each(['sync', 'suspended', 'nested', 'memo', 'forwardRef', 'class', 'wrapped'
       forwardRef: ForwardLead,
       wrapped: memo(ForwardLead),
       class: ClassLead,
+      derived: ClassLead,
     }
     const render = ready ? renderToString : streamHTML
     const html = await render(
@@ -164,12 +198,16 @@ it.each(['sync', 'suspended', 'nested', 'memo', 'forwardRef', 'class', 'wrapped'
   },
 )
 
-it.each(['function', 'constructor'])('finishes the stream when an earlier %s fails', async (kind) => {
+it.each(['function', 'constructor', 'derived state'])('finishes the stream when an earlier %s fails', async (kind) => {
   const failure = new Error('Lead failed')
   const errors: unknown[] = []
   class FailedLead extends Component<BubbleContentProps> {
+    state = {}
     constructor(props: BubbleContentProps) {
       super(props)
+      if (kind === 'constructor') throw failure
+    }
+    static getDerivedStateFromProps(): never {
       throw failure
     }
     render() {
@@ -186,7 +224,7 @@ it.each(['function', 'constructor'])('finishes the stream when an earlier %s fai
           priority: -2,
           find: (_, __, index) => index === 0,
           renderer:
-            kind === 'constructor'
+            kind !== 'function'
               ? FailedLead
               : () => {
                   throw failure

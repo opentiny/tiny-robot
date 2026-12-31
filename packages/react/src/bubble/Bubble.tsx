@@ -12,7 +12,7 @@ import {
 import { bindCopyCleanup } from '@opentiny/tiny-robot-core/dom'
 import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect'
 import { BubbleStore, RendererContext, useBubbleStore } from './BubbleProvider'
-import { createLoadingGroup, useContentRenderer } from './loading'
+import { createLoadingGroup, observeServerRenderer, useContentRenderer } from './loading'
 import { BubbleRenderers } from './renderers'
 import type { BubbleMessage, BubbleProps, BubbleOptions, BubbleRoleConfig, BubbleContentProps } from './types'
 
@@ -110,7 +110,7 @@ export function BubbleView({
         {avatar != null && <div className="tr-bubble__avatar tr-bubble__avatar-frame">{avatar}</div>}
         <div className="tr-bubble__content">
           {frames.map(({ contentIndex, parts }) => {
-            const { renderer: Box, attributes = {} } = resolveBubbleBoxRenderer(messages, contentIndex, {
+            const { renderer, attributes = {} } = resolveBubbleBoxRenderer(messages, contentIndex, {
               resolveContent: contentResolver,
               matches: config.box,
               attributes: config.boxAttributes,
@@ -118,6 +118,11 @@ export function BubbleView({
               providerFallback: config.fallbackBoxRenderer,
               defaultFallback: BubbleRenderers.Box,
             })
+            const loadingGroup = loadingGroups.get(parts[0]?.messageIndex)
+            const Box =
+              contentIndex !== undefined && loadingGroup && renderer !== BubbleRenderers.Box
+                ? observeServerRenderer(renderer, loadingGroup, contentIndex)
+                : renderer
             return (
               <Box
                 key={contentIndex ?? 'single'}
