@@ -2,6 +2,7 @@ import { Fragment, useContext, useMemo, useRef, type HTMLAttributes } from 'reac
 import {
   createIndexedBubbleEmitter,
   hasBubbleMessageError,
+  isBubbleToolResultGroup,
   resolveBasicBubbleContent,
   resolveBubbleBoxRenderer,
   resolveBubbleFrames,
@@ -11,7 +12,7 @@ import {
 import { bindCopyCleanup } from '@opentiny/tiny-robot-core/dom'
 import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect'
 import { BubbleStore, RendererContext, useBubbleStore } from './BubbleProvider'
-import { createLoadingGroup, useContentVisibility } from './loading'
+import { createLoadingGroup, useContentRenderer } from './loading'
 import { BubbleRenderers } from './renderers'
 import type { BubbleMessage, BubbleProps, BubbleOptions, BubbleRoleConfig, BubbleContentProps } from './types'
 
@@ -37,9 +38,9 @@ function Content(props: PartProps) {
     providerFallback: config.fallbackContentRenderer,
     defaultFallback: BubbleRenderers.Text,
   })
-  const visible = useContentVisibility(loadingGroup, contentIndex, match?.renderer === BubbleRenderers.Loading)
-  if (!match || !visible) return null
-  const { renderer: Renderer, attributes = {}, content } = match
+  const Renderer = useContentRenderer(loadingGroup, contentIndex, match?.renderer)
+  if (!match || !Renderer) return null
+  const { attributes = {}, content } = match
   const context: BubbleContentProps = {
     message,
     contentIndex,
@@ -94,7 +95,9 @@ export function BubbleView({
   return (
     <div
       {...attrs}
-      className={['tr-bubble', className].filter(Boolean).join(' ')}
+      className={['tr-bubble', isBubbleToolResultGroup(messages) && 'tr-bubble--tool-only', className]
+        .filter(Boolean)
+        .join(' ')}
       ref={root}
       style={hidden || !messages.length ? { ...style, display: 'none' } : style}
       data-role={role}

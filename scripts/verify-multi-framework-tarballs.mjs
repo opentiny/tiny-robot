@@ -406,13 +406,14 @@ try {
     const subpathDraft: SubpathSubmissionInput = draft
     canSubmitSender(subpathDraft)
     import type { Attachment } from '@opentiny/tiny-robot-core/attachments'
-    import { createBubbleMessageKeyResolver, getBubbleMessageGroups, reconcileBubbleMessageGroups } from '@opentiny/tiny-robot-core/bubble'
+    import { createBubbleMessageKeyResolver, getBubbleMessageGroups, isBubbleToolResultGroup, reconcileBubbleMessageGroups } from '@opentiny/tiny-robot-core/bubble'
     const attachments: Attachment[] = [{ url: '/report.pdf' }]
     const groups = getBubbleMessageGroups([{ role: 'user', text: 'hello' }])
     const text: string = reconcileBubbleMessageGroups(groups).groups[0].group.messages[0].text
     const resolveKey = createBubbleMessageKeyResolver(groups[0].messages)
     resolveKey(groups[0].messages[0])
-    const anonymous = getBubbleMessageGroups([{ content: 'hello' }])
+    const anonymous = getBubbleMessageGroups([{ content: 'hello' }], 'divider', 'user', { internal: { hidden: true } }, 'internal')
+    isBubbleToolResultGroup(anonymous[0].messages)
     const content: string = reconcileBubbleMessageGroups(anonymous).groups[0].group.messages[0].content
     const message = { content: 'Route', ticket: 123 }
     const matches: BubbleContentRendererMatch<string, typeof message>[] = [

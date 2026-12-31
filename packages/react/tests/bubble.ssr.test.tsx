@@ -1,10 +1,30 @@
 // @vitest-environment node
 import { PassThrough } from 'node:stream'
 import { text } from 'node:stream/consumers'
-import { StrictMode } from 'react'
+import { StrictMode, type ReactElement } from 'react'
 import { renderToPipeableStream, renderToString } from 'react-dom/server'
 import { expect, it } from 'vitest'
-import { Bubble, BubbleList, BubbleProvider, BubbleRenderers, type BubbleBoxProps } from '../src'
+import {
+  Bubble,
+  BubbleList,
+  BubbleProvider,
+  BubbleRenderers,
+  type BubbleBoxProps,
+  type BubbleContentProps,
+} from '../src'
+
+async function streamHTML(view: ReactElement) {
+  const dest = new PassThrough()
+  const stream = renderToPipeableStream(view, {
+    onError(error) {
+      dest.destroy(error instanceof Error ? error : new Error(String(error)))
+    },
+    onAllReady() {
+      stream.pipe(dest)
+    },
+  })
+  return text(dest)
+}
 
 it('renders the basic transcript without a browser or tool results', () => {
   const html = renderToString(
@@ -50,8 +70,7 @@ it.each([false, true])(
         </section>
       )
     }
-    const dest = new PassThrough()
-    const stream = renderToPipeableStream(
+    const html = await streamHTML(
       <StrictMode>
         <Bubble
           fallbackBoxRenderer={Box}
@@ -60,16 +79,7 @@ it.each([false, true])(
           renderContentFooter={({ contentIndex }) => <small>{contentIndex}</small>}
         />
       </StrictMode>,
-      {
-        onError(error) {
-          dest.destroy(error instanceof Error ? error : new Error(String(error)))
-        },
-        onAllReady() {
-          stream.pipe(dest)
-        },
-      },
     )
-    const html = await text(dest)
     expect(html.match(/data-type="loading"/g)).toHaveLength(1)
     const parts = html.split('<section>').slice(1)
     expect(parts[custom ? 1 : 0]).toContain('data-type="loading"')
@@ -95,20 +105,36 @@ it('renders the first loading part after a custom leading part on the server', (
   expect(html).toMatch(/Lead.*<small>0<\/small>.*data-type="loading".*<small>1<\/small>/s)
 })
 
-it('includes a recursive Loading match at the original index', () => {
-  const html = renderToString(
+it.each(['sync', 'suspended', 'nested'])('selects a recursive Loading at the original index (%s)', async (mode) => {
+  let ready = mode === 'sync'
+  function Lead({ renderContent }: BubbleContentProps) {
+    if (!ready)
+      throw Promise.resolve().then(() => {
+        ready = true
+      })
+    return renderContent({ loading: true })
+  }
+  const render = ready ? renderToString : streamHTML
+  const html = await render(
     <StrictMode>
       <BubbleProvider
         contentRendererMatches={[
           {
             priority: -2,
+            find: (_, part) => part.type === 'wrapper',
+            renderer: ({ renderContent }) => (
+              <section>{renderContent({ loading: true, content: [{ type: 'nested' }] })}</section>
+            ),
+          },
+          {
+            priority: -2,
             find: (_, part) => part.type === 'nested',
-            renderer: ({ renderContent }) => renderContent({ loading: true }),
+            renderer: Lead,
           },
         ]}
       >
         <Bubble
-          message={{ loading: true, content: [{ type: 'nested' }, { type: 'text' }] }}
+          message={{ loading: true, content: [{ type: mode === 'nested' ? 'wrapper' : 'nested' }, { type: 'text' }] }}
           contentRenderMode="split"
           renderContentFooter={({ contentIndex }) => <small>{contentIndex}</small>}
         />
@@ -116,5 +142,5 @@ it('includes a recursive Loading match at the original index', () => {
     </StrictMode>,
   )
   expect(html.match(/data-type="loading"/g)).toHaveLength(1)
-  expect(html).toMatch(/data-type="loading".*<small>0<\/small>/s)
+  expect(html).toMatch(/data-type="loading".*<small>0<\/small>.*<small>1<\/small>/s)
 })

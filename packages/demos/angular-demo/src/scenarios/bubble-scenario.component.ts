@@ -4,6 +4,8 @@ import {
   TrBubbleListComponent,
   TrBubbleProviderComponent,
   TrBubbleAfterDirective,
+  TrBubbleBoxDirective,
+  TrBubbleBodyDirective,
   TrBubbleContentDirective,
   TrBubbleContentFooterDirective,
   BubbleRenderers,
@@ -11,7 +13,17 @@ import {
   type IndexedBubbleEvent,
   type BubbleStateChange,
 } from '@opentiny/tiny-robot-angular'
-import { draftGroups, drafts, list, parts, preview, selectParts, nextBatch } from '../../../bubble-data'
+import {
+  draftGroups,
+  drafts,
+  guarded,
+  toolResults,
+  list,
+  parts,
+  preview,
+  selectParts,
+  nextBatch,
+} from '../../../bubble-data'
 
 @Component({
   selector: 'demo-bubble-scenario',
@@ -21,6 +33,8 @@ import { draftGroups, drafts, list, parts, preview, selectParts, nextBatch } fro
     TrBubbleListComponent,
     TrBubbleProviderComponent,
     TrBubbleAfterDirective,
+    TrBubbleBoxDirective,
+    TrBubbleBodyDirective,
     TrBubbleContentDirective,
     TrBubbleContentFooterDirective,
   ],
@@ -105,6 +119,32 @@ import { draftGroups, drafts, list, parts, preview, selectParts, nextBatch } fro
           <output data-testid="bubble-list-event">{{ event() }}</output>
         </section>
         <section class="demo-card">
+          <tr-bubble-list
+            data-testid="guarded"
+            [messages]="guarded"
+            fallbackRole="internal"
+            [roleConfigs]="{ internal: { hidden: true }, assistant: { fallbackContentRenderer: field } }"
+            (bubbleEvent)="event.set($event.messageIndex.toString())"
+          />
+          <tr-bubble-list data-testid="tool-results" [messages]="toolResults" groupStrategy="consecutive" />
+          <tr-bubble-list data-testid="mixed-results" [messages]="toolResults" />
+          <tr-bubble-provider [errorRenderer]="errorRenderer">
+            <tr-bubble [message]="{ role: 'tool', state: { error: 'Lookup failed' } }" />
+          </tr-bubble-provider>
+          <tr-bubble [message]="{ role: 'tool' }">
+            <ng-template trBubbleContentFooter><small>Lookup complete</small></ng-template>
+          </tr-bubble>
+          <ng-template #avatar><span>AI</span></ng-template>
+          <ng-template trBubbleBox #plain let-body="body"
+            ><section><ng-container [trBubbleBody]="body" /></section
+          ></ng-template>
+          <tr-bubble placement="end" [message]="{ content: 'Outer' }">
+            <ng-template trBubbleAfter>
+              <tr-bubble [avatar]="avatar" [message]="{ content: 'Custom' }" [fallbackBoxRenderer]="plain" />
+            </ng-template>
+          </tr-bubble>
+        </section>
+        <section class="demo-card">
           <button (click)="append()">Append updates</button>
           <button (click)="archive.scrollToBottom()">Go to latest</button>
           <button (click)="appendAndJump(archive)">Append and jump</button>
@@ -129,6 +169,8 @@ export class BubbleScenarioComponent {
   readonly events = signal<string[]>([])
   readonly event = signal('')
   readonly change = signal('')
+  readonly guarded = guarded
+  readonly toolResults = toolResults
   readonly drafts = drafts
   readonly list = list
   readonly errorRenderer = BubbleRenderers.Error

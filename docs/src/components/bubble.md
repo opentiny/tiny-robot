@@ -184,11 +184,11 @@ Bubble 组件支持渲染图片内容。当 `content` 为数组且包含 `type: 
 
 #### 分组策略
 
-BubbleList 支持多种分组策略。分组时，连续的 `hidden` 消息会归为同一组。
+默认的 `divider` 策略让每条分隔角色（默认 `user`）消息独立成组，合并其余相邻消息。两种内置策略都会将隐藏消息与可见消息分开。仅含工具结果的分组会折叠空的默认框，保留错误提示、页脚和自定义内容。
 
 **连续分组（consecutive）**
 
-连续相同角色的消息会被合并为一组。
+连续相同角色的消息会被合并为一组。连续的隐藏消息即使角色不同也会合并。
 
 <DocsDemo entry="bubble/list-consecutive.vue" title="连续角色分组" description="将相邻且角色相同的消息合并为一组。" />
 
@@ -211,7 +211,7 @@ BubbleList 支持多种分组策略。分组时，连续的 `hidden` 消息会�
 
 #### 隐藏角色
 
-角色配置中使用 `hidden` 来隐藏这个角色的所有消息
+在 `roleConfigs` 中为角色设置 `hidden: true` 可以隐藏该角色的消息。缺少角色的消息按 `fallbackRole`（默认 `assistant`）的配置判断是否隐藏，原始消息和索引保持不变。
 
 <DocsDemo entry="bubble/list-hidden.vue" title="隐藏指定角色" description="通过角色配置隐藏不需要展示的消息。" />
 

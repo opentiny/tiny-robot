@@ -1,5 +1,7 @@
-import { useSyncExternalStore } from 'react'
+import { useSyncExternalStore, type ComponentType } from 'react'
 import { firstBubbleLoadingIndex } from '@opentiny/tiny-robot-core/bubble'
+import type { BubbleContentProps } from './types'
+import { BubbleRenderers } from './renderers'
 import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect'
 
 // Content can be mounted under a different Provider inside each custom Box.
@@ -29,12 +31,18 @@ export function createLoadingGroup() {
       }
     },
     first: () => first,
+    // A recursive outlet can suspend even after its parent returned JSX.
+    begin(index: number) {
+      if (visited.delete(index)) cursor = Math.min(cursor, index)
+    },
     initial(index: number, loading: boolean) {
       visited.add(index)
       if (loading) candidate = Math.min(candidate, index)
       while (visited.has(cursor)) cursor++
       if (candidate < cursor) {
         resume?.()
+        pending = undefined
+        resume = undefined
         return candidate
       }
       if (loading) {
@@ -60,17 +68,34 @@ export function createLoadingGroup() {
 const noopSubscribe = () => () => {}
 const noMatch = () => Infinity
 
-export function useContentVisibility(
+export function useContentRenderer(
   group: ReturnType<typeof createLoadingGroup> | undefined,
   index: number,
-  loading: boolean,
+  renderer: ComponentType<BubbleContentProps> | undefined,
 ) {
+  const loading = renderer === BubbleRenderers.Loading
+  // A custom function can suspend before returning a recursive renderContent.
+  // Let React run it with its own hooks and only advance the server cursor on
+  // a successful return. Never change the component identity in the browser.
+  const defer =
+    typeof window === 'undefined' &&
+    group &&
+    !loading &&
+    typeof renderer === 'function' &&
+    !renderer.prototype?.isReactComponent
   const active = loading ? group : undefined
   useIsomorphicLayoutEffect(() => active?.register(index), [active, index])
-  const first = useSyncExternalStore(
-    active?.subscribe ?? noopSubscribe,
-    active?.first ?? noMatch,
-    () => group?.initial(index, loading) ?? Infinity,
+  const first = useSyncExternalStore(active?.subscribe ?? noopSubscribe, active?.first ?? noMatch, () =>
+    defer ? Infinity : (group?.initial(index, loading) ?? Infinity),
   )
-  return !active || first === index
+  if (active && first !== index) return
+  if (!defer) return renderer
+  return new Proxy(renderer, {
+    apply(target, receiver, args) {
+      group.begin(index)
+      const result = Reflect.apply(target, receiver, args)
+      group.initial(index, false)
+      return result
+    },
+  })
 }

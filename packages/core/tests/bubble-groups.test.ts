@@ -29,6 +29,19 @@ describe('Bubble message groups', () => {
     expect(groups.map((group) => group.messageIndexes)).toEqual([[0], [1, 2], [3, 4]])
   })
 
+  it('uses the fallback only for visibility and keeps original roles and indexes', () => {
+    const messages = [{}, { role: 'assistant' }, {}, { role: 'internal' }]
+    const groups = getBubbleMessageGroups(messages, 'divider', 'user', { internal: { hidden: true } }, 'internal')
+    expect(groups.map(({ role, messageIndexes }) => [role, messageIndexes])).toEqual([
+      ['', [0]],
+      ['assistant', [1]],
+      ['', [2, 3]],
+    ])
+    expect(groups[0].messages[0]).toBe(messages[0])
+    const visible = getBubbleMessageGroups(messages, 'consecutive', 'user', {}, 'assistant')
+    expect(visible.map((group) => group.messageIndexes)).toEqual([[0], [1], [2], [3]])
+  })
+
   it('groups by the original role before the view applies its fallback', () => {
     const groups = getBubbleMessageGroups([{}, { role: 'assistant' }, { role: 'tool' }], 'consecutive')
     expect(groups.map(({ role, messageIndexes }) => [role, messageIndexes])).toEqual([

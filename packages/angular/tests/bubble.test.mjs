@@ -10,6 +10,7 @@ import {
   TrBubbleProviderComponent,
   TrBubbleBoxDirective,
   TrBubbleContentDirective,
+  TrBubbleContentFooterDirective,
   TrBubbleBodyDirective,
   BubbleRenderers,
 } from '../dist/fesm2022/opentiny-tiny-robot-angular.mjs'
@@ -52,6 +53,7 @@ test('Zoneless APF keeps scoped content, recursive events and drafts local to ea
       TrBubbleProviderComponent,
       TrBubbleBoxDirective,
       TrBubbleContentDirective,
+      TrBubbleContentFooterDirective,
       TrBubbleBodyDirective,
     ],
     template: `
@@ -94,7 +96,11 @@ test('Zoneless APF keeps scoped content, recursive events and drafts local to ea
         <tr-bubble-provider [fallbackBoxRenderer]="forward" [fallbackContentRenderer]="field" [contentAttributes]="{label:'forwarded'}">
           <tr-bubble [message]="{content:'projected'}" />
         </tr-bubble-provider>
-        <tr-bubble id="pending" [message]="loading" [fallbackBoxRenderer]="scoped" />
+        <tr-bubble id="pending" [message]="loading" [fallbackBoxRenderer]="scoped">
+          <ng-template trBubbleContentFooter>
+            <footer><tr-bubble [message]="{content:[{type:'custom'}]}" /></footer>
+          </ng-template>
+        </tr-bubble>
         <tr-bubble [message]="{loading:true,state:{error:0}}" />
       </tr-bubble-provider>
     `,
@@ -125,7 +131,8 @@ test('Zoneless APF keeps scoped content, recursive events and drafts local to ea
     )
     const pending = document.querySelector('#pending')
     assert.equal(pending.querySelectorAll('[data-type="loading"]').length, 1)
-    assert.ok(pending.querySelector('[aria-label="outerfirst"]'))
+    assert.ok(pending.querySelector('footer [aria-label="outerfirst"]'))
+    assert.equal(pending.querySelectorAll('[aria-label="outerfirst"]').length, 2)
     host.active.set(false)
     await app.whenStable()
     assert.equal(pending.querySelectorAll('[data-type="loading"]').length, 1)

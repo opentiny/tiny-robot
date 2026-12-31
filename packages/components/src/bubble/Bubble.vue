@@ -3,6 +3,7 @@ import '@opentiny/tiny-robot-styles/bubble.css'
 import {
   createBubbleMessageKeyResolver,
   hasBubbleMessageError,
+  isBubbleToolResultGroup,
   resolveBubbleMessageParts,
   resolveBubbleMessageContent,
 } from '@opentiny/tiny-robot-core/bubble'
@@ -88,7 +89,14 @@ if (!isInBubbleList) {
 </script>
 
 <template>
-  <div class="tr-bubble" ref="bubbleRef" v-show="!hidden" :data-role="props.role" :data-placement="props.placement">
+  <div
+    class="tr-bubble"
+    :class="{ 'tr-bubble--tool-only': isBubbleToolResultGroup(messages) }"
+    ref="bubbleRef"
+    v-show="!hidden"
+    :data-role="props.role"
+    :data-placement="props.placement"
+  >
     <slot name="prefix" :messages="messages" :role="role"></slot>
     <div class="tr-bubble__body">
       <component v-if="props.avatar" :is="props.avatar" class="tr-bubble__avatar" />

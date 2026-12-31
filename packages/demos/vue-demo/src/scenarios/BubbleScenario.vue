@@ -1,5 +1,15 @@
 <script setup lang="ts">
-import { drafts, draftGroups, list, parts, preview, selectParts, nextBatch } from '../../../bubble-data'
+import {
+  drafts,
+  draftGroups,
+  guarded,
+  toolResults,
+  list,
+  parts,
+  preview,
+  selectParts,
+  nextBatch,
+} from '../../../bubble-data'
 import { defineComponent, h, ref } from 'vue'
 import {
   TrBubble,
@@ -12,6 +22,12 @@ import {
   type BubbleMessage,
 } from '@opentiny/tiny-robot'
 
+const PlainBox = defineComponent({
+  setup(_, { slots }) {
+    return () => h('section', slots.default?.())
+  },
+})
+const Avatar = () => h('span', 'AI')
 const visible = ref(true)
 const reply = ref<BubbleMessage>({
   role: 'assistant',
@@ -177,6 +193,28 @@ const Save = defineComponent({
       <TrBubbleProvider :error-renderer="BubbleRenderers.Error">
         <TrBubble data-testid="bubble-stream-reply" v-bind="reply" />
       </TrBubbleProvider>
+    </section>
+    <section class="demo-card">
+      <TrBubbleList
+        data-testid="guarded"
+        :messages="guarded"
+        fallback-role="internal"
+        :role-configs="{ internal: { hidden: true }, assistant: { fallbackContentRenderer: Draft } }"
+        @bubble-event="listEvent = String($event.messageIndex)"
+      />
+      <TrBubbleList data-testid="tool-results" :messages="toolResults" group-strategy="consecutive" />
+      <TrBubbleList data-testid="mixed-results" :messages="toolResults" />
+      <TrBubbleProvider :error-renderer="BubbleRenderers.Error">
+        <TrBubble role="tool" :state="{ error: 'Lookup failed' }" />
+      </TrBubbleProvider>
+      <TrBubble role="tool">
+        <template #content-footer><small>Lookup complete</small></template>
+      </TrBubble>
+      <TrBubble placement="end" content="Outer">
+        <template #after>
+          <TrBubble :avatar="Avatar" content="Custom" :fallback-box-renderer="PlainBox" />
+        </template>
+      </TrBubble>
     </section>
     <section class="demo-card">
       <button @click="custom = true">Use reminder</button>

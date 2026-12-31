@@ -86,3 +86,17 @@ export function draftGroups<M>(items: M[], reversed: boolean) {
 export function nextBatch() {
   return new Promise<string>((resolve) => requestAnimationFrame(() => resolve('Next update\n'.repeat(4))))
 }
+
+export const guarded = [
+  { content: 'Private first' },
+  { role: 'assistant', name: 'Early' },
+  { role: 'user', content: 'Continue' },
+  { role: 'assistant', name: 'Late' },
+  { content: 'Private last' },
+]
+
+export const toolResults = [
+  { role: 'assistant', content: 'Before lookup' },
+  { role: 'tool', content: 'Private result' },
+  { role: 'assistant', content: 'After lookup' },
+]

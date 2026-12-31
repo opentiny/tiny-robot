@@ -4,11 +4,25 @@ import {
   BubbleList,
   BubbleProvider,
   BubbleRenderers,
+  type BubbleBoxProps,
   type BubbleContentProps,
   type BubbleListHandle,
 } from '@opentiny/tiny-robot-react/bubble'
-import { draftGroups, drafts, list, parts, preview, selectParts, nextBatch } from '../../../bubble-data'
+import {
+  draftGroups,
+  drafts,
+  guarded,
+  toolResults,
+  list,
+  parts,
+  preview,
+  selectParts,
+  nextBatch,
+} from '../../../bubble-data'
 
+function PlainBox({ children }: BubbleBoxProps) {
+  return <section>{children}</section>
+}
 function Draft({ message, emit }: BubbleContentProps) {
   return (
     <div>
@@ -112,6 +126,28 @@ export function BubbleScenario() {
               />
             </BubbleProvider>
             <output data-testid="bubble-list-event">{event}</output>
+          </section>
+          <section className="demo-card">
+            <BubbleList
+              data-testid="guarded"
+              messages={guarded}
+              fallbackRole="internal"
+              roleConfigs={{ internal: { hidden: true }, assistant: { fallbackContentRenderer: Draft } }}
+              onBubbleEvent={({ messageIndex }) => setEvent(String(messageIndex))}
+            />
+            <BubbleList data-testid="tool-results" messages={toolResults} groupStrategy="consecutive" />
+            <BubbleList data-testid="mixed-results" messages={toolResults} />
+            <BubbleProvider errorRenderer={BubbleRenderers.Error}>
+              <Bubble message={{ role: 'tool', state: { error: 'Lookup failed' } }} />
+            </BubbleProvider>
+            <Bubble message={{ role: 'tool' }} renderContentFooter={() => <small>Lookup complete</small>} />
+            <Bubble
+              placement="end"
+              message={{ content: 'Outer' }}
+              renderAfter={() => (
+                <Bubble avatar={<span>AI</span>} message={{ content: 'Custom' }} fallbackBoxRenderer={PlainBox} />
+              )}
+            />
           </section>
           <section className="demo-card">
             <button onClick={() => append(transcript + 'Next update\n'.repeat(4))}>Append updates</button>

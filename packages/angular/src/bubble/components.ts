@@ -127,7 +127,13 @@ export class TrBubbleListComponent extends BubbleInputs {
       }),
   })
   protected readonly result = computed(() => {
-    const groups = getBubbleMessageGroups(this.messages(), this.groupStrategy(), this.dividerRole(), this.roleConfigs())
+    const groups = getBubbleMessageGroups(
+      this.messages(),
+      this.groupStrategy(),
+      this.dividerRole(),
+      this.roleConfigs(),
+      this.fallbackRole(),
+    )
     return reconcileBubbleMessageGroups(
       groups.map((group) => (group.role ? group : { ...group, role: this.fallbackRole() })),
       this.history,

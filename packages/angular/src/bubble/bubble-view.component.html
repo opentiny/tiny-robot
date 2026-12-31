@@ -80,7 +80,7 @@
   }
   <ng-container
     [ngTemplateOutlet]="options().footer"
-    [ngTemplateOutletInjector]="options().outletInjector"
+    [ngTemplateOutletInjector]="scope?.outletInjector ?? options().outletInjector"
     [ngTemplateOutletContext]="{
       messages: group().messages,
       role: group().role,

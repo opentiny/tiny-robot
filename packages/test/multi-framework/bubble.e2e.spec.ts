@@ -146,3 +146,71 @@ test('manual scroll includes content appended in the same action with auto-scrol
     .poll(() => list.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
     .toBeLessThanOrEqual(1)
 })
+
+test('separates a hidden fallback role on either side of a visible reply', async ({ page }) => {
+  await openScenario(page, 'bubble')
+  const list = page.getByTestId('guarded')
+  await expect(list.getByText(/Private/).filter({ visible: true })).toHaveCount(0)
+  for (const [name, index] of [
+    ['Early', '1'],
+    ['Late', '3'],
+  ]) {
+    await list.getByRole('button', { name: 'Confirm ' + name }).click()
+    await expect(page.getByTestId('bubble-list-event')).toHaveText(index)
+  }
+})
+
+test('selects and copies built-in text in a custom Box by dragging', async ({ page }) => {
+  await openScenario(page, 'bubble')
+  const text = page.getByText('Custom', { exact: true })
+  await text.scrollIntoViewIfNeeded()
+  const rect = await text.evaluate((el) => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const { x, y, width, height } = range.getBoundingClientRect()
+    return { x, y: y + height / 2, width }
+  })
+  await page.mouse.move(rect.x + 1, rect.y)
+  await page.mouse.down()
+  await page.mouse.move(rect.x + rect.width - 1, rect.y, { steps: 10 })
+  await page.mouse.up()
+  expect(
+    await text.evaluate((el) => {
+      const data = new DataTransfer()
+      el.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, cancelable: true, bubbles: true }))
+      return [window.getSelection()?.toString(), data.getData('text/plain')]
+    }),
+  ).toEqual(['Custom', 'Custom'])
+})
+
+test('aligns an inner start bubble independently of the outer end bubble', async ({ page }) => {
+  await openScenario(page, 'bubble')
+  const text = page.getByText('Custom', { exact: true })
+  const avatar = page.getByText('AI', { exact: true })
+  const inner = page.locator('[data-placement="start"]').filter({ has: avatar }).filter({ has: text })
+  await expect(avatar).toBeVisible()
+  const [root, icon, body] = await Promise.all([inner.boundingBox(), avatar.boundingBox(), text.boundingBox()])
+  const gap = await inner.evaluate((el) => parseFloat(getComputedStyle(el).getPropertyValue('--tr-bubble-gap')))
+  expect(icon!.x).toBeCloseTo(root!.x)
+  expect(body!.x - icon!.x - icon!.width).toBeCloseTo(gap)
+})
+
+test('collapses standalone tool results without dropping mixed replies', async ({ page }) => {
+  await openScenario(page, 'bubble')
+  await expect(page.getByText('Lookup failed')).toBeVisible()
+  await expect(page.getByText('Lookup complete')).toBeVisible()
+  const separate = page.getByTestId('tool-results')
+  const [before, after] = await separate
+    .locator('[data-box-type]')
+    .filter({ visible: true })
+    .evaluateAll((boxes) => boxes.map((box) => box.getBoundingClientRect().toJSON()))
+  const gap = await separate.evaluate((el) => parseFloat(getComputedStyle(el).getPropertyValue('--tr-bubble-list-gap')))
+  expect(after.top - before.bottom).toBeCloseTo(gap)
+  for (const id of ['tool-results', 'mixed-results']) {
+    const list = page.getByTestId(id)
+    await expect(list.locator('[data-type="text"]')).toHaveText(['Before lookup', 'After lookup'])
+    await expect(list.getByText('Private result')).toHaveCount(0)
+    await expect(list.locator('[data-box-type]').filter({ visible: true })).toHaveCount(id === 'tool-results' ? 2 : 1)
+    await expect(list.locator('[data-role="tool"]').filter({ visible: true })).toHaveCount(0)
+  }
+})

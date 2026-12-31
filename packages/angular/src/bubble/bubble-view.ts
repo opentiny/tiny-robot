@@ -13,6 +13,7 @@ import {
   bubbleImageUrl,
   createIndexedBubbleEmitter,
   hasBubbleMessageError,
+  isBubbleToolResultGroup,
   resolveBasicBubbleContent,
   resolveBubbleBoxRenderer,
   resolveBubbleFrames,
@@ -54,6 +55,7 @@ interface Position {
   imports: [NgTemplateOutlet, TrSvgIconDirective, LoadingMatch, BubbleImage, BubbleAttributesDirective],
   host: {
     class: 'tr-bubble',
+    '[class.tr-bubble--tool-only]': 'toolOnly()',
     '[attr.data-role]': 'group().role',
     '[attr.data-placement]': 'placement()',
     '[style.display]': "config()?.hidden || !group().messages.length ? 'none' : null",
@@ -62,6 +64,7 @@ interface Position {
 })
 export class BubbleView {
   readonly group = input.required<BubbleMessageGroup<BubbleMessage>>()
+  protected readonly toolOnly = computed(() => isBubbleToolResultGroup(this.group().messages))
   protected readonly slot = computed<BubbleViewSlot>(() => this.group())
   readonly config = input<BubbleRoleConfig>()
   readonly options = input.required<ViewOptions>()

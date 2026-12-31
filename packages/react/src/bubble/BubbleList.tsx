@@ -26,10 +26,10 @@ export const BubbleList = forwardRef<BubbleListHandle, BubbleListProps>(function
   const result = useMemo(
     () =>
       reconcileBubbleMessageGroups(
-        getBubbleMessageGroups(messages, groupStrategy, dividerRole, roleConfigs),
+        getBubbleMessageGroups(messages, groupStrategy, dividerRole, roleConfigs, fallbackRole),
         history.current,
       ),
-    [messages, groupStrategy, dividerRole, roleConfigs],
+    [messages, groupStrategy, dividerRole, roleConfigs, fallbackRole],
   )
   useIsomorphicLayoutEffect(() => {
     history.current = result.history

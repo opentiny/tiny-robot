@@ -116,17 +116,19 @@ const bubbleMessages = computed<ChatMessageItem[]>(() =>
   })),
 )
 const lastVisibleIndex = computed(() => {
+  const { roleConfigs, fallbackRole = 'assistant' } = bubbleListProps.value
   const indexes = bubbleMessages.value
-    .map((message, index) => (bubbleListProps.value.roleConfigs?.[message.role ?? '']?.hidden ? -1 : index))
+    .map((message, index) => (roleConfigs?.[message.role || fallbackRole]?.hidden ? -1 : index))
     .filter((index) => index >= 0)
   return indexes.at(-1) ?? -1
 })
 
 function getActionContext(group: BubbleMessageGroup, messageIndexes: number[]): ChatBubbleActionContext | undefined {
   const indexedMessages = messageIndexes.map((index) => props.messages[index]).filter(Boolean)
-  const role = group.role || 'assistant'
+  const fallbackRole = bubbleListProps.value.fallbackRole ?? 'assistant'
+  const role = group.role || fallbackRole
   const messageIndex =
-    [...messageIndexes].reverse().find((index) => (props.messages[index]?.role || 'assistant') === role) ?? -1
+    [...messageIndexes].reverse().find((index) => (props.messages[index]?.role || fallbackRole) === role) ?? -1
   const message = props.messages[messageIndex]
   if (!message || messageIndex < 0) return
   const bubbleMessage = bubbleMessages.value[messageIndex]
@@ -156,6 +158,7 @@ const additionalAnchorIndexes = computed(() => {
     props.options.bubbleList.groupStrategy,
     props.options.bubbleList.dividerRole,
     bubbleListProps.value.roleConfigs,
+    bubbleListProps.value.fallbackRole,
   )
   return getAdditionalAnchorIndexes(groups, bubbleMessages.value)
 })

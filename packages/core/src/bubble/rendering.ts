@@ -16,6 +16,10 @@ import type {
 /** 数值越小越先匹配。自定义规则缺省使用 NORMAL。 */
 export const BubbleRendererMatchPriority = { LOADING: -1, NORMAL: 0, CONTENT: 10, ROLE: 20 } as const
 
+export function isBubbleToolResultGroup(messages: readonly BubbleRenderMessage[]) {
+  return messages.length > 0 && messages.every((message) => message.role === 'tool')
+}
+
 export function hasBubbleMessageError(message: BubbleRenderMessage) {
   return message.state?.error != null
 }

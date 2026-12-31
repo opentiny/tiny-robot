@@ -5,6 +5,7 @@ export function getBubbleMessageGroups<M extends object>(
   groupStrategy: BubbleGroupStrategy<M & BubbleGroupMessage> = 'divider',
   dividerRole = 'user',
   roleConfigs?: Record<string, BubbleGroupRoleConfig>,
+  fallbackRole = 'assistant',
 ): BubbleMessageGroup<M & BubbleGroupMessage>[] {
   if (!messages.length) return []
   if (typeof groupStrategy === 'function') return groupStrategy(messages, dividerRole)
@@ -13,7 +14,7 @@ export function getBubbleMessageGroups<M extends object>(
   let previousHidden = false
   for (const [index, message] of messages.entries()) {
     const role = message.role || ''
-    const hidden = Boolean(role && roleConfigs?.[role]?.hidden)
+    const hidden = Boolean(roleConfigs?.[role || fallbackRole]?.hidden)
     const last = groups[groups.length - 1]
     const append =
       last &&

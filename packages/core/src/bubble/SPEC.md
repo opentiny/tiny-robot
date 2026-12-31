@@ -30,7 +30,7 @@ decisions: [DEC-0001, DEC-0002, DEC-0003, DEC-0004]
 
 从 `@opentiny/tiny-robot-core` 或其 `/bubble` 入口使用以下纯函数。分组保留原消息对象与业务字段，消息与分组的渲染标识独立于事件索引。
 
-- `getBubbleMessageGroups` 默认采用 `divider`，每条分隔角色（默认 `user`）消息独立成组，其余相邻消息合并。`consecutive` 合并连续同角色的消息，也合并连续的隐藏角色。两种策略均按 `roleConfigs` 隔离隐藏与可见消息。缺失角色按空字符串分组，展示层再应用 `fallbackRole`。空列表返回空分组。自定义策略接收原消息数组和分隔角色，按返回顺序展示。
+- `getBubbleMessageGroups` 默认采用 `divider`，每条分隔角色（默认 `user`）消息独立成组，其余相邻消息合并。`consecutive` 合并连续同角色的消息，也合并连续的隐藏角色。两种策略均按 `roleConfigs` 隔离隐藏与可见消息。缺失角色时按 `fallbackRole`（默认 `assistant`）查找隐藏配置，仍以空字符串参与角色比较并保留分组的原始角色。空列表返回空分组。自定义策略接收原消息数组和分隔角色，按返回顺序展示。
 - `resolveBubbleMessageIndex` 通过组的 `messageIndexes` 将局部索引映射回原数组，允许非连续和逆序映射。缺失时返回 `undefined`，不使用已弃用的 `startIndex` 推算。
 - `createBubbleMessageKeyResolver` 优先使用非空 `renderKey`，其次使用非空 `id`，两类标识互相独立。选择后的标识缺失或重复时按位置渲染。组内消息复用以当前组判断唯一性，分组复用以本轮所有分组中的消息判断唯一性。
 - `reconcileBubbleMessageGroups` 按新分组和组内消息的顺序，复用首个尚未被使用的旧分组标识。只要有可识别的成员保留，替换组首消息仍可复用原组。没有可复用标识时，有唯一成员的组取得新的字符串标识，其余组使用数字位置。
@@ -52,7 +52,7 @@ decisions: [DEC-0001, DEC-0002, DEC-0003, DEC-0004]
 
 - 思考详情默认展开，工具详情默认收起。用户切换时本地更新并发出状态，外部更新 `state.open` 或 `state.toolCall[id].open` 后同步。思考结束保留详情和最终回答。
 - 仅等待审批的工具提供允许、拒绝按钮，键盘可激活。事件 `tool-call:resume` 和 `tool-call:reject` 携带 `toolCallId`。同一工具调用的状态文案和参数详情随外部状态与流式参数更新。
-- 同一列表或共享存储范围内，`tool` 消息的结果按 `tool_call_id` 关联，消息到达顺序不决定归属。工具结果不单独显示为正文。
+- 同一列表或共享存储范围内，`tool` 消息的结果按 `tool_call_id` 关联，消息到达顺序不决定归属。工具结果不单独显示为正文。仅含工具结果的分组折叠空的默认框，无其他展示内容时不占列表间距。混合分组中的回复、错误、页脚和自定义内容保留。
 - Vue 通过根入口导出 TrAskUserOptions。选项支持单选、多选和仅触发操作三种模式。问题卡可通过 heading 展示上下文标题。
 - AskUser 的草稿保存在问题卡内。同一消息中的问题卡使用不同的交互 ID，不同消息可复用交互 ID。提交事件携带当前消息索引。
 - 以下两种情况保留草稿，前提是 AskUser 持续挂载，问题内容、外部答案和分组结构保持不变。

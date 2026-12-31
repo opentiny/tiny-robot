@@ -70,7 +70,13 @@ useCopyCleanup(scrollContainerRef)
 
 let renderedHistory: BubbleGroupHistory | undefined
 const messageGroups = computed(() => {
-  const groups = getBubbleMessageGroups(props.messages, props.groupStrategy, props.dividerRole, props.roleConfigs)
+  const groups = getBubbleMessageGroups(
+    props.messages,
+    props.groupStrategy,
+    props.dividerRole,
+    props.roleConfigs,
+    props.fallbackRole,
+  )
   const result = reconcileBubbleMessageGroups(groups, renderedHistory)
   return {
     groups: result.groups,

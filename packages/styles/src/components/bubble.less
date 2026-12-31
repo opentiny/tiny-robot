@@ -35,7 +35,7 @@
 }
 
 .tr-bubble[data-placement='end'] {
-  .tr-bubble__body {
+  > .tr-bubble__body {
     grid-template-columns: minmax(0, 1fr) auto; /* 左侧内容，右侧头像 */
 
     & > * {
@@ -43,22 +43,22 @@
     }
   }
 
-  .tr-bubble__content {
+  > .tr-bubble__body > .tr-bubble__content {
     grid-area: 1 / 1;
     align-items: flex-end;
   }
 
-  .tr-bubble__after {
+  > .tr-bubble__body > .tr-bubble__after {
     grid-area: 2 / 1;
   }
 }
 
-.tr-bubble[data-placement='start'] .tr-bubble__avatar {
+.tr-bubble[data-placement='start'] > .tr-bubble__body > .tr-bubble__avatar {
   margin-right: var(--tr-bubble-gap);
   grid-area: 1 / 1;
 }
 
-.tr-bubble[data-placement='end'] .tr-bubble__avatar {
+.tr-bubble[data-placement='end'] > .tr-bubble__body > .tr-bubble__avatar {
   margin-left: var(--tr-bubble-gap);
   grid-area: 1 / 2;
 }
@@ -80,6 +80,27 @@
   display: flex;
   flex-direction: column;
   gap: var(--gap);
+}
+
+// Keep tool renderers mounted for result association. Only empty built-in
+// boxes collapse. A footer, error, avatar or custom renderer keeps its space.
+.tr-bubble--tool-only {
+  > .tr-bubble__body > .tr-bubble__content > .tr-bubble__box--default:empty {
+    display: none;
+  }
+
+  &:has(> .tr-bubble__body:only-child > .tr-bubble__content:first-child > .tr-bubble__box--default:empty):not(
+      :has(
+        > .tr-bubble__body > .tr-bubble__content > :not(.tr-bubble__box--default:empty),
+        > .tr-bubble__body > .tr-bubble__after:not(:empty)
+      )
+    ) {
+    // Text nodes in prefix/suffix slots do not affect :only-child.
+    display: contents;
+    > .tr-bubble__body {
+      display: none;
+    }
+  }
 }
 
 .tr-bubble__box--default {
@@ -122,6 +143,7 @@
 }
 
 .tr-bubble__text {
+  user-select: text;
   font-size: var(--tr-bubble-text-font-size);
   line-height: var(--tr-bubble-text-line-height);
   color: var(--tr-bubble-text-color);
