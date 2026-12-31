@@ -3,20 +3,21 @@ import { shallowRef } from 'vue'
 import { TrSender } from '@opentiny/tiny-robot'
 
 const showInputPrefix = shallowRef(true)
-const longPlaceholder =
-  '这是一段用于观察多行模式换行效果的超长占位文本123123，thisisaintelligentaiframework.  输入区域宽度不足时会自动折行，同时可以切换首行前置插槽观察缩进变化。'.repeat(
-    2,
-  )
+const mode = shallowRef<'single' | 'multiple'>('single')
 </script>
 
 <template>
   <div class="demo-container">
-    <p class="demo-description">观察多行 placeholder 中中英文、数字混排时的自动换行；切换前置插槽可查看首行缩进。</p>
-    <button class="toggle-button" type="button" @click="showInputPrefix = !showInputPrefix">
-      {{ showInputPrefix ? '移除首行前置插槽' : '添加首行前置插槽' }}
-    </button>
+    <div class="demo-controls">
+      <button class="demo-button" type="button" @click="mode = mode === 'single' ? 'multiple' : 'single'">
+        切换到{{ mode === 'single' ? '多行' : '单行' }}模式
+      </button>
+      <button class="demo-button" type="button" @click="showInputPrefix = !showInputPrefix">
+        {{ showInputPrefix ? '移除 input-prefix' : '添加 input-prefix' }}
+      </button>
+    </div>
 
-    <tr-sender mode="multiple" :placeholder="longPlaceholder">
+    <tr-sender :mode="mode" placeholder="请输入内容...">
       <template v-if="showInputPrefix" #input-prefix>
         <span class="input-prefix-label">需求</span>
       </template>
@@ -29,24 +30,24 @@ const longPlaceholder =
   padding: 20px;
 }
 
-.demo-description {
-  margin: 0 0 12px;
-  color: #666;
-  font-size: 14px;
+.demo-controls {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 
-.toggle-button {
-  margin-bottom: 12px;
-  padding: 5px 12px;
-  border: 1px solid #e0e0e0;
+.demo-button {
+  padding: 5px 10px;
+  border: 1px solid var(--tr-border-color-default);
   border-radius: 6px;
   background: transparent;
+  color: #666;
   cursor: pointer;
-  font-size: 14px;
+  font-size: 13px;
 }
 
-.toggle-button:hover {
-  border-color: #1476ff;
+.demo-button:hover {
+  border-color: var(--tr-border-color-hover);
   color: #1476ff;
 }
 
