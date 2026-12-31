@@ -1,4 +1,5 @@
 import { useConversation, type UseConversationOptions, type UseMessagePlugin } from '@opentiny/tiny-robot-kit'
+import { toRaw } from 'vue'
 import type { ChatBeforeSend, ChatComposerRuntime } from '../types'
 import { useChatRuntimeFromConversation } from './useChatRuntimeFromConversation'
 import {
@@ -16,7 +17,9 @@ import { createDefaultMcpAdapter } from './mcp/createDefaultMcpAdapter'
 import { createCompositeMcpAdapter, type ChatMcpAdapter } from './mcp/compositeMcpAdapter'
 import type { ChatMcpServers } from './mcp/types'
 import { createDefaultChatTitle } from './defaults'
+import { getCurrentScope, onScopeDispose } from 'vue'
 import { createChatActionStatePlugin } from './plugins/chatActionStatePlugin'
+import { createDisposal } from './createDisposal'
 
 export type UseChatRuntimeMcpAdapter = ChatMcpAdapter
 
@@ -56,7 +59,44 @@ function hasMcpRegistration(adapter: ChatMcpAdapter) {
   return Boolean(adapter.runtime.registerMcpServer ?? adapter.registerMcpServer)
 }
 
+async function refreshMcpServers(adapters: readonly ChatMcpAdapter[], serverIds: readonly string[]) {
+  async function refresh(adapter: ChatMcpAdapter, ids: readonly string[], task: () => Promise<void> | void) {
+    try {
+      await task()
+    } catch (error) {
+      // Only suppress the error reported by a disabled server. A bulk refresh may leave other servers healthy.
+      const reported = ids.some((id) => {
+        const server = adapter.runtime.servers.value.find((item) => item.id === id)
+        return server && !server.enabled && server.error !== undefined && Object.is(toRaw(server.error), toRaw(error))
+      })
+      if (!reported) throw error
+    }
+  }
+
+  await Promise.all(
+    adapters.flatMap((adapter) => {
+      const ids = serverIds.filter((id) => adapter.runtime.servers.value.some((server) => server.id === id))
+      if (!ids.length) return []
+      if (adapter.refreshServer) {
+        return ids.map((id) => refresh(adapter, [id], () => adapter.refreshServer!(id)))
+      }
+      return [refresh(adapter, ids, () => adapter.refresh?.())]
+    }),
+  )
+}
+
 export function useChatRuntime(options: UseChatRuntimeOptions) {
+  const owned = createChatRuntimeResources(options)
+  if (getCurrentScope())
+    onScopeDispose(() => {
+      void owned.dispose().catch((error) => console.error('Runtime disposal failed:', error))
+    })
+  return owned.runtime
+}
+
+/** Internal resource owner used by both Vue and framework-independent entry points. */
+export function createChatRuntimeResources(options: UseChatRuntimeOptions) {
+  const lifetime = new AbortController()
   const conversationOptions: NonNullable<UseChatRuntimeOptions['conversation']> = options.conversation ?? {}
   const resolveTitle = options.titleGenerator ?? createDefaultChatTitle
   const userUseMessageOptions = conversationOptions.useMessageOptions
@@ -68,6 +108,9 @@ export function useChatRuntime(options: UseChatRuntimeOptions) {
 
   const providerModels = options.modelProviders ? resolveProviderModels(options.modelProviders) : []
   const providerRuntime = providerModels.length > 0 ? createProviderModelRuntime(providerModels) : null
+  if (!providerRuntime && !userResponseProvider) {
+    throw new Error('useChatRuntime requires conversation.useMessageOptions.responseProvider or modelProviders.')
+  }
   const mcpOptions = options.mcp
     ? isChatMcpAdapter(options.mcp)
       ? { adapters: [options.mcp] }
@@ -102,18 +145,7 @@ export function useChatRuntime(options: UseChatRuntimeOptions) {
   if (resolvedMcp) {
     builtInPlugins.push(
       createMcpToolPlugin(resolvedMcp.listTools, resolvedMcp.callTool, {
-        refresh: async (serverIds) => {
-          if ('refreshServers' in resolvedMcp && typeof resolvedMcp.refreshServers === 'function') {
-            await resolvedMcp.refreshServers(serverIds)
-            return
-          }
-
-          if (resolvedMcp.refreshServer) {
-            await Promise.all(serverIds.map((serverId) => resolvedMcp.refreshServer!(serverId)))
-          } else {
-            await resolvedMcp.refresh?.()
-          }
-        },
+        refresh: (serverIds) => refreshMcpServers(mcpAdapters, serverIds),
         resolveRunConfig: (runConfig) => {
           if (!runConfig?.mcp) return runConfig
           const mcp = resolveMcpRunConfig(resolvedMcp.runtime)
@@ -135,13 +167,20 @@ export function useChatRuntime(options: UseChatRuntimeOptions) {
     throw new Error('useChatRuntime requires conversation.useMessageOptions.responseProvider or modelProviders.')
   }
 
-  const conversation = useConversation({
-    autoSaveMessages: true,
-    ...conversationOptions,
-    useMessageOptions: useMessageOptions as UseConversationOptions['useMessageOptions'],
-  })
+  let conversation: ReturnType<typeof useConversation>
+  try {
+    conversation = useConversation({
+      autoSaveMessages: true,
+      ...conversationOptions,
+      useMessageOptions: useMessageOptions as UseConversationOptions['useMessageOptions'],
+    })
+  } catch (error) {
+    void registryAdapter?.dispose().catch((disposeError) => console.error('MCP disposal failed:', disposeError))
+    throw error
+  }
 
-  return useChatRuntimeFromConversation({
+  const runtime = useChatRuntimeFromConversation({
+    signal: lifetime.signal,
     conversation,
     titleGenerator: resolveTitle,
     beforeSend: options.beforeSend,
@@ -151,4 +190,13 @@ export function useChatRuntime(options: UseChatRuntimeOptions) {
       mcp: resolvedMcp?.runtime,
     },
   })
+  return {
+    runtime,
+    dispose: createDisposal(async () => {
+      lifetime.abort()
+      const results = await Promise.allSettled([conversation.dispose(), registryAdapter?.dispose()])
+      const failures = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []))
+      if (failures.length) throw Object.assign(new Error('Runtime disposal failed.'), { errors: failures })
+    }),
+  }
 }
