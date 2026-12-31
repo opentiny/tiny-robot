@@ -45,7 +45,7 @@ const onHover = props.onHover
 </script>
 
 <template>
-  <div ref="listRef" class="mention-list">
+  <div ref="listRef" class="mention-list" data-testid="sender-mention-popup">
     <!-- 提及项列表 -->
     <button
       v-for="(item, index) in items"

@@ -100,7 +100,7 @@ export function createMentionSuggestionPlugin(options: MentionPluginOptions): Pl
         if (meta?.type === 'updateIndex')
           return { ...state, selectedIndex: Math.max(0, Math.min(meta.index, state.filteredItems.length - 1)) }
         // 如果文档没有变化，保持状态
-        if (!tr.docChanged && !tr.selectionSet && meta?.type !== 'mention-update') return state
+        if (!tr.docChanged && !tr.selectionSet && (meta?.type !== 'mention-update' || !state.range)) return state
         // 查找触发
         const match = findTextRange(tr.selection, options.char, options.allowSpaces)
         if (!match) return emptyState()

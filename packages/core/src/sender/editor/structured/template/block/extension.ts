@@ -69,7 +69,7 @@ export const BaseTemplateBlock = Node.create<SenderTemplateOptions>({
         'data-id': node.attrs.id as string,
         'data-content': content,
       }),
-      content,
+      0,
     ]
   },
 

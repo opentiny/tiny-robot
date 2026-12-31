@@ -17,6 +17,7 @@ import {
   selectSuggestion,
   setSuggestionIndex,
   isSenderStructuredPopupActive,
+  type MentionItem,
 } from '../src/sender/editor'
 import { BaseSuggestion } from '../src/sender/editor/structured/suggestion/extension'
 
@@ -36,6 +37,55 @@ describe('shared Sender structured editor', () => {
     })
     try {
       expect(getSenderSubmission(editor)).toEqual({ text: '[token]', structuredData: undefined })
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it('does not fall back to template placeholders when submission text is empty', () => {
+    const editor = new Editor({ extensions: createSenderEditorExtensions({ extensions: [BaseTemplate] }) })
+    try {
+      editor.commands.setTemplateData([{ type: 'block', content: '' }])
+      expect(editor.state.doc.textContent).toContain('\u200b')
+      expect(getSenderSubmission(editor)).toEqual({
+        text: '',
+        structuredData: [{ type: 'block', content: '' }],
+      })
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it.each([false, true])('preserves user-entered zero-width text with Mention enabled: %s', (mention) => {
+    const editor = new Editor({
+      extensions: createSenderEditorExtensions({ extensions: mention ? [BaseMention] : [] }),
+    })
+    try {
+      editor.commands.insertContent('a\u200bb')
+      expect(getSenderSubmission(editor).text).toBe('a\u200bb')
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it('keeps the default template block DOM editable as its content changes', () => {
+    const editor = new Editor({
+      extensions: createSenderEditorExtensions({ extensions: [BaseTemplate] }),
+      content: '<p><span data-template data-id="field" data-content="notes">notes</span></p>',
+    })
+    try {
+      const field = editor.view.dom.querySelector('[data-template]')
+      expect(field?.textContent).toBe('notes')
+
+      const [block] = findChildren(editor.state.doc, (node) => node.type.name === 'templateBlock')
+      editor.commands.insertContentAt(block.pos + block.node.nodeSize - 1, ' updated')
+
+      expect(editor.view.dom.querySelector('[data-template]')).toBe(field)
+      expect(field?.textContent).toBe('notes updated')
+      const html = new DOMParser().parseFromString(editor.getHTML(), 'text/html')
+      const serializedField = html.querySelector('[data-template]')
+      expect(serializedField?.getAttribute('data-content')).toBe('notes updated')
+      expect(serializedField?.textContent).toBe('notes updated')
     } finally {
       editor.destroy()
     }
@@ -222,6 +272,26 @@ describe('shared Sender structured editor', () => {
       expect(editor.state.selection.from).toBe(6)
       expect(key('Escape')).toBe(true)
       expect(isSenderStructuredPopupActive(editor.state)).toBe(false)
+      editor.view.dispatch(editor.state.tr.setMeta(MentionPluginKey, { type: 'mention-update' }))
+      expect(isSenderStructuredPopupActive(editor.state)).toBe(false)
+      editor.commands.insertContent('d')
+      expect(isSenderStructuredPopupActive(editor.state)).toBe(true)
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it('opens an existing mention match when candidates arrive after input', () => {
+    let items: MentionItem[] = []
+    const editor = new Editor({
+      extensions: createSenderEditorExtensions({ extensions: [BaseMention.configure({ items: () => items })] }),
+    })
+    try {
+      editor.commands.insertContent('@a')
+      expect(isSenderStructuredPopupActive(editor.state)).toBe(false)
+      items = [{ label: 'Ada', value: 'engineer' }]
+      editor.view.dispatch(editor.state.tr.setMeta(MentionPluginKey, { type: 'mention-update' }))
+      expect(MentionPluginKey.getState(editor.state)).toMatchObject({ active: true, query: 'a', filteredItems: items })
     } finally {
       editor.destroy()
     }

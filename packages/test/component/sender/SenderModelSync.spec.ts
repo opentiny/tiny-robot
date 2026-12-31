@@ -142,6 +142,18 @@ test.describe('Sender model synchronization after composition', () => {
     await expect(component.locator('.tiptap')).toHaveText('external')
   })
 
+  test('applies a host restore after a different model value in the same Vue flush', async ({ mount }) => {
+    const component = await mount(SenderModelSyncFixture, { props: { restoreAfterOverride: true } })
+    const editor = component.locator('[contenteditable="true"]')
+
+    await editor.fill('draft')
+
+    await expect(component.getByTestId('model')).toHaveValue('draft')
+    await expect(editor).toHaveText('draft')
+    await expect(component.getByTestId('update-count')).toHaveText('1')
+    await expect(component.getByTestId('input-count')).toHaveText('1')
+  })
+
   for (const duringPendingSync of [false, true]) {
     test(`preserves a mention on v-model echo after removing the trailing space${duringPendingSync ? ' during pending IME sync' : ''}`, async ({
       mount,

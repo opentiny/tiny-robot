@@ -20,6 +20,17 @@ test.describe('Sender external content registration', () => {
     })
   }
 
+  test('submits registered content with an empty template block and no placeholder text', async ({ mount }) => {
+    const component = await mount(SenderContentRegistrationFixture, { props: { emptyTemplate: true } })
+    await component.getByTestId('toggle-attachments').click()
+    await expect(component.getByTestId('sender-template-field')).toBeVisible()
+    await component.getByTestId('sender-submit-button').click()
+
+    await expect(component.getByTestId('last-submit')).toHaveText(
+      '["",[{"type":"block","content":""}],{"externalPayloads":[{"source":"source-a","payload":"registered"}]}]',
+    )
+  })
+
   test('EXT-01 allows hasExternalContent to submit empty editor text without a clear button', async ({ mount }) => {
     const component = await mount(SenderContentRegistrationFixture)
     await removeDefaultExternalSources(component)

@@ -318,7 +318,9 @@ describe('shared template document maintenance', () => {
     } as unknown as ClipboardEvent
     expect(plugin.props.handlePaste!.call(plugin, editor.view, event, undefined!, false)).toBe(true)
     expect(event.preventDefault).toHaveBeenCalledOnce()
-    expect(editor.state.doc.textContent).toBe(value.replaceAll('\n', ''))
+    expect(editor.state.doc.children.map((node) => [node.type.name, node.textContent])).toEqual(
+      value.split('\n').map((text) => ['paragraph', text]),
+    )
   })
 
   it.each([

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { defineComponent, h, onBeforeUnmount, ref, watch, type PropType } from 'vue'
-import { Node } from '@tiptap/vue-3'
+import { Node, type AnyExtension } from '@tiptap/vue-3'
 import { TrAttachments as Attachments, TrSender as Sender, useSenderContentRegistration } from '@opentiny/tiny-robot'
 import type { Attachment, AttachmentListProps, SenderSubmitExtra, StructuredData } from '@opentiny/tiny-robot'
 
-const props = defineProps<{ tokenWith?: 'mention' | 'template' }>()
+const props = defineProps<{ tokenWith?: 'mention' | 'template'; emptyTemplate?: boolean }>()
 
 type PayloadMode = 'empty-string' | 'string' | 'array-empty' | 'array' | 'object-empty' | 'object' | 'zero' | 'number'
 
@@ -77,9 +77,13 @@ const token = Node.create({
   renderHTML: () => ['span', { 'data-token': '' }],
   renderText: () => '[token]',
 })
-const extensions = props.tokenWith
-  ? [token, props.tokenWith === 'mention' ? Sender.mention([]) : Sender.Template.configure({ items: [] })]
-  : []
+const extensions: AnyExtension[] = props.tokenWith ? [token] : []
+if (props.tokenWith === 'mention') extensions.push(Sender.mention([]))
+if (props.tokenWith === 'template' || props.emptyTemplate) {
+  extensions.push(
+    Sender.Template.configure({ items: props.emptyTemplate ? ref([{ type: 'block', content: '' }]) : [] }),
+  )
+}
 const value = ref(props.tokenWith ? '<p><span data-token></span></p>' : '')
 const hasExternalContent = ref(false)
 const registrationA = ref(true)

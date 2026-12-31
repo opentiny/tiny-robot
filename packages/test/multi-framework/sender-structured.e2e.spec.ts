@@ -90,17 +90,17 @@ for (const theme of ['light', 'dark'] as const) {
     await page.setViewportSize({ width: 390, height: 640 })
     await openScenario(page, 'sender', { theme, params: { structured: 'mention' } })
     await editor(page, 'A').fill('@')
-    const candidate = page.getByText('Ada', { exact: true })
-    await expect(candidate).toBeVisible()
+    const popup = page.getByTestId('sender-mention-popup')
+    await expect(popup.getByText('Ada', { exact: true })).toBeVisible()
     await expect
       .poll(async () => {
-        const box = await candidate.boundingBox()
+        const box = await popup.boundingBox()
         return !!box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 390 && box.y + box.height <= 640
       })
       .toBe(true)
     await page.screenshot({ path: testInfo.outputPath('sender-mention-' + theme + '.png') })
     await page.keyboard.press('Escape')
-    await expect(candidate).toBeHidden()
+    await expect(popup).toBeHidden()
     await expect.poll(() => submissions(page)).toEqual([])
   })
 }

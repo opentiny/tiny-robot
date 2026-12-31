@@ -181,6 +181,7 @@ export function useEditor(props: SenderPropsWithDefaults, emit: SenderEmits): Us
         hasPendingModelValue.value = false
         return
       }
+      emittedModel = undefined
       if (isComposing.value || currentEditor.view.composing || pendingModelTimer !== undefined) {
         hasPendingModelValue.value = true
         formatChangedDuringComposition ||= format !== previousFormat
