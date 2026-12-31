@@ -16,7 +16,7 @@ const props = defineProps<
       thinkingAborted?: boolean
       open?: boolean
     }
-  >
+  > & { standalone?: boolean }
 >()
 
 const { restMessage, restProps } = useOmitMessageFields(props, ['reasoning_content'])
@@ -128,7 +128,11 @@ onBeforeUnmount(() => {
       </p>
     </div>
   </div>
-  <component :is="renderer.renderer" v-bind="{ ...renderer.attributes, ...restProps }" />
+  <component
+    v-if="!standalone"
+    :is="renderer.renderer"
+    v-bind="{ ...renderer.attributes, message: restProps.message, contentIndex: restProps.contentIndex }"
+  />
 </template>
 
 <style lang="less" scoped>

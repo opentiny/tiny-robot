@@ -1,5 +1,6 @@
 import type { Component, InjectionKey, MaybeRefOrGetter } from 'vue'
 import {
+  BubbleProviderProps,
   BubbleBoxAttributesConfig,
   BubbleBoxRendererMatch,
   BubbleContentAttributesConfig,
@@ -77,3 +78,5 @@ export const BubbleRendererMatchPriority = {
   CONTENT: 10,
   ROLE: 20,
 } as const
+
+export const BUBBLE_PART_OPTIONS_KEY: InjectionKey<Readonly<BubbleProviderProps>> = Symbol('bubble-part-options')

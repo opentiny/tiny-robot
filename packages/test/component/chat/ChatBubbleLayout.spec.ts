@@ -66,3 +66,14 @@ test('keeps tool status and the truncated name on one line at 320px', async ({ m
   await expect(title).toHaveCSS('text-overflow', 'ellipsis')
   expect(await title.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
 })
+
+test('TrChatUI replays a completed turn with its custom card and final Markdown outside the steps', async ({
+  mount,
+}) => {
+  const component = await mount(ChatBubbleLayoutFixture, { props: { collapse: true } })
+  await expect(component.getByText('Cloudy today.')).toBeVisible()
+  await expect(component.getByText('Custom weather summary')).toBeVisible()
+  await expect(component.getByText('Checking the forecast.')).toBeHidden()
+  await component.getByRole('button', { name: /2 次工具/ }).click()
+  await expect(component.getByText('Checking the forecast.')).toBeVisible()
+})

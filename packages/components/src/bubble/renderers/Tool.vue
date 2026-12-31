@@ -19,7 +19,7 @@ const props = defineProps<
     {
       toolCall?: Record<string, ToolCallState>
     }
-  > & { toolCallIndex: number }
+  > & { toolCallIndex: number; resultMessage?: { content?: ChatMessageContent } }
 >()
 
 const { toolCall, toolCallWithResult, state } = useToolCall(props)

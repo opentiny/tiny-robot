@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { BUBBLE_PART_OPTIONS_KEY } from './constants'
+import { computed, provide } from 'vue'
 import {
   setupBubbleBoxRenderer,
   setupBubbleContentRenderer,
@@ -17,6 +18,7 @@ import {
 const props = defineProps<BubbleProviderProps>()
 
 setupBubbleStore(props.store)
+provide(BUBBLE_PART_OPTIONS_KEY, props)
 
 const boxRendererMatches = computed(() => {
   return (props.boxRendererMatches || [])

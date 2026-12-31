@@ -153,6 +153,59 @@ BubbleList 支持多种分组策略。分组时，连续的 `hidden` 消息会�
 
 <demo vue="../../demos/bubble/list-array-content.vue" title="列表中的数组内容" description="观察分组数量与 contentRenderMode 共同决定数组内容的渲染方式。" />
 
+#### 自动折叠中间步骤
+
+在 `TrBubbleProvider` 上开启 `collapse-intermediate-steps`，连续的思考过程和工具调用会共用一个可展开的标题。消息列表默认按用户消息分隔轮次，只有同一气泡内的步骤能合并。点击「开始巡检」可查看从查询实例到输出结论的全过程，示例使用本地模拟数据。
+
+<demo vue="../../demos/bubble/intermediate-steps.vue" title="自动折叠中间步骤" description="展开查看调用详情，观察中间正文在整轮回复完成后的显示变化。" />
+
+回复过程中，每段正文都在原位显示。默认策略合并思考、Kit 的 Skill 调用和带有已知执行状态或结果的普通函数调用。待审批、失败和 `ask_user` 单独展示。普通工具在审批状态更新后重新参与分组，手动展开的步骤保持可见。
+
+确认最后一条助手消息包含有效正文、没有工具调用、主选项的 `metadata.choices` 中 `finish_reason` 为 `stop`，并且 Kit 已写入 `metadata.completedAt` 时，组件将前面的普通正文收入过程组。由 `length` 续写的连续答复段一同保留。单独使用 Bubble 或回放历史时，缺少上述信号会保留全部正文。加载结束、暂停、中断和内容过滤都不会单独触发最终折叠。
+
+##### 自定义折叠条件
+
+传入 `BubbleStepCollapseOptions` 后，`shouldCollapse` 替换默认策略。返回 `true` 让单元加入相邻过程组，返回 `false` 让它独立展示并分隔前后的过程组。回调可以读取业务的响应式状态，例如审批提交期间的等待状态。组件仍会保护已识别的最终正文、待审批、失败和问答。
+
+```ts
+import type { BubbleStepCollapseOptions } from '@opentiny/tiny-robot'
+
+const collapseOptions: BubbleStepCollapseOptions = {
+  shouldCollapse(part, { isCompleted, isFinalAnswer }) {
+    if (part.type === 'reasoning') return true
+    if (part.type === 'content') {
+      return isCompleted && !isFinalAnswer && part.content.type === 'text'
+    }
+
+    const name = part.toolCall.function.name
+    if (name === 'inspect_region') return isCompleted && !!part.result
+    return ['list_instances', 'read_metrics', 'check_alerts'].includes(name)
+  },
+}
+```
+
+将配置传给 `:collapse-intermediate-steps="collapseOptions"`。子 Agent、脚本和交付物由业务按工具语义区分。示例中的 `inspect_region` 只在本轮正常完成且已有结果时收起，白名单外的工具保持独立。使用 TrChat 或 TrChatUI 时可通过 `ui.bubble.bubbleProvider` 传入同样的配置。
+
+##### 按单元渲染
+
+使用 `part-renderer-matches` 可以独立定制单个工具。渲染器接收 `part` 和 `context`，可从 `part.parent` 读取原消息。以下示例将已完成的实例查询渲染成一条摘要。
+
+```ts
+import { h } from 'vue'
+import type { BubblePartRendererMatch, BubblePartRendererProps } from '@opentiny/tiny-robot'
+
+const partRenderers: BubblePartRendererMatch[] = [
+  {
+    find: (part) =>
+      part.type === 'tool_call' && part.toolCall.function.name === 'list_instances' && !!part.result,
+    renderer: ({ part }: BubblePartRendererProps) =>
+      part.type === 'tool_call' ? h('span', String(part.result?.content)) : null,
+  },
+]
+```
+
+单独设置 `:part-renderer-matches="partRenderers"` 不开启折叠。自定义单元默认独立展示，可由 `shouldCollapse` 明确允许合并。已有 `contentRendererMatches` 命中的消息整条沿用原渲染路径，迁移时请移除接管整条消息的旧规则。单条数组消息按 `split` 分框时仍按原方式逐项渲染。
+
 #### 隐藏角色
 
 角色配置中使用 `hidden` 来隐藏这个角色的所有消息
@@ -222,10 +275,11 @@ useAutoScroll(scrollRef, source, {
 
 ### 渲染器架构与扩展
 
-Bubble 组件采用渲染器架构，支持灵活的内容渲染和自定义扩展。渲染器系统分为两种类型：
+Bubble 组件采用渲染器架构，支持灵活的内容渲染和自定义扩展。可按容器、消息内容或单个展示单元定制渲染。
 
 - **Box 渲染器**：用于渲染消息的外层容器（box），控制气泡的样式和布局
 - **Content 渲染器**：用于渲染消息的具体内容，如文本、图片、Markdown 等
+- **Part 渲染器**：渲染独立的思考、正文或工具调用，详见[按单元渲染](#按单元渲染)
 
 #### 渲染器匹配机制
 
@@ -638,6 +692,7 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 | `name`                      | 消息名称                                                              | `string`                                                      | —                              | 否   |
 | `id`                        | 消息标识                                                              | `string`                                                      | —                              | 否   |
 | `loading`                   | 显示加载状态                                                          | `boolean`                                                     | `false`                        | 否   |
+| `metadata` | Kit 消息元数据，供自动折叠判断整轮完成和续写范围 | `Record<string, unknown>` | — | 否 |
 | `state`                     | 渲染器使用的 UI 状态；组件不会自行持久化外部更新                      | `Record<string, unknown>`                                     | —                              | 否   |
 | `hidden`                    | 隐藏整个气泡                                                          | `boolean`                                                     | `false`                        | 否   |
 | `avatar`                    | 气泡头像的 Vue 节点或组件                                             | `VNode \| Component`                                          | —                              | 否   |
@@ -671,6 +726,8 @@ AskUser 将模型返回的 `ask_user` 工具调用渲染为表单，支持文本
 | --------------------------- | --------------------------------------------- | --------------------------------------------- | -------------- | ---- |
 | `box-renderer-matches`      | 在内置规则之前参与排序和匹配的 box 渲染器规则 | `BubbleBoxRendererMatch[]`                    | `[]`           | 否   |
 | `content-renderer-matches`  | 在内置规则之前参与排序和匹配的内容渲染器规则  | `BubbleContentRendererMatch[]`                | `[]`           | 否   |
+| `part-renderer-matches` | 按展示单元匹配渲染器 | `BubblePartRendererMatch[]` | `[]` | 否 |
+| `collapse-intermediate-steps` | 自动折叠中间步骤或自定义折叠条件 | `boolean \| BubbleStepCollapseOptions` | `false` | 否 |
 | `box-attributes`            | 注入 box 的静态 attributes 或 resolver        | `BubbleBoxAttributesConfig`                   | —              | 否   |
 | `content-attributes`        | 注入内容节点的静态 attributes 或 resolver     | `BubbleContentAttributesConfig`               | —              | 否   |
 | `fallback-box-renderer`     | 没有规则匹配时使用的 box 渲染器               | `Component<BubbleBoxRendererProps>`           | 内置默认渲染器 | 否   |
@@ -816,6 +873,20 @@ AskUser 的每次交互都会先通过 `state:update` 请求更新状态，再�
 | `UseAutoScrollOptions`                | 组合式函数参数   | 自动滚动对象参数                          |
 | `UseAutoScrollReturn`                 | 组合式函数返回值 | 自动滚动的动作与边界状态                  |
 
+#### 展示单元与折叠策略
+
+`BubblePart` 的公共字段包括稳定标识 `key`、所属消息 `parent` 和气泡内的 `messageIndex`。事件中的索引仍由 BubbleList 映射回原列表。
+
+| 单元类型 | 特有字段 |
+| --- | --- |
+| `BubbleReasoningPart` | `type: 'reasoning'`、`reasoning` |
+| `BubbleContentPart` | `type: 'content'`、解析后的 `content` 和 `contentIndex` |
+| `BubbleToolCallPart` | `type: 'tool_call'`、`toolCall`、`toolCallIndex` 和关联的结果消息 `result?` |
+
+`BubblePartRendererMatch` 通过 `find(part, context)` 匹配，`priority` 较小的规则优先。除 `renderer` 外还可传入静态 `attributes` 或 `(part, context) => attributes`。`BubblePartContext` 包含本组的 `messages` 和按顺序排列的 `parts`。
+
+`BubbleStepCollapseOptions.shouldCollapse(part, context)` 使用的 `BubbleCollapseContext` 还提供当前单元的 `index`、已确认本轮答复范围的 `isCompleted` 和标识最终正文的 `isFinalAnswer`。
+
 #### 已弃用类型
 
 | 类型名                       | 类别 / 用途    | 说明                         |
@@ -839,6 +910,7 @@ type BubbleMessage<
   name?: string
 } & {
   id?: string
+  metadata?: Record<string, unknown>
   loading?: boolean
   state?: S
 }

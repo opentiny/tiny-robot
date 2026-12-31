@@ -12,7 +12,12 @@ import type {
   BubbleContentRendererMatch,
   BubbleMessage,
 } from '../index.type'
-import { defaultContentRendererMatches, defaultFallbackContentRenderer } from '../renderers/defaultRenderers'
+import {
+  defaultContentRendererMatches,
+  defaultFallbackContentRenderer,
+  Reasoning,
+  Tools,
+} from '../renderers/defaultRenderers'
 import { useContentResolver } from './useContentResolver'
 
 export function setupBubbleContentRenderer(renderers: {
@@ -45,9 +50,15 @@ export function setupBubblePropContentRenderer(renderers: {
   }
 }
 
-export function useBubbleContentRenderer(
+export function useBubbleContentRenderer(message: MaybeRefOrGetter<BubbleMessage>, contentIndex: number) {
+  return useContentRenderer(message, contentIndex, false)
+}
+
+/** 新路径已分离思考和调用，渲染正文时跳过递归组合它们的内置渲染器。 */
+export function useContentRenderer(
   message: MaybeRefOrGetter<BubbleMessage>,
   contentIndex: number,
+  leaf: boolean,
 ): ComputedRef<{
   renderer: Component
   attributes?: BubbleAttributes
@@ -71,8 +82,10 @@ export function useBubbleContentRenderer(
       }
       return typeof attrs === 'function' ? attrs(msg, content, contentIndex) : attrs
     })()
-    const match = toValue(contentRendererMatches).find((match) =>
-      match.find(msg, content, contentIndex, { resolvedMessageContent: resolvedContent }),
+    const match = toValue(contentRendererMatches).find(
+      (match) =>
+        (!leaf || (match.renderer !== Reasoning && match.renderer !== Tools)) &&
+        match.find(msg, content, contentIndex, { resolvedMessageContent: resolvedContent }),
     )
     if (match) {
       return {

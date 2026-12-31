@@ -1,3 +1,4 @@
+import type { BubblePartRendererMatch, BubbleStepCollapseOptions } from './parts/types'
 import { Component, VNode } from 'vue'
 
 /**
@@ -105,6 +106,7 @@ export type BubbleMessage<
   S extends Record<string, unknown> = Record<string, unknown>,
 > = ChatMessageWithOptionalRole<T> & {
   id?: string
+  metadata?: Record<string, unknown>
   loading?: boolean
   state?: S
 }
@@ -300,7 +302,13 @@ export type BubbleEvent =
       payload?: unknown
     }
 
+export type * from './parts/types'
+
 export interface BubbleProviderProps {
+  /** 按展示单元匹配渲染器，独立于过程折叠。 */
+  partRendererMatches?: BubblePartRendererMatch[]
+  /** 自动折叠中间步骤。默认关闭，true 使用内置策略。 */
+  collapseIntermediateSteps?: boolean | BubbleStepCollapseOptions
   boxRendererMatches?: BubbleBoxRendererMatch[]
   contentRendererMatches?: BubbleContentRendererMatch[]
   boxAttributes?: BubbleBoxAttributesConfig
