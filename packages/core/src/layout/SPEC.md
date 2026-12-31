@@ -19,7 +19,7 @@ Vue Layout、LayoutAsideToggle 与 LayoutProxyScrollbar 的迁移前契约。类
 - 打开请求先发出 `aside-open-change({ side, open })`，再发出对应侧的 `left-aside-open-change({ open })` 或 `right-aside-open-change({ open })`。初始化、宿主直接更新有效值不产生打开请求事件。
 - floating 模式下，`rightAsideDrawerOnOverflow` 只在测量到 dock 宽度无法容纳主区最小宽度时把右侧临时解析为 drawer；首次测量和后续尺寸回退本身不产生打开请求。普通 dock 的受控值同步、用户打开/关闭请求和双 drawer 互斥分别遵循各自的状态语义。
 - 当左右 drawer 同时可见且右侧回退生效时，组件请求关闭左侧以保证单一浮层宿主。受控左侧拒绝该请求时，左侧状态仍保持打开，但其内容会临时隐藏；回退条件解除后恢复显示。
-- normal 与 floating 是互斥配置。浮动位置和尺寸可受控或通过 defaultFloatingState 初始化；用户拖动和调整发出 start、progress、end，end 表示最后一次有效进度。尺寸受 min/max 约束，面板位置受视口约束。
+- 受控布局在初始化时即传入 `floatingState`，切换 normal 与 floating 模式时持续传入，位置和尺寸仅在 floating 模式生效。非受控布局仅在 floating 模式下可通过 `defaultFloatingState` 初始化。用户拖动和调整发出 start、progress、end，end 表示最后一次有效进度。尺寸受 min/max 约束，面板位置受视口约束。
 - scrollTarget 接受 HTMLElement、具有 `$el` 的 Vue 组件实例、null 或 undefined。共享浏览器用例使用真实元素。
 
 ## 3. DOM, Slots & Keyboard
