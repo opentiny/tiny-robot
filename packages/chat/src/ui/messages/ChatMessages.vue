@@ -115,20 +115,30 @@ const bubbleMessages = computed<ChatMessageItem[]>(() =>
     streamState: resolveStreamState(message, props.request, getMessageStreamState(message)),
   })),
 )
-const lastVisibleIndex = computed(() => {
+// Render, anchor and action slots must see the same custom group order and indexes.
+const messageGroups = computed(() => {
+  const { groupStrategy, dividerRole, roleConfigs, fallbackRole } = bubbleListProps.value
+  return getBubbleMessageGroups(bubbleMessages.value, groupStrategy, dividerRole, roleConfigs, fallbackRole)
+})
+const renderGroups = () => messageGroups.value
+const lastVisibleGroup = computed(() => {
   const { roleConfigs, fallbackRole = 'assistant' } = bubbleListProps.value
-  const indexes = bubbleMessages.value
-    .map((message, index) => (roleConfigs?.[message.role || fallbackRole]?.hidden ? -1 : index))
-    .filter((index) => index >= 0)
-  return indexes.at(-1) ?? -1
+  return [...messageGroups.value]
+    .reverse()
+    .find(({ role, messages }) => messages.length && !roleConfigs?.[role || fallbackRole]?.hidden)
 })
 
-function getActionContext(group: BubbleMessageGroup, messageIndexes: number[]): ChatBubbleActionContext | undefined {
+function getActionContext(group: BubbleMessageGroup): ChatBubbleActionContext | undefined {
+  const { messageIndexes } = group
   const indexedMessages = messageIndexes.map((index) => props.messages[index]).filter(Boolean)
-  const fallbackRole = bubbleListProps.value.fallbackRole ?? 'assistant'
+  const { groupStrategy, fallbackRole = 'assistant' } = bubbleListProps.value
   const role = group.role || fallbackRole
+  const missingRole = typeof groupStrategy === 'function' ? role : fallbackRole
   const messageIndex =
-    [...messageIndexes].reverse().find((index) => (props.messages[index]?.role || fallbackRole) === role) ?? -1
+    [...messageIndexes].reverse().find((index) => {
+      const message = props.messages[index]
+      return message && (message.role || missingRole) === role
+    }) ?? -1
   const message = props.messages[messageIndex]
   if (!message || messageIndex < 0) return
   const bubbleMessage = bubbleMessages.value[messageIndex]
@@ -140,7 +150,7 @@ function getActionContext(group: BubbleMessageGroup, messageIndexes: number[]): 
     messageKey: bubbleMessage?.renderKey ?? messageId ?? String(messageIndex),
     message,
     messages: indexedMessages,
-    isLatest: messageIndexes.includes(lastVisibleIndex.value),
+    isLatest: messageIndexes === lastVisibleGroup.value?.messageIndexes,
     turnState: capability?.turnState ?? 'unknown',
     capabilities: {
       canEdit: Boolean(messageId && capability?.canEdit),
@@ -153,14 +163,7 @@ const messageIndexes = computed(() =>
 )
 const additionalAnchorIndexes = computed(() => {
   if (!props.anchorEnabled) return new Set<number>()
-  const groups: BubbleMessageGroup[] = getBubbleMessageGroups(
-    bubbleMessages.value,
-    props.options.bubbleList.groupStrategy,
-    props.options.bubbleList.dividerRole,
-    bubbleListProps.value.roleConfigs,
-    bubbleListProps.value.fallbackRole,
-  )
-  return getAdditionalAnchorIndexes(groups, bubbleMessages.value)
+  return getAdditionalAnchorIndexes(messageGroups.value, bubbleMessages.value)
 })
 provide(CHAT_RENDER_ENVIRONMENT, {
   scrollRoot: computed(() => props.scrollTarget),
@@ -400,6 +403,7 @@ function handleBubbleEvent(payload: ChatBubbleEventPayload) {
       <TrBubbleProvider v-else v-bind="bubbleProviderProps">
         <TrBubbleList
           v-bind="bubbleListProps"
+          :group-strategy="renderGroups"
           class="tr-chat-messages__bubble-list"
           :messages="bubbleMessages"
           @state-change="handleStateChange"
@@ -409,14 +413,14 @@ function handleBubbleEvent(payload: ChatBubbleEventPayload) {
             <slot name="bubble-after" v-bind="slotProps" />
             <template v-if="props.options.actions">
               <template
-                v-for="context in [getActionContext(slotProps as BubbleMessageGroup, slotProps.messageIndexes)]"
+                v-for="context in [getActionContext(slotProps as BubbleMessageGroup)]"
                 :key="context?.messageKey"
               >
                 <ChatBubbleActions
                   v-if="context && props.options.actions"
                   :context="context"
                   :options="props.options.actions"
-                  :role="slotProps.role || 'assistant'"
+                  :role="slotProps.role || bubbleListProps.fallbackRole || 'assistant'"
                   :editing="editingMessageKey === context.messageKey"
                   :stream-state="
                     resolveStreamState(context.message, props.request, getMessageStreamState(context.message))

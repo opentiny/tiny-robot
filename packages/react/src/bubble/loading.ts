@@ -68,6 +68,13 @@ export function createLoadingGroup() {
 const noopSubscribe = () => () => {}
 const noMatch = () => Infinity
 
+// React retries thrown thenables and the opaque signal thrown by React 19 use().
+// Neither should let a later spinner through before the retry.
+function isSuspension(error: unknown) {
+  if (error instanceof Error && error.message.startsWith('Suspense Exception: This is not a real error!')) return true
+  return typeof (error as PromiseLike<unknown> | null)?.then === 'function'
+}
+
 export function useContentRenderer(
   group: ReturnType<typeof createLoadingGroup> | undefined,
   index: number,
@@ -93,9 +100,15 @@ export function useContentRenderer(
   return new Proxy(renderer, {
     apply(target, receiver, args) {
       group.begin(index)
-      const result = Reflect.apply(target, receiver, args)
-      group.initial(index, false)
-      return result
+      try {
+        const result = Reflect.apply(target, receiver, args)
+        group.initial(index, false)
+        return result
+      } catch (error) {
+        // A failed boundary emits its fallback and will not retry on the server.
+        if (!isSuspension(error)) group.initial(index, false)
+        throw error
+      }
     },
   })
 }

@@ -406,6 +406,8 @@ const ui: ChatUIOptions = {
 
 `display` 支持 `'always'`、`'hover'` 或回调；默认使用 `'hover'`。上例通过当前 Runtime 的消息列表，让最新用户和助手消息的按钮常驻，历史消息悬停或键盘聚焦时显示；触屏下所有消息的可用按钮常驻。信息面板仅通过点击按钮展开，再次点击按钮、点击面板外部或按 Escape 关闭。使用 `visible`、`user` 和 `assistant` 可以按角色或消息上下文调整动作，函数配置会收到默认动作列表和 `ChatBubbleActionContext`。
 
+`context.isLatest` 表示当前组是列表展示顺序中最后一个未隐藏的非空分组。`context.messages` 按分组顺序列出原消息，`context.message` 是组内最后一条与分组角色相同的消息。消息缺少角色时，内置分组按 `fallbackRole` 判断，自定义分组按返回的分组角色判断。
+
 `edit` 和 `regenerate` 是否显示由 `ChatBubbleActionContext.capabilities` 决定。默认 Kit Runtime 只允许重放最新的纯文本用户回合；有附件、工具调用、处理中会话、空闲会话，或原模型已不存在或被禁用时，对应动作会隐藏。外部 Runtime 若未提供 `getMessageCapabilities`，使用 `TrChatUI` 时应自行在 `data.bubble.actions` 中提供能力映射。
 
 能力映射的键使用消息自身 ID，按 `metadata.chat_action_metadata.id`、字符串 `metadata.id`、`message.id` 的顺序解析。助手的重新生成事件优先用 `metadata.chat_action_metadata.userMessageId` 指向原用户消息；未配置关联时，受控 UI 返回助手自身 ID，由接入方解析目标。编辑入口和保存事件使用同一个用户消息 ID。`TrChat` 的 `edit-message` 是通知事件，保存结果由 Runtime 决定；`TrChatUI` 的受控接入方需要调用事件中的 `complete(accepted)` 确认结果。
@@ -480,7 +482,7 @@ const ui: ChatUIOptions = {
 
 信息项类型 `ChatMessageInfoItem` 包含唯一 `id`、名称 `label`、值 `value`（字符串、数字、`null` 或 `undefined`）以及可选的 `highlight`。名称与值统一使用左右两列，长文本换行；`highlight` 使用亮暗主题对应的强调色。
 
-回调接收完整的 `ChatBubbleActionContext`：`message` 是当前气泡组最后一条同角色消息，`messages` 是该组消息集合，还可读取 `conversationId`、`messageId`、`messageKey`、`isLatest`、`turnState` 和 `capabilities`。回调应只读取数据并返回信息项。
+回调接收与[消息操作](#配置消息操作)相同的 `ChatBubbleActionContext`，还可读取 `conversationId`、`messageId`、`messageKey`、`turnState` 和 `capabilities`。回调应只读取数据并返回信息项。
 
 模型层的 `mapUsage` 负责统一不同模型的 Token 数据，配置位置、参数及转换示例见[模型用量映射](#model-usage-mapping)。展示层的 `info.items` 负责选择和格式化内容，替代原来的 `actions.usage.resolve`。动作名称同步由 `usage` 改为 `info`。
 

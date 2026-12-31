@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import ChatMessages from '../../../chat/src/ui/messages/ChatMessages.vue'
 import { resolveChatUIOptions } from '../../../chat/src/ui/resolveOptions'
 import type { ChatBubbleActionsOptions, ChatMessageItem } from '../../../chat/src/types'
@@ -9,7 +9,7 @@ const props = defineProps<{
   actions: false | ChatBubbleActionsOptions
   customFormat?: boolean
   throwFormat?: boolean
-  historical?: boolean
+  appendable?: boolean
 }>()
 const options = computed(() =>
   resolveChatUIOptions({
@@ -28,9 +28,10 @@ const options = computed(() =>
     },
   }),
 )
+const historical = ref(false)
 const messages = computed<ChatMessageItem[]>(() => [
   props.message,
-  ...(props.historical ? [{ id: 'next-user', role: 'user', content: 'Next question' }] : []),
+  ...(historical.value ? [{ id: 'next-user', role: 'user', content: 'Next question' }] : []),
 ])
 </script>
 
@@ -51,5 +52,6 @@ const messages = computed<ChatMessageItem[]>(() => [
         <button type="button" :data-action="item.id">{{ item.id }}</button>
       </template>
     </ChatMessages>
+    <button v-if="appendable && !historical" type="button" @click="historical = true">Append question</button>
   </div>
 </template>

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { PassThrough } from 'node:stream'
 import { text } from 'node:stream/consumers'
-import { StrictMode, type ReactElement } from 'react'
+import { StrictMode, Suspense, type ReactElement } from 'react'
 import { renderToPipeableStream, renderToString } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import {
@@ -13,10 +13,11 @@ import {
   type BubbleContentProps,
 } from '../src'
 
-async function streamHTML(view: ReactElement) {
+async function streamHTML(view: ReactElement, report?: (error: unknown) => void) {
   const dest = new PassThrough()
   const stream = renderToPipeableStream(view, {
     onError(error) {
+      if (report) return void report(error)
       dest.destroy(error instanceof Error ? error : new Error(String(error)))
     },
     onAllReady() {
@@ -143,4 +144,35 @@ it.each(['sync', 'suspended', 'nested'])('selects a recursive Loading at the ori
   )
   expect(html.match(/data-type="loading"/g)).toHaveLength(1)
   expect(html).toMatch(/data-type="loading".*<small>0<\/small>.*<small>1<\/small>/s)
+})
+
+it('finishes the stream and releases later Loading when an earlier renderer fails', async () => {
+  const failure = new Error('Lead failed')
+  const errors: unknown[] = []
+  function Box({ children }: BubbleBoxProps) {
+    return <Suspense fallback={<small>Unavailable</small>}>{children}</Suspense>
+  }
+  const html = await streamHTML(
+    <BubbleProvider
+      contentRendererMatches={[
+        {
+          priority: -2,
+          find: (_, __, index) => index === 0,
+          renderer: () => {
+            throw failure
+          },
+        },
+      ]}
+    >
+      <Bubble
+        fallbackBoxRenderer={Box}
+        contentRenderMode="split"
+        message={{ loading: true, content: [{ type: 'lead' }, { type: 'text' }] }}
+      />
+    </BubbleProvider>,
+    (error) => errors.push(error),
+  )
+  expect(errors).toEqual([failure])
+  expect(html).toContain('<small>Unavailable</small>')
+  expect(html.match(/data-type="loading"/g)).toHaveLength(1)
 })

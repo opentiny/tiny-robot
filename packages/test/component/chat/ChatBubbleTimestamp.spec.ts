@@ -59,11 +59,12 @@ test('format options do not enable timestamp and empty or invalid timestamp grou
 
 test('timestamp shares latest, hover, always and hidden action group rules', async ({ mount }) => {
   const component = await mount(ChatBubbleTimestampFixture, {
-    props: { message, actions: { user: false, assistant: ['timestamp'] } },
+    props: { message, appendable: true, actions: { user: false, assistant: ['timestamp'] } },
   })
   const actions = component.locator('.tr-chat-bubble-actions')
   await expect(actions).toHaveCSS('opacity', '1')
-  await component.update({ props: { historical: true } })
+  await component.getByRole('button', { name: 'Append question' }).click()
+  await expect(component.getByText('Next question', { exact: true })).toBeVisible()
   await expect(actions).toHaveCSS('opacity', '0')
   await component.getByText('Answer', { exact: true }).hover()
   await expect(actions).toHaveCSS('opacity', '1')

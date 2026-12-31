@@ -23,6 +23,11 @@ for (const standalone of [true, false]) {
   })
 }
 
+test('action slots use the custom group role and the last visible group', async ({ mount }) => {
+  const component = await mount(ChatBubbleActionSlotFixture, { props: { standalone: true, grouped: true } })
+  await expect(component.locator('output:visible')).toHaveText(['Answer:false', 'Role omitted:true'])
+})
+
 test('an open slot keeps historical hover actions visible after focus and pointer leave', async ({ mount }) => {
   const component = await mount(ChatBubbleActionSlotFixture, { props: { standalone: true, historical: true } })
   const actions = component.locator('.tr-chat-bubble-actions:not(.is-latest)')
