@@ -234,6 +234,21 @@ try {
     assertNoNonZhBuiltinStrings(abs, `components (${rel})`, unpacked.components)
   }
 
+  // Vanilla locale entry points are published separately from Vue.
+  for (const lang of ['zh-CN', 'en-US']) {
+    for (const suffix of ['', '/quick-assist']) {
+      const subpath = `./vanilla/locales/${lang}${suffix}`
+      const entry = vuePkg.exports[subpath]
+      for (const key of ['default', 'types']) {
+        assert(entry?.[key] && fs.existsSync(path.join(unpacked.components, entry[key])), `${subpath} missing ${key}`)
+      }
+    }
+  }
+  assert(fs.existsSync(path.join(unpacked.components, 'dist/vanilla/locales/en-US.global.js')), 'Missing global locale')
+  for (const file of ['index.js', 'vanilla.umd.js', 'vanilla.global.js']) {
+    assertNoNonZhBuiltinStrings(path.join(unpacked.components, 'dist/vanilla', file), file, unpacked.components)
+  }
+
   // 2. Styles checks (data-driven across all CSS exports + full CSS token, scoping, and contrast contract)
   const stylesPkg = readPkg('styles')
   assert(!stylesPkg.dependencies?.vue, 'styles must not depend on vue')

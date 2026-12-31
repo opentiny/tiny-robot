@@ -17,6 +17,10 @@ export function createInputScrollbar(input: HTMLTextAreaElement) {
   let drag: { pointerId: number; offset: number } | undefined
 
   const sync = () => {
+    const inputAriaLabel = input.getAttribute('aria-label')
+    if (inputAriaLabel !== null && rail.getAttribute('aria-label') !== inputAriaLabel) {
+      rail.setAttribute('aria-label', inputAriaLabel)
+    }
     const max = Math.max(0, input.scrollHeight - input.clientHeight)
     rail.hidden = max === 0
     rail.style.top = `${input.offsetTop}px`
