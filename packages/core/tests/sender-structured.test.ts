@@ -52,6 +52,27 @@ describe('shared Sender structured editor', () => {
     }
   })
 
+  it('keeps immediately typed text in the undo boundary of batch mention deletion', () => {
+    const editor = new Editor({
+      extensions: createSenderEditorExtensions({ extensions: [BaseMention] }),
+      content:
+        '<p><span data-mention data-id="same" data-label="Ada"></span> hi <span data-mention data-id="same" data-label="Ada"></span></p>',
+    })
+    try {
+      editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+      editor.commands.insertContent('X')
+      const beforeDelete = editor.getJSON()
+      expect(editor.commands.deleteMention('same')).toBe(true)
+      expect(editor.getText()).toBe(' hi X')
+      expect(editor.commands.undo()).toBe(true)
+      expect(editor.getJSON()).toEqual(beforeDelete)
+      expect(editor.commands.redo()).toBe(true)
+      expect(editor.getText()).toBe(' hi X')
+    } finally {
+      editor.destroy()
+    }
+  })
+
   it.each([
     '@A<span data-template data-id="field">l</span>i',
     '<span data-template data-id="field">@A</span>li',

@@ -3,6 +3,7 @@
  */
 
 import type { Editor } from '@tiptap/core'
+import { closeHistory } from '@tiptap/pm/history'
 import { generateId } from '../utils/id-generator'
 import type { MentionAttrs } from '../types'
 import { NODE_TYPE_NAMES } from '../constants'
@@ -40,7 +41,10 @@ export const mentionCommands = {
           return false
         }
       })
-      for (const { from, to } of ranges.reverse()) tr.delete(from, to)
+      if (ranges.length > 0) {
+        closeHistory(tr)
+        for (const { from, to } of ranges.reverse()) tr.delete(from, to)
+      }
       return ranges.length > 0
     },
 }
