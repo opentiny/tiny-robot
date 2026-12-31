@@ -66,6 +66,8 @@ Angular 可以在父组件的 `ngAfterViewInit` 中首次调用 `scrollToBottom(
 
 自定义渲染时，两端沿用 [BubbleProvider](#bubbleprovider) 的匹配顺序、属性合并和回退优先级。React 在规则中传入组件。Angular 传入带 `trBubbleBox`、`trBubbleContent` 或 `trBubbleError` 的模板引用，对应指令为 `TrBubbleBoxDirective`、`TrBubbleContentDirective` 和 `TrBubbleErrorDirective`。Box 通过 React 的 `children` 或 Angular 的 `<ng-container [trBubbleBody]="body" />` 放置正文。Angular 模板用 `let-body="body"` 取得正文，并导入 `TrBubbleBodyDirective`。放在 Box 内层 Provider 下的正文使用内层规则。嵌套的气泡、列表和 Provider 共享最外层的 `store`，即使最外层没有显式配置 Provider。
 
+在 React 和 Angular 中，单框内的消息错误使用正文所在的 Provider 配置。自定义 Box 包裹内层 Provider 时，在内层省略 `errorRenderer` 或设为 `null` 即可关闭错误提示。按内容项分框时，错误提示在所有框之后显示一次，使用气泡所在的 Provider 配置。
+
 React 流式服务端渲染时，自定义 Box 应在每个分框中渲染 `children`。当多个内容项处于加载状态时，后面的加载图标会等待前面分框的匹配结果。要隐藏某一项的正文，可为它匹配返回 `null` 的自定义内容渲染器。
 
 内容渲染器可读取 `message`、`content`、`contentIndex`、`attributes` 和 `store`。调用 `emit(event)` 通知宿主。当 `state:update` 的 payload 包含字符串 `key` 和任意类型的 `value` 时，组件还会发出状态变更，宿主按原始 `messageIndex` 和 `contentIndex` 决定是否回写。用 `renderContent(nextMessage)` 递归渲染时，传入能结束当前匹配的消息，保留事件位置。Angular 使用 `[trBubbleBody]="renderContent(nextMessage)"` 展示结果。

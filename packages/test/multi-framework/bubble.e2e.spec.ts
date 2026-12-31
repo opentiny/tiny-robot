@@ -214,3 +214,21 @@ test('collapses standalone tool results without dropping mixed replies', async (
     await expect(list.locator('[data-role="tool"]').filter({ visible: true })).toHaveCount(0)
   }
 })
+
+test('keeps standalone image styling inside the footer of a mixed Box', async ({ page }) => {
+  await openScenario(page, 'bubble')
+  const styles = (image: Locator) =>
+    image.evaluate((el) => {
+      const { borderTopWidth, borderRadius, marginBlock } = getComputedStyle(el)
+      return { borderTopWidth, borderRadius, marginBlock }
+    })
+  const cover = (id: string) => page.getByTestId(id).getByRole('img', { name: 'Cover' })
+  const standalone = await styles(cover('photo'))
+  expect(standalone).toEqual({ borderTopWidth: '0px', borderRadius: '2px', marginBlock: '0px' })
+  expect(await styles(cover('nested-photo'))).toEqual(standalone)
+  expect(await styles(cover('illustrated').first())).toEqual({
+    borderTopWidth: '1px',
+    borderRadius: '4px',
+    marginBlock: '4px',
+  })
+})

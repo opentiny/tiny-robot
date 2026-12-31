@@ -53,6 +53,11 @@ function Content(props: PartProps) {
   return <Renderer {...context} />
 }
 
+function MessageError({ message }: { message: BubbleMessage }) {
+  const { errorRenderer: ErrorView } = useContext(RendererContext)
+  return ErrorView && hasBubbleMessageError(message) ? <ErrorView message={message} /> : null
+}
+
 interface ViewProps extends BubbleRoleConfig {
   options: BubbleOptions<Group>
   rootProps?: HTMLAttributes<HTMLDivElement>
@@ -88,9 +93,6 @@ export function BubbleView({
     for (const part of frames[0].parts) if (part.groupLoading) groups.set(part.messageIndex, createLoadingGroup())
     return groups
   }, [frames])
-  const ErrorView = config.errorRenderer
-  const error = (message: BubbleMessage) =>
-    ErrorView && hasBubbleMessageError(message) ? <ErrorView message={message} /> : null
   const { className, style, ...attrs } = rootProps ?? {}
   return (
     <div
@@ -139,14 +141,14 @@ export function BubbleView({
                         emit={createIndexedBubbleEmitter(group, messageIndex, index, onBubbleEvent, onStateChange)}
                       />
                     ))}
-                    {!split && error(message)}
+                    {!split && <MessageError message={message} />}
                   </Fragment>
                 ))}
                 {options.renderContentFooter?.({ ...group, contentIndex })}
               </Box>
             )
           })}
-          {frames[0].contentIndex !== undefined && error(messages[0])}
+          {frames[0].contentIndex !== undefined && <MessageError message={messages[0]} />}
         </div>
         <div className="tr-bubble__after">{options.renderAfter?.(group)}</div>
       </div>

@@ -10,6 +10,7 @@ import {
   TrBubbleProviderComponent,
   TrBubbleBoxDirective,
   TrBubbleContentDirective,
+  TrBubbleErrorDirective,
   TrBubbleContentFooterDirective,
   TrBubbleBodyDirective,
   BubbleRenderers,
@@ -53,6 +54,7 @@ test('Zoneless APF keeps scoped content, recursive events and drafts local to ea
       TrBubbleProviderComponent,
       TrBubbleBoxDirective,
       TrBubbleContentDirective,
+      TrBubbleErrorDirective,
       TrBubbleContentFooterDirective,
       TrBubbleBodyDirective,
     ],
@@ -102,6 +104,17 @@ test('Zoneless APF keeps scoped content, recursive events and drafts local to ea
           </ng-template>
         </tr-bubble>
         <tr-bubble [message]="{loading:true,state:{error:0}}" />
+        <ng-template trBubbleError #innerError let-message="message">
+          <small>inner {{message.state.error}}</small>
+          <tr-bubble [message]="{content:'nested error'}" />
+        </ng-template>
+        <ng-template trBubbleBox #errorBox let-body="body">
+          <tr-bubble-provider [errorRenderer]="active() ? innerError : null" [fallbackContentRenderer]="field" [contentAttributes]="{label:'error'}">
+            <ng-container [trBubbleBody]="body" />
+          </tr-bubble-provider>
+        </ng-template>
+        <tr-bubble id="inlineError" [message]="{content:'inline', state:{error:'failed'}}" [fallbackBoxRenderer]="errorBox" />
+        <tr-bubble id="splitError" [message]="{content:[{type:'text'}, {type:'text'}], state:{error:'outer'}}" contentRenderMode="split" [fallbackBoxRenderer]="errorBox" />
       </tr-bubble-provider>
     `,
   })(Host)
@@ -125,9 +138,12 @@ test('Zoneless APF keeps scoped content, recursive events and drafts local to ea
       'Box declared outside must use the active content provider',
     )
     assert.equal(document.querySelector('[data-type="loading"] svg').childElementCount > 0, true)
+    const inlineError = document.querySelector('#inlineError')
+    assert.equal(inlineError.querySelector('small')?.textContent, 'inner failed')
+    assert.ok(inlineError.querySelector('small + tr-bubble [aria-label="outererror"]'))
     assert.deepEqual(
       [...document.querySelectorAll('[role=alert]')].map((el) => el.textContent.trim()),
-      ['0'],
+      ['0', 'outer'],
     )
     const pending = document.querySelector('#pending')
     assert.equal(pending.querySelectorAll('[data-type="loading"]').length, 1)
@@ -137,6 +153,7 @@ test('Zoneless APF keeps scoped content, recursive events and drafts local to ea
     await app.whenStable()
     assert.equal(pending.querySelectorAll('[data-type="loading"]').length, 1)
     assert.equal(pending.querySelector('input'), null)
+    assert.equal(inlineError.querySelector('small, [role=alert]'), null)
     const field = fields()[1]
     field.value = 'draft'
     host.messages.update(([a, b]) => [{ ...b, id: 'server' }, a])

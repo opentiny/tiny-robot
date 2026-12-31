@@ -16,6 +16,8 @@ import {
   list,
   parts,
   preview,
+  photo,
+  illustrated,
   selectParts,
   nextBatch,
 } from '../../../bubble-data'
@@ -106,6 +108,12 @@ export function BubbleScenario() {
             <button onClick={() => setStep(1)}>Load preview</button>
             <button onClick={() => setStep(2)}>Retry preview</button>
             <Bubble data-testid="bubble-image" message={preview(step)} contentRenderMode="split" />
+            <Bubble message={photo} data-testid="photo" />
+            <Bubble
+              message={illustrated}
+              data-testid="illustrated"
+              renderContentFooter={() => <Bubble message={photo} data-testid="nested-photo" />}
+            />
           </section>
           <section className="demo-card">
             <BubbleProvider

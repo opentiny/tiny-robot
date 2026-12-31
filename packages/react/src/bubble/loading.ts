@@ -75,40 +75,70 @@ function isSuspension(error: unknown) {
   return typeof (error as PromiseLike<unknown> | null)?.then === 'function'
 }
 
+type LoadingGroup = ReturnType<typeof createLoadingGroup>
+
+// Watch the render call React actually makes, including the inner type of memo,
+// the render function of forwardRef and a class instance's render method.
+// Never mutate shared component definitions or change browser component identity.
+function observeServerRenderer<T extends object>(renderer: T, group: LoadingGroup, index: number): T | undefined {
+  if (typeof renderer !== 'function') {
+    if (
+      'type' in renderer &&
+      renderer.type &&
+      (typeof renderer.type === 'function' || typeof renderer.type === 'object')
+    ) {
+      const type = observeServerRenderer(renderer.type, group, index)
+      if (type) return { ...renderer, type }
+    }
+    if ('render' in renderer && typeof renderer.render === 'function') {
+      return { ...renderer, render: observeServerRenderer(renderer.render, group, index) }
+    }
+    return
+  }
+
+  function attempt<R>(run: () => R, phase: 'construct' | 'render' = 'render'): R {
+    group.begin(index)
+    try {
+      const result = run()
+      if (phase === 'render') group.initial(index, false)
+      return result
+    } catch (error) {
+      // A failed boundary emits its fallback and will not retry on the server.
+      if (!isSuspension(error)) group.initial(index, false)
+      throw error
+    }
+  }
+
+  return new Proxy(renderer, {
+    apply(target, receiver, args) {
+      return attempt(() => Reflect.apply(target, receiver, args))
+    },
+    construct(target, args, newTarget) {
+      return attempt(() => {
+        const instance = Reflect.construct(target, args, newTarget)
+        const render = instance.render.bind(instance)
+        instance.render = () => attempt(render)
+        return instance
+      }, 'construct')
+    },
+  })
+}
+
 export function useContentRenderer(
-  group: ReturnType<typeof createLoadingGroup> | undefined,
+  group: LoadingGroup | undefined,
   index: number,
   renderer: ComponentType<BubbleContentProps> | undefined,
 ) {
   const loading = renderer === BubbleRenderers.Loading
-  // A custom function can suspend before returning a recursive renderContent.
-  // Let React run it with its own hooks and only advance the server cursor on
-  // a successful return. Never change the component identity in the browser.
-  const defer =
-    typeof window === 'undefined' &&
-    group &&
-    !loading &&
-    typeof renderer === 'function' &&
-    !renderer.prototype?.isReactComponent
+  const observed =
+    typeof window === 'undefined' && group && renderer && !loading
+      ? observeServerRenderer(renderer, group, index)
+      : undefined
   const active = loading ? group : undefined
   useIsomorphicLayoutEffect(() => active?.register(index), [active, index])
   const first = useSyncExternalStore(active?.subscribe ?? noopSubscribe, active?.first ?? noMatch, () =>
-    defer ? Infinity : (group?.initial(index, loading) ?? Infinity),
+    observed ? Infinity : (group?.initial(index, loading) ?? Infinity),
   )
   if (active && first !== index) return
-  if (!defer) return renderer
-  return new Proxy(renderer, {
-    apply(target, receiver, args) {
-      group.begin(index)
-      try {
-        const result = Reflect.apply(target, receiver, args)
-        group.initial(index, false)
-        return result
-      } catch (error) {
-        // A failed boundary emits its fallback and will not retry on the server.
-        if (!isSuspension(error)) group.initial(index, false)
-        throw error
-      }
-    },
-  })
+  return observed ?? renderer
 }

@@ -71,7 +71,6 @@ export class BubbleView {
   protected readonly placement = computed(() => this.config()?.placement ?? 'start')
   protected readonly shape = computed(() => this.config()?.shape ?? 'corner')
   protected readonly provider = inject(TrBubbleProviderComponent, { optional: true })
-  protected readonly error = computed(() => this.provider?.errorRenderer())
   protected readonly loadingIcon = IconLoading
   protected readonly errorText = bubbleErrorText
   protected readonly imageUrl = bubbleImageUrl

@@ -179,6 +179,20 @@ p.tr-bubble__text {
   user-select: text;
 }
 
+// Each Bubble and image-only Box ends the surrounding mixed Box's image styling.
+.tr-bubble,
+.tr-bubble [data-box-type='image'] {
+  --_tr-bubble-image-border: initial;
+  --_tr-bubble-image-radius: initial;
+  --_tr-bubble-image-margin: initial;
+}
+
+.tr-bubble [data-box-type]:not([data-box-type='image']) {
+  --_tr-bubble-image-border: var(--tr-bubble-image-embedded-border);
+  --_tr-bubble-image-radius: var(--tr-bubble-image-embedded-border-radius);
+  --_tr-bubble-image-margin: var(--tr-bubble-image-embedded-margin-block);
+}
+
 .tr-bubble__image {
   max-width: var(--tr-bubble-image-max-width);
   max-height: var(--tr-bubble-image-max-height);
@@ -187,18 +201,12 @@ p.tr-bubble__text {
   height: auto;
   display: block;
   align-self: flex-start;
-  border-radius: var(--tr-bubble-image-border-radius);
+  border: var(--_tr-bubble-image-border, none);
+  border-radius: var(--_tr-bubble-image-radius, var(--tr-bubble-image-border-radius));
+  margin-block: var(--_tr-bubble-image-margin, 0);
 
   &.loading {
     animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
     background-color: rgba(0, 0, 0, 0.05);
-  }
-}
-
-[data-box-type]:not([data-box-type='image']) {
-  .tr-bubble__image {
-    border: var(--tr-bubble-image-embedded-border);
-    border-radius: var(--tr-bubble-image-embedded-border-radius);
-    margin-block: var(--tr-bubble-image-embedded-margin-block);
   }
 }

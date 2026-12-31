@@ -70,6 +70,9 @@ export function preview(step: number) {
   }
 }
 
+export const photo = { content: [{ type: 'image_url', image_url: MOCK_PREVIEW_IMAGE, text: 'Cover' }] }
+export const illustrated = { content: [{ type: 'text', text: 'Cover story' }, ...photo.content] }
+
 export const drafts = ['North', 'Other', 'South'].map((name) => ({
   id: name,
   renderKey: 'draft-' + name,

@@ -1,12 +1,12 @@
-<ng-template #messageError let-message>
-  @if (error(); as renderer) {
+<ng-template #messageError let-message let-scope="scope">
+  @if (scope?.errorRenderer(); as renderer) {
     @if (hasError(message)) {
       @if (renderer === 'error') {
         <div class="tr-bubble__error" role="alert">{{ errorText(message.state.error) }}</div>
       } @else {
         <ng-container
           [ngTemplateOutlet]="renderer"
-          [ngTemplateOutletInjector]="options().outletInjector"
+          [ngTemplateOutletInjector]="scope?.outletInjector ?? options().outletInjector"
           [ngTemplateOutletContext]="{ message }"
         />
       }
@@ -75,7 +75,7 @@
       />
     }
     @if (!part.split) {
-      <ng-container [ngTemplateOutlet]="messageError" [ngTemplateOutletContext]="{ $implicit: part.message }" />
+      <ng-container [ngTemplateOutlet]="messageError" [ngTemplateOutletContext]="{ $implicit: part.message, scope }" />
     }
   }
   <ng-container
@@ -134,7 +134,10 @@
       }
     }
     @if (frames()[0].contentIndex !== undefined) {
-      <ng-container [ngTemplateOutlet]="messageError" [ngTemplateOutletContext]="{ $implicit: group().messages[0] }" />
+      <ng-container
+        [ngTemplateOutlet]="messageError"
+        [ngTemplateOutletContext]="{ $implicit: group().messages[0], scope: provider }"
+      />
     }
   </div>
   <div class="tr-bubble__after">

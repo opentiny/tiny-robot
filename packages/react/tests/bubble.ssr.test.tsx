@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { PassThrough } from 'node:stream'
 import { text } from 'node:stream/consumers'
-import { StrictMode, Suspense, type ReactElement } from 'react'
+import { Component, forwardRef, memo, StrictMode, Suspense, type ReactElement } from 'react'
 import { renderToPipeableStream, renderToString } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import {
@@ -106,49 +106,76 @@ it('renders the first loading part after a custom leading part on the server', (
   expect(html).toMatch(/Lead.*<small>0<\/small>.*data-type="loading".*<small>1<\/small>/s)
 })
 
-it.each(['sync', 'suspended', 'nested'])('selects a recursive Loading at the original index (%s)', async (mode) => {
-  let ready = mode === 'sync'
-  function Lead({ renderContent }: BubbleContentProps) {
-    if (!ready)
-      throw Promise.resolve().then(() => {
-        ready = true
-      })
-    return renderContent({ loading: true })
-  }
-  const render = ready ? renderToString : streamHTML
-  const html = await render(
-    <StrictMode>
-      <BubbleProvider
-        contentRendererMatches={[
-          {
-            priority: -2,
-            find: (_, part) => part.type === 'wrapper',
-            renderer: ({ renderContent }) => (
-              <section>{renderContent({ loading: true, content: [{ type: 'nested' }] })}</section>
-            ),
-          },
-          {
-            priority: -2,
-            find: (_, part) => part.type === 'nested',
-            renderer: Lead,
-          },
-        ]}
-      >
-        <Bubble
-          message={{ loading: true, content: [{ type: mode === 'nested' ? 'wrapper' : 'nested' }, { type: 'text' }] }}
-          contentRenderMode="split"
-          renderContentFooter={({ contentIndex }) => <small>{contentIndex}</small>}
-        />
-      </BubbleProvider>
-    </StrictMode>,
-  )
-  expect(html.match(/data-type="loading"/g)).toHaveLength(1)
-  expect(html).toMatch(/data-type="loading".*<small>0<\/small>.*<small>1<\/small>/s)
-})
+it.each(['sync', 'suspended', 'nested', 'memo', 'forwardRef', 'class', 'wrapped'] as const)(
+  'selects a recursive Loading at the original index (%s)',
+  async (mode) => {
+    let ready = mode === 'sync'
+    function Lead({ renderContent }: BubbleContentProps) {
+      if (!ready)
+        throw Promise.resolve().then(() => {
+          ready = true
+        })
+      return renderContent({ loading: true })
+    }
+    class ClassLead extends Component<BubbleContentProps> {
+      render() {
+        return Lead(this.props)
+      }
+    }
+    const ForwardLead = forwardRef<unknown, BubbleContentProps>((props, _ref) => Lead(props))
+    const renderers = {
+      sync: Lead,
+      suspended: Lead,
+      nested: Lead,
+      memo: memo(Lead),
+      forwardRef: ForwardLead,
+      wrapped: memo(ForwardLead),
+      class: ClassLead,
+    }
+    const render = ready ? renderToString : streamHTML
+    const html = await render(
+      <StrictMode>
+        <BubbleProvider
+          contentRendererMatches={[
+            {
+              priority: -2,
+              find: (_, part) => part.type === 'wrapper',
+              renderer: ({ renderContent }) => (
+                <section>{renderContent({ loading: true, content: [{ type: 'nested' }] })}</section>
+              ),
+            },
+            {
+              priority: -2,
+              find: (_, part) => part.type === 'nested',
+              renderer: renderers[mode],
+            },
+          ]}
+        >
+          <Bubble
+            message={{ loading: true, content: [{ type: mode === 'nested' ? 'wrapper' : 'nested' }, { type: 'text' }] }}
+            contentRenderMode="split"
+            renderContentFooter={({ contentIndex }) => <small>{contentIndex}</small>}
+          />
+        </BubbleProvider>
+      </StrictMode>,
+    )
+    expect(html.match(/data-type="loading"/g)).toHaveLength(1)
+    expect(html).toMatch(/data-type="loading".*<small>0<\/small>.*<small>1<\/small>/s)
+  },
+)
 
-it('finishes the stream and releases later Loading when an earlier renderer fails', async () => {
+it.each(['function', 'constructor'])('finishes the stream when an earlier %s fails', async (kind) => {
   const failure = new Error('Lead failed')
   const errors: unknown[] = []
+  class FailedLead extends Component<BubbleContentProps> {
+    constructor(props: BubbleContentProps) {
+      super(props)
+      throw failure
+    }
+    render() {
+      return null
+    }
+  }
   function Box({ children }: BubbleBoxProps) {
     return <Suspense fallback={<small>Unavailable</small>}>{children}</Suspense>
   }
@@ -158,9 +185,12 @@ it('finishes the stream and releases later Loading when an earlier renderer fail
         {
           priority: -2,
           find: (_, __, index) => index === 0,
-          renderer: () => {
-            throw failure
-          },
+          renderer:
+            kind === 'constructor'
+              ? FailedLead
+              : () => {
+                  throw failure
+                },
         },
       ]}
     >

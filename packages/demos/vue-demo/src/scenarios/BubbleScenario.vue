@@ -7,6 +7,8 @@ import {
   list,
   parts,
   preview,
+  photo,
+  illustrated,
   selectParts,
   nextBatch,
 } from '../../../bubble-data'
@@ -179,6 +181,10 @@ const Save = defineComponent({
       <button @click="step = 1">Load preview</button>
       <button @click="step = 2">Retry preview</button>
       <TrBubble data-testid="bubble-image" v-bind="preview(step)" content-render-mode="split" />
+      <TrBubble v-bind="photo" data-testid="photo" />
+      <TrBubble v-bind="illustrated" data-testid="illustrated">
+        <template #content-footer><TrBubble v-bind="photo" data-testid="nested-photo" /></template>
+      </TrBubble>
     </section>
     <section class="demo-card">
       <button

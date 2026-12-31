@@ -67,7 +67,7 @@ decisions: [DEC-0001, DEC-0002, DEC-0003, DEC-0004]
 - `prefix`、`suffix`、`after` 和 `content-footer` 接收 `messages`、`role`。逐项分框时 footer 还接收 `contentIndex`，列表插槽另有 `messageIndexes`。
 - Box 和 Content 按 `priority` 升序选择首个匹配项。未设置或为 `NaN` 时按 0 处理，`-Infinity` 和 `Infinity` 分别排在最前和最后。同优先级时自定义规则先于内置规则，各自保留声明顺序。匹配项属性覆盖 Provider 同名属性，内容组件的 `message` 和 `contentIndex` 由实际渲染位置决定。未匹配时优先使用气泡级 fallback，其次为当前 Provider 的 fallback，最后为内置默认渲染器。Vue 条件绑定返回 `false` 时继续向下回退。
 - Box 匹配单条消息时取得解析后的完整内容，`single` 传第一项和索引 0，`split` 传当前项及其索引。多消息共用框时单项、索引和完整单条内容均为 `undefined`。空数组的 Box 单项为 `undefined`，Content 收到空文本项。两者的 `find` 第四个参数都包含完整解析结果，只有 Box 上下文包含实际分框模式。属性回调只接收前三个参数。自定义渲染器负责自身交互语义，通过公开组合式函数读取内容和发出事件。
-- 单框仅在非空数组全为图片时使用图片框，分框按当前项判断。内置内容依次匹配 Loading（-1）、Reasoning 和 Tools（0）、AskUser 和 Image（10）、ToolRole（20），最后回退到 Text。
+- 单框仅在非空数组全为图片时使用图片框，分框按当前项判断。图片的边框、圆角和间距取决于所属气泡内最近的框，嵌套气泡不继承外层混排样式。内置内容依次匹配 Loading（-1）、Reasoning 和 Tools（0）、AskUser 和 Image（10）、ToolRole（20），最后回退到 Text。
 - Reasoning 和 Tools 仅匹配首项。每层从当前消息副本中分别省略 `reasoning_content` 或 `tool_calls` 再解析和匹配，索引保持不变。自定义渲染器接管首项时，后续项也不会显示思考或工具详情。后续项的 `find` 和 `contentAttributes` 始终接收原消息，保留应用字段和对象身份。
 - 每个 Content 在实际挂载的 Provider 作用域内匹配，包括自定义 Box 在插槽外包裹的 Provider。Angular 模板可以在其他 Provider 下声明，匹配以模板实际使用位置为准。多项加载时仅显示该消息实际命中内置 Loading 的最小索引项，其他自定义内容、各分框页脚和消息错误正常显示。
 - 内层 Provider 的匹配规则、回退和错误配置只作用于本层子树，嵌套时沿用外层 store。独立的 Provider 树互不共享。移除内层后，在外层重新挂载的气泡使用外层配置。
@@ -79,7 +79,7 @@ Core 的渲染器类型参数由适配层指定。`resolveBubbleBoxRenderer` 和
 ### 5.1 原生适配层
 
 - React 用 `renderPrefix`、`renderSuffix`、`renderAfter` 和 `renderContentFooter`，Angular 用对应的 `trBubblePrefix`、`trBubbleSuffix`、`trBubbleAfter`、`trBubbleContentFooter` 模板。角色配置携带头像、方向、形状、隐藏状态和回退渲染器。列表缺失角色时按 `fallbackRole` 选择配置并传给插槽，保留消息本身。
-- React 自定义 Box 渲染 `children`，Angular 在 Box 模板内用 `trBubbleBody` 放置正文，正文按放置位置最近的 Provider 匹配。Content 上下文含当前消息、解析项、索引、合并属性、共享存储、事件派发和递归入口。递归时传入新消息并保留原事件位置。应用负责终止递归和维护自定义控件的键盘、焦点与输入法行为。
+- React 自定义 Box 渲染 `children`，Angular 在 Box 模板内用 `trBubbleBody` 放置正文，正文按放置位置最近的 Provider 匹配。单框错误使用正文所在的 Provider，省略错误配置或显式传入 `null` 时关闭。分框错误位于所有框之后，只使用气泡所在的 Provider 展示一次。Content 上下文含当前消息、解析项、索引、合并属性、共享存储、事件派发和递归入口。递归时传入新消息并保留原事件位置。应用负责终止递归和维护自定义控件的键盘、焦点与输入法行为。
 - 每棵独立的 Provider、列表或气泡树初始化自己的存储，嵌套时复用最外层存储。React 流式服务端渲染以实际匹配的最小 Loading 索引为准，分框异步完成的顺序不改变结果。React 客户端只在提交后更新分组历史、登记实际挂载的 Loading 和绑定 DOM，放弃的渲染不改变已显示列表。Angular 列表宿主直接承担滚动，隐藏的重复 Loading 不产生占位元素。空加载框折叠，含页脚的框保留。
 
 ## 6. 边界与生命周期

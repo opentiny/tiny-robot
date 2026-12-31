@@ -203,3 +203,35 @@ it('uses message-level errors, loading and role slots without crossing provider 
   expect(screen.getByRole('alert').textContent).toBe('failed')
   for (const text of ['guest', '0,1', '2 replies', 'outer', 'inner']) expect(screen.getByText(text)).toBeTruthy()
 })
+
+it('uses the mounted Provider for inline errors and the parent for a split message', () => {
+  const Inner = () => <span role="alert">inner</span>
+  function Box({ children, contentIndex }: BubbleBoxProps) {
+    return (
+      <BubbleProvider errorRenderer={contentIndex === undefined && !enabled ? null : Inner}>{children}</BubbleProvider>
+    )
+  }
+  let enabled = true
+  const view = (mode: 'single' | 'split') => (
+    <BubbleProvider errorRenderer={BubbleRenderers.Error}>
+      <Bubble
+        message={{
+          content: [
+            { type: 'text', text: 'one' },
+            { type: 'text', text: 'two' },
+          ],
+          state: { error: 'outer' },
+        }}
+        contentRenderMode={mode}
+        fallbackBoxRenderer={Box}
+      />
+    </BubbleProvider>
+  )
+  const { rerender } = render(view('single'))
+  expect(screen.getByRole('alert').textContent).toBe('inner')
+  enabled = false
+  rerender(view('single'))
+  expect(screen.queryByRole('alert')).toBeNull()
+  rerender(view('split'))
+  expect(screen.getByRole('alert').textContent).toBe('outer')
+})

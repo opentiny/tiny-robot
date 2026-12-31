@@ -21,6 +21,8 @@ import {
   list,
   parts,
   preview,
+  photo,
+  illustrated,
   selectParts,
   nextBatch,
 } from '../../../bubble-data'
@@ -99,6 +101,10 @@ import {
           <button (click)="step.set(1)">Load preview</button>
           <button (click)="step.set(2)">Retry preview</button>
           <tr-bubble data-testid="bubble-image" [message]="image()" contentRenderMode="split" />
+          <tr-bubble [message]="photo" data-testid="photo" />
+          <tr-bubble [message]="illustrated" data-testid="illustrated">
+            <ng-template trBubbleContentFooter><tr-bubble [message]="photo" data-testid="nested-photo" /></ng-template>
+          </tr-bubble>
         </section>
         <section class="demo-card">
           <ng-template trBubbleContent #reminder let-message="message" let-emit="emit">
@@ -175,6 +181,8 @@ export class BubbleScenarioComponent {
   readonly list = list
   readonly errorRenderer = BubbleRenderers.Error
   readonly parts = computed(() => parts(this.pending()))
+  readonly photo = photo
+  readonly illustrated = illustrated
   readonly image = computed(() => preview(this.step()))
   readonly transcript = signal('Update\n'.repeat(16))
   readonly messages = computed(() => [{ role: 'assistant', content: this.transcript() }])
