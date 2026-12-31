@@ -2,13 +2,16 @@ import { workspaceUpdates } from '../../packages/multi-framework-playground/scri
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { fileURLToPath } from 'url'
 import { normalizePath, type Plugin } from 'vite'
-import { defineConfig } from 'vitepress'
+import { defineConfigWithTheme, type DefaultTheme } from 'vitepress'
 import { multiFrameworkDemo } from '@opentiny/vitepress-plugin-multi-framework-demo'
 import { docsDemoMarkdown } from './plugins/docs-demo'
 import { createPlaygroundLinks, playgroundExamples, playgroundPath } from './plugins/demo-playground.mjs'
 import { MarkdownBadgePlugin, SidebarBadgePlugin } from './plugins/badge'
 import { themeConfig } from './themeConfig'
 import { vanillaThemePlugin } from '../../packages/components/scripts/vanilla-theme.mjs'
+import { resolveSourceLinks } from './source-links'
+
+type DocsThemeConfig = DefaultTheme.Config & { sourceLinks: ReturnType<typeof resolveSourceLinks> }
 
 const devAlias = {
   '@opentiny/tiny-robot/vanilla/style.css': fileURLToPath(
@@ -105,7 +108,7 @@ const demos = multiFrameworkDemo({
 })
 
 // https://vitepress.dev/reference/site-config
-export default defineConfig({
+export default defineConfigWithTheme<DocsThemeConfig>({
   title: 'TinyRobot',
   description: 'TinyRobot',
   srcDir: 'src',
@@ -150,6 +153,7 @@ export default defineConfig({
     logo: '/logo-mini.svg',
     siteTitle: 'TinyRobot',
     ...themeConfig,
+    sourceLinks: resolveSourceLinks(),
     search: {
       provider: 'local',
     },
