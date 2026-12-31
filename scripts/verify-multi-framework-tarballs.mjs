@@ -207,9 +207,27 @@ try {
   const coreEnEsm = fs.readFileSync(path.join(unpacked.core, corePkg.exports['./locales/en-US'].import.default), 'utf8')
   assert(!coreEnEsm.includes('createI18nStore'), 'core locale pack must not bundle createI18nStore')
 
+  for (const lang of ['zh-CN', 'en-US']) {
+    const subpath = `./locales/${lang}/model-selector`
+    for (const mode of ['import', 'require']) {
+      const entry = corePkg.exports[subpath]?.[mode]
+      assert(entry?.types && fs.existsSync(path.join(unpacked.core, entry.types)), `${subpath} missing ${mode} types`)
+      const file = path.join(unpacked.core, entry.default)
+      for (const chunk of collectReachableChunkFiles(file, unpacked.core)) {
+        assert(!fs.readFileSync(chunk, 'utf8').includes('createI18nStore'), `${subpath} must not bundle the store`)
+      }
+    }
+  }
+
   // 1b. Vue (@opentiny/tiny-robot) ESM + .d.ts checks, pure-data locale subpaths, and non-zh-CN default exclusion
   const vuePkg = readPkg('components')
-  for (const subpath of ['.', './locales/zh-CN', './locales/en-US']) {
+  for (const subpath of [
+    '.',
+    './locales/zh-CN',
+    './locales/en-US',
+    './locales/zh-CN/model-selector',
+    './locales/en-US/model-selector',
+  ]) {
     const entry = vuePkg.exports?.[subpath]
     assert(entry && typeof entry === 'object', `components: export "${subpath}" missing`)
     assert(
@@ -228,7 +246,7 @@ try {
       )
     }
   }
-  for (const rel of ['dist/index.js', 'dist/config-provider/index.js']) {
+  for (const rel of ['dist/index.js', 'dist/model-selector/index.js', 'dist/config-provider/index.js']) {
     const abs = path.join(unpacked.components, rel)
     assert(fs.existsSync(abs), `components: ${rel} missing`)
     assertNoNonZhBuiltinStrings(abs, `components (${rel})`, unpacked.components)
@@ -447,6 +465,36 @@ try {
     )
   }
   copyPackage(reactNm, '@opentiny/tiny-robot', unpacked.components)
+  fs.writeFileSync(
+    path.join(reactAppDir, 'locale.mts'),
+    `
+    import coreZh, { type CoreLocaleMessages, type CoreStrictLocaleMessages } from '@opentiny/tiny-robot-core/locales/zh-CN'
+    import coreEn from '@opentiny/tiny-robot-core/locales/en-US'
+    import vueZh, { type TinyRobotLocaleMessages, type TinyRobotStrictLocaleMessages } from '@opentiny/tiny-robot/locales/zh-CN'
+    import vueEn from '@opentiny/tiny-robot/locales/en-US'
+    import singleZh from '@opentiny/tiny-robot-core/locales/zh-CN/model-selector'
+    import singleEn from '@opentiny/tiny-robot/locales/en-US/model-selector'
+    const business = { app: { label: '名称' } }
+    const core: CoreLocaleMessages = business
+    const vue: TinyRobotLocaleMessages = business
+    const strictCore: CoreStrictLocaleMessages = coreZh.messages
+    const strictVue: TinyRobotStrictLocaleMessages = vueZh.messages
+    // @ts-expect-error Complete packs must include all built-in component messages.
+    const incompleteCore: CoreStrictLocaleMessages = business
+    // @ts-expect-error Complete packs must include all built-in component messages.
+    const incompleteVue: TinyRobotStrictLocaleMessages = business
+    void [core, vue, strictCore, strictVue, incompleteCore, incompleteVue]
+    for (const pack of [coreZh, coreEn, vueZh, vueEn, singleZh, singleEn]) {
+      const { placeholder, searchPlaceholder, emptyText } = pack.messages.modelSelector
+      const labels: string[] = [placeholder, searchPlaceholder, emptyText]
+    }
+    `,
+  )
+  run(
+    process.execPath,
+    [tsc, '--noEmit', '--strict', '--module', 'NodeNext', '--target', 'ES2022', 'locale.mts'],
+    reactAppDir,
+  )
   // Load root, /i18n, and explicit locale packs in Node BEFORE making DOM dependencies available (and without vue).
   const assertNoDom =
     "if (typeof globalThis.window !== 'undefined' || typeof globalThis.document !== 'undefined') throw new Error('Expected no-DOM Node environment');"
@@ -497,6 +545,8 @@ try {
     [
       '-e',
       `${assertNoDom} const core = require('@opentiny/tiny-robot-core'); const i18n = require('@opentiny/tiny-robot-core/i18n'); const enUS = require('@opentiny/tiny-robot-core/locales/en-US'); if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root CJS missing createModelSelectorStore'); const store = i18n.createI18nStore({ locale: enUS.default ?? enUS.enUS, messages: { sample: { label: 'Hello' } } }); if (store.getSnapshot().locale !== 'en-US' || store.getSnapshot().t('sample.label') !== 'Hello') throw new Error('Core CJS i18n mismatch'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root CJS store snapshot mismatch');
+       const modelPack = require('@opentiny/tiny-robot-core/locales/en-US/model-selector').default
+       if (modelPack.messages.modelSelector.emptyText !== 'No available models' || store.getSnapshot().t('modelSelector.placeholder') !== 'Select model') throw new Error('Core CJS ModelSelector locale mismatch')
        const bubble = require('@opentiny/tiny-robot-core/bubble'); ${assertBubble}
        const sender = require('@opentiny/tiny-robot-core/sender'); ${assertSenderRules}`,
     ],
@@ -508,6 +558,8 @@ try {
       '--input-type=module',
       '-e',
       `${assertNoDom} const core = await import('@opentiny/tiny-robot-core'); const i18n = await import('@opentiny/tiny-robot-core/i18n'); const enUS = (await import('@opentiny/tiny-robot-core/locales/en-US')).default; const vueEnUS = (await import('@opentiny/tiny-robot/locales/en-US')).default; if (typeof core.createModelSelectorStore !== 'function') throw new Error('Root ESM missing createModelSelectorStore'); const store = i18n.createI18nStore({ locale: enUS, messages: { sample: { label: 'Hello' } } }); if (store.getSnapshot().locale !== 'en-US' || store.getSnapshot().t('sample.label') !== 'Hello') throw new Error('Core ESM i18n mismatch'); if (vueEnUS.locale !== 'en-US') throw new Error('Vue ESM locale subpath mismatch without vue'); const snap = core.createModelSelectorStore({ models: [{ id: 'a', label: 'A' }], defaultValue: 'a' }).getSnapshot(); if (snap.selectedValue !== 'a') throw new Error('Root ESM store snapshot mismatch');
+       const modelPack = (await import('@opentiny/tiny-robot/locales/en-US/model-selector')).default
+       if (modelPack.messages.modelSelector.emptyText !== 'No available models' || vueEnUS.messages.modelSelector.placeholder !== 'Select model' || store.getSnapshot().t('modelSelector.placeholder') !== 'Select model') throw new Error('ESM ModelSelector locale mismatch')
        const bubble = await import('@opentiny/tiny-robot-core/bubble'); ${assertBubble}
        const sender = await import('@opentiny/tiny-robot-core/sender'); ${assertSenderRules}`,
     ],
@@ -857,6 +909,8 @@ export const check = [
         'const overlayHtml = renderToString(React.createElement(OverlayProbe));',
         "function I18nProbe() { const loc = reactCfg.useLocale(); return React.createElement('div', { lang: loc.domLang, dir: loc.domDir }, loc.locale + ':' + loc.t('sample.label')); }",
         "const i18nHtml = renderToString(React.createElement(reactCfg.ConfigProvider, { locale: enUS, messages: { sample: { label: 'Hello SSR' } } }, React.createElement(I18nProbe)));",
+        'const localized = renderToString(React.createElement(reactCfg.ConfigProvider, { locale: enUS }, React.createElement(reactMs.TrModelSelector, { models: [] })));',
+        "if (!localized.includes('Select model')) throw new Error('ModelSelector locale SSR failed');",
         'globalThis.File = undefined;',
         "const attachments = renderToString(React.createElement(Attachments, { items: [{ url: '/report.pdf' }] }));",
         "if (!attachments.includes('report.pdf') || !attachments.includes('data-file-type=\"pdf\"')) throw new Error('Attachments SSR rendering failed');",

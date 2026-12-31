@@ -1,3 +1,5 @@
+import modelSelectorZhCN from '../locales/zh-CN/model-selector'
+
 export type ModelSelectorPlacement =
   | 'top'
   | 'top-start'
@@ -144,9 +146,9 @@ export const MODEL_SELECTOR_DEFAULTS = Object.freeze({
   closeOnSelect: true,
   disabled: false,
   searchable: false,
-  placeholder: '选择模型',
-  searchPlaceholder: '搜索模型',
-  emptyText: '暂无可用模型',
+  placeholder: modelSelectorZhCN.messages.modelSelector.placeholder,
+  searchPlaceholder: modelSelectorZhCN.messages.modelSelector.searchPlaceholder,
+  emptyText: modelSelectorZhCN.messages.modelSelector.emptyText,
   variant: 'outline' as ModelSelectorVariant,
   size: 'normal' as ModelSelectorSize,
   placement: 'bottom-start' as ModelSelectorPlacement,

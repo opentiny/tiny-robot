@@ -472,4 +472,173 @@ test.describe('ModelSelector Cross-Framework Contract (Vue 3 / React 18 / Angula
 
     expect(probe).toEqual({ animationStarts: 0, hiddenTransitions: 0 })
   })
+
+  test('8. i18n locale switching, open-state preservation, and DOM lang/dir sync across root & floating overlay', async ({
+    page,
+  }) => {
+    await openScenario(page, 'model-selector')
+
+    // 1. Unconfigured path: default zh-CN with zero DOM lang/dir attributes on root & floating overlay
+    const unconfiguredTrigger = page.getByTestId('model-selector-i18n-unconfigured').getByRole('button')
+    const unconfiguredRoot = unconfiguredTrigger.locator('xpath=ancestor::div[1]')
+    await expect(unconfiguredTrigger).toContainText('选择模型')
+    expect(await unconfiguredRoot.getAttribute('lang')).toBeNull()
+    expect(await unconfiguredRoot.getAttribute('dir')).toBeNull()
+
+    await unconfiguredTrigger.click()
+    const unconfiguredListboxId = await unconfiguredTrigger.getAttribute('aria-controls')
+    expect(unconfiguredListboxId).toBeTruthy()
+    const unconfiguredOverlay = page.locator(`[id="${unconfiguredListboxId}"]`).locator('xpath=../../..')
+    expect(await unconfiguredOverlay.getAttribute('lang')).toBeNull()
+    expect(await unconfiguredOverlay.getAttribute('dir')).toBeNull()
+    await expect(unconfiguredOverlay.getByRole('combobox')).toHaveAttribute('placeholder', '搜索模型')
+    await unconfiguredOverlay.getByRole('combobox').fill('no-such-model')
+    await expect(unconfiguredOverlay.getByRole('status')).toHaveText('暂无可用模型')
+    await unconfiguredOverlay.getByRole('combobox').press('Escape')
+
+    // 2. Scoped ConfigProvider: initial zh-CN with dir="inherit" writes lang="zh-CN" and omits dir
+    const dynamicTrigger = page.getByTestId('model-selector-i18n-dynamic').getByRole('button')
+    const dynamicRoot = dynamicTrigger.locator('xpath=ancestor::div[1]')
+    await expect(dynamicTrigger).toContainText('选择模型')
+    await expect(dynamicRoot).toHaveAttribute('lang', 'zh-CN')
+    expect(await dynamicRoot.getAttribute('dir')).toBeNull()
+
+    // Open dropdown, enter query, and keep focus on search combobox
+    await dynamicTrigger.click()
+    const dynamicListboxId = await dynamicTrigger.getAttribute('aria-controls')
+    expect(dynamicListboxId).toBeTruthy()
+    const dynamicOverlay = page.locator(`[id="${dynamicListboxId}"]`).locator('xpath=../../..')
+    const search = dynamicOverlay.getByRole('combobox')
+    const listbox = dynamicOverlay.getByRole('listbox')
+
+    await expect(dynamicOverlay).toHaveAttribute('lang', 'zh-CN')
+    expect(await dynamicOverlay.getAttribute('dir')).toBeNull()
+    await expect(search).toBeFocused()
+    await search.fill('nonexistent-query')
+    await expect(dynamicOverlay.getByRole('status')).toHaveText('暂无可用模型')
+
+    // Programmatic click intentionally isolates open-state locale retention from outside-pointerdown closing.
+    // Real pointer toggles with the panel closed are covered by the explicit-attribute test below.
+    await page.getByTestId('model-selector-i18n-toggle-locale').dispatchEvent('click')
+    await expect(dynamicTrigger).toHaveAttribute('aria-expanded', 'true')
+    await expect(dynamicTrigger).toContainText('Select model')
+    await expect(dynamicRoot).toHaveAttribute('lang', 'en-US')
+    await expect(dynamicOverlay).toHaveAttribute('lang', 'en-US')
+    await expect(dynamicRoot).not.toHaveAttribute('dir')
+    await expect(dynamicOverlay).not.toHaveAttribute('dir')
+    await expect(search).toBeFocused()
+    await expect(search).toHaveValue('nonexistent-query')
+    await expect(search).toHaveAttribute('placeholder', 'Search models')
+    await expect(search).toHaveAttribute('aria-label', 'Search models')
+    await expect(listbox).toHaveAttribute('aria-label', 'Select model')
+    await expect(dynamicOverlay.getByRole('status')).toHaveText('No available models')
+
+    // This checks placement only; complete RTL logical-property styling and L4 visual baselines remain follow-up work.
+    const ltrBox = await dynamicOverlay.boundingBox()
+    expect(ltrBox).toBeTruthy()
+    await page.getByTestId('model-selector-i18n-toggle-dir').dispatchEvent('click')
+    await expect(dynamicRoot).toHaveAttribute('dir', 'rtl')
+    await expect(dynamicOverlay).toHaveAttribute('dir', 'rtl')
+    await expect(search).toBeFocused()
+    await expect
+      .poll(async () => {
+        const rtlBox = await dynamicOverlay.boundingBox()
+        return rtlBox ? Math.abs(rtlBox.x - ltrBox!.x) > 1 : false
+      })
+      .toBe(true)
+
+    // Switch dir back to inherit -> removes dir attribute, restores LTR placement, and preserves focus
+    await page.getByTestId('model-selector-i18n-toggle-dir').dispatchEvent('click')
+    await expect(dynamicRoot).not.toHaveAttribute('dir')
+    await expect(dynamicOverlay).not.toHaveAttribute('dir')
+    await expect(search).toBeFocused()
+    await expect
+      .poll(async () => {
+        const restoredBox = await dynamicOverlay.boundingBox()
+        return restoredBox ? Math.abs(restoredBox.x - ltrBox!.x) <= 1 : false
+      })
+      .toBe(true)
+
+    await search.fill('Alpha')
+    await listbox.getByRole('option', { name: /Alpha model/ }).click()
+    await expect(dynamicTrigger).toContainText('Alpha model')
+    await expect(dynamicTrigger).toBeFocused()
+    await dynamicTrigger.click()
+    await expect(search).toBeFocused()
+    await page.getByTestId('model-selector-i18n-toggle-locale').dispatchEvent('click')
+    await expect(search).toHaveAttribute('placeholder', '搜索模型')
+    await expect(search).toBeFocused()
+    await expect(dynamicTrigger).toContainText('Alpha model')
+    await expect(listbox.getByRole('option', { name: /Alpha model/ })).toHaveAttribute('aria-selected', 'true')
+    await search.press('Escape')
+    await expect(dynamicTrigger).toBeFocused()
+    await expect(dynamicTrigger).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  test('9. Explicit lang/dir override the provider on root and overlay, and empty text props stay empty', async ({
+    page,
+  }) => {
+    await openScenario(page, 'model-selector')
+
+    // Use real pointer clicks while closed: outside-click behavior is not bypassed in this contract case.
+    await page.getByTestId('model-selector-i18n-toggle-locale').click()
+    await page.getByTestId('model-selector-i18n-toggle-dir').click()
+
+    const dynamicRoot = page
+      .getByTestId('model-selector-i18n-dynamic')
+      .getByRole('button')
+      .locator('xpath=ancestor::div[1]')
+    await expect(dynamicRoot).toHaveAttribute('lang', 'en-US')
+    await expect(dynamicRoot).toHaveAttribute('dir', 'rtl')
+
+    const explicitTrigger = page.getByTestId('model-selector-i18n-explicit').getByRole('button')
+    const explicitRoot = explicitTrigger.locator('xpath=ancestor::div[1]')
+    await expect(explicitRoot).toHaveAttribute('lang', 'zh-Hans')
+    await expect(explicitRoot).toHaveAttribute('dir', 'ltr')
+
+    await explicitTrigger.click()
+    const explicitListboxId = await explicitTrigger.getAttribute('aria-controls')
+    expect(explicitListboxId).toBeTruthy()
+    const explicitOverlay = page.locator(`[id="${explicitListboxId}"]`).locator('xpath=../../..')
+    await expect(explicitOverlay).toHaveAttribute('lang', 'zh-Hans')
+    await expect(explicitOverlay).toHaveAttribute('dir', 'ltr')
+    await expect(explicitOverlay.getByRole('combobox')).toHaveAttribute('placeholder', 'Search models')
+    await explicitOverlay.getByRole('combobox').press('Escape')
+
+    const inheritTrigger = page.getByTestId('model-selector-i18n-explicit-inherit').getByRole('button')
+    const inheritRoot = inheritTrigger.locator('xpath=ancestor::div[1]')
+    await expect(inheritRoot).toHaveAttribute('lang', '')
+    await expect(inheritRoot).not.toHaveAttribute('dir')
+    await inheritTrigger.click()
+    const inheritListboxId = await inheritTrigger.getAttribute('aria-controls')
+    expect(inheritListboxId).toBeTruthy()
+    const inheritOverlay = page.locator(`[id="${inheritListboxId}"]`).locator('xpath=../../..')
+    await expect(inheritOverlay).toHaveAttribute('lang', '')
+    await expect(inheritOverlay).not.toHaveAttribute('dir')
+    await inheritOverlay.getByRole('combobox').press('Escape')
+
+    // Explicit auto resolves from the active en-US locale to ltr instead of inheriting the provider's rtl.
+    const autoTrigger = page.getByTestId('model-selector-i18n-explicit-auto').getByRole('button')
+    const autoRoot = autoTrigger.locator('xpath=ancestor::div[1]')
+    await expect(autoRoot).toHaveAttribute('lang', 'en-US')
+    await expect(autoRoot).toHaveAttribute('dir', 'ltr')
+    await autoTrigger.click()
+    const autoListboxId = await autoTrigger.getAttribute('aria-controls')
+    expect(autoListboxId).toBeTruthy()
+    const autoOverlay = page.locator(`[id="${autoListboxId}"]`).locator('xpath=../../..')
+    await expect(autoOverlay).toHaveAttribute('lang', 'en-US')
+    await expect(autoOverlay).toHaveAttribute('dir', 'ltr')
+    await autoOverlay.getByRole('combobox').press('Escape')
+
+    const emptyTrigger = page.getByTestId('model-selector-i18n-empty').getByRole('button')
+    await expect(emptyTrigger).toHaveAttribute('aria-label', '')
+    await emptyTrigger.click()
+    const emptyListboxId = await emptyTrigger.getAttribute('aria-controls')
+    expect(emptyListboxId).toBeTruthy()
+    const emptyOverlay = page.locator(`[id="${emptyListboxId}"]`).locator('xpath=../../..')
+    await expect(emptyOverlay.getByRole('combobox')).toHaveAttribute('placeholder', '')
+    await expect(emptyOverlay.getByRole('combobox')).toHaveAttribute('aria-label', '')
+    await expect(emptyOverlay.getByRole('status')).toHaveText('')
+    await emptyOverlay.getByRole('combobox').press('Escape')
+  })
 })

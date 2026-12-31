@@ -108,6 +108,16 @@
         "default": "./dist/locales/zh-CN/index.cjs"
       }
     },
+    "./locales/zh-CN/model-selector": {
+      "import": {
+        "types": "./dist/locales/zh-CN/model-selector.d.ts",
+        "default": "./dist/locales/zh-CN/model-selector.js"
+      },
+      "require": {
+        "types": "./dist/locales/zh-CN/model-selector.d.cts",
+        "default": "./dist/locales/zh-CN/model-selector.cjs"
+      }
+    },
     "./locales/en-US": {
       "import": {
         "types": "./dist/locales/en-US/index.d.ts",
@@ -116,6 +126,16 @@
       "require": {
         "types": "./dist/locales/en-US/index.d.cts",
         "default": "./dist/locales/en-US/index.cjs"
+      }
+    },
+    "./locales/en-US/model-selector": {
+      "import": {
+        "types": "./dist/locales/en-US/model-selector.d.ts",
+        "default": "./dist/locales/en-US/model-selector.js"
+      },
+      "require": {
+        "types": "./dist/locales/en-US/model-selector.d.cts",
+        "default": "./dist/locales/en-US/model-selector.cjs"
       }
     },
     "./model-selector": {

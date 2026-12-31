@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { createCloseFocusIntent, isFocusInsideElement, observeFocusInside } from '@opentiny/tiny-robot-core/dom'
+import { resolveEffectiveDirection, type Direction } from '@opentiny/tiny-robot-core/i18n'
 import {
   createModelSelectorStore,
   focusTriggerInRoot,
   type ModelSelectorCoreConfig,
 } from '@opentiny/tiny-robot-core/model-selector'
-import { computed, nextTick, onScopeDispose, shallowRef, toRaw, watch, type Component } from 'vue'
+import { computed, nextTick, onScopeDispose, shallowRef, toRaw, useAttrs, watch, type Component } from 'vue'
+import { useLocale } from '../config-provider/useLocale'
 import ModelSelectorPanel from './components/ModelSelectorPanel.vue'
 import ModelSelectorTrigger from './components/ModelSelectorTrigger.vue'
 import { useModelSelectorFloating } from './composables/useModelSelectorFloating'
@@ -19,7 +21,7 @@ import type {
 } from './index.type'
 import { useResolvedOverlayTarget, useStableId } from '../shared/composables'
 
-defineOptions({ name: 'TrModelSelector' })
+defineOptions({ name: 'TrModelSelector', inheritAttrs: false })
 
 const props = withDefaults(defineProps<ModelSelectorProps>(), {
   models: () => [],
@@ -29,9 +31,6 @@ const props = withDefaults(defineProps<ModelSelectorProps>(), {
   closeOnSelect: true,
   disabled: false,
   searchable: false,
-  placeholder: '选择模型',
-  searchPlaceholder: '搜索模型',
-  emptyText: '暂无可用模型',
   variant: 'outline',
   size: 'normal',
   placement: 'bottom-start',
@@ -40,6 +39,19 @@ const props = withDefaults(defineProps<ModelSelectorProps>(), {
 
 const emit = defineEmits<ModelSelectorEmits>()
 defineSlots<ModelSelectorSlots>()
+
+const locale = useLocale()
+const attrs = useAttrs()
+const effectiveLang = computed(() => (attrs.lang as string | null | undefined) ?? locale.domLang.value)
+const effectiveDir = computed(() => {
+  const explicitDir = attrs.dir as Direction | null | undefined
+  return explicitDir == null ? locale.domDir.value : resolveEffectiveDirection(explicitDir, locale.locale.value)
+})
+const effectivePlaceholder = computed(() => props.placeholder ?? locale.t('modelSelector.placeholder'))
+const effectiveSearchPlaceholder = computed(
+  () => props.searchPlaceholder ?? locale.t('modelSelector.searchPlaceholder'),
+)
+const effectiveEmptyText = computed(() => props.emptyText ?? locale.t('modelSelector.emptyText'))
 
 const suppliedOptionById = computed(() => {
   const map = new Map<string, ModelSelectorOption>()
@@ -73,9 +85,9 @@ function buildCoreConfig(): ModelSelectorCoreConfig<Component> {
     closeOnSelect: props.closeOnSelect,
     disabled: props.disabled,
     searchable: props.searchable,
-    placeholder: props.placeholder,
-    searchPlaceholder: props.searchPlaceholder,
-    emptyText: props.emptyText,
+    placeholder: effectivePlaceholder.value,
+    searchPlaceholder: effectiveSearchPlaceholder.value,
+    emptyText: effectiveEmptyText.value,
     filterMethod: props.filterMethod ? wrappedFilterMethod : undefined,
     renderTriggerText: undefined,
     unwrapIcon: (icon) => toRaw(icon),
@@ -168,9 +180,9 @@ watch(
     props.open,
     props.disabled,
     props.searchable,
-    props.placeholder,
-    props.searchPlaceholder,
-    props.emptyText,
+    effectivePlaceholder.value,
+    effectiveSearchPlaceholder.value,
+    effectiveEmptyText.value,
     props.closeOnSelect,
     props.filterMethod,
     props.renderTriggerText,
@@ -340,7 +352,13 @@ onScopeDispose(() => {
 </script>
 
 <template>
-  <div class="tr-model-selector" :class="[`tr-model-selector--${variant}`, `tr-model-selector--${size}`]">
+  <div
+    v-bind="attrs"
+    class="tr-model-selector"
+    :class="[`tr-model-selector--${variant}`, `tr-model-selector--${size}`]"
+    :lang="effectiveLang"
+    :dir="effectiveDir"
+  >
     <span ref="referenceEl" class="tr-model-selector__anchor">
       <ModelSelectorTrigger
         :open="snapshot.isOpen"
@@ -365,6 +383,8 @@ onScopeDispose(() => {
         ref="floatingEl"
         class="tr-model-selector__dropdown-wrapper"
         :class="{ 'is-positioned': isPositioned }"
+        :lang="effectiveLang"
+        :dir="effectiveDir"
       >
         <div class="tr-model-selector__dropdown-surface">
           <ModelSelectorPanel
@@ -378,9 +398,9 @@ onScopeDispose(() => {
             :is-positioned="isPositioned"
             :listbox-id="listboxId"
             :option-id-prefix="idPrefix"
-            :placeholder="placeholder"
-            :search-placeholder="searchPlaceholder"
-            :empty-text="emptyText"
+            :placeholder="effectivePlaceholder"
+            :search-placeholder="effectiveSearchPlaceholder"
+            :empty-text="effectiveEmptyText"
             :fields-disabled="Boolean(snapshot.currentOption?.disabled)"
             :fields="snapshot.currentFields"
             :values="snapshot.currentValues"

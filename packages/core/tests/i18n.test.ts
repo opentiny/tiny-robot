@@ -22,7 +22,10 @@ import {
   type TranslatorSource,
 } from '../src/i18n'
 import enUS from '../src/locales/en-US'
+import modelSelectorEnUS from '../src/locales/en-US/model-selector'
+import modelSelectorZhCN from '../src/locales/zh-CN/model-selector'
 import zhCN from '../src/locales/zh-CN'
+import { MODEL_SELECTOR_DEFAULTS } from '../src/model-selector/types'
 import { assertCoreStoreInvariants } from './helpers/storeContract'
 
 const sampleZhCN: LocalePack = Object.freeze({
@@ -979,6 +982,28 @@ describe('@opentiny/tiny-robot-core/i18n', () => {
     expect(store5.getSnapshot().locale).toBe('zh-CN')
     // Already disposed store immediately resolves false
     expect(await loadAndActivateLocale(store5, 'en-US', async () => sampleEnUS)).toBe(false)
+  })
+
+  it('keeps ModelSelector packs frozen and exposes the same defaults through the aggregate locales', () => {
+    for (const [pack, aggregate] of [
+      [modelSelectorZhCN, zhCN],
+      [modelSelectorEnUS, enUS],
+    ] as const) {
+      expect(Object.isFrozen(pack.messages.modelSelector)).toBe(true)
+      expect(aggregate.messages.modelSelector).toEqual(pack.messages.modelSelector)
+    }
+    expect(DEFAULT_LOCALE_VIEW.t('modelSelector.placeholder')).toBe('选择模型')
+    expect({
+      placeholder: MODEL_SELECTOR_DEFAULTS.placeholder,
+      searchPlaceholder: MODEL_SELECTOR_DEFAULTS.searchPlaceholder,
+      emptyText: MODEL_SELECTOR_DEFAULTS.emptyText,
+    }).toEqual(modelSelectorZhCN.messages.modelSelector)
+    const store = createI18nStore({ locale: enUS })
+    const before = store.getSnapshot()
+    store.setMessages('en-US', { modelSelector: { placeholder: '' } })
+    expect(store.getSnapshot().t('modelSelector.placeholder')).toBe('')
+    expect(store.getSnapshot().t('modelSelector.searchPlaceholder')).toBe('Search models')
+    expect(before.t('modelSelector.placeholder')).toBe('Select model')
   })
 
   it('memoizes withFallbackLocalePack and exposes base locale packs', () => {

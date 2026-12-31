@@ -377,14 +377,14 @@ const filterMethod: AngularModelSelectorFilterMethod = (query, option) => {
 
 #### 搜索与文案
 
-| 属性名              | 类型                                                   | 默认值           | 说明                                                     |
-| ------------------- | ------------------------------------------------------ | ---------------- | -------------------------------------------------------- |
-| `searchable`        | `boolean`                                              | `false`          | 是否显示搜索框                                           |
-| `placeholder`       | `string`                                               | `'选择模型'`     | 没有匹配选中项时的触发器文本                             |
-| `searchPlaceholder` | `string`                                               | `'搜索模型'`     | 搜索框占位文本                                           |
-| `emptyText`         | `string`                                               | `'暂无可用模型'` | 默认空状态文本                                           |
-| `renderTriggerText` | `(context: ModelSelectorTriggerTextContext) => string` | `undefined`      | 自定义触发器文字。未传入函数或返回空字符串时显示模型名称 |
-| `filterMethod`      | `ModelSelectorFilterMethod`                            | 内置包含匹配     | 自定义搜索过滤函数                                       |
+| 属性名              | 类型                                                   | 默认值                                    | 说明                                                     |
+| ------------------- | ------------------------------------------------------ | ----------------------------------------- | -------------------------------------------------------- |
+| `searchable`        | `boolean`                                              | `false`                                   | 是否显示搜索框                                           |
+| `placeholder`       | `string`                                               | 跟随当前语言；`zh-CN` 为 `'选择模型'`     | 没有匹配选中项时的触发器文本；显式传入 `''` 时保留空串   |
+| `searchPlaceholder` | `string`                                               | 跟随当前语言；`zh-CN` 为 `'搜索模型'`     | 搜索框占位文本；显式传入 `''` 时保留空串                 |
+| `emptyText`         | `string`                                               | 跟随当前语言；`zh-CN` 为 `'暂无可用模型'` | 默认空状态文本；显式传入 `''` 时保留空串                 |
+| `renderTriggerText` | `(context: ModelSelectorTriggerTextContext) => string` | `undefined`                               | 自定义触发器文字。未传入函数或返回空字符串时显示模型名称 |
+| `filterMethod`      | `ModelSelectorFilterMethod`                            | 内置包含匹配                              | 自定义搜索过滤函数                                       |
 
 #### 外观与浮层
 

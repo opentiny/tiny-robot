@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { TrModelSelector, type ModelSelectorOption, type ModelSelectorSnapshot } from '@opentiny/tiny-robot'
+import {
+  TrConfigProvider,
+  TrModelSelector,
+  type Direction,
+  type ModelSelectorOption,
+  type ModelSelectorSnapshot,
+} from '@opentiny/tiny-robot'
+import enUS from '@opentiny/tiny-robot/locales/en-US'
+import zhCN from '@opentiny/tiny-robot/locales/zh-CN'
 import { IconDeepseek } from '@opentiny/tiny-robot-svgs'
 import { shallowRef } from 'vue'
 
@@ -63,6 +71,9 @@ const controlledEvents = shallowRef<string[]>([])
 
 const showMountable = shallowRef(true)
 const dynamicModels = shallowRef<readonly ModelSelectorOption[]>(shortModels)
+const i18nLocale = shallowRef<'zh-CN' | 'en-US'>('zh-CN')
+const i18nDir = shallowRef<Direction>('inherit')
+const i18nLocales = [zhCN, enUS] as const
 
 function handleBasicChange(current: ModelSelectorSnapshot, previous: ModelSelectorSnapshot) {
   if (current.modelId !== previous.modelId) {
@@ -102,6 +113,14 @@ function customFilterById(query: string, option: ModelSelectorOption) {
 
 function loadWideModels() {
   dynamicModels.value = wideModels
+}
+
+function toggleI18nLocale() {
+  i18nLocale.value = i18nLocale.value === 'zh-CN' ? 'en-US' : 'zh-CN'
+}
+
+function toggleI18nDir() {
+  i18nDir.value = i18nDir.value === 'inherit' ? 'rtl' : 'inherit'
 }
 </script>
 
@@ -282,6 +301,38 @@ function loadWideModels() {
       <div data-testid="model-selector-floating-host">
         <TrModelSelector :models="baseModels" default-value="alpha" placeholder="Floating host model" />
       </div>
+    </div>
+  </section>
+
+  <section class="demo-card">
+    <h2>7. Internationalization (i18n) &amp; Direction (lang / dir)</h2>
+    <div class="demo-row">
+      <div data-testid="model-selector-i18n-unconfigured">
+        <TrModelSelector :models="baseModels" searchable />
+      </div>
+      <button type="button" data-testid="model-selector-i18n-toggle-locale" @click="toggleI18nLocale">
+        Locale: {{ i18nLocale }}
+      </button>
+      <button type="button" data-testid="model-selector-i18n-toggle-dir" @click="toggleI18nDir">
+        Dir: {{ i18nDir }}
+      </button>
+      <TrConfigProvider :locale="i18nLocale" :locales="i18nLocales" :dir="i18nDir">
+        <div data-testid="model-selector-i18n-dynamic">
+          <TrModelSelector :models="baseModels" searchable />
+        </div>
+        <div data-testid="model-selector-i18n-explicit">
+          <TrModelSelector :models="baseModels" searchable lang="zh-Hans" dir="ltr" />
+        </div>
+        <div data-testid="model-selector-i18n-explicit-inherit">
+          <TrModelSelector :models="baseModels" searchable lang="" dir="inherit" />
+        </div>
+        <div data-testid="model-selector-i18n-explicit-auto">
+          <TrModelSelector :models="baseModels" searchable dir="auto" />
+        </div>
+        <div data-testid="model-selector-i18n-empty">
+          <TrModelSelector :models="[]" placeholder="" search-placeholder="" empty-text="" searchable />
+        </div>
+      </TrConfigProvider>
     </div>
   </section>
 </template>
