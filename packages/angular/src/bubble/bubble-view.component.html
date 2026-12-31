@@ -4,7 +4,11 @@
       @if (renderer === 'error') {
         <div class="tr-bubble__error" role="alert">{{ errorText(message.state.error) }}</div>
       } @else {
-        <ng-container [ngTemplateOutlet]="renderer" [ngTemplateOutletContext]="{ message }" />
+        <ng-container
+          [ngTemplateOutlet]="renderer"
+          [ngTemplateOutletInjector]="options().outletInjector"
+          [ngTemplateOutletContext]="{ message }"
+        />
       }
     }
   }
@@ -49,7 +53,7 @@
       @default {
         <ng-container
           [ngTemplateOutlet]="part.renderer"
-          [ngTemplateOutletInjector]="scope?.outletInjector ?? outletInjector"
+          [ngTemplateOutletInjector]="scope?.outletInjector ?? options().outletInjector"
           [ngTemplateOutletContext]="ctx"
         />
       }
@@ -76,6 +80,7 @@
   }
   <ng-container
     [ngTemplateOutlet]="options().footer"
+    [ngTemplateOutletInjector]="options().outletInjector"
     [ngTemplateOutletContext]="{
       messages: group().messages,
       role: group().role,
@@ -85,10 +90,16 @@
   />
 </ng-template>
 
-<ng-container [ngTemplateOutlet]="options().prefix" [ngTemplateOutletContext]="slot()" />
+<ng-container
+  [ngTemplateOutlet]="options().prefix"
+  [ngTemplateOutletInjector]="options().outletInjector"
+  [ngTemplateOutletContext]="slot()"
+/>
 <div class="tr-bubble__body">
   @if (config()?.avatar; as avatar) {
-    <div class="tr-bubble__avatar tr-bubble__avatar-frame"><ng-container [ngTemplateOutlet]="avatar" /></div>
+    <div class="tr-bubble__avatar tr-bubble__avatar-frame">
+      <ng-container [ngTemplateOutlet]="avatar" [ngTemplateOutletInjector]="options().outletInjector" />
+    </div>
   }
   <div class="tr-bubble__content">
     @for (frame of frames(); track frame.contentIndex) {
@@ -108,7 +119,7 @@
       } @else {
         <ng-container
           [ngTemplateOutlet]="frame.renderer"
-          [ngTemplateOutletInjector]="outletInjector"
+          [ngTemplateOutletInjector]="options().outletInjector"
           [ngTemplateOutletContext]="{
             body: { template: body, context },
             messages: group().messages,
@@ -127,7 +138,15 @@
     }
   </div>
   <div class="tr-bubble__after">
-    <ng-container [ngTemplateOutlet]="options().after" [ngTemplateOutletContext]="slot()" />
+    <ng-container
+      [ngTemplateOutlet]="options().after"
+      [ngTemplateOutletInjector]="options().outletInjector"
+      [ngTemplateOutletContext]="slot()"
+    />
   </div>
 </div>
-<ng-container [ngTemplateOutlet]="options().suffix" [ngTemplateOutletContext]="slot()" />
+<ng-container
+  [ngTemplateOutlet]="options().suffix"
+  [ngTemplateOutletInjector]="options().outletInjector"
+  [ngTemplateOutletContext]="slot()"
+/>

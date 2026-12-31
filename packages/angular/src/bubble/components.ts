@@ -12,6 +12,7 @@ import {
   Injector,
   input,
   output,
+  signal,
   TemplateRef,
   viewChild,
 } from '@angular/core'
@@ -25,7 +26,7 @@ import {
   type BubbleStateChange,
 } from '@opentiny/tiny-robot-core/bubble'
 import { bindCopyCleanup, createAutoScrollController } from '@opentiny/tiny-robot-core/dom'
-import { TrBubbleProviderComponent } from './provider'
+import { bubbleStore, createBubbleOutletInjector, TrBubbleProviderComponent } from './provider'
 import { BubbleView, type ViewOptions } from './bubble-view'
 import {
   TrBubblePrefixDirective,
@@ -46,7 +47,8 @@ abstract class BubbleInputs {
   private readonly after = contentChild(TrBubbleAfterDirective, { descendants: false })
   private readonly footer = contentChild(TrBubbleContentFooterDirective, { descendants: false })
   private readonly provider = inject(TrBubbleProviderComponent, { optional: true })
-  private readonly localStore = {}
+  private readonly store = this.provider?.sharedStore ?? inject(bubbleStore, { optional: true }) ?? signal({})
+  private readonly outletInjector = this.provider?.outletInjector ?? createBubbleOutletInjector(null, this.store)
   protected readonly options = computed<ViewOptions>(() => ({
     mode: this.contentRenderMode(),
     resolver: this.contentResolver(),
@@ -54,7 +56,8 @@ abstract class BubbleInputs {
     suffix: this.suffix()?.template,
     after: this.after()?.template,
     footer: this.footer()?.template,
-    store: this.provider?.sharedStore() ?? this.localStore,
+    store: this.store(),
+    outletInjector: this.outletInjector,
     onEvent: (event) => this.bubbleEvent.emit(event),
     onChange: (change) => this.stateChange.emit(change),
   }))
@@ -114,7 +117,7 @@ export class TrBubbleListComponent extends BubbleInputs {
   readonly roleConfigs = input<Record<string, BubbleRoleConfig>>()
   readonly autoScroll = input(false)
   private history?: BubbleGroupHistory
-  private readonly body = viewChild.required<ElementRef<HTMLElement>>('body')
+  private readonly body = viewChild<ElementRef<HTMLElement>>('body')
   private readonly injector = inject(Injector)
   private readonly controller = createAutoScrollController({
     enabled: false,
@@ -140,13 +143,18 @@ export class TrBubbleListComponent extends BubbleInputs {
       const last = this.messages().at(-1)?.role
       const enabled = this.autoScroll()
       this.controller.setEnabled(enabled)
-      this.controller.setElements(this.host.nativeElement, this.body().nativeElement)
+      this.bindElements()
       if (mounted && enabled && last === 'user' && previous !== last) void this.scrollToBottom('smooth')
       mounted = true
       previous = last
     })
   }
+  private bindElements() {
+    this.controller.setElements(this.host.nativeElement, this.body()?.nativeElement)
+  }
   scrollToBottom(behavior?: ScrollBehavior) {
+    // A parent's ngAfterViewInit runs before the first afterRenderEffect.
+    this.bindElements()
     return this.controller.scrollToBottom(behavior)
   }
 }

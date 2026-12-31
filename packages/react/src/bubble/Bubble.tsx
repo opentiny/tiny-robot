@@ -11,16 +11,12 @@ import {
 import { bindCopyCleanup } from '@opentiny/tiny-robot-core/dom'
 import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect'
 import { BubbleStore, RendererContext, useBubbleStore } from './BubbleProvider'
-import { createLoadingGroup, useFirstLoading } from './loading'
+import { createLoadingGroup, useContentVisibility } from './loading'
 import { BubbleRenderers } from './renderers'
 import type { BubbleMessage, BubbleProps, BubbleOptions, BubbleRoleConfig, BubbleContentProps } from './types'
 
 type Group = BubbleMessageGroup<BubbleMessage>
 type LoadingGroup = ReturnType<typeof createLoadingGroup>
-
-function GroupLoading({ group, ...props }: BubbleContentProps & { group: LoadingGroup }) {
-  return useFirstLoading(group, props.contentIndex) ? <BubbleRenderers.Loading {...props} /> : null
-}
 
 interface PartProps extends Pick<BubbleProps, 'contentResolver' | 'fallbackContentRenderer'> {
   message: BubbleMessage
@@ -41,7 +37,8 @@ function Content(props: PartProps) {
     providerFallback: config.fallbackContentRenderer,
     defaultFallback: BubbleRenderers.Text,
   })
-  if (!match) return null
+  const visible = useContentVisibility(loadingGroup, contentIndex, match?.renderer === BubbleRenderers.Loading)
+  if (!match || !visible) return null
   const { renderer: Renderer, attributes = {}, content } = match
   const context: BubbleContentProps = {
     message,
@@ -52,7 +49,6 @@ function Content(props: PartProps) {
     store,
     renderContent: (next) => <Content {...props} message={next} />,
   }
-  if (loadingGroup && Renderer === BubbleRenderers.Loading) return <GroupLoading {...context} group={loadingGroup} />
   return <Renderer {...context} />
 }
 

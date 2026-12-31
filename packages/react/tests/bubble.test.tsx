@@ -1,4 +1,5 @@
 import { StrictMode, Suspense, startTransition } from 'react'
+import { renderToString } from 'react-dom/server'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
@@ -13,6 +14,34 @@ import {
 } from '../src/bubble'
 
 afterEach(cleanup)
+
+it('stops pulsing when an image completed before hydration and tracks a new source', () => {
+  const image = (url: string) => (
+    <StrictMode>
+      <BubbleRenderers.Image
+        message={{}}
+        content={{ type: 'image_url', image_url: url, text: 'Photo' }}
+        contentIndex={0}
+        attributes={{}}
+        store={{}}
+        emit={() => {}}
+        renderContent={() => null}
+      />
+    </StrictMode>
+  )
+  const container = document.body.appendChild(document.createElement('div'))
+  container.innerHTML = renderToString(image('cached.jpg'))
+  const cached = container.querySelector('img')!
+  Object.defineProperty(cached, 'complete', { value: true })
+  const { rerender } = render(image('cached.jpg'), { container, hydrate: true })
+  expect(screen.getByAltText('Photo')).toBe(cached)
+  expect(cached.classList.contains('loading')).toBe(false)
+  rerender(image('new.jpg'))
+  const next = screen.getByAltText('Photo')
+  expect(next.classList.contains('loading')).toBe(true)
+  fireEvent.error(next)
+  expect(next.classList.contains('loading')).toBe(false)
+})
 
 it('keeps drafts and event indexes with committed messages across interrupted list renders', () => {
   const onStateChange = vi.fn()

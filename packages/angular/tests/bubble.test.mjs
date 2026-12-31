@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { JSDOM } from 'jsdom'
 import '@angular/compiler'
-import { Component, provideZonelessChangeDetection, signal } from '@angular/core'
+import { Component, provideZonelessChangeDetection, signal, ViewChild } from '@angular/core'
 import { bootstrapApplication } from '@angular/platform-browser'
 import {
   TrBubbleComponent,
@@ -32,8 +32,18 @@ test('Zoneless APF keeps scoped content, recursive events and drafts local to ea
     ])
     changes = []
     active = signal(true)
+    ngAfterViewInit() {
+      const viewport = document.querySelector('#initial')
+      Object.defineProperty(viewport, 'scrollHeight', { value: 640 })
+      viewport.scrollTo = ({ top, behavior }) => {
+        viewport.scrollTop = top
+        this.behavior = behavior
+      }
+      this.initialScroll = this.list.scrollToBottom('instant').then(() => viewport.scrollTop)
+    }
     loading = { loading: true, content: [{ type: 'custom' }, { type: 'text' }, { type: 'text' }] }
   }
+  ViewChild('list')(Host.prototype, 'list')
   Component({
     selector: 'app-test',
     imports: [
@@ -45,6 +55,19 @@ test('Zoneless APF keeps scoped content, recursive events and drafts local to ea
       TrBubbleBodyDirective,
     ],
     template: `
+      <ng-template trBubbleContent #child let-store="store">
+        <span class="saved">{{ store.name }}</span>
+      </ng-template>
+      <ng-template trBubbleContent #parent let-store="store">
+        <button (click)="store.name = 'saved'">Save</button>
+        <tr-bubble [message]="{content:'nested'}" [fallbackContentRenderer]="child" />
+        <tr-bubble-provider [store]="{name:'ignored'}">
+          <tr-bubble [message]="{content:'nested'}" [fallbackContentRenderer]="child" />
+        </tr-bubble-provider>
+      </ng-template>
+      <tr-bubble-list #list id="initial" [messages]="[{content:'root'}]"
+        [roleConfigs]="{assistant:{fallbackContentRenderer:parent}}" />
+      <tr-bubble [message]="{content:'independent'}" [fallbackContentRenderer]="child" />
       <tr-bubble-provider [store]="store" [errorRenderer]="renderers.Error">
         <ng-template trBubbleContent #field let-store="store" let-emit="emit" let-attrs="attributes">
           <input [attr.aria-label]="store.name + attrs.label" (change)="emit({name:'state:update',payload:{key:'saved',value:true}})" />
@@ -81,6 +104,14 @@ test('Zoneless APF keeps scoped content, recursive events and drafts local to ea
     app = await bootstrapApplication(Host, { providers: [provideZonelessChangeDetection()] })
     await app.whenStable()
     const host = app.components[0].instance
+    assert.equal(await host.initialScroll, 640)
+    assert.equal(host.behavior, 'instant')
+    document.querySelector('#initial button').click()
+    await app.whenStable()
+    assert.deepEqual(
+      [...document.querySelectorAll('.saved')].map((el) => el.textContent),
+      ['saved', 'saved', ''],
+    )
     const fields = () => document.querySelectorAll('[aria-label="outerfield"]')
     assert.equal(fields().length, 2)
     assert.ok(

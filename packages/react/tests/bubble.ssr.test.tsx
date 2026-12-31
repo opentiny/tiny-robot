@@ -1,8 +1,10 @@
 // @vitest-environment node
+import { PassThrough } from 'node:stream'
+import { text } from 'node:stream/consumers'
 import { StrictMode } from 'react'
-import { renderToString } from 'react-dom/server'
+import { renderToPipeableStream, renderToString } from 'react-dom/server'
 import { expect, it } from 'vitest'
-import { BubbleList, BubbleProvider, BubbleRenderers } from '../src'
+import { Bubble, BubbleList, BubbleProvider, BubbleRenderers, type BubbleBoxProps } from '../src'
 
 it('renders the basic transcript without a browser or tool results', () => {
   const html = renderToString(
@@ -24,6 +26,57 @@ it('renders the basic transcript without a browser or tool results', () => {
   expect(html).not.toContain('private')
 })
 
+it.each([false, true])(
+  'selects the lowest loading index after a suspended Box (custom first part: %s)',
+  async (custom) => {
+    let ready = false
+    function Box({ contentIndex, children }: BubbleBoxProps) {
+      if (contentIndex === 0 && !ready) {
+        throw Promise.resolve().then(() => {
+          ready = true
+        })
+      }
+      return (
+        <section>
+          <BubbleProvider
+            contentRendererMatches={
+              custom && contentIndex === 0
+                ? [{ priority: -2, find: () => true, renderer: () => <span>Lead</span> }]
+                : []
+            }
+          >
+            {children}
+          </BubbleProvider>
+        </section>
+      )
+    }
+    const dest = new PassThrough()
+    const stream = renderToPipeableStream(
+      <StrictMode>
+        <Bubble
+          fallbackBoxRenderer={Box}
+          message={{ loading: true, content: [{ type: 'text' }, { type: 'text' }] }}
+          contentRenderMode="split"
+          renderContentFooter={({ contentIndex }) => <small>{contentIndex}</small>}
+        />
+      </StrictMode>,
+      {
+        onError(error) {
+          dest.destroy(error instanceof Error ? error : new Error(String(error)))
+        },
+        onAllReady() {
+          stream.pipe(dest)
+        },
+      },
+    )
+    const html = await text(dest)
+    expect(html.match(/data-type="loading"/g)).toHaveLength(1)
+    const parts = html.split('<section>').slice(1)
+    expect(parts[custom ? 1 : 0]).toContain('data-type="loading"')
+    expect(parts.map((part) => part.match(/<small>(\d)<\/small>/)?.[1])).toEqual(['0', '1'])
+  },
+)
+
 it('renders the first loading part after a custom leading part on the server', () => {
   const html = renderToString(
     <BubbleProvider
@@ -40,4 +93,28 @@ it('renders the first loading part after a custom leading part on the server', (
   )
   expect(html.match(/data-type="loading"/g)).toHaveLength(1)
   expect(html).toMatch(/Lead.*<small>0<\/small>.*data-type="loading".*<small>1<\/small>/s)
+})
+
+it('includes a recursive Loading match at the original index', () => {
+  const html = renderToString(
+    <StrictMode>
+      <BubbleProvider
+        contentRendererMatches={[
+          {
+            priority: -2,
+            find: (_, part) => part.type === 'nested',
+            renderer: ({ renderContent }) => renderContent({ loading: true }),
+          },
+        ]}
+      >
+        <Bubble
+          message={{ loading: true, content: [{ type: 'nested' }, { type: 'text' }] }}
+          contentRenderMode="split"
+          renderContentFooter={({ contentIndex }) => <small>{contentIndex}</small>}
+        />
+      </BubbleProvider>
+    </StrictMode>,
+  )
+  expect(html.match(/data-type="loading"/g)).toHaveLength(1)
+  expect(html).toMatch(/data-type="loading".*<small>0<\/small>/s)
 })

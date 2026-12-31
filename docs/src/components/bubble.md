@@ -62,9 +62,11 @@ React 组件从包根或 `@opentiny/tiny-robot-react/bubble` 导入。Angular �
 
 更新消息、分组策略或匹配规则时传入新引用。单条消息的 `placement`、`shape`、`hidden`、`avatar` 和 `fallbackBoxRenderer`、`fallbackContentRenderer` 也可按角色写入列表的 `roleConfigs`。头像使用 React 节点或 Angular 模板。列表的 `groupStrategy`、`dividerRole`、`fallbackRole`、`autoScroll` 和两种视图的 `contentResolver`、`contentRenderMode` 与下方 [Props](#props) 的含义及默认值相同。
 
-手动回到最新消息时，先更新 `messages`，再调用列表的 `scrollToBottom()`。即使关闭了 `autoScroll`，列表也会等这次更新渲染后再定位。返回的 Promise 在发出滚动命令或命令失效时完成，平滑滚动可能仍在进行。
+Angular 可以在父组件的 `ngAfterViewInit` 中首次调用 `scrollToBottom()`。手动回到最新消息时，先更新 `messages`，再调用列表的 `scrollToBottom()`。即使关闭了 `autoScroll`，列表也会等这次更新渲染后再定位。返回的 Promise 在发出滚动命令或命令失效时完成，平滑滚动可能仍在进行。
 
-自定义渲染时，两端沿用 [BubbleProvider](#bubbleprovider) 的匹配顺序、属性合并和回退优先级。React 在规则中传入组件。Angular 传入带 `trBubbleBox`、`trBubbleContent` 或 `trBubbleError` 的模板引用，对应指令为 `TrBubbleBoxDirective`、`TrBubbleContentDirective` 和 `TrBubbleErrorDirective`。Box 通过 React 的 `children` 或 Angular 的 `<ng-container [trBubbleBody]="body" />` 放置正文。Angular 模板用 `let-body="body"` 取得正文，并导入 `TrBubbleBodyDirective`。放在 Box 内层 Provider 下的正文使用内层规则，仍共享外层的 `store`。
+自定义渲染时，两端沿用 [BubbleProvider](#bubbleprovider) 的匹配顺序、属性合并和回退优先级。React 在规则中传入组件。Angular 传入带 `trBubbleBox`、`trBubbleContent` 或 `trBubbleError` 的模板引用，对应指令为 `TrBubbleBoxDirective`、`TrBubbleContentDirective` 和 `TrBubbleErrorDirective`。Box 通过 React 的 `children` 或 Angular 的 `<ng-container [trBubbleBody]="body" />` 放置正文。Angular 模板用 `let-body="body"` 取得正文，并导入 `TrBubbleBodyDirective`。放在 Box 内层 Provider 下的正文使用内层规则。嵌套的气泡、列表和 Provider 共享最外层的 `store`，即使最外层没有显式配置 Provider。
+
+React 流式服务端渲染时，自定义 Box 应在每个分框中渲染 `children`。当多个内容项处于加载状态时，后面的加载图标会等待前面分框的匹配结果。要隐藏某一项的正文，可为它匹配返回 `null` 的自定义内容渲染器。
 
 内容渲染器可读取 `message`、`content`、`contentIndex`、`attributes` 和 `store`。调用 `emit(event)` 通知宿主。当 `state:update` 的 payload 包含字符串 `key` 和任意类型的 `value` 时，组件还会发出状态变更，宿主按原始 `messageIndex` 和 `contentIndex` 决定是否回写。用 `renderContent(nextMessage)` 递归渲染时，传入能结束当前匹配的消息，保留事件位置。Angular 使用 `[trBubbleBody]="renderContent(nextMessage)"` 展示结果。
 

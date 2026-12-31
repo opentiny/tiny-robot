@@ -1,5 +1,13 @@
 import { NgTemplateOutlet } from '@angular/common'
-import { ChangeDetectionStrategy, Component, computed, inject, input, type TemplateRef } from '@angular/core'
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  type Injector,
+  type TemplateRef,
+} from '@angular/core'
 import {
   bubbleErrorText,
   bubbleImageUrl,
@@ -16,13 +24,12 @@ import {
 } from '@opentiny/tiny-robot-core/bubble'
 import { IconLoading } from '@opentiny/tiny-robot-svgs/raw'
 import { TrSvgIconDirective } from '../svg-icon/tr-svg-icon.directive'
-import { TrBubbleProviderComponent, createBubbleOutletInjector, defaults } from './provider'
+import { TrBubbleProviderComponent, defaults } from './provider'
 import { BubbleAttributesDirective, BubbleImage, LoadingMatch, createLoadingGroup } from './rendering'
 import type { BubbleBody, BubbleContentContext, BubbleMessage, BubbleRoleConfig } from './types'
 
-const emptyOutletInjector = createBubbleOutletInjector(null)
-
 export interface ViewOptions {
+  outletInjector: Injector
   resolver?: BubbleContentResolver<BubbleMessage>
   mode: 'single' | 'split'
   prefix?: TemplateRef<BubbleViewSlot>
@@ -61,7 +68,6 @@ export class BubbleView {
   protected readonly placement = computed(() => this.config()?.placement ?? 'start')
   protected readonly shape = computed(() => this.config()?.shape ?? 'corner')
   protected readonly provider = inject(TrBubbleProviderComponent, { optional: true })
-  protected readonly outletInjector = this.provider?.outletInjector ?? emptyOutletInjector
   protected readonly error = computed(() => this.provider?.errorRenderer())
   protected readonly loadingIcon = IconLoading
   protected readonly errorText = bubbleErrorText

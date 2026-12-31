@@ -4,11 +4,13 @@ import {
   Directive,
   EmbeddedViewRef,
   inject,
+  InjectionToken,
   Injector,
   input,
   computed,
   ViewContainerRef,
   type OnChanges,
+  type Signal,
 } from '@angular/core'
 import {
   createBasicBubbleRendererMatches,
@@ -27,6 +29,7 @@ import {
 } from './types'
 
 export const defaults = createBasicBubbleRendererMatches<BubbleBoxRenderer, BubbleContentRenderer>(BubbleRenderers)
+export const bubbleStore = new InjectionToken<Signal<Record<string, unknown>>>('Bubble store')
 
 @Component({
   selector: 'tr-bubble-provider',
@@ -44,17 +47,26 @@ export class TrBubbleProviderComponent {
   readonly fallbackContentRenderer = input<BubbleContentRenderer>()
   readonly errorRenderer = input<BubbleErrorRenderer | null>()
 
-  readonly outletInjector = createBubbleOutletInjector(this)
   private readonly parent = inject(TrBubbleProviderComponent, { skipSelf: true, optional: true })
-  readonly sharedStore = computed((): Record<string, unknown> => this.parent?.sharedStore() ?? this.store() ?? {})
+  readonly sharedStore: Signal<Record<string, unknown>> =
+    this.parent?.sharedStore ?? inject(bubbleStore, { optional: true }) ?? computed(() => this.store() ?? {})
+  readonly outletInjector = createBubbleOutletInjector(this, this.sharedStore)
   readonly box = computed(() => orderBubbleRendererMatches(this.boxRendererMatches(), defaults.box))
   readonly content = computed(() => orderBubbleRendererMatches(this.contentRendererMatches(), defaults.content))
 }
 
-// A TemplateRef can be declared outside the active Provider. Override only
-// this token so application services still resolve at the declaration site.
-export function createBubbleOutletInjector(provider: TrBubbleProviderComponent | null) {
-  return Injector.create({ providers: [{ provide: TrBubbleProviderComponent, useValue: provider }] })
+// Templates inherit configuration and storage at the insertion point, even
+// when a bare Bubble or BubbleList owns the store without a Provider.
+export function createBubbleOutletInjector(
+  provider: TrBubbleProviderComponent | null,
+  store: Signal<Record<string, unknown>>,
+) {
+  return Injector.create({
+    providers: [
+      { provide: TrBubbleProviderComponent, useValue: provider },
+      { provide: bubbleStore, useValue: store },
+    ],
+  })
 }
 
 // Pass the scope at the actual insertion point into the deferred body.

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { bubbleErrorText, bubbleImageUrl, type BubbleAttributes } from '@opentiny/tiny-robot-core/bubble'
 import { IconLoading } from '@opentiny/tiny-robot-svgs/react'
 import type { BubbleBoxProps, BubbleContentProps, BubbleErrorProps } from './types'
@@ -49,9 +49,15 @@ function Image({ content, attributes }: BubbleContentProps) {
 }
 function Preview({ src, alt, attributes }: { src?: string; alt?: string; attributes: BubbleAttributes }) {
   const [pending, setPending] = useState(true)
+  const image = useRef<HTMLImageElement>(null)
   const finish = () => setPending(false)
+  useEffect(() => {
+    // Both load and error can occur before React hydrates this element.
+    if (image.current?.complete) setPending(false)
+  }, [])
   return (
     <img
+      ref={image}
       {...presentation(attributes, pending ? 'tr-bubble__image loading' : 'tr-bubble__image')}
       data-type="image"
       loading="lazy"

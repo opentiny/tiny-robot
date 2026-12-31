@@ -7,9 +7,13 @@ import { useIsomorphicLayoutEffect } from '../hooks/useIsomorphicLayoutEffect'
 export function createLoadingGroup() {
   const matches = new Map<symbol, number>()
   const listeners = new Set<() => void>()
-  // SSR and the initial hydration pass visit the actual Loading outlets in
-  // render order. Keep this snapshot separate from committed subscriptions.
-  let initial: number | undefined
+  // Streaming SSR may visit a later Box first. Only publish a spinner once
+  // all preceding outlets have matched in their own Provider scopes.
+  const visited = new Set<number>()
+  let candidate = Infinity
+  let cursor = 0
+  let pending: Promise<void> | undefined
+  let resume: (() => void) | undefined
   let first = Infinity
   function notify() {
     const next = firstBubbleLoadingIndex(matches.values())
@@ -25,8 +29,21 @@ export function createLoadingGroup() {
       }
     },
     first: () => first,
-    initial(index: number) {
-      return (initial ??= index)
+    initial(index: number, loading: boolean) {
+      visited.add(index)
+      if (loading) candidate = Math.min(candidate, index)
+      while (visited.has(cursor)) cursor++
+      if (candidate < cursor) {
+        resume?.()
+        return candidate
+      }
+      if (loading) {
+        pending ??= new Promise<void>((resolve) => {
+          resume = resolve
+        })
+        throw pending
+      }
+      return Infinity
     },
     register(index: number) {
       const id = Symbol()
@@ -40,7 +57,20 @@ export function createLoadingGroup() {
   }
 }
 
-export function useFirstLoading(group: ReturnType<typeof createLoadingGroup>, index: number) {
-  useIsomorphicLayoutEffect(() => group.register(index), [group, index])
-  return useSyncExternalStore(group.subscribe, group.first, () => group.initial(index)) === index
+const noopSubscribe = () => () => {}
+const noMatch = () => Infinity
+
+export function useContentVisibility(
+  group: ReturnType<typeof createLoadingGroup> | undefined,
+  index: number,
+  loading: boolean,
+) {
+  const active = loading ? group : undefined
+  useIsomorphicLayoutEffect(() => active?.register(index), [active, index])
+  const first = useSyncExternalStore(
+    active?.subscribe ?? noopSubscribe,
+    active?.first ?? noMatch,
+    () => group?.initial(index, loading) ?? Infinity,
+  )
+  return !active || first === index
 }
