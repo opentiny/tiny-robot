@@ -42,6 +42,9 @@ export interface SenderProps {
    */
   modelValue?: string
 
+  /** modelValue/defaultValue 的解释方式；html 保留 HTML 兼容行为，text 按字面文本绑定。@default 'text' */
+  valueFormat?: 'html' | 'text'
+
   /**
    * 默认值
    *
@@ -361,7 +364,7 @@ export interface SenderSlots {
   prefix?: () => unknown
 
   /**
-   * 多行模式首行前置插槽
+   * 输入文字前置插槽；多行模式下仅作用于首行
    */
   'input-prefix'?: () => unknown
 

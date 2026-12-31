@@ -12,6 +12,7 @@ import { EditorView } from '@tiptap/pm/view'
 import { computed, provide, toRef, watch } from 'vue'
 import type { SenderEmits, StructuredData } from '../index.type'
 import type { SenderPropsWithDefaults } from '../index.vue'
+import { SENDER_INTERNAL_CONTEXT_KEY } from '../context/internal'
 import {
   MentionPluginKey,
   SuggestionPluginKey,
@@ -22,7 +23,8 @@ import {
   getTextWithMentions,
   getMentions,
 } from '../extensions'
-import { getCombinedStructuredData, getTextFromStructuredData } from '../extensions/template/utils'
+import { getCombinedStructuredData } from '../extensions/template/utils'
+import { getTextFromParagraphs } from '../extensions/utils/paragraphs'
 import { EXTENSION_NAMES } from '../extensions/constants'
 import { isImeKeyEvent } from '@opentiny/tiny-robot-core/sender/editor'
 import { SENDER_CONTEXT_KEY, type SenderContext } from '../types/context'
@@ -144,8 +146,7 @@ export function useSenderCore(props: SenderPropsWithDefaults, emit: SenderEmits)
         structuredData = templateStructuredData as StructuredData
       }
       if (hasMentionExtension) {
-        const mentionExtension = extensions.find((ext) => ext.name === EXTENSION_NAMES.MENTION)
-        textContent = getTextFromStructuredData(templateStructuredData, mentionExtension?.options?.char || '@')
+        textContent = getTextWithTemplates(editor.value, true)
       } else {
         textContent = getTextWithTemplates(editor.value)
       }
@@ -160,8 +161,8 @@ export function useSenderCore(props: SenderPropsWithDefaults, emit: SenderEmits)
     }
 
     // 如果没有扩展，使用默认的纯文本
-    if (!textContent) {
-      textContent = editor.value.getText({ blockSeparator: '\n' })
+    if (!hasTemplateExtension && !hasMentionExtension) {
+      textContent = getTextFromParagraphs(editor.value)
     }
 
     const submitExternalPayloads = externalPayloads.value.slice()
@@ -296,7 +297,7 @@ export function useSenderCore(props: SenderPropsWithDefaults, emit: SenderEmits)
   }
 
   const getContent = () => {
-    return editor.value?.getText({ blockSeparator: '\n' }) || ''
+    return editor.value ? getTextFromParagraphs(editor.value) : ''
   }
 
   // ========================================
@@ -334,6 +335,7 @@ export function useSenderCore(props: SenderPropsWithDefaults, emit: SenderEmits)
 
   // 提供 Context
   provide(SENDER_CONTEXT_KEY, context)
+  provide(SENDER_INTERNAL_CONTEXT_KEY, { checkOverflow })
   setupSenderContentRegistration(registerContent)
 
   // ========================================
